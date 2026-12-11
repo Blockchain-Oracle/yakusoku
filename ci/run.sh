@@ -23,13 +23,20 @@ if [ -n "${DEMETER_API_KEY:-}" ]; then
     sleep 2
   done
   [ -n "$ok" ] || { tail -40 /home/node/frontend.log; echo "✗ frontend never became healthy"; exit 1; }
+  # Health answers as soon as the server is up; the first block follows a few seconds later.
+  for i in $(seq 1 45); do
+    curl -sf localhost:3000/api/health > /home/node/health.json 2>/dev/null || true
+    node -e 'const p = require("/home/node/health.json").networks.find(n => n.network === "preprod"); process.exit(p && p.height ? 0 : 1)' && break
+    sleep 2
+  done
   node -e '
     const h = require("/home/node/health.json");
     const p = h.networks.find(n => n.network === "preprod");
     console.log("health ok:", h.ok, "· db:", h.database.driver, "· preprod height:", p.height, "·", p.status);
     if (!h.ok || !p.height) process.exit(1);
-  '
-  curl -sf localhost:3000/ | grep -q "Every block, as it lands" && echo "✓ page renders"
+  ' || { tail -20 /home/node/frontend.log; echo "✗ no preprod block within 90 s"; exit 1; }
+  curl -sf localhost:3000/ | grep -q "Every block, as it lands" || { echo "✗ the page did not render a following state"; exit 1; }
+  echo "✓ page renders"
 else
   echo "== DEMETER_API_KEY not given: skipping just frontend"
 fi
