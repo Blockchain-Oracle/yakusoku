@@ -11,7 +11,7 @@
 
 import { and, desc, eq, gt, lte } from "drizzle-orm";
 import { ChainClient, ChainError, type BlockHeader } from "yakusoku-off-chain/provider";
-import { getDb, notifySql, type Db } from "../db";
+import { getDb, notifySql, type Db, type Lease } from "../db";
 import { blocks, chainCursor } from "../db/schema";
 import { CHANNEL, type LiveEvent } from "../live/bus";
 import { getConfig, secretValues, type NetworkName } from "../server/config";
@@ -94,16 +94,36 @@ export async function followOnce(db: Db, network: string, client: FollowClient, 
 async function run(network: NetworkName, client: ChainClient) {
   const state = followerStates().get(network)!;
   const h = await getDb();
-  // Leadership: wait until this process may follow this network.
-  while (!(await h.tryHoldLock(`yk_follower_${network}`))) {
-    state.status = "standby";
-    await sleep(10_000);
-  }
-  state.leader = true;
-  const db = h.db;
-  const memo: FollowMemo = { chainTip: null, tipCheckedAt: 0 };
-
   for (;;) {
+    // Leadership: wait until this process may follow this network.
+    let lease: Lease | null = null;
+    while (!lease) {
+      try {
+        lease = await h.holdLock(`yk_follower_${network}`);
+        if (!lease) state.status = "standby";
+      } catch (e) {
+        state.status = "degraded";
+        state.lastError = describeFailure(e);
+      }
+      if (!lease) await sleep(10_000);
+    }
+    state.leader = true;
+    state.lastError = null;
+    log.info(`[follower ${network}] following (this process holds the follower lock)`);
+    await lead(network, client, lease, state, h.db);
+    // Lost the lock: another process may be following now. Stand by and try again.
+    state.leader = false;
+    state.status = "standby";
+    await lease.release();
+    log.warn(`[follower ${network}] lost the follower lock; standing by`);
+  }
+}
+
+/** Follow while the lease is ours; returns as soon as it isn't. */
+async function lead(network: NetworkName, client: ChainClient, lease: Lease, state: State, db: Db) {
+  const memo: FollowMemo = { chainTip: null, tipCheckedAt: 0 };
+  for (;;) {
+    if (!(await lease.held())) return;
     try {
       const stored = await followOnce(db, network, client, memo);
       const cursor = (await db.select().from(chainCursor).where(eq(chainCursor.network, network)))[0];
@@ -138,6 +158,8 @@ function describeFailure(e: unknown): string {
     if (e.status === 0) return "Can't reach Demeter right now. Retrying shortly.";
     if (e.status >= 500) return `Demeter answered ${e.status}. Retrying shortly.`;
   }
+  // Drizzle wraps a failed query as "Failed query: <sql>"; the reason is in its cause.
+  if (e instanceof Error && e.message.startsWith("Failed query")) return "Can't reach the database right now. Retrying shortly.";
   return scrubAll(e instanceof Error ? e.message : String(e));
 }
 

@@ -18,9 +18,18 @@ export type DbHandle = {
   listen(channel: string, onPayload: (payload: string) => void): Promise<() => Promise<void>>;
   /** Run fn while holding a session-level advisory lock (Postgres); PGlite is single-process. */
   withLock<T>(name: string, fn: () => Promise<T>): Promise<T>;
-  /** Try to hold a lock for as long as the process lives; true if this process now holds it. */
-  tryHoldLock(name: string): Promise<boolean>;
+  /**
+   * Try to take a lock and keep it on its own session; null if another process holds it. A Postgres
+   * advisory lock lives and dies with its session, so the holder asks `held()` before acting on it.
+   */
+  holdLock(name: string): Promise<Lease | null>;
   close(): Promise<void>;
+};
+
+export type Lease = {
+  /** Still ours? False once the session that took it is gone (a database restart, a dropped socket). */
+  held(): Promise<boolean>;
+  release(): Promise<void>;
 };
 
 const g = globalThis as unknown as { __ykDb?: Promise<DbHandle> };
@@ -106,8 +115,9 @@ async function openPglite(dataDir: string): Promise<DbHandle> {
     async withLock(_name, fn) {
       return fn();
     },
-    async tryHoldLock() {
-      return true;
+    async holdLock() {
+      // One process per data folder (the pg.lock file), so the lock is always this process's.
+      return { held: async () => true, release: async () => {} };
     },
     async close() {
       await pg.close();
@@ -117,13 +127,14 @@ async function openPglite(dataDir: string): Promise<DbHandle> {
 
 // ---- Postgres (hosted) ------------------------------------------------------------------------
 
-async function openPostgres(url: string): Promise<DbHandle> {
+/** Exported for the lease test, which needs two independent handles; the app uses getDb(). */
+export async function openPostgres(url: string): Promise<DbHandle> {
   const { default: postgres } = await import("postgres");
   const { drizzle } = await import("drizzle-orm/postgres-js");
   const { migrate } = await import("drizzle-orm/postgres-js/migrator");
   const client = postgres(url, { max: 10, onnotice: () => {} });
   const db = drizzle(client, { schema }) as unknown as Db;
-  const held: Array<{ release: () => void }> = [];
+  const leases = new Set<Lease>();
 
   const handle: DbHandle = {
     driver: "postgres",
@@ -145,19 +156,40 @@ async function openPostgres(url: string): Promise<DbHandle> {
         conn.release();
       }
     },
-    async tryHoldLock(name) {
+    async holdLock(name) {
       const conn = await client.reserve();
-      const [row] = await conn<{ ok: boolean }[]>`select pg_try_advisory_lock(hashtext(${name})) as ok`;
-      if (row?.ok) {
-        // Keep the session (and so the lock) for the life of the process.
-        held.push(conn);
-        return true;
+      try {
+        const [row] = await conn<{ ok: boolean }[]>`select pg_try_advisory_lock(hashtext(${name})) as ok`;
+        if (!row?.ok) {
+          conn.release();
+          return null;
+        }
+      } catch (e) {
+        conn.release();
+        throw e;
       }
-      conn.release();
-      return false;
+      // The reserved session keeps the lock. Each session holds exactly one, so "this session holds an
+      // advisory lock" is the check; a reconnected or dead session holds none.
+      const lease: Lease = {
+        async held() {
+          try {
+            const [r] = await conn<{ n: number }[]>`select count(*)::int as n from pg_locks where locktype = 'advisory' and granted and pid = pg_backend_pid()`;
+            return (r?.n ?? 0) > 0;
+          } catch {
+            return false;
+          }
+        },
+        async release() {
+          leases.delete(lease);
+          await conn`select pg_advisory_unlock_all()`.catch(() => {});
+          conn.release();
+        },
+      };
+      leases.add(lease);
+      return lease;
     },
     async close() {
-      for (const c of held) c.release();
+      for (const l of [...leases]) await l.release();
       await client.end({ timeout: 5 });
     },
   };

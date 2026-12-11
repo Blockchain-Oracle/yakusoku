@@ -8,6 +8,8 @@ import { readTips } from "@/lib/live/tips";
 import { followerStates } from "@/lib/follower";
 import { jobStats } from "@/lib/jobs";
 import { bootState } from "@/lib/server/boot";
+import { scrub } from "yakusoku-off-chain/provider";
+import { secretValues } from "@/lib/server/config";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +23,9 @@ export async function GET() {
     database = { ok: true, driver: h.driver };
     tips = await readTips();
   } catch (e) {
-    database = { ok: false, error: e instanceof Error ? e.message : String(e) };
+    // Drizzle's "Failed query: select 1" says nothing; the driver's reason is in the cause.
+    const cause = e instanceof Error && e.cause instanceof Error ? e.cause.message : null;
+    database = { ok: false, error: scrub(cause ?? (e instanceof Error ? e.message : String(e)), secretValues()) };
   }
   const followers = Object.fromEntries(
     [...followerStates()].map(([k, v]) => [k, { status: v.status, leader: v.leader, refusals: v.refusals }]),
