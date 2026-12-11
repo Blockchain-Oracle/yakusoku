@@ -254,6 +254,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                               inputMode="decimal"
                               placeholder="0"
                               className="flex-1 [&_label]:sr-only"
+                              invalid={check.state === "refused" && (parseAmount(r.amount, t.decimals) ?? 0n) > 0n}
                               hint={(() => {
                                 const q = parseAmount(r.amount, t.decimals);
                                 return q && q > 0n ? (usd(r.unit, q, adaUsd) ?? undefined) : undefined;
@@ -392,7 +393,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
               Back
             </Btn>
             <Btn className="flex-1" busy={phase.p === "signing"} onClick={() => sign(phase.pay)}>
-              {phase.p === "signing" ? `Confirm in ${w.connected?.name ?? "your wallet"}` : `Sign with ${w.connected?.name ?? "your wallet"}`}
+              {phase.p === "signing" ? `Confirm in ${w.walletName ?? "your wallet"}` : `Sign with ${w.connected?.name ?? "your wallet"}`}
             </Btn>
           </div>
         )}

@@ -30,7 +30,7 @@ export function SignInButton({ className, label = "Connect and sign in" }: { cla
         className="inline-flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-[14px] text-on-primary transition-opacity hover:opacity-85 disabled:opacity-60"
       >
         {busy && <Loader2 className="size-4 animate-spin" />}
-        {w.connected ? (busy ? `Confirm in ${w.connected.name}` : "Sign in") : label}
+        {w.connected ? (busy ? `Confirm in ${w.walletName}` : "Sign in") : label}
       </button>
       {error && <p className="mt-2 text-[13px] text-refused-text">{error}</p>}
     </div>

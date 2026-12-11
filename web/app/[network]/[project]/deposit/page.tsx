@@ -1,6 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { BackdropCover } from "@/components/backdrop";
+import { CoverLayout } from "@/components/app/account/cover-layout";
 import { DepositBox } from "@/components/app/account/deposit-box";
 import { Money } from "@/components/app/account/money";
 import { ActionBox } from "@/components/yk/action";
@@ -48,10 +48,12 @@ export default async function DepositPage({ params, searchParams }: PageProps<"/
   const all = rulesOf(view);
   const rules = all.filter((r) => ["payees", "cap", "tier", "signers", "end"].includes(r.kind));
   return (
-    <>
-      {/* Whose account it is, first: strangers arrive here from a shared link or a QR. */}
-      <BackdropCover className="border-b border-hairline bg-project-tint">
-        <div className="mx-auto w-full max-w-[1264px] px-4 pb-9 pt-9 sm:px-8 sm:pt-12 lg:pb-12">
+    <CoverLayout
+      hang
+      wide
+      head={
+        <>
+          {/* Whose account it is, first: strangers arrive here from a shared link or a QR. */}
           <div className="flex flex-wrap items-center gap-3">
             <ProjectMark name={view.name} color={view.color} size={40} />
             <div className="min-w-0 text-[18px] leading-6 tracking-[-0.02em] text-ink">{view.name}</div>
@@ -62,11 +64,10 @@ export default async function DepositPage({ params, searchParams }: PageProps<"/
           <h1 className="t-display-md mt-7 max-w-[15em] text-balance sm:mt-9">
             Add money to {view.name}. <span className="text-ink-2">Once it&apos;s in, it leaves only under its rules.</span>
           </h1>
-        </div>
-      </BackdropCover>
-      <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pb-10 pt-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-14 lg:pt-12">
-        {/* The page's one action: first on narrow screens, the right column on wide ones. */}
-        <div className="lg:sticky lg:top-[128px] lg:order-last lg:self-start">
+        </>
+      }
+      box={
+        <div className="lg:sticky lg:top-[128px]">
           <ActionBox>
             <DepositBox
               network={network}
@@ -74,36 +75,38 @@ export default async function DepositPage({ params, searchParams }: PageProps<"/
               name={view.name}
               units={units}
               adaUsd={price?.adaUsd ?? null}
-              heading={false}
+              balances={Object.fromEntries(view.balances.map((b) => [b.unit, b.quantity]))}
+              heading="label"
               initialUnit={initialUnit}
               refusedToken={refusedToken}
             />
           </ActionBox>
         </div>
-        <div className="min-w-0 space-y-10">
-          <section aria-labelledby="rules">
-            <Label>
-              <span id="rules">Its rules</span>
-            </Label>
-            <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
-              {rules.map((r) => (
-                <li key={r.id} className="flex items-baseline justify-between gap-4 py-3.5 text-[15px] leading-[21px] text-ink">
-                  <span className="min-w-0">
-                    <Named text={r.text} people={people} />
-                  </span>
-                  <VerifyLink href={`${base}/proof#${r.id}`} className="shrink-0" />
-                </li>
-              ))}
-            </ul>
-            {all.length > rules.length && (
-              <Link href={`${base}/proof`} className="mt-3 inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
-                And {all.length - rules.length} more on Proof <ArrowRight className="size-3.5" />
-              </Link>
-            )}
-          </section>
-          <Money view={view} adaUsd={price?.adaUsd ?? null} base={base} />
-        </div>
-      </main>
-    </>
+      }
+    >
+      <div className="space-y-10">
+        <section aria-labelledby="rules">
+          <Label>
+            <span id="rules">Its rules</span>
+          </Label>
+          <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
+            {rules.map((r) => (
+              <li key={r.id} className="flex items-baseline justify-between gap-4 py-3.5 text-[15px] leading-[21px] text-ink">
+                <span className="min-w-0">
+                  <Named text={r.text} people={people} />
+                </span>
+                <VerifyLink href={`${base}/proof#${r.id}`} className="shrink-0" />
+              </li>
+            ))}
+          </ul>
+          {all.length > rules.length && (
+            <Link href={`${base}/proof`} className="mt-3 inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
+              And {all.length - rules.length} more on Proof <ArrowRight className="size-3.5" />
+            </Link>
+          )}
+        </section>
+        <Money view={view} adaUsd={price?.adaUsd ?? null} base={base} />
+      </div>
+    </CoverLayout>
   );
 }

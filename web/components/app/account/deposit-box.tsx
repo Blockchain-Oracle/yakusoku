@@ -5,7 +5,7 @@
 // and the account's script address is never shown as a place to send: the link and its QR open
 // this same box on the deposit page.
 
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { Check, ChevronRight, ExternalLink } from "lucide-react";
 import { RetryNote } from "../refusal";
 import QRCode from "qrcode";
 import Link from "next/link";
@@ -18,10 +18,11 @@ import { explorerTx, FAUCETS, NETWORK, type Network } from "@/lib/networks";
 import { cn } from "@/lib/utils";
 import { isRefusal } from "@/lib/wallet/cip30";
 import { Identicon, Label } from "@/components/yk/bits";
+import { CopyButton } from "../copy-text";
 import { Btn, Problem, Segmented, TextField } from "../form";
 import { useWallet } from "../wallet";
 
-type Sent = { txHash: string; landed: boolean; amount: { unit: string; q: string }; from: { name: string; address: string }; at: number };
+type Sent = { txHash: string; landed: boolean; amount: { unit: string; q: string }; from: { name: string; address: string }; at: number; before: string | null };
 type Phase = { p: "idle" } | { p: "building" } | { p: "signing" } | { p: "sending" } | ({ p: "sent" } & Sent);
 
 const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -32,9 +33,10 @@ export function DepositBox({
   name,
   units,
   adaUsd,
+  balances,
   heading = true,
   kicker,
-  lead,
+  waiting,
   qr = true,
   initialUnit,
   refusedToken = null,
@@ -45,11 +47,16 @@ export function DepositBox({
   /** What the account takes: ada first, then its listed tokens. */
   units: string[];
   adaUsd: number | null;
-  heading?: boolean;
-  /** The heading's label and lead line, where the page gives the box a purpose ("Step 1 of 2 · Add money"). */
+  /** The account's balance by unit, as the page last read it: a landed deposit says the new one. */
+  balances?: Record<string, string>;
+  /** The whole heading; "label": its label line only, where the page's own heading says the rest. */
+  heading?: boolean | "label";
+  /** The heading's label, where the page gives the box a purpose ("Step 1 of 2 · Add money"). */
   kicker?: string;
-  lead?: string;
-  qr?: boolean;
+  /** A waiting row under the heading ("Waiting for the first deposit"). */
+  waiting?: string;
+  /** The deposit link and its QR: in full, or as one row ("row") in a box that does more. */
+  qr?: boolean | "row";
   /** The token a deposit link named, when the account takes it. */
   initialUnit?: string;
   /** The token a deposit link named, when the account doesn't take it. */
@@ -124,7 +131,7 @@ export function DepositBox({
         setPhase({ p: "idle" });
         return setRefusal({ title: "Not sent, no money moved", message: s.error, fix: null });
       }
-      setPhase({ p: "sent", txHash: r.value.txHash, landed: false, amount: { unit, q: q.toString() }, from, at: Date.now() });
+      setPhase({ p: "sent", txHash: r.value.txHash, landed: false, amount: { unit, q: q.toString() }, from, at: Date.now(), before: balances?.[unit] ?? null });
       setAmount("");
     } catch (e) {
       setPhase({ p: "idle" });
@@ -142,16 +149,26 @@ export function DepositBox({
 
   return (
     <div>
-      {heading && (
-        <>
-          <Label>{kicker ?? `Add money · ${NETWORK[network].label}`}</Label>
-          <h2 className="mt-2 text-[21px] leading-[26px] tracking-[-0.02em] text-balance">Add money to {name}</h2>
-          <p className="mt-1.5 text-[14px] leading-5 text-ink-2">{lead ?? "From any wallet. It can only leave under the rules on this page."}</p>
-        </>
+      {heading === "label" ? (
+        <Label>{kicker ?? "Add money · from any wallet"}</Label>
+      ) : (
+        heading && (
+          <>
+            <Label>{kicker ?? `Add money · ${NETWORK[network].label}`}</Label>
+            <h2 className="mt-2 text-[21px] leading-[26px] tracking-[-0.02em] text-balance">Add money to {name}</h2>
+            {!waiting && <p className="mt-1.5 text-pretty text-[14px] leading-5 text-ink-2">From any wallet. It can only leave under the rules on this page.</p>}
+          </>
+        )
+      )}
+      {waiting && phase.p !== "sent" && (
+        <p className="mt-3 flex items-start gap-2 rounded-[10px] bg-sunken px-3 py-2.5 text-pretty text-[13px] leading-[18px] text-ink-2">
+          <span className="mt-[5px] size-2 shrink-0 rounded-[2px] bg-waiting" aria-hidden />
+          {waiting}
+        </p>
       )}
 
       {phase.p === "sent" ? (
-        <SentNote phase={phase} network={network} base={base} name={name} onMore={() => setPhase({ p: "idle" })} spaced={heading} />
+        <SentNote phase={phase} network={network} base={base} name={name} balances={balances} onMore={() => setPhase({ p: "idle" })} spaced={!!heading} />
       ) : (
         <div className={cn("space-y-4", heading && "mt-5")}>
           {refusedToken && (
@@ -172,7 +189,9 @@ export function DepositBox({
                     Ask the signers
                   </Link>
                   <details className="group basis-full text-ink-2">
-                    <summary className="cursor-pointer list-none text-ink-3 hover:text-ink">Why</summary>
+                    <summary className="inline-flex cursor-pointer list-none items-center gap-0.5 text-blue hover:underline">
+                      Why <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
+                    </summary>
                     <p className="mt-1 leading-[18px]">
                       Its rules refuse any token not on its list. Adding {refusedToken} is a terms change, which applies after the public notice period.
                     </p>
@@ -196,12 +215,7 @@ export function DepositBox({
               hint={q !== null && q > 0n ? (usd(unit, q, adaUsd) ?? undefined) : undefined}
             />
           </div>
-          {!refusedToken && (
-            <p className="text-[12.5px] leading-[18px] text-ink-3">
-              {name} takes {takes.and}; its rules refuse any other token.
-            </p>
-          )}
-          <div className="flex gap-1.5">
+          <div className="-mt-1.5 flex gap-1.5">
             {presets.map((p) => {
               const on = amount === p;
               return (
@@ -219,6 +233,11 @@ export function DepositBox({
               );
             })}
           </div>
+          {!refusedToken && (
+            <p className="text-pretty text-[12.5px] leading-[18px] text-ink-3">
+              {name} takes {takes.and}; its rules refuse any other token.
+            </p>
+          )}
           {refusal && (
             <Problem
               title={refusal.title}
@@ -241,28 +260,38 @@ export function DepositBox({
             </Problem>
           )}
           {w.connected && (
-            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12.5px] text-ink-2">
-              <Identicon seed={w.connected.address} size={13} you /> From {w.connected.name}
-              <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-3">{shortAddress(w.connected.address)}</span>
+            <div className="space-y-0.5 text-[12.5px] leading-[18px] text-ink-2">
+              <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <Identicon seed={w.connected.address} size={13} you /> From {w.connected.name}
+                <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-3">{shortAddress(w.connected.address)}</span>
+              </p>
               {feeKey && (
-                <span className="whitespace-nowrap text-ink-3">
-                  · {feeNow ? `network fee ${moneyShort("lovelace", feeNow).text}` : feeNow === null ? "fee shown when you sign" : "working out the fee…"}
-                </span>
+                <p className="text-ink-3">
+                  {feeNow ? (
+                    <>
+                      Network fee about <span className="whitespace-nowrap">{moneyShort("lovelace", feeNow).text}</span>, paid from your wallet
+                    </>
+                  ) : feeNow === null ? (
+                    "Your wallet shows the network fee before you sign"
+                  ) : (
+                    "Working out the network fee…"
+                  )}
+                </p>
               )}
-            </p>
+            </div>
           )}
-          <Btn full busy={busy} onClick={add}>
+          <Btn full busy={busy} disabled={!!w.connected && !busy && (q === null || q <= 0n)} onClick={add}>
             {phase.p === "building"
               ? "Building…"
               : phase.p === "signing"
-                ? `Confirm in ${w.connected?.name ?? "your wallet"}`
+                ? `Confirm in ${w.walletName ?? "your wallet"}`
                 : phase.p === "sending"
                   ? "Sending…"
                   : !w.connected
                     ? "Connect a wallet"
                     : q !== null && q > 0n
                       ? `Add ${money(unit, q).text}`
-                      : "Add money"}
+                      : "Enter an amount"}
           </Btn>
           {network === "preprod" && (
             <p className="text-center text-[12px] text-ink-3">
@@ -282,14 +311,33 @@ export function DepositBox({
           )}
         </div>
       )}
-      {qr && <DepositLink network={network} slug={slug} token={unit === "lovelace" ? null : tokenOf(unit).ticker} />}
+      {qr && <DepositLink network={network} slug={slug} token={unit === "lovelace" ? null : tokenOf(unit).ticker} row={qr === "row"} />}
     </div>
   );
 }
 
 /** A deposit after sending: its progress until the chain has it, then what landed, from whom, and where to see it. */
-function SentNote({ phase, network, base, name, onMore, spaced }: { phase: Sent; network: Network; base: string; name: string; onMore: () => void; spaced: boolean }) {
+function SentNote({
+  phase,
+  network,
+  base,
+  name,
+  balances,
+  onMore,
+  spaced,
+}: {
+  phase: Sent;
+  network: Network;
+  base: string;
+  name: string;
+  balances?: Record<string, string>;
+  onMore: () => void;
+  spaced: boolean;
+}) {
   const what = money(phase.amount.unit, phase.amount.q).text;
+  // The page's balance once it has read the chain again: until then it would still be the old one.
+  const nowQ = phase.landed ? balances?.[phase.amount.unit] : undefined;
+  const balanceNow = nowQ && nowQ !== phase.before ? moneyShort(phase.amount.unit, nowQ).text : null;
   const tx = explorerTx(network, phase.txHash);
   const steps = ["Built", "Signed", "Sent", phase.landed ? "On chain" : "Waiting for a block"];
   return (
@@ -298,11 +346,15 @@ function SentNote({ phase, network, base, name, onMore, spaced }: { phase: Sent;
         {phase.landed ? <Check className="mt-[2px] size-4 shrink-0 text-kept-text" /> : <span className="mt-[6px] size-2 shrink-0 animate-pulse rounded-[2px] bg-waiting" />}
         <div className="min-w-0">
           <div className="text-[15px] leading-[21px] text-ink">
-            {phase.landed ? `${what} landed from ${phase.from.name}` : `${what} sent from ${phase.from.name}`}
-            <span className="text-ink-3"> · {clock(phase.at)}</span>
+            {phase.landed ? `${what} landed from ${phase.from.name}` : `${what} sent from ${phase.from.name}`}{" "}
+            <span className="whitespace-nowrap text-ink-2">· {clock(phase.at)}</span>
           </div>
-          <p className="mt-0.5 text-[13px] leading-[19px] text-ink-2">
-            {phase.landed ? `It's in ${name}, and its balance on this page includes it.` : "Waiting for the network to put it in a block. This page updates when it does."}
+          <p className="mt-0.5 text-pretty text-[13px] leading-[19px] text-ink-2">
+            {phase.landed
+              ? balanceNow
+                ? `It's in ${name}: its balance is ${balanceNow} now.`
+                : `It's in ${name}; its balance on this page includes it.`
+              : "Waiting for the network to put it in a block. This page updates when it does."}
           </p>
         </div>
       </div>
@@ -323,7 +375,7 @@ function SentNote({ phase, network, base, name, onMore, spaced }: { phase: Sent;
             The transaction <ExternalLink className="size-3" />
           </a>
         ) : (
-          <span className="font-mono text-[11.5px] text-ink-3" title={phase.txHash}>
+          <span className="font-mono text-[11.5px] text-ink-2" title={phase.txHash}>
             tx {shortHash(phase.txHash)}
           </span>
         )}
@@ -336,40 +388,47 @@ function SentNote({ phase, network, base, name, onMore, spaced }: { phase: Sent;
 }
 
 /** The deposit link and its QR: they open this box, never a bare address. */
-export function DepositLink({ network, slug, token = null, className }: { network: Network; slug: string; token?: string | null; className?: string }) {
+export function DepositLink({ network, slug, token = null, row = false, className }: { network: Network; slug: string; token?: string | null; row?: boolean; className?: string }) {
   const [url, setUrl] = useState("");
   const [svg, setSvg] = useState("");
-  const [copied, setCopied] = useState(false);
   useEffect(() => {
     // A token other than ada goes in the link, so it opens with that token picked.
     const u = `${window.location.origin}/${network}/${slug}/deposit${token ? `?token=${encodeURIComponent(token)}` : ""}`;
     setUrl(u);
     void QRCode.toString(u, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#111111", light: "#ffffff" } }).then(setSvg);
   }, [network, slug, token]);
+  const shown = url.replace(/^https?:\/\//, "");
+  if (row)
+    return (
+      <div className={cn("mt-5 flex items-center gap-3 border-t border-hairline pt-4", className)}>
+        <div className="size-[64px] shrink-0 rounded-[8px] border border-hairline bg-white p-1.5" aria-label="QR code of the deposit link" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] text-ink">Deposit link</div>
+          <p className="truncate font-mono text-[11.5px] text-ink-2" title={url}>
+            {shown}
+          </p>
+          <p className="text-[12px] leading-[16px] text-ink-3">Share it, or scan it from a phone wallet.</p>
+        </div>
+        <CopyButton text={url} what="the deposit link" />
+      </div>
+    );
   return (
     <div className={cn("mt-6 border-t border-hairline pt-5", className)}>
       <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-4">
         <div className="size-[88px] rounded-[10px] border border-hairline bg-white p-2" aria-label="QR code of the deposit link" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
         <div className="min-w-0">
           <div className="text-[13px] text-ink">Deposit link</div>
-          <p className="mt-0.5 text-[12.5px] leading-[17px] text-ink-2">
+          <p className="mt-0.5 text-pretty text-[12.5px] leading-[17px] text-ink-2">
             Share it, or scan it from a phone wallet. It opens this box{token ? ` with ${token} picked` : ""}.
           </p>
-          <button
-            onClick={async () => {
-              await navigator.clipboard.writeText(url);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-            className="mt-1 flex min-h-[28px] w-full max-w-full items-center gap-1.5 text-left text-[12.5px] text-blue hover:underline"
-            aria-label="Copy the deposit link"
-          >
-            {copied ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0" />}
-            <span className="truncate font-mono">{url.replace(/^https?:\/\//, "")}</span>
-          </button>
+          <div className="mt-2 flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink-2" title={url}>
+              {shown}
+            </span>
+            <CopyButton text={url} what="the deposit link" />
+          </div>
         </div>
       </div>
     </div>
   );
 }
-

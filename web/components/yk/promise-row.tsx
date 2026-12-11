@@ -2,6 +2,7 @@
 
 import { StatusBar } from "@/components/ui/status-bar";
 import type { StatusBarData } from "@/components/ui/status-bar-utils/status.types";
+import { day } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Tick, VerifyLink } from "./bits";
 
@@ -64,6 +65,10 @@ export function PromiseRow({
         const part = slots.slice(-v.days);
         // The widest strip this row has shows from its breakpoint up; each narrower one only below the next.
         const cls = cn(i > 0 && v.from, !last && shown[i + 1]!.below);
+        // Opened inside this strip: the days before it are faint, and the right end says when it opened.
+        const firstOpen = part.findIndex((x) => x.status !== "before");
+        const opened = firstOpen > 0 ? part[firstOpen]! : null;
+        const openedOn = opened ? (firstOpen === part.length - 1 ? "Opened today" : `Opened ${day(Date.parse(opened.day)).replace(/ /g, "\u00a0")} → today`) : null;
         return (
           <div key={v.days} className={cn("yk-slots mt-3 pl-[30px]", cls)}>
             <StatusBar
@@ -89,9 +94,9 @@ export function PromiseRow({
               )}
             />
             <div className="mt-1.5 flex justify-between font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3">
-              <span>{part.length} days ago</span>
+              <span>{opened ? (firstOpen >= part.length / 4 ? "Before it opened" : "") : `${part.length} days ago`}</span>
               {(verify || verifyHref) && <span className="sm:hidden">{verify ?? <VerifyLink href={verifyHref!} />}</span>}
-              <span className="hidden sm:inline">Today</span>
+              <span className="hidden sm:inline">{openedOn ?? "Today"}</span>
             </div>
           </div>
         );

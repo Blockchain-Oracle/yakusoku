@@ -64,6 +64,8 @@ type Ctx = {
   signOut(): Promise<void>;
   /** `what` names the transaction in a devnet test wallet's ask ("Step 1 of 6 · Prepare · fee ₳ 0.18"). */
   signTx(tx: string, what?: string): Promise<string>;
+  /** What to call the connected wallet in "Confirm in …": its name, or "Kofi's test wallet". */
+  walletName: string | null;
   payer(): Promise<PayerInput>;
 };
 
@@ -292,6 +294,7 @@ export function WalletProvider({ network, session, devnet, children }: { network
       signOut,
       signTx,
       payer,
+      walletName: connected ? (connected.kind === "devnet" ? `${connected.name}'s test wallet` : connected.name) : null,
     }),
     [network, session, connected, status, connectOpen, reason, connect, disconnect, signIn, signOut, signTx, payer],
   );
@@ -342,8 +345,8 @@ function DevnetAsk({ name, what, answer }: { name: string; what?: string; answer
         <h2 id="devnet-ask" className="mt-2 text-[17px] tracking-[-0.015em] text-ink">
           Sign this transaction?
         </h2>
-        {what && <p className="mt-1.5 font-mono text-[12px] text-ink">{what}</p>}
-        <p className="mt-1 text-[13px] leading-[19px] text-ink-2">The page asks {name} to sign. Nothing is sent until you&nbsp;do.</p>
+        {what && <p className="mt-3 rounded-[10px] bg-sunken px-3 py-2.5 text-pretty font-mono text-[12.5px] leading-[18px] text-ink">{what}</p>}
+        <p className="mt-2.5 text-pretty text-[13px] leading-[19px] text-ink-2">The page asks {name} to sign. Nothing is sent until you&nbsp;do.</p>
         <div className="mt-5 grid grid-cols-2 gap-2">
           <Btn variant="quiet" onClick={() => answer(false)}>
             Decline
@@ -433,7 +436,7 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
                 className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-ink text-[14px] text-on-primary transition-opacity hover:opacity-85 disabled:opacity-60"
               >
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" strokeWidth={1.7} />}
-                {busy ? `Confirm in ${w.connected!.name}` : "Sign in"}
+                {busy ? `Confirm in ${w.walletName}` : "Sign in"}
               </button>
               <p className="mt-3 text-center text-[12.5px] text-ink-3">Adding money to an account doesn't need this.</p>
             </div>

@@ -24,6 +24,7 @@ export function TextField({
   maxLength,
   onBlur,
   disabled,
+  invalid = false,
 }: {
   label: string;
   value: string;
@@ -31,6 +32,8 @@ export function TextField({
   placeholder?: string;
   hint?: React.ReactNode;
   error?: string | null;
+  /** Marked as the cause of a refusal said elsewhere (the live check), without a message of its own. */
+  invalid?: boolean;
   mono?: boolean;
   prefix?: React.ReactNode;
   suffix?: React.ReactNode;
@@ -53,9 +56,9 @@ export function TextField({
       </label>
       <div
         className={cn(
-          "flex h-10 items-center rounded-[10px] border bg-paper transition-colors duration-200 focus-within:border-blue",
+          "flex h-10 items-center rounded-[10px] border bg-paper transition-colors duration-200",
           disabled && "bg-sunken text-ink-3",
-          error ? "border-refused" : "border-hairline",
+          error || invalid ? "border-refused focus-within:border-refused" : "border-hairline focus-within:border-blue",
         )}
       >
         {prefix && <span className="pl-3 font-mono text-[13px] text-ink-3">{prefix}</span>}
@@ -76,7 +79,7 @@ export function TextField({
           disabled={disabled}
           spellCheck={false}
           autoComplete="off"
-          aria-invalid={!!error}
+          aria-invalid={!!error || invalid}
           aria-describedby={error ? `${id}-e` : hint ? `${id}-h` : undefined}
           className={cn(
             "h-full min-w-0 flex-1 bg-transparent px-3 text-ink outline-none placeholder:text-ink-faint",
@@ -212,7 +215,7 @@ export function Problem({
       <div className="flex items-start gap-2.5">
         <span className={cn("mt-[6px] size-2 shrink-0 rounded-[2px]", tone === "refused" ? "bg-refused" : "bg-waiting")} />
         <div className="min-w-0 flex-1">
-          <div className={cn("text-[14px] leading-5", tone === "refused" ? "text-refused-text" : "text-waiting-text")}>{title}</div>
+          <div className={cn("text-pretty text-[14px] leading-5", tone === "refused" ? "text-refused-text" : "text-waiting-text")}>{title}</div>
           {children && <div className="mt-1 text-[13.5px] leading-5 text-ink-2">{children}</div>}
           {fix && <div className="mt-3">{fix}</div>}
         </div>

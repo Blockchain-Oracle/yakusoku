@@ -1187,7 +1187,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
     void sign();
   };
   const actionLabel = busy
-    ? `Confirm in ${w.connected?.name ?? "your wallet"}`
+    ? `Confirm in ${w.walletName ?? "your wallet"}`
     : waiting
       ? (
           <>
@@ -1377,7 +1377,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                         </>
                       )}
                       {state === "sent" && "Sent. Waiting for the network…"}
-                      {state === "signing" && `Confirm in ${w.connected?.name ?? "your wallet"}…`}
+                      {state === "signing" && `Confirm in ${w.walletName ?? "your wallet"}…`}
                       {state === "next" && (canSign ? "Ready to sign" : "Waits for the step before")}
                       {state === "refused" && (seedGone ? "Can't be sent: a coin it's built on was spent." : "Refused by the network. Nothing was sent.")}
                       {state === "later" && "Later"}

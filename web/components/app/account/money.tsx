@@ -67,7 +67,7 @@ export function Money({
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className="whitespace-nowrap text-[13.5px] text-ink">{PERIOD(l.interval)}</span>
                 <span className="ml-auto font-mono text-[11.5px] text-ink-3">
-                  resets {l.resetsAt > now ? `in ${duration(l.resetsAt - now)} (${day(l.resetsAt)})` : "now"}
+                  resets {l.resetsAt > now ? `in ${duration(l.resetsAt - now)} (${day(l.resetsAt).replace(/ /g, "\u00a0")})` : "now"}
                 </span>
               </div>
               <DotMeter
@@ -82,8 +82,8 @@ export function Money({
                 <span className="whitespace-nowrap">
                   <span className="text-ink">{moneyShort(l.unit, spent).text}</span> used
                 </span>
-                <span className="ml-auto whitespace-nowrap">
-                  {moneyShort(l.unit, left).text} of the {moneyShort(l.unit, cap).text} limit left
+                <span className="ml-auto text-right">
+                  <span className="whitespace-nowrap">{moneyShort(l.unit, left).text}</span> of the <span className="whitespace-nowrap">{moneyShort(l.unit, cap).text}</span> limit left
                 </span>
               </div>
             </div>

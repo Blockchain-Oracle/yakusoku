@@ -2,8 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProjectMark } from "@/components/app/shell";
 import { ReadBack } from "@/components/app/pay/read-back";
+import { Receipt } from "@/components/app/pay/receipt";
 import { SignPanel } from "@/components/app/pay/sign-panel";
 import { ActionBox } from "@/components/yk/action";
+import { ChevronDown } from "lucide-react";
 import { Chip, Label } from "@/components/yk/bits";
 import { SignInButton } from "@/components/app/ctas";
 import type { Network } from "@/lib/networks";
@@ -39,7 +41,16 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
           {p.state === "collecting" ? `signing · ${p.signed.length} of ${p.signers.length}` : p.state}
         </Chip>
       </div>
-      {!onAccount ? (
+      {!onAccount && p.state === "confirmed" ? (
+        <div className="mt-6 max-w-[560px]">
+          <h1 className="t-display-sm text-balance">
+            {view.name} paid this. <span className="text-ink-2">The chain checked it against every rule on the account&apos;s Proof page.</span>
+          </h1>
+          <div className="mt-8">
+            <Receipt p={p} view={view} network={network} />
+          </div>
+        </div>
+      ) : !onAccount ? (
         <div className="mt-6 max-w-[560px]">
           <h1 className="t-display-sm text-balance">
             A payment from {view.name}. <span className="text-ink-2">Its signers read it back and sign here; who and how much show on the account once it is sent.</span>
@@ -49,9 +60,27 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         </div>
       ) : (
         <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
-          <div className="min-w-0 rounded-[22px] bg-raised p-5 sm:p-7">
-            <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} />
-          </div>
+          {p.state === "confirmed" ? (
+            // Landed: the receipt first; what everyone read back and signed stays one click away.
+            <div className="min-w-0 space-y-6">
+              <div className="rounded-[22px] bg-raised px-4 pb-6 pt-7 sm:px-7">
+                <Receipt p={p} view={view} network={network} />
+              </div>
+              <details className="group rounded-[22px] bg-raised p-5 sm:p-7">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[14px] text-ink">
+                  What everyone read back and signed
+                  <ChevronDown className="size-4 text-ink-3 transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="mt-5">
+                  <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} />
+                </div>
+              </details>
+            </div>
+          ) : (
+            <div className="min-w-0 rounded-[22px] bg-raised p-5 sm:p-7">
+              <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} />
+            </div>
+          )}
           <div className="lg:sticky lg:top-[88px] lg:self-start">
             <ActionBox>
               <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} />

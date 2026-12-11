@@ -112,7 +112,7 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
         </State>
         {isSigner && (
           <Btn full busy={busy} onClick={rebuild}>
-            {busy ? `Confirm in ${w.connected?.name ?? "your wallet"}` : "Build it again"}
+            {busy ? `Confirm in ${w.walletName ?? "your wallet"}` : "Build it again"}
           </Btn>
         )}
         {problem && <Problem title={problem.title}>{problem.message}</Problem>}
@@ -148,7 +148,7 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
             </Problem>
           )}
           <Btn full busy={busy} disabled={wrongWallet} onClick={sign}>
-            {busy ? `Confirm in ${w.connected?.name ?? "your wallet"}` : !w.connected ? "Connect your wallet" : `Sign with ${w.connected.name}`}
+            {busy ? `Confirm in ${w.walletName ?? "your wallet"}` : !w.connected ? "Connect your wallet" : `Sign with ${w.connected.name}`}
           </Btn>
           <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? "Yours is the last signature: it sends the payment." : `${waiting.length - 1} more after you.`}</p>
         </>

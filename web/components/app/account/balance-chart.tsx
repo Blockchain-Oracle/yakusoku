@@ -185,7 +185,12 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
                   <>
                     <span className="whitespace-nowrap">{now$.text} now</span>
                     {usd(unit, endQ!.toString(), adaUsd) && <span className="ml-1.5 text-[12px] text-ink-3">{usd(unit, endQ!.toString(), adaUsd)}</span>}
-                    {moved && <span className="block text-[12px] text-ink-2 sm:ml-1.5 sm:inline">{moved}</span>}
+                    {moved && (
+                      <span className="block text-[12px] text-ink-2 sm:ml-1.5 sm:inline">
+                        <span className="hidden sm:inline">· </span>
+                        {moved}
+                      </span>
+                    )}
                   </>
                 )}
               </div>

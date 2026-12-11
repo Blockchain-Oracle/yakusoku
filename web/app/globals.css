@@ -349,3 +349,41 @@ html.has-bg.duo:not(.dark) .duo-dark.bg-paper\/90 {
 .dark {
   color-scheme: dark;
 }
+
+/* A landed payment's receipt (components/app/pay/receipt.tsx): thermal paper with torn zigzag ends,
+   after aakashmehra/receipt-printer (21st.dev). Edge shading as the paper curls; feeds out of its slot. */
+.receipt-sheet {
+  filter: drop-shadow(0 10px 16px rgb(40 35 25 / 0.2));
+}
+.receipt-paper {
+  --zz: 12px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--sheet) 93%, var(--ink)) 0%,
+    var(--sheet) 6%,
+    var(--sheet) 94%,
+    color-mix(in oklab, var(--sheet) 94%, var(--ink)) 100%
+  );
+  -webkit-mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--zz) 51% repeat-x,
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--zz) 51% repeat-x;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--zz) 51% repeat-x,
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--zz) 51% repeat-x;
+}
+.receipt-print {
+  animation: receipt-feed 2.4s cubic-bezier(0.35, 0.6, 0.3, 1) both;
+}
+@keyframes receipt-feed {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .receipt-print {
+    animation: none;
+  }
+}

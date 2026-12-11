@@ -1,7 +1,7 @@
 import { ArrowRight } from "lucide-react";
-import { BackdropCover } from "@/components/backdrop";
 import Link from "next/link";
 import { CheckBox } from "@/components/app/account/check-box";
+import { CoverLayout } from "@/components/app/account/cover-layout";
 import { DepositBox } from "@/components/app/account/deposit-box";
 import { Money } from "@/components/app/account/money";
 import { ActivityList } from "@/components/app/account/activity-list";
@@ -13,7 +13,7 @@ import { SignatureDots } from "@/components/yk/decision";
 import { Named, peopleOf } from "@/components/yk/named";
 import { PromiseRow } from "@/components/yk/promise-row";
 import { balanceSeries } from "@/lib/balance";
-import { day, duration, money, moneyShort } from "@/lib/format";
+import { day, duration, listWords, money, moneyShort } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import { headline, rulesOf } from "@/lib/rules";
 import { needsYou } from "@/lib/server/home";
@@ -65,119 +65,116 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
   const mine = viewer && (role === "signer" || role === "overseer") ? (await needsYou(network, viewer.keyHash)).filter((x) => x.project === project) : [];
   const people = peopleOf(view, base);
   const purpose = (ctx.row.setup as { purpose?: string } | null)?.purpose;
+  const balances = Object.fromEntries(view.balances.map((b) => [b.unit, b.quantity]));
   const paidTo: Record<string, { unit: string; quantity: string }[]> = {};
   for (const h of history) for (const p of h.paid) (paidTo[p.address] ??= []).push({ unit: p.unit, quantity: p.quantity });
 
   return (
-    <>
-      <BackdropCover className="border-b border-hairline bg-project-tint">
-        <div className="mx-auto grid w-full max-w-[1264px] grid-cols-1 gap-8 px-4 pb-10 pt-10 sm:px-8 sm:pt-14 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pb-14">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <ProjectMark name={view.name} color={view.color} size={44} />
-              <div className="min-w-0 text-[19px] leading-6 tracking-[-0.02em] text-ink">{view.name}</div>
-              <div className="flex flex-wrap gap-1.5 sm:ml-4">
-                <Chip pill>
-                  {NETWORK[network].label}
-                </Chip>
-                <Chip>
-                  {view.threshold} of {view.members.length} sign
-                </Chip>
-                <Chip>Since {day(opened)}</Chip>
-                {view.paused && <Chip tone="waiting">Paused</Chip>}
-              </div>
+    <CoverLayout
+      hang={empty}
+      head={
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <ProjectMark name={view.name} color={view.color} size={44} />
+            <div className="min-w-0 text-[19px] leading-6 tracking-[-0.02em] text-ink">{view.name}</div>
+            <div className="flex flex-wrap gap-1.5 sm:ml-4">
+              <Chip pill>
+                {NETWORK[network].label}
+              </Chip>
+              <Chip>
+                {view.threshold} of {view.members.length} sign
+              </Chip>
+              <Chip>Since {day(opened)}</Chip>
+              {view.paused && <Chip tone="waiting">Paused</Chip>}
             </div>
-            <h1 className="t-display-md mt-8 max-w-[15em] text-balance sm:mt-12">
-              {empty ? `${view.name} has only its opening deposit.` : <Named text={words.sentence} people={people} />}{" "}
-              <span className="text-ink-2">{empty ? "Add money, then pay the people it lists." : <Named text={words.consequence} people={people} />}</span>
-            </h1>
           </div>
-          <div className="lg:self-end">
-            <ActionBox>
-              {empty ? (
-                <>
-                  <DepositBox
-                    network={network}
-                    slug={project}
-                    name={view.name}
-                    units={units}
-                    adaUsd={adaUsd}
-                    kicker="Step 1 of 2 · Add money"
-                    lead={`It holds only its ${moneyShort("lovelace", ada).text} opening deposit. Waiting for the first deposit.`}
-                  />
-                  {role === "signer" && (
-                    <p className="mt-5 border-t border-hairline pt-4 text-[13px] leading-[19px] text-ink-2">
-                      Step 2:{" "}
-                      <Link href={`${base}/pay?new=1`} className="text-blue hover:underline">
-                        draft its first payment
-                      </Link>{" "}
-                      once money is in.
-                    </p>
-                  )}
-                </>
-              ) : role === "signer" || role === "overseer" ? (
-                <NeedsYouBox base={base} network={network} role={role} needs={mine} />
-              ) : (
-                <CheckBox name={view.name} payees={view.payees} paidTo={paidTo} depositHref={`${base}/deposit`} />
+          <h1 className="t-display-md mt-8 max-w-[15em] text-balance sm:mt-12">
+            {empty ? `${view.name} has only its opening deposit.` : <Named text={words.sentence} people={people} />}{" "}
+            <span className="text-ink-2">{empty ? "Add money, then pay the people it lists." : <Named text={words.consequence} people={people} />}</span>
+          </h1>
+        </>
+      }
+      lead={purpose ? <p className="max-w-[36em] text-pretty text-[15px] leading-[22px] text-ink-2">{purpose}</p> : undefined}
+      box={
+        <ActionBox>
+          {empty ? (
+            <>
+              <DepositBox
+                network={network}
+                slug={project}
+                name={view.name}
+                units={units}
+                adaUsd={adaUsd}
+                balances={balances}
+                kicker="Step 1 of 2 · Add money"
+                waiting={`Waiting for the first deposit · it holds only its ${moneyShort("lovelace", ada).text} opening deposit`}
+                qr="row"
+              />
+              {role === "signer" && (
+                <p className="mt-4 text-pretty text-[13px] leading-[19px] text-ink-2">
+                  Step 2:{" "}
+                  <Link href={`${base}/pay?new=1`} className="text-blue hover:underline">
+                    draft its first payment
+                  </Link>{" "}
+                  once money is in.
+                </p>
               )}
-            </ActionBox>
+            </>
+          ) : role === "signer" || role === "overseer" ? (
+            <NeedsYouBox base={base} network={network} role={role} needs={mine} />
+          ) : (
+            <CheckBox name={view.name} payees={view.payees} paidTo={paidTo} depositHref={`${base}/deposit`} />
+          )}
+        </ActionBox>
+      }
+      aside={<Money view={view} adaUsd={adaUsd} base={base} history={history} chart={{ series: balanceSeries(view.balances, history, opened), opened }} />}
+    >
+      <div className="space-y-14">
+        <section aria-labelledby="promises">
+          <div className="mb-3 flex items-end justify-between gap-4">
+            <div>
+              <Label>Promises</Label>
+              <h2 id="promises" className="t-headline mt-2">
+                {rules.length} promises.{" "}
+                <span className="whitespace-nowrap text-ink-2">
+                  {refusals.length ? `All held; ${refusals.length} ${refusals.length === 1 ? "attempt" : "attempts"} refused.` : "All kept."}
+                </span>
+              </h2>
+            </div>
+            <Link href={`${base}/proof`} className="mb-1 flex shrink-0 items-center gap-1 text-[13.5px] text-blue hover:underline">
+              {rules.length > 4 ? `All ${rules.length} on Proof` : "All proof"} <ArrowRight className="size-3.5" />
+            </Link>
           </div>
-        </div>
-      </BackdropCover>
+          <div className="divide-y divide-hairline rounded-lg bg-raised px-5 sm:px-6">
+            {rules.slice(0, 4).map((r) => (
+              <PromiseRow
+                key={r.id}
+                text={<Named text={r.text} people={people} />}
+                now={r.now}
+                slots={slotsFor(r.kind, opened, history, refusals)}
+                verifyHref={`${base}/proof#${r.id}`}
+                compact
+              />
+            ))}
+          </div>
+        </section>
 
-      <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pt-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-14">
-        <aside className="space-y-6 lg:sticky lg:top-[128px] lg:order-last lg:self-start">
-          <Money view={view} adaUsd={adaUsd} base={base} history={history} chart={{ series: balanceSeries(view.balances, history, opened), opened }} />
-        </aside>
-
-        <div className="min-w-0 space-y-14">
-          {purpose && <p className="max-w-[36em] text-[15px] leading-[22px] text-ink-2">{purpose}</p>}
-          <section aria-labelledby="promises">
-            <div className="mb-3 flex items-end justify-between gap-4">
-              <div>
-                <Label>Promises</Label>
-                <h2 id="promises" className="t-headline mt-2">
-                  {rules.length} promises.{" "}
-                  <span className="whitespace-nowrap text-ink-2">
-                    {refusals.length ? `All held; ${refusals.length} ${refusals.length === 1 ? "attempt" : "attempts"} refused.` : "All kept."}
-                  </span>
-                </h2>
-              </div>
-              <Link href={`${base}/proof`} className="mb-1 flex shrink-0 items-center gap-1 text-[13.5px] text-blue hover:underline">
-                {rules.length > 4 ? `All ${rules.length} on Proof` : "All proof"} <ArrowRight className="size-3.5" />
-              </Link>
+        <section aria-labelledby="latest">
+          <div className="mb-4 flex items-end justify-between">
+            <div>
+              <Label>Activity</Label>
+              <h2 id="latest" className="t-headline mt-2">
+                Latest.
+              </h2>
             </div>
-            <div className="divide-y divide-hairline rounded-lg bg-raised px-5 sm:px-6">
-              {rules.slice(0, 4).map((r) => (
-                <PromiseRow
-                  key={r.id}
-                  text={<Named text={r.text} people={people} />}
-                  now={r.now}
-                  slots={slotsFor(r.kind, opened, history, refusals)}
-                  verifyHref={`${base}/proof#${r.id}`}
-                  compact
-                />
-              ))}
-            </div>
-          </section>
-
-          <section aria-labelledby="latest">
-            <div className="mb-4 flex items-end justify-between">
-              <div>
-                <Label>Activity</Label>
-                <h2 id="latest" className="t-headline mt-2">
-                  Latest.
-                </h2>
-              </div>
-              <Link href={`${base}/activity`} className="mb-1 text-[13.5px] text-blue hover:underline">
-                All activity
-              </Link>
-            </div>
-            <ActivityList items={history.slice(0, 6)} network={network} view={view} />
-          </section>
-        </div>
-      </main>
-    </>
+            <Link href={`${base}/activity`} className="mb-1 text-[13.5px] text-blue hover:underline">
+              All activity
+            </Link>
+          </div>
+          <ActivityList items={history.slice(0, 6)} network={network} view={view} />
+        </section>
+      </div>
+    </CoverLayout>
   );
 }
 
@@ -192,6 +189,7 @@ function NeedsYouBox({
   role: "signer" | "overseer";
   needs: Awaited<ReturnType<typeof needsYou>>;
 }) {
+  const first = needs[0];
   return (
     <>
       <div className="flex items-center justify-between">
@@ -202,10 +200,11 @@ function NeedsYouBox({
         <Link key={n.id} href={`/${network}/sign/${n.id}`} className="group mt-4 block rounded-[14px] bg-raised p-4 transition-colors hover:bg-paper">
           <div className="flex items-center gap-2">
             <Chip tone="waiting">{n.validUntil > Date.now() ? `Closes in ${duration(n.validUntil - Date.now())}` : "Closing"}</Chip>
+            <span className="font-mono text-[11px] text-ink-3">Payment {n.number}</span>
             <ArrowRight className="ml-auto size-3.5 text-ink-3 transition-transform group-hover:translate-x-0.5" />
           </div>
           <div className="mt-2 text-[16px] leading-[22px] tracking-[-0.01em] text-ink">
-            Pay {n.payouts.map((p) => `${p.label}\u00a0${money(p.unit, p.amount).text}`).join(", ")}
+            Pay {n.payouts.map((p) => `${p.label} ${money(p.unit, p.amount).text}`).join(", ")}
           </div>
           {(n.reason || n.caps.length > 0) && (
             <p className="mt-1 text-[13px] leading-[19px] text-ink-2">
@@ -214,8 +213,9 @@ function NeedsYouBox({
           )}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <SignatureDots have={n.signed} need={n.needed} of={n.needed} />
-            <span className="font-mono text-[11px] text-ink-3">
-              {n.signed} of {n.needed} signed{n.signedBy.length ? ` · ${n.signedBy.map((x) => x.label).join(", ")}` : ""}
+            <span className="text-[13px] text-ink-2">
+              {n.signedBy.length ? `${listWords(n.signedBy.map((x) => x.label), "and")} signed · ` : ""}
+              <span className="text-blue">waits for you</span>
             </span>
           </div>
         </Link>
@@ -225,15 +225,29 @@ function NeedsYouBox({
           No payment is waiting for your signature.
         </p>
       )}
-      <div className="mt-5 flex gap-2 border-t border-hairline pt-4">
-        {role === "signer" && (
-          <Link href={`${base}/pay?new=1`} className="inline-flex h-10 flex-1 items-center justify-center rounded-[10px] bg-ink px-3 text-[14px] text-on-primary hover:opacity-85">
-            New payment
+      <div className="mt-5 grid gap-2 border-t border-hairline pt-4">
+        {first && (
+          <Link href={`/${network}/sign/${first.id}`} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-ink px-3 text-[14px] text-on-primary hover:opacity-85">
+            Review and sign{needs.length > 1 ? ` payment ${first.number}` : ""} <ArrowRight className="size-3.5" />
           </Link>
         )}
-        <Link href={`${base}/deposit`} className="inline-flex h-10 flex-1 items-center justify-center rounded-[10px] border border-hairline bg-raised px-3 text-[14px] text-ink hover:bg-sheet">
-          Add money
-        </Link>
+        <div className="flex gap-2">
+          {role === "signer" && (
+            <Link
+              href={`${base}/pay?new=1`}
+              className={
+                first
+                  ? "inline-flex h-10 flex-1 items-center justify-center rounded-[10px] border border-hairline bg-raised px-3 text-[14px] text-ink hover:bg-sheet"
+                  : "inline-flex h-10 flex-1 items-center justify-center rounded-[10px] bg-ink px-3 text-[14px] text-on-primary hover:opacity-85"
+              }
+            >
+              New payment
+            </Link>
+          )}
+          <Link href={`${base}/deposit`} className="inline-flex h-10 flex-1 items-center justify-center rounded-[10px] border border-hairline bg-raised px-3 text-[14px] text-ink hover:bg-sheet">
+            Add money
+          </Link>
+        </div>
       </div>
     </>
   );
