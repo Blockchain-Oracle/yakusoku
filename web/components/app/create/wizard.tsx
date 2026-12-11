@@ -1312,7 +1312,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
           <ol className="mt-8 space-y-2">
             {steps.map((s, i) => {
               const words = OPENING_STEP[s.name] ?? { title: s.name, line: "" };
-              const state = s.landedAt ? "done" : s.sentAt ? "sent" : i === nextIndex ? (busy === s.name ? "signing" : mustRebuild ? "refused" : "next") : "later";
+              const state = s.landedAt ? "done" : s.sentAt ? "sent" : i === nextIndex ? (busy === s.name ? "signing" : mustRebuild || seedGone ? "refused" : "next") : "later";
               return (
                 <li key={s.name} className={cn("flex items-start gap-4 rounded-[14px] p-4", state === "next" || state === "signing" || state === "sent" || state === "refused" ? "bg-sheet shadow-[var(--shadow-float)]" : "bg-raised")}>
                   <span
@@ -1352,7 +1352,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                       {state === "sent" && "Sent. Waiting for the network…"}
                       {state === "signing" && `Confirm in ${w.connected?.name ?? "your wallet"}…`}
                       {state === "next" && (canSign ? "Ready to sign" : "Waits for the step before")}
-                      {state === "refused" && "Refused by the network. Nothing was sent."}
+                      {state === "refused" && (seedGone ? "Can't be sent: a coin it's built on was spent." : "Refused by the network. Nothing was sent.")}
                       {state === "later" && "Later"}
                     </p>
                   </div>
@@ -1443,12 +1443,14 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                   </Btn>
                 )}
                 <p className="mt-2 text-center text-[12px] leading-[17px] text-ink-3">
-                  {sentAny
+                  {seedGone
+                    ? "Your answers are kept; the new opening asks your wallet for each step again."
+                    : sentAny
                     ? `Close this tab any time: it picks up at step ${Math.min(nextIndex + 1, steps.length)}.`
                     : auto
                       ? "Each next step asks your wallet as soon as the one before lands."
                       : "Your wallet asks once per step."}
-                  {opening.validUntil
+                  {opening.validUntil && !seedGone
                     ? ` Signable until ${day(opening.validUntil).replace(" ", "\u00a0")}, ${new Date(opening.validUntil).toISOString().slice(11, 16)}\u00a0UTC${opening.validUntil > Date.now() ? ` (in ${duration(opening.validUntil - Date.now())})` : ""}.`
                     : ""}
                 </p>
