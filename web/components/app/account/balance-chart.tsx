@@ -91,16 +91,16 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
   const units = useMemo(() => Object.keys(series).filter((u) => series[u]!.some((p) => p.q !== "0")), [series]);
   const [unit, setUnit] = useState(units[0] ?? "lovelace");
   // A young account reads better whole: hours or days since it opened, not a month of nothing.
-  const [range, setRange] = useState<Range>("1M");
+  // Decided at first render on both sides (an account is either under 30 days old or not), so the
+  // server's first paint already names the right span.
+  const [range, setRange] = useState<Range>(() => (Date.now() - opened < 30 * DAY ? "All" : "1M"));
   const [width, setWidth] = useState(0);
   const [now, setNow] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const t = Date.now();
-    setNow(t);
-    if (t - opened < 30 * DAY) setRange("All");
+    setNow(Date.now());
     const el = box.current;
     if (!el) return;
     const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e!.contentRect.width)));
@@ -241,7 +241,7 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <span className="text-[12px] leading-4 text-ink-3">
-          {perDot ? `One dot is ${perDot.text}; one column, ${GRAIN_WORD[first?.grain ?? "day"]}.` : "No money in it yet."}
+          {!now ? "\u00a0" : perDot ? `One dot is ${perDot.text}; one column, ${GRAIN_WORD[first?.grain ?? "day"]}.` : "No money in it yet."}
         </span>
         <div role="radiogroup" aria-label="Range" className="flex gap-0.5">
           {(["1W", "1M", "3M", "1Y", "All"] as Range[]).map((r) => (
