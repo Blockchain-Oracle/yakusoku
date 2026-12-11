@@ -15,7 +15,7 @@ import { rulesOf } from "@/lib/rules";
 import { getChain } from "@/lib/server/chain";
 import type { HistoryItem } from "@/lib/server/history";
 import { adaPrice } from "@/lib/server/prices";
-import { projectContext, projectHistory, refusalsOf, slotsFor } from "@/lib/server/project";
+import { projectContext, projectHistoryRead, refusalsOf, slotsFor } from "@/lib/server/project";
 
 export const metadata = { title: "Proof" };
 
@@ -59,8 +59,8 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
   if (ctx.kind !== "open") return null;
   const { view } = ctx;
   const people = peopleOf(view, `/${network}/${project}`);
-  const [history, refusals, price, tip] = await Promise.all([
-    projectHistory(view),
+  const [{ items: history, failed: unread }, refusals, price, tip] = await Promise.all([
+    projectHistoryRead(view),
     refusalsOf(network, project),
     adaPrice(network).catch(() => null),
     getChain(network)
@@ -114,14 +114,16 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
 
       <div
         role="status"
-        className={`mt-8 flex flex-wrap items-start gap-3 rounded-lg p-4 sm:flex-nowrap sm:items-center sm:p-5 ${lastRefused ? "bg-[color-mix(in_oklab,var(--refused)_12%,var(--raised))]" : "bg-[color-mix(in_oklab,var(--kept)_14%,var(--raised))]"}`}
+        className={`mt-8 flex flex-wrap items-start gap-3 rounded-lg p-4 sm:flex-nowrap sm:items-center sm:p-5 ${lastRefused ? "bg-[color-mix(in_oklab,var(--refused)_12%,var(--raised))]" : unread ? "bg-[color-mix(in_oklab,var(--waiting)_14%,var(--raised))]" : "bg-[color-mix(in_oklab,var(--kept)_14%,var(--raised))]"}`}
       >
-        <Tick tone={lastRefused ? "refused" : "kept"} className="mt-0.5 sm:mt-0" />
+        <Tick tone={lastRefused ? "refused" : unread ? "waiting" : "kept"} className="mt-0.5 sm:mt-0" />
         <div className="min-w-0 flex-1">
           <p className="text-[15px] leading-[21px] text-ink">
             {lastRefused
               ? `${relative(lastRefused.at).replace(/^in /, "")}: an attempt was refused before anyone signed (${lastRefused.label}). Nothing left.`
-              : paidCount
+              : unread
+                ? `Its movements couldn't be read from ${NETWORK[network].label} just now, so this page can't show how they went. The rules below bind every transaction either way; reload to read them again.`
+                : paidCount
                 ? paidCount === 1 ? "Its one payment matched every rule." : `All ${paidCount} of its payments matched every rule.`
                 : "Nothing has left yet. Every payment will be checked against these rules by the chain itself."}
           </p>
@@ -139,7 +141,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
           </h2>
           <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">{rowsDiffer ? "Last 90 days" : `Open ${days === 1 ? "1 day" : `${days} days`}`}</span>
         </div>
-        {!rowsDiffer && (
+        {!rowsDiffer && !unread && (
           <div className="border-b border-hairline">
             <PromiseRow
               id="every-day"
@@ -253,9 +255,13 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
           <h2 id="checked" className="text-[21px] tracking-[-0.02em]">
             Every movement, checked
           </h2>
-          <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">{moves.length + refusals.length}</span>
+          <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">{unread ? "—" : moves.length + refusals.length}</span>
         </div>
-        {moves.length + refusals.length === 0 ? (
+        {unread ? (
+          <p role="status" className="py-6 text-[14px] text-ink">
+            Couldn&apos;t read the movements from {NETWORK[network].label} just now. <span className="text-ink-2">Reload to read them again.</span>
+          </p>
+        ) : moves.length + refusals.length === 0 ? (
           <p className="py-6 text-[14px] text-ink-3">Nothing has moved yet.</p>
         ) : (
           <ol className="divide-y divide-hairline">

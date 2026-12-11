@@ -13,6 +13,7 @@ import { loadProject, projectRow, roleOf, type AccountView, type ProjectRow } fr
 import { viewer, type Viewer } from "./auth";
 import { availability } from "./chain";
 import { accountHistory, type HistoryItem } from "./history";
+import { log } from "./log";
 
 export type Role = "signer" | "overseer" | "payee" | null;
 
@@ -52,7 +53,23 @@ export const projectContext = cache(async (networkParam: string, slug: string): 
   }
 });
 
-export const projectHistory = cache(async (view: AccountView): Promise<HistoryItem[]> => accountHistory(view).catch(() => []));
+/**
+ * The account's history from the chain, saying whether the read failed: on a page that proves or
+ * exports something, a failed read must never pass for an empty history.
+ */
+export const projectHistoryRead = cache(
+  async (view: AccountView): Promise<{ items: HistoryItem[]; failed: boolean }> =>
+    accountHistory(view).then(
+      (items) => ({ items, failed: false }),
+      (e: unknown) => {
+        log.warn(`[history] ${view.slug}: ${e instanceof Error ? e.message : String(e)}`);
+        return { items: [], failed: true };
+      },
+    ),
+);
+
+/** The same for pages that use it only as background (a chart, a badge, a count): empty when unread. */
+export const projectHistory = cache(async (view: AccountView): Promise<HistoryItem[]> => (await projectHistoryRead(view)).items);
 
 /** Refusals the app caught before signing, by day, with the rule kind each broke. */
 export async function refusalsOf(network: Network, slug: string): Promise<{ at: number; label: string; message: string }[]> {
