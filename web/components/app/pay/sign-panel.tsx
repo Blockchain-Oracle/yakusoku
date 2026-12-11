@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { draftPaymentAction, sendPaymentAction, signPaymentAction } from "@/lib/actions";
 import { decodeAddress } from "@/lib/address";
-import { moment } from "@/lib/format";
+import { moment, moneyShort } from "@/lib/format";
 import { condition } from "@/lib/graph/conditions";
 import { explorerTx, type Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
@@ -36,7 +36,8 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
     if (!w.connected) return w.openConnect("Connect the wallet you signed in with. It signs this payment.");
     setBusy(true);
     try {
-      const witnesses = await w.signTx(p.tx);
+      const total = p.payouts.map((x) => `${moneyShort(x.unit, x.amount).text} to ${x.label}`).join(", ");
+      const witnesses = await w.signTx(p.tx, `Payment ${p.number} · ${total} · fee ${moneyShort("lovelace", p.fee).text}`);
       const r = await signPaymentAction(network, p.id, witnesses);
       if (!r.ok) setProblem({ title: "Your signature wasn't added", message: r.error });
       router.refresh();
@@ -103,8 +104,11 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
     const isSigner = !!you && view.members.some((m) => m.key === you);
     return (
       <div className="space-y-3">
-        <State tone="refused" title={p.state === "expired" ? `The signing window closed ${moment(p.validUntil)}.` : p.state === "stale" ? "Something it spends changed first." : "The network refused it."}>
-          {p.error ?? "Nothing was sent."} {isSigner ? "Build it again with the same payees, amounts and reason; everyone signs again." : "A signer can build it again with the same payees and amounts."}
+        <State
+          tone={p.state === "failed" ? "refused" : "ink"}
+          title={p.state === "expired" ? `The signing window closed ${moment(p.validUntil)}. Nothing was sent.` : p.state === "stale" ? "Something it spends changed first. Nothing was sent." : "The network refused it."}
+        >
+          {p.state === "failed" ? (p.error ?? "Nothing was sent.") : ""} {isSigner ? "Build it again with the same payees, amounts and reason; everyone signs again." : "A signer can build it again with the same payees and amounts."}
         </State>
         {isSigner && (
           <Btn full busy={busy} onClick={rebuild}>
@@ -144,7 +148,7 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
             </Problem>
           )}
           <Btn full busy={busy} disabled={wrongWallet} onClick={sign}>
-            {busy ? `Confirm in ${w.connected?.name ?? "your wallet"}` : !w.connected ? "Connect your wallet" : `Sign in ${w.connected.name}`}
+            {busy ? `Confirm in ${w.connected?.name ?? "your wallet"}` : !w.connected ? "Connect your wallet" : `Sign with ${w.connected.name}`}
           </Btn>
           <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? "Yours is the last signature: it sends the payment." : `${waiting.length - 1} more after you.`}</p>
         </>

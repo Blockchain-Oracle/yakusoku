@@ -8,9 +8,9 @@
 
 import { Check, ChevronDown } from "lucide-react";
 import { useMemo } from "react";
-import { Identicon, Tick } from "@/components/yk/bits";
+import { Identicon } from "@/components/yk/bits";
 import { shortAddress } from "@/lib/address";
-import { day, duration, moment, money, tokenOf, usd } from "@/lib/format";
+import { day, duration, moment, money, shortHash, tokenOf, usd } from "@/lib/format";
 import { rulesOf } from "@/lib/rules";
 import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView } from "@/lib/server/payments";
@@ -55,7 +55,7 @@ export function ReadBack({
   you,
   className,
 }: {
-  p: Pick<PaymentView, "tx" | "txHash" | "payouts" | "reason" | "link" | "signers" | "signed" | "validUntil" | "fee"> & { state?: string };
+  p: Pick<PaymentView, "tx" | "txHash" | "payouts" | "reason" | "link" | "signers" | "signed" | "validUntil" | "fee"> & { state?: string; number?: number };
   view: AccountView;
   adaUsd: number | null;
   you?: string | null;
@@ -71,135 +71,148 @@ export function ReadBack({
   const left = p.validUntil - Date.now();
 
   return (
-    <div className={cn("space-y-5", className)}>
-      <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
-        Pay {p.payouts.map((x, i) => (
-          <span key={i}>
-            {i > 0 && (i === p.payouts.length - 1 ? " and " : ", ")}
-            <span className="whitespace-nowrap">{money(x.unit, x.amount).text}</span> to {x.label}
-          </span>
-        ))}{" "}
-        from {view.name}.
-        {p.reason && <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">“{p.reason}”</span>}
-      </p>
+    // A payslip: typeset on sheet paper, no radius, a ruled top edge (DESIGN, Place objects: Pay).
+    <article className={cn("border border-hairline bg-sheet", className)} aria-label={`Payslip${p.number !== undefined ? ` for payment ${p.number}` : ""}`}>
+      <header className="flex items-center justify-between gap-3 border-b-[3px] border-double border-ink/70 px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-3 sm:px-5">
+        <span className="min-w-0 truncate">Payslip · {view.name}</span>
+        {p.number !== undefined && <span className="shrink-0">Payment {p.number}</span>}
+      </header>
+      <div className="space-y-5 px-4 py-4 sm:px-5 sm:py-5">
+        <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
+          Pay {p.payouts.map((x, i) => (
+            <span key={i}>
+              {i > 0 && (i === p.payouts.length - 1 ? " and " : ", ")}
+              <span className="whitespace-nowrap">{money(x.unit, x.amount).text}</span> to {x.label}
+            </span>
+          ))}{" "}
+          from {view.name}.
+          {p.reason && <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">“{p.reason}”</span>}
+        </p>
 
-      {d?.mismatch && (
-        <div role="alert" className="rounded-[12px] bg-refused/10 p-3.5 text-[13.5px] leading-5 text-refused-text">
-          <strong className="font-medium">Don&apos;t sign this.</strong> {d.mismatch}
-        </div>
-      )}
-      {d && d.strays.length > 0 && !d.mismatch && (
-        <div className="rounded-[12px] bg-waiting/10 p-3.5 text-[13px] leading-5 text-waiting-text">
-          It also returns {d.strays.map((o) => money("lovelace", o.value.lovelace).text).join(", ")} of change to {d.strays.map((o) => shortAddress(o.address)).join(", ")}: the wallet that put up the
-          collateral and network deposit.
-        </div>
-      )}
+        {d?.mismatch && (
+          <div role="alert" className="rounded-[12px] bg-refused/10 p-3.5 text-[13.5px] leading-5 text-refused-text">
+            <strong className="font-medium">Don&apos;t sign this.</strong> {d.mismatch}
+          </div>
+        )}
+        {d && d.strays.length > 0 && !d.mismatch && (
+          <div className="rounded-[12px] bg-waiting/10 p-3.5 text-[13px] leading-5 text-waiting-text">
+            It also returns {d.strays.map((o) => money("lovelace", o.value.lovelace).text).join(", ")} of change to {d.strays.map((o) => shortAddress(o.address)).join(", ")}: the wallet that put up the
+            collateral and network deposit.
+          </div>
+        )}
 
-      <Section title={`${view.name}, before and after`}>
-        {units.map((u) => {
-          const before = BigInt(view.balances.find((b) => b.unit === u)?.quantity ?? "0");
-          const after = d?.after.get(u) ?? before - (out.get(u) ?? 0n);
-          if (before === 0n && after === 0n) return null;
-          return <Row key={u} label={tokenOf(u).name.charAt(0).toUpperCase() + tokenOf(u).name.slice(1)} before={money(u, before).text} after={money(u, after).text} note={usd(u, after, adaUsd)} />;
-        })}
-        {view.limits
-          .filter((l) => l.cap !== null && out.has(l.unit))
-          .map((l) => {
-            const spent = BigInt(l.spent);
-            const next = spent + (out.get(l.unit) ?? 0n);
-            return (
-              <Row
-                key={`cap-${l.unit}`}
-                label="This period"
-                before={`${money(l.unit, spent).text} used`}
-                after={`${money(l.unit, next).text} of ${money(l.unit, l.cap!).text}`}
-                note={`resets ${day(l.resetsAt)}`}
-              />
-            );
+        <Section title={`${view.name}, before and after`}>
+          {units.map((u) => {
+            const before = BigInt(view.balances.find((b) => b.unit === u)?.quantity ?? "0");
+            const after = d?.after.get(u) ?? before - (out.get(u) ?? 0n);
+            if (before === 0n && after === 0n) return null;
+            return <Row key={u} label={tokenOf(u).name.charAt(0).toUpperCase() + tokenOf(u).name.slice(1)} before={money(u, before).text} after={money(u, after).text} note={usd(u, after, adaUsd)} />;
           })}
-        <Row label="Network fee" after={money("lovelace", fee).text} note={`paid by ${view.name} · cap ${money("lovelace", view.maxFee).text}`} />
-      </Section>
+          {view.limits
+            .filter((l) => l.cap !== null && out.has(l.unit))
+            .map((l) => {
+              const spent = BigInt(l.spent);
+              // The fee counts against the ada limit like the payment itself (the chain's rule counts it).
+              const next = spent + (out.get(l.unit) ?? 0n) + (l.unit === "lovelace" ? fee : 0n);
+              return (
+                <Row
+                  key={`cap-${l.unit}`}
+                  label="This period"
+                  before={`${money(l.unit, spent).text} used`}
+                  after={`${money(l.unit, next).text} of ${money(l.unit, l.cap!).text}`}
+                  note={`${l.unit === "lovelace" ? "fee included · " : ""}resets ${day(l.resetsAt)}`}
+                />
+              );
+            })}
+          <Row label="Network fee" after={money("lovelace", fee).text} note={`paid by ${view.name} · cap ${money("lovelace", view.maxFee).text}`} />
+        </Section>
 
-      <Section title={`All ${rules.length} rules pass`} tone="kept">
-        <ul className="space-y-1.5">
-          {rules.map((r) => (
-            <li key={r.id} className="flex items-start gap-2 text-[13px] leading-[18px] text-ink-2">
-              <Tick className="mt-[1px] size-3.5 shrink-0" />
-              {r.text}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2.5 text-[12px] leading-[17px] text-ink-3">The network ran the account&apos;s scripts on these exact bytes when they were built. It will run them again when it is sent.</p>
-      </Section>
-
-      <Section title={`Who signs · ${p.signed.length} of ${p.signers.length}`}>
-        <ul className="space-y-2">
-          {p.signers.map((k) => {
-            const done = p.signed.includes(k);
-            const member = view.members.find((m) => m.key === k) ?? view.overseers.find((m) => m.key === k);
-            return (
-              <li key={k} className="flex items-center gap-2.5 text-[13.5px]">
-                <Identicon seed={member?.address ?? k} size={16} you={k === you} />
-                <span className={cn("text-ink", k === you && "text-blue")}>
-                  {nameOf(k)}
-                  {k === you && " (you)"}
-                </span>
-                {view.overseers.some((o) => o.key === k) && <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3">overseer</span>}
-                <span className={cn("ml-auto flex items-center gap-1 font-mono text-[11.5px]", done ? "text-kept-text" : "text-waiting-text")}>
-                  {done ? <Check className="size-3.5" /> : <span className="size-1.5 rounded-[1px] bg-waiting" />}
-                  {done ? "signed" : "waiting"}
-                </span>
+        <Section title={`All ${rules.length} rules pass`} tone="kept">
+          <ul className="space-y-1.5">
+            {rules.map((r) => (
+              <li key={r.id} className="flex items-start gap-2 text-[13px] leading-[18px] text-ink-2">
+                {/* A statement, not a control: a plain tick, no box. */}
+                <Check className="mt-[2px] size-3.5 shrink-0 text-kept-text" strokeWidth={2.25} aria-hidden />
+                {r.text}
               </li>
-            );
-          })}
-        </ul>
-        {(!p.state || p.state === "collecting") && <p className="mt-2.5 text-[12px] leading-[17px] text-ink-3">
-          {left > 0 ? `Sign by ${moment(p.validUntil)} (${duration(left)} left). After that it can be rebuilt with the same payees.` : `The signing window closed ${moment(p.validUntil)}.`}
-        </p>}
-      </Section>
+            ))}
+          </ul>
+          <p className="mt-2.5 text-[12px] leading-[17px] text-ink-3">The network ran the account&apos;s scripts on these exact bytes when they were built. It will run them again when it is sent.</p>
+        </Section>
 
-      <details className="group rounded-[12px] border border-hairline">
-        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[13px] text-ink-2 hover:text-ink">
-          Details: what the wallet will sign
-          <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
-        </summary>
-        <div className="space-y-4 border-t border-hairline px-4 py-3.5 text-[12.5px]">
-          {d?.tx && (
-            <div>
-              <div className="t-label mb-1.5">Outputs, decoded from the bytes</div>
-              <ul className="space-y-1.5">
-                {d.tx.outputs.map((o) => {
-                  const payee = view.payees.find((x) => x.address === o.address);
-                  const own = Object.entries(view.addresses).find(([, a]) => a === o.address)?.[0];
-                  return (
-                    <li key={o.index} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-                      <span className="min-w-0">
-                        <span className="block text-ink">{payee ? payee.label : own === "wallet" ? `Back to ${view.name}` : own ? `${view.name} · ${own}` : "Change"}</span>
-                        <span className="block break-all font-mono text-[11px] text-ink-3">{o.address}</span>
-                      </span>
-                      <span className="t-amount text-right text-ink">
-                        {money("lovelace", o.value.lovelace).text}
-                        {o.value.assets
-                          .filter((a) => !a.unit.endsWith("77616c6c6574"))
-                          .map((a) => (
-                            <span key={a.unit} className="block text-ink-2">
-                              {money(a.unit, a.quantity).text}
-                            </span>
-                          ))}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-          <KV k="Transaction" v={p.txHash} />
-          {d?.tx && <KV k="Required signers (from the bytes)" v={d.tx.requiredSigners.map(nameOf).join(", ") || "none"} plain />}
-          <KV k="Scripts it runs" v={view.scripts.map((s) => `${s.name} ${s.hash.slice(0, 10)}…`).join(" · ")} />
-          {p.link && <KV k="Link" v={p.link} />}
-        </div>
-      </details>
-    </div>
+        <Section title={`Who signs · ${p.signed.length} of ${p.signers.length}`}>
+          <ul className="space-y-2">
+            {p.signers.map((k) => {
+              const done = p.signed.includes(k);
+              const member = view.members.find((m) => m.key === k) ?? view.overseers.find((m) => m.key === k);
+              return (
+                <li key={k} className="flex items-center gap-2.5 text-[13.5px]">
+                  <Identicon seed={member?.address ?? k} size={16} you={k === you} />
+                  <span className={cn("text-ink", k === you && "text-blue")}>
+                    {nameOf(k)}
+                    {k === you && " (you)"}
+                  </span>
+                  {view.overseers.some((o) => o.key === k) && <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3">overseer</span>}
+                  <span className={cn("ml-auto flex items-center gap-1 font-mono text-[11.5px]", done ? "text-kept-text" : "text-waiting-text")}>
+                    {done ? <Check className="size-3.5" /> : <span className="size-1.5 rounded-[1px] bg-waiting" />}
+                    {done ? "signed" : "waiting"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {(!p.state || p.state === "collecting") && <p className="mt-2.5 text-[12px] leading-[17px] text-ink-3">
+            {left > 0 ? `Sign by ${moment(p.validUntil)} (${duration(left)} left). After that it can be rebuilt with the same payees.` : `The signing window closed ${moment(p.validUntil)}.`}
+          </p>}
+        </Section>
+
+        <details className="group border border-hairline">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[13px] text-ink-2 hover:text-ink">
+            Details: what the wallet will sign
+            <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="space-y-4 border-t border-hairline px-4 py-3.5 text-[12.5px]">
+            {d?.tx && (
+              <div>
+                <div className="t-label mb-1.5">Outputs, decoded from the bytes</div>
+                <ul className="space-y-1.5">
+                  {d.tx.outputs.map((o) => {
+                    const payee = view.payees.find((x) => x.address === o.address);
+                    const own = Object.entries(view.addresses).find(([, a]) => a === o.address)?.[0];
+                    return (
+                      <li key={o.index} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+                        <span className="min-w-0">
+                          <span className="block text-ink">{payee ? payee.label : own === "wallet" ? `Back to ${view.name}` : own ? `${view.name} · ${own}` : "Change"}</span>
+                          <span className="block break-all font-mono text-[11px] text-ink-3">{o.address}</span>
+                        </span>
+                        <span className="t-amount text-right text-ink">
+                          {money("lovelace", o.value.lovelace).text}
+                          {o.value.assets
+                            .filter((a) => !a.unit.endsWith("77616c6c6574"))
+                            .map((a) => (
+                              <span key={a.unit} className="block text-ink-2">
+                                {money(a.unit, a.quantity).text}
+                              </span>
+                            ))}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+            <KV k="Transaction" v={p.txHash} />
+            {d?.tx && <KV k="Required signers (from the bytes)" v={d.tx.requiredSigners.map(nameOf).join(", ") || "none"} plain />}
+            <KV k="Scripts it runs" v={view.scripts.map((s) => `${s.name} ${s.hash.slice(0, 10)}…`).join(" · ")} />
+            {p.link && <KV k="Link" v={p.link} />}
+          </div>
+        </details>
+      </div>
+      <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t border-dashed border-hairline px-4 py-2.5 font-mono text-[10.5px] text-ink-3 sm:px-5">
+        <span title={p.txHash}>tx {shortHash(p.txHash)}</span>
+        <span>{p.signed.length} of {p.signers.length} signed</span>
+      </footer>
+    </article>
   );
 }
 

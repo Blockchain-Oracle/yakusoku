@@ -4,6 +4,7 @@ import { DotMeter } from "@/components/yk/dots";
 import { day, duration, money, moneyShort, usd } from "@/lib/format";
 import type { BalanceSeries } from "@/lib/balance";
 import type { AccountView } from "@/lib/server/accounts";
+import type { HistoryItem } from "@/lib/server/history";
 import { BalanceChart } from "./balance-chart";
 import { TokenLogo } from "./token-logo";
 
@@ -16,10 +17,13 @@ export function Money({
   adaUsd,
   base,
   chart,
+  history,
 }: {
   view: AccountView;
   adaUsd: number | null;
   base: string;
+  /** The account's history, where the page has it: one dot per payment this period under each limit. */
+  history?: HistoryItem[];
   /** The balance over time, where the page shows it (the Overview). */
   chart?: { series: BalanceSeries; opened: number };
 }) {
@@ -73,6 +77,7 @@ export function Money({
                 className="mt-3"
                 label={`${moneyShort(l.unit, spent).text} of ${moneyShort(l.unit, cap).text} used`}
               />
+              {history && <PaymentDots history={history} unit={l.unit} from={l.resetsAt - l.interval} view={view} />}
               <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-0.5 font-mono text-[11.5px] text-ink-3">
                 <span className="whitespace-nowrap">
                   <span className="text-ink">{moneyShort(l.unit, spent).text}</span> used
@@ -113,5 +118,32 @@ export function Money({
         )}
       </div>
     </section>
+  );
+}
+
+/** One dot per payment this period that took this unit out, oldest first, each naming its payment on hover. */
+function PaymentDots({ history, unit, from, view }: { history: HistoryItem[]; unit: string; from: number; view: AccountView }) {
+  const these = history.filter((h) => h.kind === "payment" && h.time >= from && h.paid.some((p) => p.unit === unit)).sort((a, b) => a.time - b.time);
+  const name = (a: string) => view.payees.find((p) => p.address === a)?.label ?? "someone";
+  return (
+    <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      {these.length > 0 && (
+        <span className="flex flex-wrap gap-[3px]">
+          {these.map((h) => (
+            <span
+              key={h.hash}
+              className="block size-[8px] rounded-[1.5px] bg-ink"
+              title={`${h.payment ? `Payment ${h.payment.number}: ` : ""}${h.paid
+                .filter((p) => p.unit === unit)
+                .map((p) => `${name(p.address)} ${money(p.unit, p.quantity).text}`)
+                .join(", ")} · ${day(h.time)}`}
+            />
+          ))}
+        </span>
+      )}
+      <span className="font-mono text-[11.5px] text-ink-3">
+        {these.length === 0 ? "No payments yet this period" : `${these.length} ${these.length === 1 ? "payment" : "payments"} this period`}
+      </span>
+    </div>
   );
 }

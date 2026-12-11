@@ -35,10 +35,11 @@ export const projectContext = cache(async (networkParam: string, slug: string): 
     const { view } = await loadProject(row);
     const { db } = await getDb();
     const open = await db
-      .select({ signers: payments.signers, signed: payments.signed })
+      .select({ signers: payments.signers, signed: payments.signed, state: payments.state })
       .from(payments)
-      .where(and(eq(payments.network, network), eq(payments.project, slug), inArray(payments.state, ["collecting", "ready", "stale", "expired"])));
-    const needsMe = v ? open.filter((p) => (p.signers as string[]).includes(v.keyHash) && !(p.signed as string[]).includes(v.keyHash)).length : 0;
+      // Waiting means it can still be signed or sent: stale and expired ones need building again.
+      .where(and(eq(payments.network, network), eq(payments.project, slug), inArray(payments.state, ["collecting", "ready", "sending"])));
+    const needsMe = v ? open.filter((p) => p.state === "collecting" && (p.signers as string[]).includes(v.keyHash) && !(p.signed as string[]).includes(v.keyHash)).length : 0;
     // On an open account the chain says who is who.
     const chainRole = v ? roleOf(view, v.keyHash) : null;
     return { kind: "open", row, view, viewer: v, role: chainRole, openPayments: open.length, needsMe };

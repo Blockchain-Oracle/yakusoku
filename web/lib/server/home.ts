@@ -64,7 +64,8 @@ export async function needsYou(network: Network, keyHash: string): Promise<Needs
     const caps = (view?.limits ?? [])
       .filter((l) => l.cap !== null && outs.some((o) => o.unit === l.unit))
       .map((l) => {
-        const amount = outs.filter((o) => o.unit === l.unit).reduce((a, o) => a + BigInt(o.amount), 0n);
+        // The payment's own network fee counts against the ada limit, as the chain's rule counts it.
+        const amount = outs.filter((o) => o.unit === l.unit).reduce((a, o) => a + BigInt(o.amount), 0n) + (l.unit === "lovelace" ? BigInt(p.fee) : 0n);
         const left = BigInt(l.cap!) - BigInt(l.spent) - amount;
         return { unit: l.unit, cap: l.cap!, leftAfter: (left > 0n ? left : 0n).toString() };
       });

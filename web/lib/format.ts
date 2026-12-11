@@ -141,3 +141,8 @@ export function csvCell(v: unknown): string {
 }
 
 export const csv = (rows: unknown[][]) => rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+
+/** "ada", "ada and tUSDM", "ada, tUSDM and DJED". */
+export function listWords(xs: string[], join: "and" | "or"): string {
+  return xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} ${join} ${xs[xs.length - 1]}`;
+}

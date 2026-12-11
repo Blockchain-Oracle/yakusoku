@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { buildDepositAction, submitDepositAction, txOnChainAction } from "@/lib/actions";
 import { shortAddress } from "@/lib/address";
-import { money, moneyShort, parseAmount, shortHash, tokenOf, usd } from "@/lib/format";
+import { listWords, money, moneyShort, parseAmount, shortHash, tokenOf, usd } from "@/lib/format";
 import { explorerTx, FAUCETS, NETWORK, type Network } from "@/lib/networks";
 import { cn } from "@/lib/utils";
 import { isRefusal } from "@/lib/wallet/cip30";
@@ -117,7 +117,7 @@ export function DepositBox({
         return setRefusal({ title: r.refusal ? "Refused" : "Couldn't build the deposit", message: r.error, fix: r.refusal?.fix ?? null });
       }
       setPhase({ p: "signing" });
-      const witnesses = await w.signTx(r.value.tx);
+      const witnesses = await w.signTx(r.value.tx, `Add ${money(unit, q).text} to ${name} · fee ${moneyShort("lovelace", r.value.fee).text}`);
       setPhase({ p: "sending" });
       const s = await submitDepositAction(network, slug, r.value.tx, witnesses);
       if (!s.ok) {
@@ -151,9 +151,9 @@ export function DepositBox({
       )}
 
       {phase.p === "sent" ? (
-        <SentNote phase={phase} network={network} base={base} name={name} onMore={() => setPhase({ p: "idle" })} />
+        <SentNote phase={phase} network={network} base={base} name={name} onMore={() => setPhase({ p: "idle" })} spaced={heading} />
       ) : (
-        <div className="mt-5 space-y-4">
+        <div className={cn("space-y-4", heading && "mt-5")}>
           {refusedToken && (
             <Problem
               title={`${name} takes only ${takes.or}, so ${refusedToken} can't land.`}
@@ -288,12 +288,12 @@ export function DepositBox({
 }
 
 /** A deposit after sending: its progress until the chain has it, then what landed, from whom, and where to see it. */
-function SentNote({ phase, network, base, name, onMore }: { phase: Sent; network: Network; base: string; name: string; onMore: () => void }) {
+function SentNote({ phase, network, base, name, onMore, spaced }: { phase: Sent; network: Network; base: string; name: string; onMore: () => void; spaced: boolean }) {
   const what = money(phase.amount.unit, phase.amount.q).text;
   const tx = explorerTx(network, phase.txHash);
   const steps = ["Built", "Signed", "Sent", phase.landed ? "On chain" : "Waiting for a block"];
   return (
-    <div className="rise mt-5 rounded-[14px] bg-sunken p-4" aria-live="polite">
+    <div className={cn("rise rounded-[14px] bg-sunken p-4", spaced && "mt-5")} aria-live="polite">
       <div className="flex items-start gap-2.5">
         {phase.landed ? <Check className="mt-[2px] size-4 shrink-0 text-kept-text" /> : <span className="mt-[6px] size-2 shrink-0 animate-pulse rounded-[2px] bg-waiting" />}
         <div className="min-w-0">
@@ -373,7 +373,3 @@ export function DepositLink({ network, slug, token = null, className }: { networ
   );
 }
 
-/** "ada", "ada and tUSDM", "ada, tUSDM and DJED". */
-function listWords(xs: string[], join: "and" | "or"): string {
-  return xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} ${join} ${xs[xs.length - 1]}`;
-}

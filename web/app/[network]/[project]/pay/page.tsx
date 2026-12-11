@@ -1,13 +1,16 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { TabHead } from "@/components/app/account/header";
 import { Money } from "@/components/app/account/money";
 import { NewPaymentButton } from "@/components/app/pay/new-payment";
+import { LinkButton, SignInButton } from "@/components/app/ctas";
 import { PaymentCard } from "@/components/app/pay/payment-card";
 import { Glyph, Label } from "@/components/yk/bits";
+import { Named, peopleOf } from "@/components/yk/named";
 import { shortAddress } from "@/lib/address";
-import { money, relative } from "@/lib/format";
+import { listWords, money, relative, shortHash } from "@/lib/format";
 import { explorerTx, type Network } from "@/lib/networks";
+import { DEAD } from "@/lib/payment-states";
 import { refusalTitle } from "@/lib/rules";
 import { listPayments, paymentView } from "@/lib/server/payments";
 import { adaPrice } from "@/lib/server/prices";
@@ -27,32 +30,64 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
   const [rows, price, history] = await Promise.all([listPayments(network, project), adaPrice(network).catch(() => null), projectHistory(view)]);
   const adaUsd = price?.adaUsd ?? null;
   const onAccount = role === "signer" || role === "overseer";
+  const base = `/${network}/${project}`;
+  const you = viewer?.keyHash ?? null;
   const open = rows.filter((p) => OPEN.includes(p.state)).map(paymentView);
+  // Waiting: what can still be signed or sent, the one that needs your signature first. Stale and
+  // expired ones moved no money and need building again: they're folded away below.
+  const needsYou = (p: (typeof open)[number]) => !!you && p.state === "collecting" && p.signers.includes(you) && !p.signed.includes(you);
+  const live = open.filter((p) => !DEAD.includes(p.state)).sort((a, b) => Number(needsYou(b)) - Number(needsYou(a)) || b.number - a.number);
+  const dead = open.filter((p) => DEAD.includes(p.state));
   const closed = rows.filter((p) => !OPEN.includes(p.state));
+  const landed = closed.filter((p) => p.state === "confirmed" && p.confirmedAt).sort((a, b) => a.confirmedAt!.getTime() - b.confirmedAt!.getTime());
+  // For a stale payment, the first of ours that landed after it was built: what changed under it.
+  const landedFirst = (p: (typeof open)[number]) => {
+    const x = landed.find((c) => c.confirmedAt!.getTime() > Date.parse(p.createdAt));
+    return x ? { number: x.number, id: x.id } : null;
+  };
   const known = new Set(rows.map((p) => p.txHash).filter(Boolean));
   const outside = history.filter((h) => h.kind === "payment" && !known.has(h.hash));
+  const people = peopleOf(view, base);
   const label = (a: string) => view.payees.find((p) => p.address === a)?.label ?? shortAddress(a);
+  const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? "a signer";
   const empty = view.balances.every((b) => b.unit !== "lovelace" || BigInt(b.quantity) <= 25_000_000n);
 
-  type Line = { key: string; at: number; text: string; sub: string; tone: "kept" | "refused" | "ink"; href: string | null; amount: string };
+  type Line = {
+    key: string;
+    at: number;
+    text: string;
+    tone: "kept" | "refused" | "ink";
+    amount: string;
+    /** The payment's own page (its read-back, or its receipt once landed). */
+    payment: { number: number; href: string } | null;
+    sub: string;
+    hash: string | null;
+  };
   const lines: Line[] = [
     ...closed.map((p): Line => {
       const payouts = p.payouts as { label: string; unit: string; amount: string }[];
       const amount = payouts.map((x) => money(x.unit, x.amount).text).join(" + ");
       const refusal = p.state === "refused" ? (JSON.parse(p.error ?? "{}") as { label?: string; message?: string }) : null;
+      const signers = (p.signed as string[]).map(nameOf);
       return {
         key: p.id,
         at: (p.confirmedAt ?? p.updatedAt).getTime(),
-        text: p.state === "refused" ? `Refused before anyone signed: ${refusalTitle(refusal?.label ?? "a rule said no").toLowerCase()}` : `Paid ${payouts.map((x) => x.label).join(" and ")}`,
+        text:
+          p.state === "refused"
+            ? `Refused before anyone signed: ${refusalTitle(refusal?.label ?? "a rule said no").toLowerCase()}`
+            : p.state === "discarded"
+              ? `Discarded: pay ${payouts.map((x) => x.label).join(" and ")}`
+              : `Paid ${payouts.map((x) => x.label).join(" and ")}`,
+        tone: p.state === "confirmed" ? "kept" : p.state === "refused" ? "refused" : "ink",
+        amount,
+        payment: p.state === "refused" ? null : { number: p.number, href: `/${network}/sign/${p.id}` },
         sub:
           p.state === "refused"
             ? `${payouts.map((x) => `${x.label} ${money(x.unit, x.amount).text}`).join(", ")} · ${refusal?.message ?? ""}`
             : p.state === "discarded"
-              ? `Discarded by ${view.members.find((m) => m.key === p.closedBy)?.label ?? "a signer"} · nothing was sent`
-              : `Payment ${p.number} · ${p.reason}`,
-        tone: p.state === "confirmed" ? "kept" : p.state === "refused" ? "refused" : "ink",
-        href: p.state === "confirmed" ? explorerTx(network, p.txHash) : null,
-        amount,
+              ? `${p.reason} · discarded by ${view.members.find((m) => m.key === p.closedBy)?.label ?? "a signer"}, nothing was sent`
+              : `${p.reason}${signers.length ? ` · signed by ${listWords(signers, "and")}` : ""}`,
+        hash: p.state === "confirmed" ? p.txHash : null,
       };
     }),
     ...outside.map(
@@ -60,15 +95,14 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
         key: h.hash,
         at: h.time,
         text: `Paid ${h.paid.map((x) => label(x.address)).join(" and ")}`,
-        sub: "Signed outside Yakusoku; the account's rules checked it all the same",
         tone: "kept",
-        href: explorerTx(network, h.hash),
         amount: h.paid.map((x) => money(x.unit, x.quantity).text).join(" + "),
+        payment: null,
+        sub: "Signed outside Yakusoku; the account's rules checked it all the same",
+        hash: h.hash,
       }),
     ),
-  ]
-    .map((l) => (l.text.startsWith("Paid") && closed.find((p) => p.id === l.key)?.state === "discarded" ? { ...l, text: `Discarded: pay ${l.text.slice(5)}`, tone: "ink" as const } : l))
-    .sort((a, b) => b.at - a.at);
+  ].sort((a, b) => b.at - a.at);
 
   return (
     <>
@@ -76,20 +110,32 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
         ctx={ctx}
         title="Pay."
         line="Nothing leaves outside the rules."
-        action={role === "signer" && viewer ? <NewPaymentButton network={network} view={view} you={viewer.keyHash} adaUsd={adaUsd} /> : undefined}
+        action={
+          role === "signer" && viewer ? (
+            empty ? (
+              // Only its opening deposit: adding money comes first, and the button says so.
+              <div className="flex flex-wrap items-center gap-2">
+                <LinkButton href={`${base}/deposit`}>Add money</LinkButton>
+                <NewPaymentButton network={network} view={view} you={viewer.keyHash} adaUsd={adaUsd} variant="quiet" />
+              </div>
+            ) : (
+              <NewPaymentButton network={network} view={view} you={viewer.keyHash} adaUsd={adaUsd} />
+            )
+          ) : undefined
+        }
       />
       <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pt-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-10">
         <div className="min-w-0 space-y-12">
           <section aria-labelledby="queue">
             <Label>
-              <span id="queue">Waiting · {open.length}</span>
+              <span id="queue">Waiting · {live.length}</span>
             </Label>
-            {open.length === 0 ? (
-              <div className="mt-3 rounded-[18px] border border-dashed border-hairline p-6 text-[14px] leading-5 text-ink-2">
+            {live.length === 0 ? (
+              <div className="mt-3 rounded-[18px] bg-raised p-5 text-[14px] leading-5 text-ink-2">
                 {empty && role === "signer" ? (
                   <>
                     Nothing waiting, and {view.name} holds only its opening deposit.{" "}
-                    <Link href={`/${network}/${project}/deposit`} className="text-blue hover:underline">
+                    <Link href={`${base}/deposit`} className="text-blue hover:underline">
                       Add money
                     </Link>{" "}
                     before the first payment.
@@ -99,17 +145,33 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
                 ) : (
                   "Nothing waiting for signatures."
                 )}
+                {!viewer && <ConnectLine />}
               </div>
             ) : onAccount ? (
               <ul className="mt-3 space-y-3">
-                {open.map((p) => (
-                  <PaymentCard key={p.id} p={p} view={view} network={network} you={viewer?.keyHash ?? null} role={role} />
+                {live.map((p) => (
+                  <PaymentCard key={p.id} p={p} view={view} network={network} you={you} role={role} />
                 ))}
               </ul>
             ) : (
-              <p className="mt-3 rounded-[18px] bg-raised p-5 text-[14px] text-ink-2">
-                {open.length === 1 ? "One payment is" : `${open.length} payments are`} waiting for signatures. Who and how much show here once it is sent.
-              </p>
+              <div className="mt-3 rounded-[18px] bg-raised p-5 text-[14px] leading-5 text-ink-2">
+                {live.length === 1 ? "One payment is" : `${live.length} payments are`} waiting for signatures. Who and how much show here once each is sent.
+                {!viewer && <ConnectLine />}
+              </div>
+            )}
+            {onAccount && dead.length > 0 && (
+              <details className="group mt-4 rounded-[18px] border border-hairline">
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3.5 text-[14px] text-ink-2 hover:text-ink sm:px-5">
+                  <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" />
+                  {dead.length} {dead.length === 1 ? "needs" : "need"} building again
+                  <span className="text-ink-3">· nothing was sent</span>
+                </summary>
+                <ul className="space-y-3 px-3 pb-3 sm:px-4 sm:pb-4">
+                  {dead.map((p) => (
+                    <PaymentCard key={p.id} p={p} view={view} network={network} you={you} role={role} landedFirst={p.state === "stale" ? landedFirst(p) : null} />
+                  ))}
+                </ul>
+              </details>
             )}
           </section>
 
@@ -121,34 +183,61 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
               <p className="mt-3 border-y border-hairline py-6 text-[14px] text-ink-3">No payments yet. Each one lands here with its transaction.</p>
             ) : (
               <ol className="mt-3 divide-y divide-hairline border-y border-hairline">
-                {lines.map((l) => (
-                  <li key={l.key} className="flex items-start gap-3 py-3.5">
-                    <Glyph place="pay" size={15} className="mt-[3px]" mono={l.tone !== "kept"} />
-                    <div className="min-w-0 flex-1">
-                      <p className={l.tone === "refused" ? "text-[14px] leading-5 text-refused-text" : "text-[14px] leading-5 text-ink"}>{l.text}</p>
-                      <p className="mt-0.5 truncate text-[12.5px] text-ink-3">{l.sub}</p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <div className={l.tone === "kept" ? "t-amount text-[14px] text-ink" : "t-amount text-[14px] text-ink-3 line-through decoration-ink-3/50"}>{l.amount}</div>
-                      <div className="mt-0.5 flex items-center justify-end gap-2 text-[12px] text-ink-3">
-                        {relative(l.at)}
-                        {l.href && (
-                          <a href={l.href} target="_blank" rel="noreferrer" className="inline-flex items-center text-blue hover:underline" aria-label="View the transaction">
-                            <ArrowUpRight className="size-3.5" />
-                          </a>
-                        )}
+                {lines.map((l) => {
+                  const tx = l.hash ? explorerTx(network, l.hash) : null;
+                  return (
+                    <li key={l.key} className="flex items-start gap-3 py-3.5">
+                      <Glyph place="pay" size={15} className="mt-[3px]" mono={l.tone !== "kept"} />
+                      <div className="min-w-0 flex-1">
+                        <p className={l.tone === "refused" ? "text-[14px] leading-5 text-refused-text" : "text-[14px] leading-5 text-ink"}>
+                          <Named text={l.text} people={people} />
+                          {l.payment && (
+                            <>
+                              {" · "}
+                              <Link href={l.payment.href} className="underline decoration-ink-3/45 decoration-dotted underline-offset-[3px] hover:text-blue hover:decoration-solid">
+                                payment {l.payment.number}
+                              </Link>
+                            </>
+                          )}
+                        </p>
+                        <p className="mt-0.5 text-[12.5px] leading-[18px] text-ink-3 [overflow-wrap:anywhere]">{l.sub}</p>
+                        {l.hash &&
+                          (tx ? (
+                            <a href={tx} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-0.5 font-mono text-[11.5px] text-blue hover:underline">
+                              {shortHash(l.hash)}
+                              <ArrowUpRight className="size-3" />
+                            </a>
+                          ) : (
+                            <span className="mt-1 block font-mono text-[11.5px] text-ink-3" title={l.hash}>
+                              {shortHash(l.hash)}
+                            </span>
+                          ))}
                       </div>
-                    </div>
-                  </li>
-                ))}
+                      <div className="shrink-0 text-right">
+                        <div className={l.tone === "kept" ? "t-amount text-[14px] text-ink" : "t-amount text-[14px] text-ink-3 line-through decoration-ink-3/50"}>{l.amount}</div>
+                        <div className="mt-0.5 text-[12px] text-ink-3">{relative(l.at)}</div>
+                      </div>
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </section>
         </div>
         <aside className="lg:sticky lg:top-[128px] lg:self-start">
-          <Money view={view} adaUsd={adaUsd} base={`/${network}/${project}`} />
+          <Money view={view} adaUsd={adaUsd} base={base} history={history} />
         </aside>
       </main>
     </>
+  );
+}
+
+/** For a visitor: signers draft and sign once they connect, from right here. */
+function ConnectLine() {
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
+      <span className="text-[13px] text-ink-2">Signers: connect to draft or sign.</span>
+      <SignInButton />
+    </div>
   );
 }

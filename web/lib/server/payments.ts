@@ -14,7 +14,7 @@ import type { Loaded } from "yakusoku-off-chain";
 import { getDb } from "../db";
 import { payments } from "../db/schema";
 import { decodeAddress, shortAddress } from "../address";
-import { day, duration, money } from "../format";
+import { day, duration, money, moneyShort } from "../format";
 import { condition, LABEL_CONDITION, type Condition } from "../graph/conditions";
 import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
@@ -58,7 +58,7 @@ function fixFor(label: string, view: AccountView, unit?: string): string | null 
       if (!limit || limit.cap === null) return null;
       const left = BigInt(limit.cap) - BigInt(limit.spent);
       const reset = `${new Date(limit.resetsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} (in ${duration(Math.max(0, limit.resetsAt - Date.now()))})`;
-      return `Pay up to ${money(limit.unit, left > 0n ? left : 0n).text} now, or the rest after the period resets on ${reset}.`;
+      return `Pay up to ${moneyShort(limit.unit, left > 0n ? left : 0n).text} now, or the rest after the period resets on ${reset}.`;
     }
     case "not a payee":
       return "Adding them as a payee is a terms change: it applies after the public notice period.";
@@ -83,7 +83,7 @@ function fixFor(label: string, view: AccountView, unit?: string): string | null 
   }
 }
 
-function refusal(e: unknown, view: AccountView, unit?: string, payouts: PayoutInput[] = [], signers: string[] = []): Refusal | null {
+function refusal(e: unknown, view: AccountView, unit?: string, payouts: PayoutInput[] = [], signers: string[] = [], est = EST_FEE): Refusal | null {
   if (!(e && typeof e === "object" && "label" in e && typeof (e as { label: unknown }).label === "string")) return null;
   const label = (e as { label: string }).label;
   const message = (e as unknown as Error).message;
@@ -99,7 +99,7 @@ function refusal(e: unknown, view: AccountView, unit?: string, payouts: PayoutIn
       if (!limit || limit.cap === null) break;
       const left = BigInt(limit.cap) - BigInt(limit.spent);
       const l = left > 0n ? left : 0n;
-      r.condition = condition(id, { left: money(u, l).text, reset_date: `${day(limit.resetsAt)}, in ${duration(Math.max(0, limit.resetsAt - Date.now()))}` });
+      r.condition = condition(id, { left: moneyShort(u, l).text, reset_date: `${day(limit.resetsAt)}, in ${duration(Math.max(0, limit.resetsAt - Date.now()))}` });
       // One payee: the fix sets their amount to what's left.
       if (payouts.length === 1 && l > 0n) r.setAmount = { address: payouts[0]!.address, unit: u, amount: l.toString() };
       break;
@@ -113,13 +113,13 @@ function refusal(e: unknown, view: AccountView, unit?: string, payouts: PayoutIn
       const t = payee?.totals.find((x) => x.unit === p!.unit);
       if (!p || !payee || !t) break;
       const left = BigInt(t.total) - BigInt(t.paid);
-      r.condition = condition(id, { payee: payee.label, left: money(p.unit, left).text, total: money(p.unit, t.total).text });
+      r.condition = condition(id, { payee: payee.label, left: moneyShort(p.unit, left).text, total: moneyShort(p.unit, t.total).text });
       if (left > 0n) r.setAmount = { address: p.address, unit: p.unit, amount: left.toString() };
       break;
     }
     case "over-balance": {
       const bal = view.balances.find((b) => b.unit === u)?.quantity ?? "0";
-      r.condition = condition(id, { balance: money(u, bal).text, needed: money(u, out + (u === "lovelace" ? EST_FEE : 0n)).text });
+      r.condition = condition(id, { balance: moneyShort(u, bal).text, needed: moneyShort(u, out + (u === "lovelace" ? est : 0n)).text });
       break;
     }
     case "payee-not-listed": {
@@ -132,7 +132,7 @@ function refusal(e: unknown, view: AccountView, unit?: string, payouts: PayoutIn
       break;
     case "over-tier": {
       const t = limit?.tiers.find((x) => x.needs === "overseers");
-      r.condition = condition(id, { line: t ? money(u, t.over).text : "the line", who: names(view.overseers) || "the overseers" });
+      r.condition = condition(id, { line: t ? moneyShort(u, t.over).text : "the line", who: names(view.overseers) || "the overseers" });
       break;
     }
     case "fee-over-cap":
@@ -157,10 +157,25 @@ function refusal(e: unknown, view: AccountView, unit?: string, payouts: PayoutIn
  */
 export async function checkPayment(row: ProjectRow, payouts: PayoutInput[], signers: string[]): Promise<CheckResult> {
   const { loaded, view } = await loadProject(row);
-  return preflight(loaded, view, payouts, signers, Date.now());
+  return preflight(loaded, view, payouts, signers, Date.now(), await feeEstimate(row.network as Network, row.slug));
 }
 
-async function preflight(loaded: Loaded, view: AccountView, payouts: PayoutInput[], signers: string[], from: number): Promise<CheckResult> {
+/**
+ * The fee to expect before building: the account's last built payment's, rounded up a little (a
+ * payment's fee barely moves between payments of the same shape), else a first guess.
+ */
+async function feeEstimate(network: Network, slug: string): Promise<bigint> {
+  const { db } = await getDb();
+  const [last] = await db
+    .select({ fee: payments.fee })
+    .from(payments)
+    .where(and(eq(payments.network, network), eq(payments.project, slug), inArray(payments.state, ["collecting", "ready", "sending", "confirmed", "stale", "expired"])))
+    .orderBy(desc(payments.number))
+    .limit(1);
+  return last && last.fee > 0 ? ((BigInt(last.fee) + 9_999n) / 10_000n) * 10_000n : EST_FEE;
+}
+
+async function preflight(loaded: Loaded, view: AccountView, payouts: PayoutInput[], signers: string[], from: number, est = EST_FEE): Promise<CheckResult> {
   const { nextState, Refused, credentialOfAddress } = await offchain();
   const firstUnit = payouts[0]?.unit;
   try {
@@ -178,26 +193,31 @@ async function preflight(loaded: Loaded, view: AccountView, payouts: PayoutInput
 
     const outflow = new Map<string, bigint>();
     for (const p of payouts) outflow.set(p.unit, (outflow.get(p.unit) ?? 0n) + BigInt(p.amount));
-    // A token output carries about ₳1.2 of ada with it; the fee comes out of the wallet too.
+    // A token output carries about ₳1.2 of ada with it; the fee comes out of the wallet too, and
+    // counts against the period's limit like the payment itself (the chain's rule counts it).
     const tokenOutputs = payouts.filter((p) => p.unit !== "lovelace").length;
-    outflow.set("lovelace", (outflow.get("lovelace") ?? 0n) + EST_FEE + BigInt(tokenOutputs) * 1_300_000n);
-    const balance = new Map(view.balances.map((b) => [b.unit, BigInt(b.quantity)]));
-    for (const [unit, q] of outflow)
-      if ((balance.get(unit) ?? 0n) < q) throw new Refused("not enough", `The account holds ${money(unit, balance.get(unit) ?? 0n).text}; this needs about ${money(unit, q).text} with the fee.`);
+    outflow.set("lovelace", (outflow.get("lovelace") ?? 0n) + est + BigInt(tokenOutputs) * 1_300_000n);
 
+    // The rules first: a rule's refusal holds whatever the balance, while a short balance is fixed
+    // by adding money.
     const paid = payouts.map((p) => ({ payee: credentialOfAddress(p.address), unit: p.unit, amount: BigInt(p.amount) }));
     const terms = loaded.terms.record;
     const periodEnds = terms.assets.map((a) => (Math.floor(from / a.interval) + 1) * a.interval);
     const upper = Math.min(from + 3_600_000, ...periodEnds, terms.endDate ?? Infinity);
     const next = nextState(loaded, outflow, paid, from, Math.max(from + 1, upper), signers);
+
+    const balance = new Map(view.balances.map((b) => [b.unit, BigInt(b.quantity)]));
+    for (const [unit, q] of outflow)
+      if ((balance.get(unit) ?? 0n) < q)
+        throw new Refused("not enough", `The account holds ${moneyShort(unit, balance.get(unit) ?? 0n).text}; this needs about ${moneyShort(unit, q).text} with the fee.`);
     const after = view.limits.map((l) => {
       const p = next.periods.find((x) => (x.asset.policy === "" ? "lovelace" : x.asset.policy + x.asset.name) === l.unit);
       const spent = p?.spent ?? BigInt(l.spent);
       return { unit: l.unit, spent: spent.toString(), cap: l.cap, left: l.cap === null ? "" : (BigInt(l.cap) - spent).toString() };
     });
-    return { ok: true, after, fee: EST_FEE.toString() };
+    return { ok: true, after, fee: est.toString() };
   } catch (e) {
-    const r = refusal(e, view, firstUnit, payouts, signers);
+    const r = refusal(e, view, firstUnit, payouts, signers, est);
     if (r) return { ok: false, refusal: r };
     throw e;
   }

@@ -127,7 +127,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
 
       <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pt-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-14">
         <aside className="space-y-6 lg:sticky lg:top-[128px] lg:order-last lg:self-start">
-          <Money view={view} adaUsd={adaUsd} base={base} chart={{ series: balanceSeries(view.balances, history, opened), opened }} />
+          <Money view={view} adaUsd={adaUsd} base={base} history={history} chart={{ series: balanceSeries(view.balances, history, opened), opened }} />
         </aside>
 
         <div className="min-w-0 space-y-14">

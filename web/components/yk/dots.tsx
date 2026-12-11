@@ -133,8 +133,9 @@ export function DotMeter({
   const markAt = mark !== undefined ? Math.round((mark / total) * segments) : undefined;
   const fill = tone === "kept" ? "bg-kept" : tone === "accent" ? "bg-blue" : "bg-dot";
   return (
-    <div className={cn("relative", className)} role="meter" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={total}>
-      <div className="grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${segments}, minmax(0, 1fr))` }}>
+    <div className={cn("relative w-fit max-w-full", className)} role="meter" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={total}>
+      {/* Square-ish slots of one size at every width: a wide panel doesn't stretch them into blocks. */}
+      <div className="grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${segments}, minmax(0, 10px))` }}>
         {Array.from({ length: segments }, (_, i) => (
           <span key={i} className={cn("dot-in block h-[10px] rounded-[1.5px]", i === yours ? "bg-blue" : i < on ? fill : "bg-dot-empty")} style={{ animationDelay: `${i * 12}ms` }} />
         ))}

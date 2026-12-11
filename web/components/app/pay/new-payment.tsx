@@ -28,10 +28,11 @@ import { ReadBack } from "./read-back";
 import { useOrigin } from "@/lib/use-origin";
 
 type Row = { on: boolean; unit: string; amount: string };
-type Check = { state: "idle" } | { state: "checking" } | { state: "ok"; fee: string } | { state: "refused"; refusal: Refusal } | { state: "error"; message: string };
+type After = { unit: string; left: string; cap: string | null; spent: string };
+type Check = { state: "idle" } | { state: "checking" } | { state: "ok"; fee: string; after: After[] } | { state: "refused"; refusal: Refusal } | { state: "error"; message: string };
 type Phase = { p: "form" } | { p: "building" } | { p: "review"; pay: PaymentView } | { p: "signing"; pay: PaymentView } | { p: "done"; pay: PaymentView };
 
-export function NewPaymentButton(props: { network: Network; view: AccountView; you: string; adaUsd: number | null; className?: string }) {
+export function NewPaymentButton({ variant, ...props }: { network: Network; view: AccountView; you: string; adaUsd: number | null; className?: string; variant?: "primary" | "quiet" }) {
   const search = useSearchParams();
   const router = useRouter();
   const path = usePathname();
@@ -42,7 +43,7 @@ export function NewPaymentButton(props: { network: Network; view: AccountView; y
   };
   return (
     <>
-      <Btn onClick={() => setOpen(true)} className={props.className}>
+      <Btn variant={variant} onClick={() => setOpen(true)} className={props.className}>
         New payment
       </Btn>
       <Dialog.Root open={open} onOpenChange={close}>
@@ -50,7 +51,7 @@ export function NewPaymentButton(props: { network: Network; view: AccountView; y
           <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(17,17,17,0.28)] backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
           <Dialog.Content
             aria-describedby={undefined}
-            className="rise fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-xl bg-sheet shadow-[var(--shadow-float)] focus:outline-none sm:inset-y-3 sm:right-3 sm:left-auto sm:max-h-none sm:w-[520px] sm:rounded-xl"
+            className="rise fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-xl bg-sheet shadow-[var(--shadow-float)] focus:outline-none sm:inset-y-3 sm:right-3 sm:left-auto sm:max-h-none sm:w-[520px] sm:rounded-xl sm:has-[[data-compact]]:bottom-auto"
           >
             {open && <NewPayment {...props} onClose={() => close(false)} />}
           </Dialog.Content>
@@ -62,6 +63,10 @@ export function NewPaymentButton(props: { network: Network; view: AccountView; y
 
 function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network; view: AccountView; you: string; adaUsd: number | null; onClose: () => void }) {
   const w = useWallet();
+  const router = useRouter();
+  // The sheet's standing tips show until a first payment is built from this browser.
+  const [tips] = useState(() => typeof window === "undefined" || !localStorage.getItem("yk-pay-tips"));
+  const body = useRef<HTMLDivElement>(null);
   const units = useMemo(() => ["lovelace", ...view.limits.map((l) => l.unit).filter((u) => u !== "lovelace")], [view.limits]);
   const [rows, setRows] = useState<Record<string, Row>>(() => Object.fromEntries(view.payees.map((p, i) => [p.key, { on: i === 0, unit: "lovelace", amount: "" }])));
   const others = view.members.filter((m) => m.key !== you).map((m) => m.key);
@@ -106,7 +111,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
       const r = await checkPaymentAction(network, view.slug, payouts, picked);
       if (n !== seq.current) return;
       if (!r.ok) setCheck({ state: "error", message: r.error });
-      else if (r.value.ok) setCheck({ state: "ok", fee: r.value.fee });
+      else if (r.value.ok) setCheck({ state: "ok", fee: r.value.fee, after: r.value.after });
       else setCheck({ state: "refused", refusal: r.value.refusal });
     }, 500);
     return () => clearTimeout(t);
@@ -119,6 +124,18 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
     return out > 0n && l.tiers.some((t) => t.needs === "overseers" && BigInt(l.spent) + out > BigInt(t.over));
   });
 
+  // Past the overseers' line, the overseers sign too: picked for the person, who can still untick.
+  useEffect(() => {
+    if (tierNeeded) setOverseers((o) => (o.length ? o : view.overseers.map((x) => x.key)));
+  }, [tierNeeded, view.overseers]);
+  const overseerLine = view.limits.flatMap((l) => l.tiers.filter((t) => t.needs === "overseers").map((t) => moneyShort(l.unit, t.over).text))[0] ?? null;
+
+  // A new step starts at its top: the read-back's first line is the payment itself.
+  const stepKey = phase.p === "building" ? "form" : phase.p === "signing" ? "review" : phase.p;
+  useEffect(() => {
+    body.current?.scrollTo({ top: 0 });
+  }, [stepKey]);
+
   const build = async () => {
     setProblem(null);
     if (!w.connected) return w.openConnect("Connect the wallet you signed in with. It signs this payment.");
@@ -129,6 +146,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
       setPhase({ p: "form" });
       return setProblem({ title: r.refusal ? refusalTitle(r.refusal.label) : "Couldn't build the payment", message: r.error, fix: r.refusal?.fix ?? null, refusal: r.refusal });
     }
+    localStorage.setItem("yk-pay-tips", "1");
     setPhase({ p: "review", pay: r.value });
   };
 
@@ -136,13 +154,16 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
     setProblem(null);
     setPhase({ p: "signing", pay });
     try {
-      const witnesses = await w.signTx(pay.tx);
+      const total = pay.payouts.map((x) => `${moneyShort(x.unit, x.amount).text} to ${x.label}`).join(", ");
+      const witnesses = await w.signTx(pay.tx, `Payment ${pay.number} · ${total} · fee ${moneyShort("lovelace", pay.fee).text}`);
       const r = await signPaymentAction(network, pay.id, witnesses);
       if (!r.ok) {
         setPhase({ p: "review", pay });
         return setProblem({ title: "Your signature wasn't added", message: r.error, fix: null });
       }
       setPhase({ p: "done", pay: r.value });
+      // The queue behind the sheet shows the signature at once.
+      router.refresh();
     } catch (e) {
       setPhase({ p: "review", pay });
       setProblem(
@@ -169,7 +190,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
         </Dialog.Close>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+      <div ref={body} className={cn("flex-1 overflow-y-auto px-5 py-5 sm:px-6", (phase.p === "review" || phase.p === "signing") && "bg-raised")}>
         {(phase.p === "form" || phase.p === "building") && (
           <div className="space-y-7">
             <fieldset>
@@ -194,8 +215,9 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                   const presets: { label: string; q: bigint }[] = [];
                   if (theirLeft !== null && theirLeft > 0n) presets.push({ label: "What's left for them", q: theirLeft });
                   if (max > 0n) presets.push({ label: "Max", q: max });
+                  const keeps = keep > 0n && max === bal - keep;
                   return (
-                    <li key={p.key} className={cn("rounded-[14px] border p-3.5 transition-colors", r.on ? "border-hairline bg-raised" : "border-transparent bg-sunken")}>
+                    <li key={p.key} className={cn("rounded-[14px] border p-3.5 transition-colors", r.on ? "border-hairline bg-raised" : "border-transparent bg-raised/60 hover:bg-raised")}>
                       <label className="flex cursor-pointer items-center gap-3">
                         <input type="checkbox" aria-label={`Pay ${p.label}`} checked={r.on} onChange={(e) => set({ on: e.target.checked })} className="size-4 accent-[var(--color-blue)]" />
                         <Identicon seed={p.address} size={18} />
@@ -244,9 +266,10 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                                 <button
                                   key={x.label}
                                   onClick={() => set({ amount: money(r.unit, x.q).value.replace(/,/g, "") })}
+                                  title={`${money(r.unit, x.q).text}${x.label === "Max" && keeps ? `; ${moneyShort(r.unit, keep).text} stays as the account's deposit` : ""}`}
                                   className="rounded-md border border-hairline px-2 py-1 text-[12px] text-ink-2 hover:bg-sunken hover:text-ink"
                                 >
-                                  {x.label} · <span className="font-mono">{money(r.unit, x.q).text}</span>
+                                  {x.label} · <span className="font-mono">{moneyShort(r.unit, x.q).text}</span>
                                 </button>
                               ))}
                             </div>
@@ -257,9 +280,11 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                   );
                 })}
               </ul>
-              <p className="mt-2.5 text-[12.5px] leading-[18px] text-ink-3">
-                Someone not on this list can&apos;t be paid: adding a payee is a terms change, public for its notice period.
-              </p>
+              {tips && (
+                <p className="mt-2.5 text-[12.5px] leading-[18px] text-ink-3">
+                  Someone not on this list can&apos;t be paid: adding a payee is a terms change, public for its notice period.
+                </p>
+              )}
             </fieldset>
 
             <CheckLine check={check} view={view} payouts={payouts} adaUsd={adaUsd} network={network} onFix={applyFix} />
@@ -267,12 +292,22 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
             <fieldset>
               <legend className="t-label mb-1">Who signs</legend>
               <p className="mb-3 text-[12.5px] leading-[18px] text-ink-3">
-                Pick {view.threshold} of {view.members.length}. The transaction names each one, so changing who signs means building it again.
+                {view.threshold} of {view.members.length} sign: you and {view.threshold - 1 === 1 ? "one more" : `${view.threshold - 1} more`}. Tick another to swap.
+                {tips && " The transaction names each one, so changing who signs means building it again."}
               </p>
               <ul className="space-y-1.5">
                 {view.members.map((m) => {
                   const on = signers.includes(m.key);
                   const full = signers.length >= view.threshold;
+                  // Ticking someone when enough are picked swaps them in for the last one picked.
+                  const pick = (yes: boolean) =>
+                    setSigners((s) => {
+                      if (!yes) return s.filter((k) => k !== m.key);
+                      if (!full) return [...s, m.key];
+                      const others = s.filter((k) => k !== you);
+                      if (!others.length) return s;
+                      return [...s.filter((k) => k !== others[others.length - 1]), m.key];
+                    });
                   return (
                     <li key={m.key}>
                       <label className={cn("flex items-center gap-3 rounded-[10px] px-2.5 py-2", m.key === you ? "cursor-default" : "cursor-pointer hover:bg-sunken")}>
@@ -280,8 +315,8 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                           type="checkbox"
                           aria-label={`${m.label} signs`}
                           checked={on}
-                          disabled={m.key === you || (!on && full)}
-                          onChange={(e) => setSigners((s) => (e.target.checked ? [...s, m.key] : s.filter((k) => k !== m.key)))}
+                          disabled={m.key === you}
+                          onChange={(e) => pick(e.target.checked)}
                           className="size-4 accent-[var(--color-blue)]"
                         />
                         <Identicon seed={m.address ?? m.key} size={16} you={m.key === you} />
@@ -306,6 +341,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                       <Identicon seed={m.address ?? m.key} size={16} />
                       <span className="text-[14px] text-ink">{m.label}</span>
                       <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3">overseer</span>
+                      {overseerLine && <span className="ml-auto text-[12px] text-ink-3">signs too past {overseerLine} this period</span>}
                     </label>
                   </li>
                 ))}
@@ -317,7 +353,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
             </fieldset>
 
             <div className="space-y-3">
-              <TextField label="Reason" value={reason} onChange={setReason} placeholder="December contributor pay" maxLength={64} hint="One line. It goes on chain with the payment." />
+              <TextField label="Reason" value={reason} onChange={setReason} placeholder="December contributor pay" maxLength={64} hint={tips ? "One line. It goes on chain with the payment." : undefined} />
               <TextField label="Link (optional)" value={link} onChange={setLink} placeholder="An invoice or a report" maxLength={200} />
             </div>
           </div>
@@ -343,6 +379,9 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
 
       <div className="border-t border-hairline px-5 py-4 sm:px-6">
         {(phase.p === "form" || phase.p === "building") && (
+          <FooterLine check={check} payouts={payouts} complete={complete} short={view.threshold - signers.length} reason={reason} />
+        )}
+        {(phase.p === "form" || phase.p === "building") && (
           <Btn full busy={phase.p === "building"} disabled={!complete || signers.length !== view.threshold || check.state === "refused" || check.state === "checking"} onClick={build}>
             {phase.p === "building" ? "Building and checking on chain…" : !w.connected ? "Connect your wallet" : "Build it and read it back"}
           </Btn>
@@ -353,7 +392,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
               Back
             </Btn>
             <Btn className="flex-1" busy={phase.p === "signing"} onClick={() => sign(phase.pay)}>
-              {phase.p === "signing" ? `Confirm in ${w.connected?.name ?? "your wallet"}` : `Sign in ${w.connected?.name ?? "your wallet"}`}
+              {phase.p === "signing" ? `Confirm in ${w.connected?.name ?? "your wallet"}` : `Sign with ${w.connected?.name ?? "your wallet"}`}
             </Btn>
           </div>
         )}
@@ -401,21 +440,23 @@ function CheckLine({
         <RefusalBox r={check.refusal} onFix={onFix} depositHref={`/${network}/${view.slug}/deposit`} />
       </div>
     );
-  const out = new Map<string, bigint>();
-  for (const p of payouts) if (p.amount) out.set(p.unit, (out.get(p.unit) ?? 0n) + BigInt(p.amount));
+  const out = new Set(payouts.filter((p) => p.amount).map((p) => p.unit));
   return (
-    <div className="rounded-[12px] bg-kept/10 px-3.5 py-3 text-[13px] leading-[19px]" aria-live="polite">
+    <div className="rounded-[12px] bg-sunken px-3.5 py-3 text-[13px] leading-[19px]" aria-live="polite">
       <div className="flex items-center gap-1.5 text-kept-text">
         <Check className="size-3.5" /> Every rule passes
       </div>
       <ul className="mt-1 space-y-0.5 text-ink-2">
-        {view.limits
-          .filter((l) => out.has(l.unit) && l.cap !== null)
-          .map((l) => {
-            const left = BigInt(l.cap!) - BigInt(l.spent) - (out.get(l.unit) ?? 0n);
+        {/* What the chain's rule will count: the payment, and on ada its fee too. */}
+        {check.after
+          .filter((a) => a.cap !== null && (out.has(a.unit) || a.unit === "lovelace"))
+          .map((a) => {
+            const l = view.limits.find((x) => x.unit === a.unit);
+            const left = BigInt(a.left) > 0n ? BigInt(a.left) : 0n;
             return (
-              <li key={l.unit}>
-                {money(l.unit, left).text} left this period after it · resets {day(l.resetsAt)}
+              <li key={a.unit} title={money(a.unit, left).text}>
+                {moneyShort(a.unit, left).text} of the limit left this period after it{a.unit === "lovelace" ? ", fee included" : ""}
+                {l ? ` · resets ${day(l.resetsAt)}` : ""}
               </li>
             );
           })}
@@ -436,7 +477,7 @@ function Done({ pay, view, network, you }: { pay: PaymentView; view: AccountView
   const origin = useOrigin();
   const url = origin ? `${origin}/${network}/sign/${pay.id}` : "";
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-compact>
       <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
         {sent ? `Payment ${pay.number} is on its way.` : `Payment ${pay.number} has your signature.`}{" "}
         <span className="text-ink-2">{sent ? "Every signature was in, so it went to the network." : `Waiting for ${names.join(" and ")}. They were told in the app.`}</span>
@@ -462,5 +503,46 @@ function Done({ pay, view, network, you }: { pay: PaymentView; view: AccountView
         Follow payment {pay.number}
       </Link>
     </div>
+  );
+}
+
+const TONE: Record<string, string> = { "ink-2": "text-ink-2", "ink-3": "text-ink-3", "waiting-text": "text-waiting-text", "refused-text": "text-refused-text" };
+
+/** The line above the button: what it will build, or the one thing missing before it can. */
+function FooterLine({
+  check,
+  payouts,
+  complete,
+  short,
+  reason,
+}: {
+  check: Check;
+  payouts: { label: string; unit: string; amount: string }[];
+  complete: boolean;
+  short: number;
+  reason: string;
+}) {
+  const missing = payouts.find((p) => !p.amount || BigInt(p.amount) <= 0n);
+  const [text, tone] = !payouts.length
+    ? ["Pick who to pay.", "ink-3"]
+    : !complete && missing
+      ? [`Enter an amount for ${missing.label}.`, "ink-3"]
+      : short > 0
+        ? [`Pick ${short} more to sign.`, "waiting-text"]
+        : check.state === "checking"
+          ? ["Checking the rules…", "ink-3"]
+          : check.state === "refused"
+            ? [`Refused: ${refusalTitle(check.refusal.label).toLowerCase()}. The fix is above.`, "refused-text"]
+            : check.state === "ok"
+              ? [
+                  `${payouts.map((p) => `${moneyShort(p.unit, p.amount).text} to ${p.label}`).join(", ")} · fee about ${moneyShort("lovelace", check.fee).text} · every rule passes${reason.trim() ? "" : " · add a reason"}`,
+                  "ink-2",
+                ]
+              : ["", "ink-3"];
+  if (!text) return null;
+  return (
+    <p className={cn("mb-2.5 text-[12.5px] leading-[18px]", TONE[tone])} aria-live="polite">
+      {text}
+    </p>
   );
 }

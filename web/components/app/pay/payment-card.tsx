@@ -12,6 +12,7 @@ import { discardPaymentAction, draftPaymentAction, sendPaymentAction } from "@/l
 import { duration, moment, money } from "@/lib/format";
 import { condition } from "@/lib/graph/conditions";
 import type { Network } from "@/lib/networks";
+import { DEAD } from "@/lib/payment-states";
 import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView } from "@/lib/server/payments";
 import { cn } from "@/lib/utils";
@@ -22,14 +23,30 @@ import { useWallet } from "../wallet";
 
 const LINE: Record<string, (p: PaymentView, names: string[]) => string> = {
   collecting: (p, names) => condition("needs-signatures", { have: p.signed.length, need: p.signers.length, names: names.join(", ") }).copy,
-  ready: () => "All signatures in · sending it",
+  ready: () => "All signatures in · not sent yet",
   sending: () => "Sent · waiting for the network",
-  stale: () => `${condition("stale").copy} · build it again and sign again`,
-  expired: (p) => condition("window-closed", { date: moment(p.validUntil) }).copy,
+  stale: () => `${condition("stale").copy}. Nothing was sent`,
+  expired: (p) => `${condition("window-closed", { date: moment(p.validUntil) }).copy}. Nothing was sent`,
   failed: (p) => p.error ?? "The network refused it. No money moved.",
 };
 
-export function PaymentCard({ p, view, network, you, role }: { p: PaymentView; view: AccountView; network: Network; you: string | null; role: string | null }) {
+
+export function PaymentCard({
+  p,
+  view,
+  network,
+  you,
+  role,
+  landedFirst,
+}: {
+  p: PaymentView;
+  view: AccountView;
+  network: Network;
+  you: string | null;
+  role: string | null;
+  /** For a stale payment: the one that landed first and changed what it spends. */
+  landedFirst?: { number: number; id: string } | null;
+}) {
   const w = useWallet();
   const router = useRouter();
   const [busy, setBusy] = useState<null | "send" | "rebuild" | "discard">(null);
@@ -40,7 +57,9 @@ export function PaymentCard({ p, view, network, you, role }: { p: PaymentView; v
   const mineToSign = !!you && waiting.includes(you) && p.state === "collecting";
   const onAccount = role === "signer" || role === "overseer";
   const total = p.payouts.map((x) => money(x.unit, x.amount).text).join(" + ");
-  const tone = p.state === "collecting" || p.state === "ready" || p.state === "sending" ? "waiting" : "refused";
+  const dead = DEAD.includes(p.state);
+  // Refused colour only for the network refusing it; stale and expired are a neutral "build it again".
+  const tone = p.state === "failed" ? "refused" : dead ? undefined : "waiting";
 
   const act = async (kind: "send" | "rebuild" | "discard") => {
     setError(null);
@@ -84,14 +103,26 @@ export function PaymentCard({ p, view, network, you, role }: { p: PaymentView; v
         </p>
       </Link>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <SignatureDots
-          have={p.signed.length}
-          need={p.signers.length}
-          of={p.signers.length}
-          names={p.signers.map((k) => ({ short: nameOf(k), signed: p.signed.includes(k), you: k === you }))}
-        />
-        <span className={cn("text-[13px]", p.state === "failed" || p.state === "stale" || p.state === "expired" ? "text-refused-text" : "text-ink-2")}>
-          {LINE[p.state]?.(p, waiting.map(nameOf)) ?? p.state}
+        {/* Signatures on a dead payment can't be used: its meter would count what no longer counts. */}
+        {!dead && (
+          <SignatureDots
+            have={p.signed.length}
+            need={p.signers.length}
+            of={p.signers.length}
+            names={p.signers.map((k) => ({ short: nameOf(k), signed: p.signed.includes(k), you: k === you }))}
+          />
+        )}
+        <span className={cn("text-[13px]", p.state === "failed" ? "text-refused-text" : "text-ink-2")}>
+          {p.state === "stale" && landedFirst ? (
+            <>
+              <Link href={`/${network}/sign/${landedFirst.id}`} className="text-blue hover:underline">
+                Payment {landedFirst.number}
+              </Link>{" "}
+              landed first and spent what this one spends. Nothing was sent
+            </>
+          ) : (
+            (LINE[p.state]?.(p, waiting.map(nameOf)) ?? p.state)
+          )}
         </span>
         {p.state === "collecting" && <span className="font-mono text-[11.5px] text-ink-3">closes in {duration(p.validUntil - Date.now())}</span>}
       </div>
@@ -119,16 +150,16 @@ export function PaymentCard({ p, view, network, you, role }: { p: PaymentView; v
               Send it
             </Btn>
           )}
-          {(p.state === "stale" || p.state === "expired" || p.state === "failed") && role === "signer" && (
-            <Btn busy={busy === "rebuild"} onClick={() => act("rebuild")}>
+          {dead && role === "signer" && (
+            <Btn variant="quiet" busy={busy === "rebuild"} onClick={() => act("rebuild")}>
               Build it again
             </Btn>
           )}
           {["collecting", "ready", "stale", "expired", "failed"].includes(p.state) &&
             (you === p.drafterKey || (you && p.signers.includes(you))) &&
             (confirming ? (
-              <span className="ml-auto flex items-center gap-2 text-[13px] text-ink-2">
-                Discard it? Nothing was sent.
+              <span className="ml-auto flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
+                Discard payment {p.number}? Nothing was sent.
                 <Btn variant="ghost" onClick={() => setConfirming(false)}>
                   Keep
                 </Btn>
@@ -137,7 +168,7 @@ export function PaymentCard({ p, view, network, you, role }: { p: PaymentView; v
                 </Btn>
               </span>
             ) : (
-              <Btn variant="ghost" className="ml-auto" onClick={() => setConfirming(true)}>
+              <Btn variant="quiet" className="ml-auto" onClick={() => setConfirming(true)}>
                 Discard
               </Btn>
             ))}
