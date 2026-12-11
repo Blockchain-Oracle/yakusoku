@@ -1,11 +1,9 @@
 #!/bin/sh
-# Inside the CI container: clone the committed repo, then run what the rules ask for:
-# `just build`, `just test` with the devnet end-to-end tests, and `just frontend`.
+# Inside the CI container, from a fresh clone of the committed repo (the image's CMD clones /src, a
+# mounted checkout or a git bundle, then runs this file): what the rules ask for, `just build`,
+# `just test` with the devnet end-to-end tests, and `just frontend`.
 set -eu
-git config --global --add safe.directory '*'
-# /src is the repository (a mounted checkout, or a git bundle of it for a remote Docker host).
-git clone --quiet "${REPO:-/src}" /home/node/yakusoku
-cd /home/node/yakusoku
+cd "$(dirname "$0")/.."
 echo "== commit $(git rev-parse --short HEAD) · $(uname -m) · node $(node --version)"
 
 echo "== just build"

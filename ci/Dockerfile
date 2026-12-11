@@ -32,5 +32,6 @@ RUN curl -fsSL "https://github.com/casey/just/releases/download/${JUST_VERSION}/
 USER node
 WORKDIR /home/node
 
-COPY --chown=node:node run.sh /home/node/run.sh
-CMD ["sh", "/home/node/run.sh"]
+# Clone the committed repo, then run that commit's own ci/run.sh, so a change to the checks is tested
+# by the run that checks it (a script baked into the image would go stale).
+CMD ["sh", "-c", "set -eu; git config --global --add safe.directory '*'; git clone --quiet \"${REPO:-/src}\" /home/node/yakusoku && exec sh /home/node/yakusoku/ci/run.sh"]
