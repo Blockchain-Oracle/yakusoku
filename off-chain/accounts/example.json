@@ -1,0 +1,11 @@
+{
+  "name": "example",
+  "members": ["addr_test1qp3vysvp6xgl85ss7f04xughltm2uw52n97g20scakkjszjeevuqyvzrwuuq9pm65y2qg75rrl5hxwy0f4urnp3g0p3s74k7f9"],
+  "threshold": 1,
+  "notice": "1h",
+  "payees": ["addr_test1qp3vysvp6xgl85ss7f04xughltm2uw52n97g20scakkjszjeevuqyvzrwuuq9pm65y2qg75rrl5hxwy0f4urnp3g0p3s74k7f9"],
+  "returnAddress": "addr_test1qp3vysvp6xgl85ss7f04xughltm2uw52n97g20scakkjszjeevuqyvzrwuuq9pm65y2qg75rrl5hxwy0f4urnp3g0p3s74k7f9",
+  "openingAda": 20,
+  "monthlyCapAda": 2000,
+  "tiers": []
+}

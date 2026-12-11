@@ -1,11 +1,18 @@
-// Library entry point. Re-exports the framework-agnostic core so the package
-// can be imported from a backend or a frontend:
+// Yakusoku's off-chain library: the account's scripts, records and
+// transaction builders, importable from a backend or a frontend.
 //
-//   import { GiftCardContract, ProtocolSettings } from "yakusoku-off-chain";
+//   import { planAccount, buildPayment, loadAccount } from "yakusoku-off-chain";
 //
-// Node-only helpers (reading the blueprint from disk, building a wallet from
-// environment variables, persisting the Settings deployment) live behind the
-// "yakusoku-off-chain/node" subpath so they never reach a browser
-// bundle.
-export * from "./contract.js";
-export * from "./settings.js";
+// Node-only helpers (environment, wallet from a mnemonic) live behind the
+// "yakusoku-off-chain/node" subpath so they never reach a browser bundle.
+export * from "./account/data.js";
+export * from "./account/scripts.js";
+export * from "./account/create.js";
+export * from "./account/state.js";
+export * from "./account/pay.js";
+export * from "./account/deposit.js";
+export * from "./account/control.js";
+export * from "./account/records.js";
+export * from "./account/send.js";
+export { bundledBlueprint, type Blueprint } from "./blueprint.js";
+export { chainTime } from "./chain-time.js";

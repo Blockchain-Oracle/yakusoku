@@ -48,19 +48,22 @@ just build-off-chain
 just test-off-chain
 ```
 
-## contracts-library (beta)
+## The account, from a terminal
 
-The gift card is gated by a **Settings** instance from IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): while its `pause_protocol` flag is `true`, no gift card can be redeemed. The Settings validator ships precompiled in `@contracts-library/meshjs`, so it isn't in `blueprint/plutus.json`. Drive it from the off-chain component, launching Settings before creating any gift card:
+One account holds a team's money; every payment, stream, vesting, card, season and bond leaves it under rules the chain checks (see [`spec/account.md`](spec/account.md)). It is built on IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): the library's smart wallet holds the money, two of its Settings records hold who signs and the terms, and its vesting, DAO and bond carry the rest. The library's scripts ship precompiled in `@contracts-library/meshjs`, so they are not in `blueprint/plutus.json`; ours are.
 
 ```bash
-just -f off-chain/Justfile settings-init          # launch Settings (unpaused); saves settings.json
-just -f off-chain/Justfile create <name> <lovelace>
-just -f off-chain/Justfile pause                  # redeeming now fails
-just -f off-chain/Justfile unpause
-just -f off-chain/Justfile redeem <create-tx-hash>
+just -f off-chain/Justfile open accounts/example.json   # five transactions; writes accounts/<name>.json
+just -f off-chain/Justfile show example
+just -f off-chain/Justfile deposit example 50
+just -f off-chain/Justfile pay example <address> 10 <signer> <signer>
+just -f off-chain/Justfile pause example                # one signer stops every payment
+just -f off-chain/Justfile resume example <signer> <signer>
+just -f off-chain/Justfile sign pay-1a2b3c4d.tx.json    # a co-signer adds a signature
+just -f off-chain/Justfile submit pay-1a2b3c4d.tx.json
 ```
 
-The library is pre-release and not audited: its behavior and script hashes may change between v0.x versions.
+A payment the rules refuse is refused before anything is signed, in the validator's own words (for example `over the period's cap`). The library is pre-release and not audited: its behavior and script hashes may change between v0.x versions.
 
 ## Devnet: Yaci DevKit
 
@@ -72,9 +75,9 @@ just test-integration
 
 ## Network
 
-The active network is controlled by a single variable — `CARDANO_NETWORK` in [`.env`](.env) — which every component reads at runtime. This project is generated for **preview**:
+The active network is controlled by a single variable — `CARDANO_NETWORK` in [`.env`](.env) — which every component reads at runtime. This project runs on **preprod**:
 
 ```bash
-CARDANO_NETWORK=preview
+CARDANO_NETWORK=preprod
 ```
 To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it alongside `CARDANO_NETWORK` in `.env`.

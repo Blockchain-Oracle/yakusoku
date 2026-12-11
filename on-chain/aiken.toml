@@ -23,4 +23,16 @@ name = "input-output-hk/contracts-library-aiken"
 version = "v0.1.0"
 source = "github"
 
+# Merkle Patricia Forestry: airdrop shards and campaign/revenue claim trees.
+[[dependencies]]
+name = "aiken-lang/merkle-patricia-forestry"
+version = "v2.1.0"
+source = "github"
+
+# Property tests (the money maths only).
+[[dependencies]]
+name = "aiken-lang/fuzz"
+version = "v3.0.0"
+source = "github"
+
 [config]

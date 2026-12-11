@@ -1,0 +1,294 @@
+// A payment out of the account's wallet.
+//
+// The wallet pays its own fee: nothing of the signer's is spent but the
+// collateral, and nothing returns to them, so the payee allow list sees only
+// payees and the wallet. The account's rules keep a running state in the
+// wallet datum (each asset's spend this period, each payee's total); this
+// module works out the next state exactly as `account_rules` does on chain,
+// so the transaction carries the state the validator expects.
+
+import {
+  collateral,
+  deserializeAddress,
+  guard,
+  mConStr0,
+  minCoin,
+  output,
+  referenceInput,
+  spend,
+  type TxBuilder,
+  TxBuildError,
+  type UTxO,
+  validity,
+  withdrawal,
+  type BuiltTx,
+  type TxWallet,
+} from "@meshsdk/core";
+import { walletDatumToData, walletSpendRedeemer } from "@contracts-library/meshjs";
+import type { Credential } from "@contracts-library/meshjs";
+
+import { type AssetClass, rulesStateToData, type RulesState, type Need, unitOf } from "./data.js";
+import { fromStore } from "./create.js";
+import type { Loaded } from "./state.js";
+import { valueOf } from "./state.js";
+import type { Script } from "./scripts.js";
+
+const UNIT = mConStr0([]);
+
+/** One output of a payment. Lovelace left out is the output's minimum. */
+export type Payout = {
+  address: string;
+  assets: Record<string, bigint>;
+  /** Who the payee totals count it for, when not the address itself (a stream, a vesting). */
+  payee?: Credential;
+  datum?: Parameters<typeof output>[0]["datum"];
+};
+
+/** Why the account's rules would refuse a payment, in words a person reads. */
+export class Refused extends Error {
+  constructor(
+    readonly label: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const periodEnd = (time: number, interval: number) => (Math.floor(time / interval) + 1) * interval;
+
+export function credentialOfAddress(address: string): Credential {
+  const d = deserializeAddress(address);
+  return d.scriptHash ? { kind: "script", hash: d.scriptHash } : { kind: "key", hash: d.pubKeyHash };
+}
+
+const sameCredential = (a: Credential, b: Credential) => a.kind === b.kind && a.hash === b.hash;
+const sameAsset = (a: AssetClass, b: AssetClass) => a.policy === b.policy && a.name === b.name;
+
+/** Who must sign beyond the floor for this spend, if a tier asks for more. */
+export function needs(
+  loaded: Loaded,
+  outflow: Map<string, bigint>,
+  lower: number,
+): { members: number; overseers: boolean } {
+  let members = 0;
+  let overseers = false;
+  for (const at of loaded.terms.record.assets) {
+    const out = outflow.get(unitOf(at.asset)) ?? 0n;
+    if (out === 0n) continue;
+    const spent = carried(loaded.wallet!.rules, at.asset, periodEnd(lower, at.interval)) + out;
+    for (const tier of at.tiers) {
+      if (spent <= tier.over) continue;
+      const n: Need = tier.needs;
+      if (n === "overseers") overseers = true;
+      else members = Math.max(members, n.members);
+    }
+  }
+  return { members, overseers };
+}
+
+const signedCount = (keys: string[], signers: string[]) => keys.filter((k) => signers.includes(k)).length;
+
+function carried(state: RulesState, asset: AssetClass, period: number): bigint {
+  const previous = state.periods.find((p) => sameAsset(p.asset, asset));
+  return previous && previous.period === period ? previous.spent : 0n;
+}
+
+/**
+ * The next state of the account's rules for a spend that takes `outflow` out
+ * of the wallet and pays `paid` (credential, unit, amount), valid from
+ * `lower` until `upper`. Throws `Refused` with the validator's own label for
+ * every promise the spend would break.
+ */
+export function nextState(
+  loaded: Loaded,
+  outflow: Map<string, bigint>,
+  paid: { payee: Credential; unit: string; amount: bigint }[],
+  lower: number,
+  upper: number,
+  signers: string[] = [],
+): RulesState {
+  const terms = loaded.terms.record;
+  const current = loaded.wallet!.rules;
+  const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const datum = loaded.wallet!.datum;
+  if (
+    !sameSet(datum.spenders.map((e) => e.scriptHash), terms.rules) ||
+    !sameSet(datum.depositors.map((e) => e.scriptHash), terms.depositors)
+  )
+    throw new Refused("rules out of date: swap them first", "The terms changed: swap the wallet's rules before paying.");
+  if (loaded.control.record.paused) throw new Refused("the account is paused", "The account is paused.");
+  if (terms.endDate !== null && upper > terms.endDate)
+    throw new Refused("after the end date", "The account's end date has passed.");
+  if (terms.mode.kind === "community")
+    throw new Refused("not voted", "This account spends only what its holders vote for.");
+
+  const periods = terms.assets.map((at) => {
+    const out = outflow.get(unitOf(at.asset)) ?? 0n;
+    const period = periodEnd(lower, at.interval);
+    const spent = carried(current, at.asset, period) + out;
+    if (upper > period) throw new Refused("one period per payment", "A payment must fall inside one period.");
+    if (at.cap !== null && spent > at.cap)
+      throw new Refused("over the period's cap", `This would pass the period's cap of ${at.cap}.`);
+    if (out > 0n)
+      for (const tier of at.tiers) {
+        if (spent <= tier.over) continue;
+        const met =
+          tier.needs === "overseers"
+            ? signedCount(loaded.control.record.overseers, signers) >= loaded.control.record.overseerThreshold
+            : signedCount(loaded.signers.members, signers) >= tier.needs.members;
+        if (!met)
+          throw new Refused(
+            "needs a higher approval tier",
+            tier.needs === "overseers"
+              ? `Over ${tier.over} this period, the overseers must approve.`
+              : `Over ${tier.over} this period, ${tier.needs.members} signers must approve.`,
+          );
+      }
+    return { asset: at.asset, period, spent };
+  });
+
+  const paidTotals = terms.payees.map((pt) => {
+    const now = paid
+      .filter((p) => sameCredential(p.payee, pt.payee) && p.unit === unitOf(pt.asset))
+      .reduce((sum, p) => sum + p.amount, 0n);
+    const before = current.paid.find((p) => sameCredential(p.payee, pt.payee) && sameAsset(p.asset, pt.asset));
+    const total = (before?.paid ?? 0n) + now;
+    if (total > pt.total)
+      throw new Refused("over a payee's total", `This would pay them past their total of ${pt.total}.`);
+    return { payee: pt.payee, asset: pt.asset, paid: total };
+  });
+
+  return { periods, paid: paidTotals };
+}
+
+export type PayInput = {
+  builder: TxBuilder;
+  loaded: Loaded;
+  payouts: Payout[];
+  /** Key hashes that sign (members, and overseers when a tier asks). */
+  signers: string[];
+  /** The wallet that pays nothing but puts up collateral and signs. */
+  payer: TxWallet;
+  /** POSIX ms the payment is valid from: the chain's time, at a slot start. */
+  from: number;
+  /** How long the payment stays valid (ms); cut to the period's end. */
+  ttlMs?: number;
+};
+
+export type PayPlan = { tx: BuiltTx; next: RulesState; fee: bigint; from: number; until: number };
+
+/** Builds a payment, the fee taken from the wallet. Throws `Refused` before building one that would fail. */
+export async function buildPayment(p: PayInput): Promise<PayPlan> {
+  const { loaded, builder } = p;
+  if (!loaded.wallet) throw new Refused("closed", "The account is closed.");
+  const wallet = loaded.wallet;
+  const { scripts } = loaded;
+  const stored = loaded.stored;
+  if (!stored.wallet || !stored.accountRules) throw new Error("The account's script store is missing a script");
+
+  const chain = await builder.chain();
+  const params = chain.params;
+
+  // Each payout's full value, its lovelace at least the output's minimum.
+  const outs = p.payouts.map((po) => {
+    const value: Record<string, bigint> = { ...po.assets };
+    const part = output({ address: po.address, value, datum: po.datum });
+    const min = minCoin(part, params);
+    if ((value.lovelace ?? 0n) < min) value.lovelace = min;
+    return { ...po, value };
+  });
+
+  const terms = loaded.terms.record;
+  const lower = builder.timeAt(builder.slotAt(p.from, "up"));
+  const periodEnds = terms.assets.map((at) => periodEnd(lower, at.interval));
+  const cap = Math.min(lower + (p.ttlMs ?? 10 * 60_000), ...periodEnds, terms.endDate ?? Infinity);
+  const upper = builder.timeAt(builder.slotAt(cap));
+
+  const balance = valueOf(wallet.utxo);
+  const paid = outs.flatMap((o) =>
+    Object.entries(o.value).map(([unit, amount]) => ({
+      payee: o.payee ?? credentialOfAddress(o.address),
+      unit,
+      amount,
+    })),
+  );
+
+  const collateralUtxo = await pickCollateral(p.payer);
+  let fee = 600_000n;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const outflow = new Map<string, bigint>();
+    for (const o of outs) for (const [unit, q] of Object.entries(o.value)) outflow.set(unit, (outflow.get(unit) ?? 0n) + q);
+    outflow.set("lovelace", (outflow.get("lovelace") ?? 0n) + fee);
+
+    const remaining: Record<string, bigint> = {};
+    for (const [unit, q] of balance) {
+      const left = q - (outflow.get(unit) ?? 0n);
+      if (left < 0n) throw new Refused("not enough", `The account holds too little ${unit === "lovelace" ? "ada" : unit}.`);
+      if (left > 0n) remaining[unit] = left;
+    }
+
+    const next = nextState(loaded, outflow, paid, lower, upper, p.signers);
+    const datum = {
+      spenders: wallet.datum.spenders.map((e) => ({
+        scriptHash: e.scriptHash,
+        data: e.scriptHash === scripts.scripts.accountRules.hash ? rulesStateToData(next) : 0,
+      })),
+      depositors: wallet.datum.depositors.map((e) => ({ scriptHash: e.scriptHash, data: 0 })),
+    };
+
+    const parts = [
+      p.signers.map((keyHash) => guard.pubKey({ keyHash })),
+      referenceInput({ utxo: loaded.control.utxo }),
+      referenceInput({ utxo: loaded.signers.utxo }),
+      referenceInput({ utxo: loaded.terms.utxo }),
+      spend.plutus({
+        utxo: wallet.utxo,
+        script: fromStore(scripts.scripts.wallet, stored.wallet),
+        redeemer: { data: walletSpendRedeemer() },
+      }),
+      scripts.spenders.map((rule: Script) =>
+        withdrawal.plutus({
+          script:
+            rule.hash === scripts.scripts.accountRules.hash
+              ? fromStore(rule, stored.accountRules!)
+              : { code: rule.code, version: rule.version },
+          redeemer: { data: UNIT },
+          amount: 0n,
+        }),
+      ),
+      outs.map((o) => output({ address: o.address, value: o.value, datum: o.datum })),
+      output({
+        label: "wallet",
+        address: wallet.utxo.output.address,
+        value: remaining,
+        datum: { type: "inline", data: walletDatumToData(datum) },
+      }),
+      validity({ from: lower, until: upper }),
+      collateral({ utxo: collateralUtxo }),
+    ];
+
+    try {
+      const tx = await builder.build(parts, { payer: p.payer, fee, canSelect: () => false });
+      return { tx, next, fee, from: lower, until: upper };
+    } catch (e) {
+      if (e instanceof TxBuildError && e.code === "FEE_TOO_LOW") {
+        const d = e.details as { minFee: bigint };
+        fee = d.minFee + 2_000n;
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw new Error("The payment's fee would not settle");
+}
+
+/** A pure-ada UTxO of the signer's, big enough to stand as collateral. */
+async function pickCollateral(payer: TxWallet): Promise<UTxO> {
+  const utxos = (await (payer as unknown as { getUtxos(): Promise<UTxO[]> }).getUtxos()) ?? [];
+  const pure = utxos
+    .filter((u) => u.output.amount.length === 1 && u.output.amount[0]!.unit === "lovelace" && !u.output.scriptRef)
+    .sort((a, b) => Number(BigInt(b.output.amount[0]!.quantity) - BigInt(a.output.amount[0]!.quantity)));
+  const pick = pure.find((u) => BigInt(u.output.amount[0]!.quantity) >= 5_000_000n);
+  if (!pick) throw new Error("The signer needs a UTxO of at least 5 ada, holding only ada, for collateral");
+  return pick;
+}
