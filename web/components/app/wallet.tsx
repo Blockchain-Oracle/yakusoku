@@ -481,7 +481,7 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
                     />
                   ))}
                   <p className="mt-2 text-[12px] leading-[17px] text-ink-3">
-                    Test wallets on this machine only, never on Preprod or Mainnet. Kojo starts empty, like a new wallet.
+                    Test wallets on this machine only, never on Preprod or Mainnet. Kojo and Yaa start empty, like new wallets.
                   </p>
                   <AskToggle />
                 </div>

@@ -1,7 +1,8 @@
 // The devnet's test wallets: named wallets whose keys live in ./.data and sign on the server, so the
 // whole path (create, deposit, pay with two signers) can be walked in a browser with no wallet
-// extension. Lead, Kofi and Ama are kept topped up; Kojo starts empty and stays so unless someone
-// sends to him, which is what a newcomer's fresh wallet looks like. They exist only on the local
+// extension. Lead, Kofi and Ama are kept topped up; Kojo and Yaa start empty and stay so unless someone
+// sends to them, which is what a newcomer's fresh wallet looks like. Yaa is kept for someone who has
+// never signed in, so an invite can be walked to its end. They exist only on the local
 // devnet; preprod and mainnet never see them, and every entry point checks the network first.
 
 import "server-only";
@@ -12,9 +13,9 @@ import type { MeshWallet } from "yakusoku-off-chain/server";
 import { getConfig } from "./config";
 import { availability, getChain } from "./chain";
 
-export const DEVNET_WALLETS = ["Lead", "Kofi", "Ama", "Kojo"] as const;
+export const DEVNET_WALLETS = ["Lead", "Kofi", "Ama", "Kojo", "Yaa"] as const;
 /** Never topped up from the faucet. */
-const STARTS_EMPTY: readonly DevnetWalletName[] = ["Kojo"];
+const STARTS_EMPTY: readonly DevnetWalletName[] = ["Kojo", "Yaa"];
 export type DevnetWalletName = (typeof DEVNET_WALLETS)[number];
 
 export const isDevnetWallet = (x: unknown): x is DevnetWalletName =>
@@ -91,7 +92,7 @@ export type DevnetWalletInfo = {
   lovelace: string;
 };
 
-/** The wallets with their addresses and ada; each but Kojo is topped up from the devnet's faucet when low. */
+/** The wallets with their addresses and ada; each but Kojo and Yaa is topped up from the devnet's faucet when low. */
 export async function devnetWallets(): Promise<DevnetWalletInfo[]> {
   assertDevnet();
   const chain = await getChain("devnet");
