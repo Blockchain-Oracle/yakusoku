@@ -13,6 +13,11 @@ and what we did about it. The hosts asked to hear this; it is kept as it happens
 - **A cold machine needs a longer devnet wait.** Yaci DevKit downloads about 650 MB on its first start,
   which outlasts the scaffold's 150 s readiness wait, so the first `just test` fails with "Devnet did not
   become ready". `devnet/scripts/devnet-test.sh` now waits up to 900 s when nothing is cached.
+- **Yaci DevKit reads `NODE_VERSION` as its cardano-node version.** Its CLI is a Spring Boot app, and
+  Spring binds the environment variable `NODE_VERSION` onto its `node.version` setting. The official
+  `node` Docker images set `NODE_VERSION` to the Node.js version (22.24.0), so Yaci downloads
+  `cardano-node-22.24.0-linux-amd64.tar.gz`, gets a 404, and the devnet never forms ("Cluster not found:
+  default"). Our devnet scripts start Yaci with `env -u NODE_VERSION`.
 - **Mesh's providers can't be throttled from outside.** Demeter's free port refuses bursts (HTTP 429 with no
   `Retry-After`) and errors can carry the URL, which holds the key. `off-chain/src/provider/` is a small
   client with one token bucket per process, backoff that pauses every caller, and the key scrubbed from
@@ -39,3 +44,5 @@ and what we did about it. The hosts asked to hear this; it is kept as it happens
 | 11 Dec 03:38 | `next build` warned that paths built from `process.cwd()` trace the whole project, and that `process.exit` in `instrumentation.ts` isn't Edge-safe | Static analysis of the server bundle | `/*turbopackIgnore: true*/` on those calls; Node-only start-up in its own module |
 | 11 Dec 03:39 | `tsc --noEmit` failed on a fresh clone | Next 16 generates `PageProps`/`LayoutProps` | `typecheck` runs `next typegen` first |
 | 11 Dec 03:41 | Followed preprod and mainnet through Demeter at 1 request a second, bursts of 5: no refusals | — | Kept the throttle |
+| 11 Dec 04:08 | Aiken's x86_64 Linux release stops with "Illegal instruction" in an amd64 container on Apple Silicon (OrbStack's Rosetta) | Emulation lacks an instruction the build uses | The clean-machine check runs on a real x86_64 Linux server |
+| 11 Dec 04:26 | In a clean `node:22` container the devnet never became ready (900 s): "Cluster not found: default" | Yaci DevKit 0.12.0 took `NODE_VERSION=22.24.0` (the Node.js version) as the cardano-node version and got a 404 downloading it | `env -u NODE_VERSION` wherever the repo starts Yaci |

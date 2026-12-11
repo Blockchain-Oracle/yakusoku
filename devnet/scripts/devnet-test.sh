@@ -109,15 +109,19 @@ trap 'teardown 130' INT
 trap 'teardown 143' TERM
 
 echo "Starting ephemeral Yaci devnet (logs: $LOG) ..."
+# Yaci DevKit's CLI is a Spring Boot app: it binds the environment variable NODE_VERSION onto its own
+# cardano-node version setting, so on machines where it holds the Node.js version (the official node
+# Docker images, some CI runners) it downloads "cardano-node <Node.js version>", gets a 404, and the
+# devnet never starts. Start it without that variable.
 # Start the devnet in its own process group (its PGID is its PID), so
 # stop_devnet can stop all of it at once. `setsid` does this on Linux; job
 # control does it elsewhere (macOS), but dash turns job control off when
 # there is no terminal, as in CI.
 if command -v setsid >/dev/null 2>&1; then
-  nohup setsid yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
+  nohup setsid env -u NODE_VERSION yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
 else
   set -m 2>/dev/null
-  nohup yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
+  nohup env -u NODE_VERSION yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
   set +m
 fi
 DEVNET_PID=$!
