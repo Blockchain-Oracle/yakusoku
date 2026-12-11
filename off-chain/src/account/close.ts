@@ -31,6 +31,7 @@ import { ControlSpend, controlToData, WALLET_TOKEN } from "./data.js";
 import { Refused } from "./pay.js";
 import type { Script } from "./scripts.js";
 import { type Loaded, utxosAt, valueOf } from "./state.js";
+import { networkPart } from "./collateral.js";
 
 const UNIT = mConStr0([]);
 
@@ -96,6 +97,7 @@ export async function buildClose(
   return builder.build(
     [
       ended ? [] : signers.map((keyHash) => guard.pubKey({ keyHash })),
+      networkPart(loaded.scripts.settings.networkId),
       referenceInput({ utxo: loaded.signers.utxo }),
       referenceInput({ utxo: loaded.terms.utxo }),
       withdrawal.plutus({ script: { code: accountAdmin.code, version: accountAdmin.version }, redeemer: { data: UNIT }, amount: 0n }),
@@ -149,6 +151,7 @@ export async function buildStoreSweep(
   return builder.build(
     [
       signers.map((keyHash) => guard.pubKey({ keyHash })),
+      networkPart(loaded.scripts.settings.networkId),
       referenceInput({ utxo: loaded.control.utxo }),
       referenceInput({ utxo: loaded.signers.utxo }),
       referenceInput({ utxo: loaded.terms.utxo }),

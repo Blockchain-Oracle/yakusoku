@@ -22,7 +22,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
       <ProjectTabs
         operator={false}
         settingsHref={`${base}/settings`}
-        tabs={accountTabs(base, needsMe)}
+        tabs={accountTabs(base, needsMe, ctx.row.template)}
       />
       {ctx.kind === "open" && ctx.view.paused && <PausedStrip name={ctx.view.name} resumers={resumersOf(ctx.view)} />}
       <div className="flex flex-1 flex-col">{children}</div>

@@ -30,7 +30,7 @@ import {
 import { blake2b } from "@meshsdk/core-cst";
 import { addressToData, vestingDatumToData } from "@contracts-library/meshjs";
 
-import { pickCollateral } from "./collateral.js";
+import { ownCollateral } from "./collateral.js";
 import {
   type AssetClass,
   assetOf,
@@ -283,6 +283,7 @@ export async function buildAirdropClaim(
     }
     const root = rootOf(tree);
     const script = loaded.scripts.scripts.airdrop;
+    const col = await ownCollateral(payer);
     const tx = await builder.build(
       [
         referenceInput({ utxo: loaded.control.utxo }),
@@ -293,9 +294,9 @@ export async function buildAirdropClaim(
         payouts,
         output({ address: shard.utxo.output.address, value: asValue(left), datum: { type: "inline", data: airdropToData({ ...d, root }) } }),
         validity({ from: lower, until: upper }),
-        collateral({ utxo: await pickCollateral(payer) }),
+        col.part,
       ],
-      { payer },
+      { payer, canSelect: col.canSelect },
     );
     for (const address of claim) list.entries.delete(address);
     return { tx, root };
@@ -324,6 +325,7 @@ export async function buildAirdropReturn(
   for (const s of shards) total.delete(policy + s.name);
   const script = loaded.scripts.scripts.airdrop;
   const plutus = { code: script.code, version: script.version };
+  const col = await ownCollateral(payer);
   return builder.build(
     [
       referenceInput({ utxo: loaded.control.utxo }),
@@ -337,8 +339,8 @@ export async function buildAirdropReturn(
       ),
       homeParts(loaded, total),
       validity({ from: lower, until: builder.timeAt(builder.slotAt(lower + 4 * 60_000)) }),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
 }

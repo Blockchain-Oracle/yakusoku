@@ -110,12 +110,20 @@ export async function loadProject(row: ProjectRow, opts: { fresh?: boolean } = {
 
 const revive = (ref: unknown) => ref as AccountRef;
 
-async function read(row: ProjectRow): Promise<{ loaded: Loaded; view: AccountView }> {
+async function read(row: ProjectRow, again = true): Promise<{ loaded: Loaded; view: AccountView }> {
   const network = row.network as Network;
   const chain = await getChain(network);
   const { loadAccount, valueOf, unitOf } = await offchain();
   const ref = revive(row.ref);
   const loaded = await loadAccount(chain.provider, ref);
+  // A change whose rules the wallet now runs moves the project to its new ref (and labels).
+  if (again) {
+    const { adoptChanges } = await import("./changes");
+    if (await adoptChanges(row, loaded).catch(() => false)) {
+      const fresh = await projectRow(network, row.slug);
+      if (fresh) return read(fresh, false);
+    }
+  }
   const people = (row.people ?? {}) as Record<string, Person>;
   const setup = (row.setup ?? {}) as { addresses?: Record<string, string> };
   const addressOfKey = setup.addresses ?? {};

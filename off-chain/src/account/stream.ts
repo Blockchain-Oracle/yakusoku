@@ -46,7 +46,7 @@ const ownAddress = (who: { kind: string; hash: string }, address: string) => {
   const c = credentialOfAddress(address);
   return c.kind === who.kind && c.hash === who.hash;
 };
-import { pickCollateral } from "./collateral.js";
+import { ownCollateral, networkPart } from "./collateral.js";
 import { homeParts } from "./deposit.js";
 import { type Loaded, utxosAt, valueOf } from "./state.js";
 
@@ -154,15 +154,16 @@ export async function buildStreamClaim(
   const finished = lower >= s.record.end;
   const held = valueOf(s.utxo);
   const script = loaded.scripts.scripts.stream;
+  const col = await ownCollateral(payer);
   return builder.build(
     [
       spend.plutus({ utxo: s.utxo, script: { code: script.code, version: script.version }, redeemer: { data: StreamAction.claim() } }),
       await payoutTo(builder, s, finished ? held : due),
       finished ? [] : output({ address: s.utxo.output.address, value: asValue(minus(held, due)), datum: record(s) }),
       validity({ from: lower, until: upper }),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
 }
 
@@ -177,11 +178,13 @@ export async function buildStreamStop(
   signers: string[],
   payer: TxWallet,
   from: number,
+  /** How long the signers have to sign; the recipient is paid what is earned at its end. */
+  ttlMs = 4 * 60_000,
 ): Promise<BuiltTx> {
   if (!loaded.wallet || !loaded.stored.wallet) throw new Error("The account's wallet is closed or its script store is missing");
   if (streams.length === 0) throw new Error("No stream to stop");
   const lower = builder.timeAt(builder.slotAt(from, "up"));
-  const upper = builder.timeAt(builder.slotAt(lower + 4 * 60_000));
+  const upper = builder.timeAt(builder.slotAt(lower + ttlMs));
   const script = loaded.scripts.scripts.stream;
   const back = new Map<string, bigint>();
   const payouts = await Promise.all(
@@ -191,9 +194,11 @@ export async function buildStreamStop(
       return due.size === 0 ? [] : payoutTo(builder, s, due);
     }),
   );
+  const col = await ownCollateral(payer);
   return builder.build(
     [
       signers.map((keyHash) => guard.pubKey({ keyHash })),
+      networkPart(loaded.scripts.settings.networkId),
       referenceInput({ utxo: loaded.control.utxo }),
       referenceInput({ utxo: loaded.signers.utxo }),
       referenceInput({ utxo: loaded.terms.utxo }),
@@ -203,9 +208,9 @@ export async function buildStreamStop(
       payouts,
       homeParts(loaded, back),
       validity({ from: lower, until: upper }),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
 }
 
@@ -222,6 +227,7 @@ export async function buildStreamMove(
     throw new Refused("payouts go to the recipient's own address", "A stream moves to an address of the person it then names.");
   const script = loaded.scripts.scripts.stream;
   const moved = { ...s.record, recipient: to.recipient, recipientAddress: to.address };
+  const col = await ownCollateral(payer);
   return builder.build(
     [
       guard.pubKey({ keyHash: s.record.recipient.hash }),
@@ -231,9 +237,9 @@ export async function buildStreamMove(
         redeemer: { data: StreamAction.move(to.recipient, to.address) },
       }),
       output({ address: s.utxo.output.address, value: asValue(valueOf(s.utxo)), datum: { type: "inline", data: streamToData(moved) } }),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
 }
 

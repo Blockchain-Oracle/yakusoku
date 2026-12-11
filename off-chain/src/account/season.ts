@@ -31,7 +31,7 @@ import {
   validity,
 } from "@meshsdk/core";
 
-import { pickCollateral } from "./collateral.js";
+import { ownCollateral } from "./collateral.js";
 import { teamParts } from "./control.js";
 import {
   type AssetClass,
@@ -217,15 +217,16 @@ export async function buildSeasonPost(
   const lower = slotStart(builder, from);
   const upper = slotStart(builder, lower + 4 * 60_000);
   const next = { ...season.datum, entitled: root, postedAt: upper };
+  const col = await ownCollateral(payer);
   const tx = await builder.build(
     [
       teamParts(loaded, signers, "only the team posts a root"),
       spendSeason(loaded, stored, season, Action.post(root)),
       output({ address: season.utxo.output.address, value: Object.fromEntries(valueOf(season.utxo)), datum: { type: "inline", data: seasonToData(next) } }),
       validity({ from: lower, until: upper }),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
   return { tx, root, postedAt: upper };
 }
@@ -313,6 +314,7 @@ export async function buildSeasonClaim(
       toData(decode(entitledProof.toCBOR().toString("hex"))),
       toData(decode(claimedProof.toCBOR().toString("hex"))),
     ]);
+    const col = await ownCollateral(payer);
     const tx = await builder.build(
       [
         referenceInput({ utxo: loaded.control.utxo }),
@@ -325,9 +327,9 @@ export async function buildSeasonClaim(
         }),
         // It must land by the end: its whole window sits before it.
         validity({ from: lower, until: slotStart(builder, Math.min(lower + 4 * 60_000, d.ends)) }),
-        collateral({ utxo: await pickCollateral(payer) }),
+        col.part,
       ],
-      { payer },
+      { payer, canSelect: col.canSelect },
     );
     book.claimed.set(claimant, entitled);
     return { tx, paid: due };
@@ -350,13 +352,14 @@ export async function buildSeasonTopUp(
 ): Promise<BuiltTx> {
   const value = valueOf(season.utxo);
   for (const [unit, q] of Object.entries(add)) value.set(unit, (value.get(unit) ?? 0n) + q);
+  const col = await ownCollateral(payer);
   return builder.build(
     [
       spendSeason(loaded, stored, season, Action.topUp()),
       output({ address: season.utxo.output.address, value: Object.fromEntries(value), datum: { type: "inline", data: seasonToData(season.datum) } }),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
 }
 
@@ -374,6 +377,7 @@ export async function buildSeasonClose(
   const script = loaded.scripts.scripts.claims;
   const left = valueOf(season.utxo);
   left.delete(script.hash + season.name);
+  const col = await ownCollateral(payer);
   return builder.build(
     [
       referenceInput({ utxo: loaded.control.utxo }),
@@ -385,9 +389,9 @@ export async function buildSeasonClose(
       ),
       homeParts(loaded, left),
       validity({ from: lower, until: slotStart(builder, lower + 4 * 60_000) }),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
 }
 
@@ -419,6 +423,7 @@ export async function buildRevenueSweep(
   const into = valueOf(pot.utxo);
   into.set(unit, (into.get(unit) ?? 0n) + toPot);
   const door = loaded.scripts.scripts.revenueIn;
+  const col = await ownCollateral(payer);
   const tx = await builder.build(
     [
       referenceInput({ utxo: loaded.control.utxo }),
@@ -430,9 +435,9 @@ export async function buildRevenueSweep(
       spendSeason(loaded, stored, pot, Action.topUp()),
       output({ address: pot.utxo.output.address, value: Object.fromEntries(into), datum: { type: "inline", data: seasonToData(pot.datum) } }),
       homeParts(loaded, home),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
   return { tx, toPot, home };
 }

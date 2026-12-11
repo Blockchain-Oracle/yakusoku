@@ -1,4 +1,6 @@
 import { ArrowRight } from "lucide-react";
+import { itemTitle } from "@/lib/item-words";
+
 import Link from "next/link";
 import { LinkButton, SignInButton } from "@/components/app/ctas";
 import { ProjectMark } from "@/components/app/shell";
@@ -18,6 +20,8 @@ import { dripState } from "@/lib/server/drip";
 import { accountCards, liveExample, needsYou, switcherProjects, type AccountCard } from "@/lib/server/home";
 import { myDrafts } from "@/lib/server/opening";
 import type { Draft } from "@/lib/draft";
+
+const PLACE_OF: Record<string, [string, string]> = { vesting: ["vesting", "Vesting"], stop: ["vesting", "Vesting"], "card-wallet": ["cards", "Cards"], "card-fund": ["cards", "Cards"], launch: ["govern", "Govern"], execute: ["govern", "Govern"], change: ["proof", "Proof"], apply: ["proof", "Proof"] };
 
 export const metadata = { title: "Home" };
 
@@ -114,7 +118,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
     needs.length && resumable.length
       ? `${waiting}\u00a0things need you.`
       : needs.length
-        ? `${needs.length}\u00a0${needs.length === 1 ? "payment needs" : "payments need"} your signature.`
+        ? `${needs.length}\u00a0${needs.every((n) => n.kind === "payment") ? (needs.length === 1 ? "payment needs" : "payments need") : needs.length === 1 ? "thing needs" : "things need"} your signature.`
         : resumable.length
           ? resumable.length === 1
             ? "An opening waits for you."
@@ -147,16 +151,17 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px] text-ink-2">
                       <ProjectMark name={n.projectName} color={n.projectColor} size={16} />
-                      <Link href={`/${network}/${n.project}/pay`} className="hover:text-ink hover:underline">
-                        {n.projectName} · Pay
+                      <Link href={`/${network}/${n.project}/${PLACE_OF[n.kind]?.[0] ?? "pay"}`} className="hover:text-ink hover:underline">
+                        {n.projectName} · {PLACE_OF[n.kind]?.[1] ?? "Pay"}
                       </Link>
+                      {n.kind !== "payment" && <span className="font-mono text-[11px] text-ink-3">{itemTitle(n.kind, n.number)}</span>}
                       <Chip tone="waiting">{left > 0 ? `Closes in ${duration(left)}` : "Closing"}</Chip>
                     </div>
                     <Link href={href} className="mt-2.5 block text-[18px] leading-6 tracking-[-0.015em] text-ink hover:underline">
-                      Pay {n.payouts.map((p) => `${p.label}\u00a0${money(p.unit, p.amount).text}`).join(", ")}
+                      {n.kind === "payment" ? `Pay ${n.payouts.map((p) => `${p.label}\u00a0${money(p.unit, p.amount).text}`).join(", ")}` : n.reason}
                     </Link>
                     <p className="mt-1 text-[13.5px] leading-5 text-ink-2">
-                      {[n.reason, ...n.caps.map((c) => `Inside the ${moneyShort(c.unit, c.cap).text} limit, ${moneyShort(c.unit, c.leftAfter).text} left after this.`)].filter(Boolean).join(" · ")}
+                      {[n.kind === "payment" ? n.reason : null, ...n.caps.map((c) => `Inside the ${moneyShort(c.unit, c.cap).text} limit, ${moneyShort(c.unit, c.leftAfter).text} left after this.`)].filter(Boolean).join(" · ")}
                     </p>
                     <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2">
                       <SignatureDots have={n.signed} need={n.needed} of={n.needed} />

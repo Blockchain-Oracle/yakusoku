@@ -84,7 +84,8 @@ export async function setupOf(d: Draft, network: Network): Promise<AccountSetup>
       endDate: d.endDate ? Date.parse(`${d.endDate}T00:00:00Z`) : null,
       returnAddress: d.returnAddress.trim(),
       treasuryFunded: false,
-      mode: { kind: "team" },
+      // Community opens run by its stewards; Govern switches it to the holders' vote once the vote exists.
+      mode: d.template === "company" ? { kind: "company" } : { kind: "team" },
       assets: d.limits.map((l) => ({
         asset: assetOf(l.unit),
         interval: PERIOD_MS[l.period],

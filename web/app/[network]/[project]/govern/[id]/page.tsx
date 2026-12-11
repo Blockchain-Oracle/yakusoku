@@ -1,0 +1,160 @@
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Ballot, tokenAmount } from "@/components/app/govern/holders";
+import { ActionBox } from "@/components/yk/action";
+import { Chip, Glyph, Label } from "@/components/yk/bits";
+import { type Phase, Phases } from "@/components/yk/decision";
+import { shortAddress } from "@/lib/address";
+import { moment } from "@/lib/format";
+import { phaseWord } from "@/lib/govern-words";
+import type { Network } from "@/lib/networks";
+import { loadProject } from "@/lib/server/accounts";
+import { governView, type ProposalView } from "@/lib/server/govern";
+import { listPayments } from "@/lib/server/payments";
+import { freshPayments, projectContext } from "@/lib/server/project";
+
+export const metadata = { title: "Proposal" };
+
+const ORDER: ProposalView["phase"][] = ["draft", "voting", "closing", "counting", "decided"];
+
+function phasesOf(p: ProposalView, counted: string): Phase[] {
+  const at = p.phase === "missed" ? 0 : ORDER.indexOf(p.phase);
+  const s = (i: number): Phase["state"] => (p.phase === "missed" ? (i === 0 ? "done" : "skipped") : i < at ? "done" : i === at ? "now" : "next");
+  const passed = p.outcome.carries && p.outcome.winner === 0;
+  return [
+    { label: `Proposed by ${p.by}`, when: moment(p.bounds.start), state: "done" },
+    { label: p.phase === "missed" ? "Draft closed without enough backing" : "Backed by holders, then accepted", when: `until ${moment(p.bounds.draftEnd)}`, state: s(0) },
+    { label: "Voting", when: `until ${moment(p.bounds.votingEnd)}`, state: s(1) },
+    { label: "Votes counted", when: `until ${moment(p.bounds.tallyEnd)}`, state: at >= 3 ? (at > 3 ? "done" : "now") : s(2) === "skipped" ? "skipped" : "next" },
+    {
+      label: p.phase !== "decided" ? "Carried out, or closed" : passed ? (p.execute?.state === "confirmed" ? "Carried out by the stewards" : "Passed · the stewards carry it out") : `Not passed · ${counted}`,
+      state: p.phase === "decided" ? (p.execute?.state === "confirmed" || !passed ? "done" : "now") : p.phase === "missed" ? "skipped" : "next",
+    },
+  ];
+}
+
+export default async function ProposalPage({ params }: PageProps<"/[network]/[project]/govern/[id]">) {
+  const { network: n, project, id } = await params;
+  const network = n as Network;
+  if (!/^[0-9a-f]{8,64}$/.test(id)) notFound();
+  await freshPayments(network, project);
+  const ctx = await projectContext(network, project);
+  if (ctx.kind !== "open") return null;
+  const { view, viewer, role } = ctx;
+  const base = `/${network}/${project}`;
+  const [items, { loaded }] = await Promise.all([listPayments(network, project), loadProject(ctx.row)]);
+  const g = await governView(network, ctx.row, loaded, view, items);
+  const p = g.proposals.find((x) => x.id === id);
+  const ended = g.ended.find((x) => x.id === id);
+  if (!p)
+    return (
+      <main className="mx-auto w-full max-w-[720px] flex-1 px-4 pb-24 pt-14 sm:px-8">
+        <h1 className="t-display-sm text-balance">
+          {ended ? `${ended.title}: ${ended.how === "executed" ? "carried out" : "closed"}.` : "This proposal isn't open."}{" "}
+          <span className="text-ink-2">{ended ? `It ended ${moment(ended.at)}; its transaction is on the Proof page.` : "It ended, or never reached the chain."}</span>
+        </h1>
+        <Link href={`${base}/govern`} className="mt-6 inline-flex text-[14px] text-blue hover:underline">
+          Back to Govern
+        </Link>
+      </main>
+    );
+  const tok = { unit: g.token?.unit ?? "", ticker: g.token?.ticker ?? "", decimals: g.token?.decimals ?? 0 };
+  const amount = (unit: string, q: string) => (unit === tok.unit ? tokenAmount(tok, q) : tokenAmount({ unit, ticker: "₳", decimals: 6 }, q));
+  const you = viewer?.keyHash ?? null;
+  const mine = you ? g.stakes.filter((s) => s.owner === you) : [];
+  const ph = phaseWord(p);
+  const counted = `yes ${tokenAmount(tok, p.counted.yes)}, no ${tokenAmount(tok, p.counted.no)}`;
+  const phases = phasesOf(p, counted);
+  const voterLabel = (key: string) => g.stakes.find((s) => s.owner === key)?.ownerLabel ?? view.members.find((m) => m.key === key)?.label ?? `${key.slice(0, 8)}…`;
+
+  return (
+    <main className="mx-auto w-full max-w-[1100px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
+      <Link href={`${base}/govern`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
+        <ArrowLeft className="size-3.5" /> Govern
+      </Link>
+      <div className="mt-5 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Glyph place="govern" size={14} />
+            <Label>Proposal · pay once</Label>
+            <Chip tone={ph.tone}>{ph.text}</Chip>
+          </div>
+          <h1 className="t-display-sm mt-3 text-balance">
+            {p.title}. <span className="text-ink-2">{p.pays.map((x) => `${amount(x.unit, x.amount)} to ${x.label}`).join(", ")}, once, from {view.name}.</span>
+          </h1>
+
+          <section className="mt-10" aria-labelledby="does">
+            <h2 id="does" className="border-b border-hairline pb-3 text-[21px] tracking-[-0.02em]">
+              What it does, exactly
+            </h2>
+            <ol className="mt-1 divide-y divide-hairline">
+              {[
+                ...p.pays.map((x) => ["Pays", `${amount(x.unit, x.amount)} to ${x.label} (${shortAddress(x.address)}), only that address.`]),
+                ["From", `${view.name}'s wallet, in one transaction that also ends this proposal.`],
+                ["Fixed", "These outputs were sealed when it was proposed. Nobody can change them; the chain refuses any other payment."],
+                ["Deposit", `Comes back to ${shortAddress(p.refund)} when it ends, either way.`],
+              ].map(([k, v], i) => (
+                <li key={`${k}${i}`} className="grid grid-cols-[72px_1fr] gap-4 py-3.5 text-[14.5px] leading-[21px]">
+                  <span className="pt-[3px] font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">{k}</span>
+                  <span className="text-ink">{v}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <section className="mt-12" aria-labelledby="votes">
+            <h2 id="votes" className="text-[21px] tracking-[-0.02em]">
+              {p.phase === "draft" || p.phase === "missed" ? "No votes yet" : `${p.uncounted.length} vote${p.uncounted.length === 1 ? "" : "s"} waiting to be counted`}
+            </h2>
+            <p className="mt-1 text-[13.5px] leading-5 text-ink-2">Counted so far: {counted}. Each vote is weighed by the stake behind it.</p>
+            {p.uncounted.length > 0 && (
+              <ul className="mt-4 divide-y divide-hairline border-y border-hairline">
+                {p.uncounted.map((v) => (
+                  <li key={v.ref} className="flex items-center gap-3 py-3 text-[14px]">
+                    <span className={v.owner === you ? "flex-1 text-blue" : "flex-1 text-ink"}>
+                      {voterLabel(v.owner)}
+                      {v.owner === you && " (you)"}
+                    </span>
+                    <span className={v.option === 0 ? "w-10 text-ink" : "w-10 text-ink-3"}>{v.option === 0 ? "Yes" : "No"}</span>
+                    <span className="w-[120px] text-right font-mono text-[12.5px] text-ink-2">{tokenAmount(tok, v.stake)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="mt-12" aria-labelledby="stands">
+            <Label>
+              <span id="stands">Where it stands</span>
+            </Label>
+            <Phases phases={phases} className="mt-4" />
+          </section>
+
+          {p.link && (
+            <div className="mt-10 border-t border-hairline pt-5">
+              <a href={p.link} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
+                The discussion <ArrowUpRight className="size-3.5" />
+              </a>
+            </div>
+          )}
+        </div>
+        <div className="lg:sticky lg:top-[88px] lg:self-start">
+          <ActionBox>
+            <Ballot
+              network={network}
+              slug={project}
+              p={p}
+              token={tok}
+              you={you}
+              signer={role === "signer"}
+              mine={mine}
+              members={view.members.map((m) => ({ key: m.key, label: m.label }))}
+              threshold={view.threshold}
+            />
+          </ActionBox>
+        </div>
+      </div>
+    </main>
+  );
+}

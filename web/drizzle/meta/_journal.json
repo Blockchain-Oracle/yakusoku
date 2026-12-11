@@ -22,6 +22,20 @@
       "when": 1797004394859,
       "tag": "0002_s02_drips",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797030209888,
+      "tag": "0003_s03_items_cards",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797031169492,
+      "tag": "0004_s03_card_history",
+      "breakpoints": true
     }
   ]
 }

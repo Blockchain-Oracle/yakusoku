@@ -22,7 +22,8 @@ export type DraftLimit = {
 };
 
 export type Draft = {
-  template: "team" | "blank";
+  /** Team payroll; Company (owners approve, cards for people); Community (a token's holders vote, set up from Govern); Blank. */
+  template: "team" | "company" | "community" | "blank";
   name: string;
   slug: string;
   /** One sentence for the public page: what this account is for. */
@@ -77,6 +78,27 @@ export function emptyDraft(network: Network, lead: { address: string; label: str
     openingAda: "20",
     stable: stable !== null,
   };
+}
+
+/**
+ * Company: owners who approve (2 of 3), an outside overseer for large payments, a limit every 30 days,
+ * and no fixed payee list yet: cards and people are added after opening, each change in public.
+ */
+export function companyDraft(network: Network, lead: { address: string; label: string } | null): Draft {
+  return { ...emptyDraft(network, lead), template: "company", payees: [], limits: [{ unit: "lovelace", period: "month", cap: "20000", overseersOver: "5000" }] };
+}
+
+/**
+ * Community: opened by its stewards (2 of 3) like a team account; Govern then launches the token, hands
+ * it to its holders, opens the vote and switches the account to it, each step a change with notice.
+ * The 10-minute notice keeps the setup walkable in one sitting; pick longer for a real project.
+ */
+export function communityDraft(network: Network, lead: { address: string; label: string } | null): Draft {
+  return { ...emptyDraft(network, lead), template: "community", overseers: [], payees: [], limits: [], noticeDays: 10 / 1440 };
+}
+
+export function draftFor(template: Draft["template"], network: Network, lead: { address: string; label: string } | null): Draft {
+  return template === "team" ? emptyDraft(network, lead) : template === "company" ? companyDraft(network, lead) : template === "community" ? communityDraft(network, lead) : blankDraft(network, lead);
 }
 
 /** Blank: you alone, signing alone, and nothing else until you add it. */

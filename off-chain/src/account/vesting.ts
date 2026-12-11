@@ -26,7 +26,7 @@ import {
 } from "@contracts-library/meshjs";
 import type { Credential } from "@contracts-library/meshjs";
 
-import { pickCollateral } from "./collateral.js";
+import { ownCollateral } from "./collateral.js";
 import { fromStore, ruleScript } from "./create.js";
 import { assetOf, bytes, constr, credentialOf, decode, decodeEach, int, list, unitOf, type AssetClass } from "./data.js";
 import { sameDatum } from "./deposit.js";
@@ -83,6 +83,26 @@ export function vestingPayout(loaded: Loaded, t: VestingTerms): Payout {
   };
 }
 
+/**
+ * A vesting with a cliff, as the library's linear vesting can hold it: what has
+ * accrued by the cliff (the same straight line from the start a stream's cliff
+ * follows) is a lock maturing on the cliff date, and the rest vests from the
+ * cliff to the end. Two outputs, one promise; without a cliff, one output.
+ */
+export function vestingPayouts(loaded: Loaded, t: VestingTerms & { cliff?: number | null }): Payout[] {
+  const cliff = t.cliff ?? null;
+  if (cliff === null || cliff <= t.start) return [vestingPayout(loaded, t)];
+  if (!(cliff < t.end)) throw new Refused("a vesting's dates", "The cliff comes before the end.");
+  const span = BigInt(t.end - t.start);
+  const atCliff = t.amounts.map((a) => ({ asset: a.asset, total: (a.total * BigInt(cliff - t.start)) / span }));
+  const rest = t.amounts.map((a, i) => ({ asset: a.asset, total: a.total - atCliff[i]!.total }));
+  const out: Payout[] = [];
+  if (atCliff.some((a) => a.total > 0n))
+    out.push(vestingPayout(loaded, { ...t, amounts: atCliff.filter((a) => a.total > 0n), start: cliff - 1_000, end: cliff }));
+  out.push(vestingPayout(loaded, { ...t, amounts: rest, start: cliff }));
+  return out;
+}
+
 /** Every vesting the account made that still holds something. */
 export async function loadVestings(fetcher: IFetcher, loaded: Loaded): Promise<Vesting[]> {
   const home = loaded.scripts.scripts.home.hash;
@@ -95,10 +115,35 @@ export async function loadVestings(fetcher: IFetcher, loaded: Loaded): Promise<V
 export async function buildVestingClaim(builder: TxBuilder, v: Vesting, beneficiary: TxWallet, from: number): Promise<BuiltTx> {
   const validFrom = builder.timeAt(builder.slotAt(from, "up"));
   if (validFrom <= v.record.startTime) throw new Refused("nothing vested yet", "This vesting has not started.");
+  const col = await ownCollateral(beneficiary);
   return builder.build(
-    [claimParts({ vestingUtxo: v.utxo, datum: v.record, validFrom }), collateral({ utxo: await pickCollateral(beneficiary) })],
-    { payer: beneficiary },
+    [claimParts({ vestingUtxo: v.utxo, datum: v.record, validFrom }), col.part],
+    { payer: beneficiary, canSelect: col.canSelect },
   );
+}
+
+/** The beneficiary takes what has vested from several parts at once (a cliff's lock and its linear part). */
+export async function buildVestingClaims(builder: TxBuilder, vs: Vesting[], beneficiary: TxWallet, from: number): Promise<BuiltTx> {
+  const validFrom = builder.timeAt(builder.slotAt(from, "up"));
+  const open = vs.filter((v) => validFrom > v.record.startTime);
+  if (open.length === 0) throw new Refused("nothing vested yet", "This vesting has not started.");
+  const col = await ownCollateral(beneficiary);
+  return builder.build(
+    [open.map((v) => claimParts({ vestingUtxo: v.utxo, datum: v.record, validFrom })), col.part],
+    { payer: beneficiary, canSelect: col.canSelect },
+  );
+}
+
+/** What of a vesting part has vested at `time`, per unit, by the library's straight line. */
+export function vestedAt(v: Vesting, time: number): Map<string, bigint> {
+  const out = new Map<string, bigint>();
+  const { startTime: s, endTime: e } = v.record;
+  for (const a of v.record.vesting) {
+    const unit = a.policyId === "" ? "lovelace" : a.policyId + a.assetName;
+    const q = time <= s ? 0n : time >= e ? a.total : (a.total * BigInt(time - s)) / BigInt(e - s);
+    out.set(unit, q);
+  }
+  return out;
 }
 
 /** After the recovery date, anyone sends what is left of these vestings home. */
@@ -117,6 +162,7 @@ export async function buildVestingRecover(
   const value = valueOf(loaded.wallet.utxo);
   for (const v of vestings) for (const [unit, q] of valueOf(v.utxo)) value.set(unit, (value.get(unit) ?? 0n) + q);
   const { scripts } = loaded;
+  const col = await ownCollateral(payer);
   return builder.build(
     [
       vestings.map((v, i) =>
@@ -141,8 +187,8 @@ export async function buildVestingRecover(
         value: Object.fromEntries(value),
         datum: { type: "inline", data: sameDatum(loaded) },
       }),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
 }

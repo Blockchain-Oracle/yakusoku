@@ -357,3 +357,130 @@ export async function acceptInviteAction(network: string, id: string) {
     return { project: i.project };
   });
 }
+
+// ---- S03: one-wallet chain actions, vesting, cards, govern -----------------------------------------
+
+/** The signed-in person, checked to be the wallet that pays: drafting names them as the drafter. */
+async function drafterOf(payer: PayerInput) {
+  const v = await signedIn();
+  let address = v.address;
+  if (payer.kind === "browser") address = payer.address;
+  else {
+    const { devnetWallets } = await import("./server/devnet-wallets");
+    address = (await devnetWallets()).find((w) => w.name === payer.name)?.address ?? "";
+  }
+  if (decodeAddress(address)?.paymentHash !== v.keyHash) throw new Error("The connected wallet isn't the one you signed in with. Sign in again.");
+  return { keyHash: v.keyHash, address };
+}
+
+type Refused = { ok: false; refusal: { label: string; message: string; fix: string | null } };
+type ItemResult = { ok: true; payment: import("./server/payments").PaymentRow } | Refused;
+
+/** An item drafted on the server, as the browser sees it: its view, or the refusal in words. */
+async function item(fn: () => Promise<ItemResult | import("./server/payments").PaymentRow>) {
+  const r = await run(async () => {
+    const { paymentView } = await import("./server/payments");
+    const res = await fn();
+    if ("ok" in res) return res.ok ? { ok: true as const, payment: paymentView(res.payment) } : res;
+    return { ok: true as const, payment: paymentView(res) };
+  });
+  if (r.ok && !r.value.ok) return { ok: false as const, error: r.value.refusal.message, refusal: r.value.refusal };
+  return r.ok ? { ok: true as const, value: (r.value as { payment: import("./server/payments").PaymentView }).payment } : r;
+}
+
+export async function buildActionAction(network: string, slug: string, action: import("./server/chain-actions").ChainAction, payer: PayerInput) {
+  const r = await run(async () => {
+    const v = await viewer();
+    const { buildChainAction } = await import("./server/chain-actions");
+    return buildChainAction(net(network), slug, action, payer, v ? { keyHash: v.keyHash, address: v.address } : null);
+  });
+  if (r.ok && !r.value.ok) return { ok: false as const, error: r.value.refusal.message, refusal: r.value.refusal };
+  return r.ok ? { ok: true as const, value: (r.value as { built: { tx: string; txHash: string; fee: string } }).built } : r;
+}
+
+export async function submitActionAction(network: string, slug: string, tx: string, witnesses: string) {
+  return run(async () => {
+    const { submitChainAction } = await import("./server/chain-actions");
+    return submitChainAction(net(network), slug, tx, witnesses);
+  });
+}
+
+export async function draftVestingAction(network: string, slug: string, input: import("./server/vesting").VestingInput, payer: PayerInput) {
+  return item(async () => {
+    const { draftVesting } = await import("./server/vesting");
+    return draftVesting(net(network), slug, await drafterOf(payer), input, payer);
+  });
+}
+
+export async function draftStopAction(network: string, slug: string, id: string, signers: string[], payer: PayerInput) {
+  return item(async () => {
+    const { draftStop } = await import("./server/vesting");
+    return draftStop(net(network), slug, await drafterOf(payer), id, signers, payer);
+  });
+}
+
+export async function draftApplyAction(network: string, slug: string, overseers: string[], payer: PayerInput) {
+  return item(async () => {
+    const { draftApply } = await import("./server/changes");
+    return draftApply(net(network), slug, await drafterOf(payer), overseers, payer);
+  });
+}
+
+export async function planCardAction(network: string, slug: string, input: import("./server/cards").CardInput, payer: PayerInput) {
+  return run(async () => {
+    const { planCardIssue } = await import("./server/cards");
+    const c = await planCardIssue(net(network), slug, await drafterOf(payer), input, payer);
+    return { id: c.id };
+  });
+}
+
+export async function proposeCardPayeeAction(network: string, slug: string, id: string, signers: string[], payer: PayerInput) {
+  return item(async () => {
+    const { proposeCardPayee } = await import("./server/cards");
+    return proposeCardPayee(net(network), slug, await drafterOf(payer), id, signers, payer);
+  });
+}
+
+export async function fundCardAction(network: string, slug: string, id: string, lovelace: string, signers: string[], payer: PayerInput) {
+  return item(async () => {
+    const { draftCardFund } = await import("./server/cards");
+    return draftCardFund(net(network), slug, await drafterOf(payer), id, lovelace, signers, payer);
+  });
+}
+
+export async function askTopUpAction(network: string, slug: string, id: string, note: string) {
+  return run(async () => {
+    const v = await signedIn();
+    const { askTopUp } = await import("./server/cards");
+    await askTopUp(net(network), slug, { keyHash: v.keyHash }, id, note);
+    return true;
+  });
+}
+
+export async function saveTokenAction(network: string, slug: string, input: import("./server/govern").TokenInput) {
+  return run(async () => {
+    const v = await signedIn();
+    const { saveToken } = await import("./server/govern");
+    await saveToken(net(network), slug, { keyHash: v.keyHash }, input);
+    return true;
+  });
+}
+
+export async function governItemAction(network: string, slug: string, which: "token-change" | "mint" | "handout" | "switch", signers: string[], payer: PayerInput) {
+  return item(async () => {
+    const g = await import("./server/govern");
+    const n = net(network);
+    const d = await drafterOf(payer);
+    if (which === "token-change") return g.proposeTokenChange(n, slug, d, signers, payer);
+    if (which === "mint") return g.draftMint(n, slug, d, signers, payer);
+    if (which === "handout") return g.draftHandout(n, slug, d, signers, payer);
+    return g.proposeSwitch(n, slug, d, signers, payer);
+  });
+}
+
+export async function draftExecuteAction(network: string, slug: string, id: string, signers: string[], payer: PayerInput) {
+  return item(async () => {
+    const { draftExecute } = await import("./server/govern");
+    return draftExecute(net(network), slug, await drafterOf(payer), id, signers, payer);
+  });
+}

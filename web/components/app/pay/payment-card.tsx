@@ -15,6 +15,7 @@ import type { Network } from "@/lib/networks";
 import { DEAD } from "@/lib/payment-states";
 import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView } from "@/lib/server/payments";
+import { itemTitle } from "@/lib/item-words";
 import { cn } from "@/lib/utils";
 import { Chip } from "@/components/yk/bits";
 import { SignatureDots } from "@/components/yk/decision";
@@ -111,7 +112,7 @@ export function PaymentCard({
       <li id={`p${p.number}`} className="scroll-mt-32 py-3 first:pt-1 last:pb-1">
         <div className="flex items-baseline gap-3">
           <Link href={`/${network}/sign/${p.id}`} className="min-w-0 flex-1 text-[14px] leading-5 text-ink hover:underline">
-            <span className="mr-2 font-mono text-[11.5px] text-ink-3">Payment {p.number}</span>
+            <span className="mr-2 font-mono text-[11.5px] text-ink-3">{itemTitle(p.kind, p.number)}</span>
             Pay {p.payouts.map((x) => x.label).join(" and ")} · {p.reason}
           </Link>
           <span className="t-amount shrink-0 text-[14px] text-ink-2">{total}</span>
@@ -160,7 +161,7 @@ export function PaymentCard({
   return (
     <li id={`p${p.number}`} className="scroll-mt-32 rounded-[18px] bg-raised p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-[12px] text-ink-3">Payment {p.number}</span>
+        <span className="font-mono text-[12px] text-ink-3">{itemTitle(p.kind, p.number)}</span>
         <Chip tone={tone}>{p.state === "collecting" ? "signing" : p.state}</Chip>
         <span className="ml-auto t-amount text-[15px] text-ink">{total}</span>
       </div>

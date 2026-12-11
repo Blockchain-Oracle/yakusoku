@@ -22,7 +22,7 @@ import {
 } from "@meshsdk/core";
 import { addressToData, type Credential, credentialToData, sortVestingBundle, vestingDatumToData } from "@contracts-library/meshjs";
 
-import { pickCollateral } from "./collateral.js";
+import { ownCollateral, networkPart } from "./collateral.js";
 import {
   type AssetClass,
   assetOf,
@@ -217,22 +217,24 @@ export async function buildMilestoneRelease(
   }
 
   const script = loaded.scripts.scripts.milestone;
+  const col = await ownCollateral(payer);
   const parts = [
     signers.map((keyHash) => guard.pubKey({ keyHash })),
+    networkPart(loaded.scripts.settings.networkId),
     referenceInput({ utxo: loaded.control.utxo }),
     referenceInput({ utxo: loaded.terms.utxo }),
     spend.plutus({ utxo: g.utxo, script: { code: script.code, version: script.version }, redeemer: { data: MilestoneAction.release(evidence) } }),
     payout,
     validity({ from: lower, until: upper }),
-    collateral({ utxo: await pickCollateral(payer) }),
+    col.part,
   ];
   if (rest.length > 0) {
     return builder.build(
       [...parts, output({ address: g.utxo.output.address, value: asValue(left), datum: { type: "inline", data: nextRecord(g) } })],
-      { payer },
+      { payer, canSelect: col.canSelect },
     );
   }
-  return builder.build([...parts, homeParts(loaded, left)], { payer });
+  return builder.build([...parts, homeParts(loaded, left)], { payer, canSelect: col.canSelect });
 }
 
 /** After the deadline, anyone sends what is left of the grants home. */
@@ -243,6 +245,7 @@ export async function buildMilestoneReturn(builder: TxBuilder, loaded: Loaded, g
   const total = new Map<string, bigint>();
   for (const g of grants) for (const [unit, q] of valueOf(g.utxo)) total.set(unit, (total.get(unit) ?? 0n) + q);
   const script = loaded.scripts.scripts.milestone;
+  const col = await ownCollateral(payer);
   return builder.build(
     [
       referenceInput({ utxo: loaded.control.utxo }),
@@ -250,8 +253,8 @@ export async function buildMilestoneReturn(builder: TxBuilder, loaded: Loaded, g
       grants.map((g) => spend.plutus({ utxo: g.utxo, script: { code: script.code, version: script.version }, redeemer: { data: MilestoneAction.return() } })),
       homeParts(loaded, total),
       validity({ from: lower, until: builder.timeAt(builder.slotAt(lower + 4 * 60_000)) }),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
 }

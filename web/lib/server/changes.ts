@@ -1,0 +1,291 @@
+// Changes with notice, as far as this stage's paths need them (ACC-10 depth is S05). A change
+// proposes new terms, and the settings they derive from (payees, deposits), as an item the signers'
+// threshold approves. Once it lands, its state is the chain's: waiting its notice → ready to apply
+// (the overseers sign when the account has them, anyone otherwise) → rules to swap (anyone) → in
+// force. The project's stored ref moves to the new one only once the wallet runs the new rules:
+// loading with the old ref keeps working until then, building with it after the swap would not.
+
+import "server-only";
+import { and, desc, eq } from "drizzle-orm";
+import type { Loaded } from "yakusoku-off-chain";
+import { getDb } from "../db";
+import { payments, projects } from "../db/schema";
+import type { Network } from "../networks";
+import { type AccountView, invalidate, loadProject, type Person, projectRow, type ProjectRow } from "./accounts";
+import { chainNow, getChain } from "./chain";
+import { offchain } from "./offchain";
+import { payerFor, type PayerInput } from "./opening";
+import { type BuiltItem, type PaymentRow, storeItem } from "./payments";
+import { publishApp } from "./app-events";
+
+type Settings = { payees?: string[] | null; deposits?: [string, string[]][] };
+
+export type ChangeDetail = {
+  /** The change in one sentence: "Add Kofi's card as a payee". */
+  what: string;
+  /** The settings the new terms derive from. */
+  settings: Settings;
+  /** Terms fields set directly (the mode). */
+  terms?: { mode?: { kind: "team" } | { kind: "company" } | { kind: "community"; daoExecute: string } };
+  /** Labels to add for new payees. */
+  people?: Record<string, Person>;
+  /** What started it, so its place can show it: a card, the governance setup. */
+  purpose?: { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
+  /**
+   * What the change puts in force, frozen when it is drafted: the rules and depositors the new
+   * terms list, their mode, and the ref the project moves to. Its state is judged against this,
+   * never against whatever ref the project holds by then.
+   */
+  target?: { rules: string[]; depositors: string[]; mode: string; ref: unknown };
+};
+
+const sortedJoin = (xs: readonly string[]) => [...xs].sort().join();
+
+export type ChangeState =
+  | { s: "collecting"; item: PaymentRow; applyAfter: number }
+  | { s: "waiting"; item: PaymentRow; applyAfter: number }
+  | { s: "apply"; item: PaymentRow; needsOverseers: boolean; overseers: string[]; overseerThreshold: number }
+  | { s: "swap"; item: PaymentRow }
+  | { s: "in-force"; item: PaymentRow }
+  | { s: "lost"; item: PaymentRow };
+
+/**
+ * The item as a built transaction, in the shape `storeItem` takes. Its window is the body's own;
+ * a body with no upper bound never expires on chain, so the item doesn't either (`openEnded`):
+ * only something it depends on being spent ends it.
+ */
+export function asItem(tx: unknown, from: number): BuiltItem {
+  const t = tx as BuiltItem["tx"] & { fee: bigint; validity?: { from?: number; until?: number } };
+  return { tx: t, fee: t.fee, from: t.validity?.from ?? from, until: t.validity?.until ?? openEnded };
+}
+
+/** Far enough ahead to mean "no deadline" in a timestamp column. */
+const openEnded = Date.UTC(2100, 0, 1);
+
+/**
+ * How long the signers get to sign a change. The notice counts from the end of this window, so it
+ * is kept short: one signer signs at once; several get an hour.
+ */
+export function signingWindow(threshold: number, horizonMs: number) {
+  return Math.min(horizonMs, threshold <= 1 ? 10 * 60_000 : 60 * 60_000);
+}
+
+/** The next ref and terms a change would put in force. */
+async function nextOf(loaded: Loaded, ref: ProjectRow["ref"], d: ChangeDetail) {
+  const { accountWith } = await offchain();
+  const next = accountWith(ref as never, d.settings as never);
+  const terms = {
+    ...loaded.terms.record,
+    ...(d.terms ?? {}),
+    rules: next.scripts.spenders.map((x) => x.hash),
+    depositors: next.scripts.depositors.map((x) => x.hash),
+  };
+  return { next, terms };
+}
+
+/** The signers propose a change; it waits the notice once it lands. */
+export async function draftChange(
+  network: Network,
+  slug: string,
+  drafter: { keyHash: string; address: string },
+  detail: ChangeDetail,
+  signers: string[],
+  payerInput: PayerInput,
+): Promise<PaymentRow> {
+  const row = await projectRow(network, slug);
+  if (!row || row.state !== "open") throw new Error("No open account here.");
+  const { loaded, view } = await loadProject(row, { fresh: true });
+  if (!loaded.signers.members.includes(drafter.keyHash)) throw new Error("Only the account's signers propose changes.");
+  if (loaded.terms.pending) throw new Error("A change to the terms is already waiting its notice. Apply it first.");
+  const open = await openChange(network, slug);
+  if (open && (open.s === "collecting" || open.s === "apply" || open.s === "swap"))
+    throw new Error("Another change is still on its way. Finish it first.");
+  const picked = [...new Set(signers.includes(drafter.keyHash) ? signers : [drafter.keyHash, ...signers])].filter((k) => loaded.signers.members.includes(k));
+  if (picked.length < loaded.signers.threshold) throw new Error(`Pick ${loaded.signers.threshold} signers, yourself among them.`);
+  const chain = await getChain(network);
+  const from = await chainNow(network);
+  const { buildProposal } = await offchain();
+  const { next, terms } = await nextOf(loaded, row.ref, detail);
+  const payer = await payerFor(network, payerInput);
+  // A proposal must land within its window; the notice counts from the window's end.
+  const ttl = signingWindow(loaded.signers.threshold, chain.horizonMs);
+  const built = await buildProposal(chain.builder, loaded, { which: "terms", terms: terms as never }, picked.slice(0, loaded.signers.threshold), payer, from, ttl);
+  const target = { rules: terms.rules, depositors: terms.depositors, mode: (terms.mode as { kind: string }).kind, ref: next.ref };
+  return storeItem(
+    network,
+    slug,
+    drafter,
+    {
+      kind: "change",
+      detail: { ...detail, target } as unknown as Record<string, unknown>,
+      payouts: [],
+      reason: detail.what,
+      reads: ["control", "signers", "terms"],
+      ask: "a change",
+    },
+    asItem(built, from),
+    loaded,
+    view,
+  );
+}
+
+/** The latest change of this project and where it stands on chain. */
+export async function openChange(network: Network, slug: string, loaded?: Loaded): Promise<ChangeState | null> {
+  const { db } = await getDb();
+  const [item] = await db
+    .select()
+    .from(payments)
+    .where(and(eq(payments.network, network), eq(payments.project, slug), eq(payments.kind, "change")))
+    .orderBy(desc(payments.number))
+    .limit(1);
+  if (!item) return null;
+  if (item.state === "collecting" || item.state === "ready" || item.state === "sending") {
+    // The notice counts from the end of the signing window (the proposal's upper bound).
+    const r = await projectRow(network, slug);
+    const notice = r ? (loaded ?? (await loadProject(r)).loaded).scripts.settings.noticeMs : 0;
+    return { s: "collecting", item, applyAfter: item.validUntil + notice };
+  }
+  if (item.state !== "confirmed") return null;
+  const row = await projectRow(network, slug);
+  if (!row) return null;
+  const l = loaded ?? (await loadProject(row)).loaded;
+  return stateOf(l, item, row);
+}
+
+async function stateOf(loaded: Loaded, item: PaymentRow, row: ProjectRow): Promise<ChangeState> {
+  const d = item.detail as unknown as ChangeDetail;
+  // Changes drafted before targets were frozen fall back to deriving one from the project's ref.
+  const target = d.target ?? (await (async () => {
+    const { next, terms } = await nextOf(loaded, row.ref, d);
+    return { rules: terms.rules, depositors: terms.depositors, mode: (terms.mode as { kind: string }).kind, ref: next.ref };
+  })());
+  const matches = (t: { rules: readonly string[]; depositors: readonly string[]; mode: { kind: string } }) =>
+    sortedJoin(t.rules) === sortedJoin(target.rules) && sortedJoin(t.depositors) === sortedJoin(target.depositors) && t.mode.kind === target.mode;
+  const pending = loaded.terms.pending;
+  if (pending) {
+    // Another change waiting its notice is not this one.
+    if (!matches(pending as never)) return { s: "lost", item };
+    const at = loaded.terms.applyAfter ?? 0;
+    const now = Date.now();
+    if (now < at) return { s: "waiting", item, applyAfter: at };
+    const c = loaded.control.record;
+    return { s: "apply", item, needsOverseers: c.overseers.length > 0, overseers: c.overseers, overseerThreshold: c.overseerThreshold };
+  }
+  if (!matches(loaded.terms.record as never)) return { s: "lost", item };
+  const running = loaded.wallet
+    ? sortedJoin(loaded.wallet.datum.spenders.map((e) => e.scriptHash)) === sortedJoin(target.rules) &&
+      sortedJoin(loaded.wallet.datum.depositors.map((e) => e.scriptHash)) === sortedJoin(target.depositors)
+    : true;
+  return running ? { s: "in-force", item } : { s: "swap", item };
+}
+
+/**
+ * Called after every read of an account: once the wallet runs a confirmed change's rules, the
+ * project's ref becomes the new one (and the change's labels are added). Returns true when it moved.
+ */
+export async function adoptChanges(row: ProjectRow, loaded: Loaded): Promise<boolean> {
+  const network = row.network as Network;
+  const { db } = await getDb();
+  const setup = (row.setup ?? {}) as { adopted?: string[] };
+  const [item] = await db
+    .select()
+    .from(payments)
+    .where(and(eq(payments.network, network), eq(payments.project, row.slug), eq(payments.kind, "change"), eq(payments.state, "confirmed")))
+    .orderBy(desc(payments.number))
+    .limit(1);
+  if (!item || setup.adopted?.includes(item.id)) return false;
+  const st = await stateOf(loaded, item, row);
+  if (st.s !== "in-force") return false;
+  const d = item.detail as unknown as ChangeDetail;
+  const ref = d.target?.ref ?? (await nextOf(loaded, row.ref, d)).next.ref;
+  const people = { ...((row.people ?? {}) as Record<string, Person>), ...(d.people ?? {}) };
+  await db
+    .update(projects)
+    .set({ ref: ref as never, people, setup: { ...setup, adopted: [...(setup.adopted ?? []), item.id] } })
+    .where(and(eq(projects.network, network), eq(projects.slug, row.slug)));
+  invalidate(network, row.slug);
+  await publishApp({ kind: "project", network, project: row.slug });
+  return true;
+}
+
+async function applyContext(network: Network, slug: string) {
+  const row = await projectRow(network, slug);
+  if (!row) throw new Error("No such account.");
+  const { loaded, view } = await loadProject(row, { fresh: true });
+  if (!loaded.terms.pending) throw new Error("No change is waiting to be applied.");
+  const now = await chainNow(network);
+  if (now < (loaded.terms.applyAfter ?? 0)) throw new Error("The notice period hasn't passed yet.");
+  return { row, loaded, view, now };
+}
+
+/**
+ * Apply a change whose notice has passed, as one wallet's transaction: anyone when the account
+ * has no overseers, the overseer when one signature is enough. More overseers sign an item
+ * (`draftApply`).
+ */
+export async function buildApplyTx(network: Network, slug: string, payerInput: PayerInput, signer: string | null) {
+  const { loaded, now } = await applyContext(network, slug);
+  const { overseers, overseerThreshold } = loaded.control.record;
+  if (overseers.length > 0 && overseerThreshold > 1) throw new Error(`Applying this change takes ${overseerThreshold} overseers' signatures. Start it as an item for them to sign.`);
+  if (overseers.length > 0 && (!signer || !overseers.includes(signer))) throw new Error("This account's overseers apply its changes.");
+  const chain = await getChain(network);
+  const { buildApply } = await offchain();
+  return buildApply(chain.builder, loaded, "terms", overseers.length > 0 ? [signer!] : [], await payerFor(network, payerInput), now);
+}
+
+/** An overseer starts the apply as an item the overseers' threshold signs. */
+export async function draftApply(network: Network, slug: string, drafter: { keyHash: string; address: string }, picked: string[], payerInput: PayerInput): Promise<PaymentRow> {
+  const { loaded, view, now } = await applyContext(network, slug);
+  const { overseers, overseerThreshold } = loaded.control.record;
+  if (!overseers.includes(drafter.keyHash)) throw new Error("Only the account's overseers apply its changes.");
+  const signers = [...new Set([drafter.keyHash, ...picked])].filter((k) => overseers.includes(k)).slice(0, overseerThreshold);
+  if (signers.length < overseerThreshold) throw new Error(`Pick ${overseerThreshold} overseers, yourself among them.`);
+  const open = await openChange(network, slug, loaded);
+  const chain = await getChain(network);
+  const { buildApply } = await offchain();
+  const built = await buildApply(chain.builder, loaded, "terms", signers, await payerFor(network, payerInput), now);
+  const what = open ? (open.item.detail as unknown as ChangeDetail).what : "the waiting change";
+  return storeItem(
+    network,
+    slug,
+    drafter,
+    { kind: "apply", detail: { change: open?.item.id ?? null, what }, payouts: [], reason: `Apply: ${what}`, reads: ["control", "terms"], ask: "applying a change" },
+    asItem(built, now),
+    loaded,
+    view,
+  );
+}
+
+/** Swap the wallet's rules for the terms in force: anyone. */
+export async function buildSwapTx(network: Network, slug: string, payerInput: PayerInput) {
+  const row = await projectRow(network, slug);
+  if (!row) throw new Error("No such account.");
+  const { loaded } = await loadProject(row, { fresh: true });
+  const st = await openChange(network, slug, loaded);
+  if (!st || st.s !== "swap") throw new Error("The wallet already runs the terms in force.");
+  const { next } = await nextOf(loaded, row.ref, st.item.detail as unknown as ChangeDetail);
+  const chain = await getChain(network);
+  const { buildRuleSwap } = await offchain();
+  return buildRuleSwap(chain.builder, loaded, next.scripts, await payerFor(network, payerInput));
+}
+
+/** A change as a page shows it. */
+export function changeView(c: ChangeState | null, view: AccountView) {
+  if (!c) return null;
+  const d = c.item.detail as unknown as ChangeDetail;
+  return {
+    s: c.s,
+    id: c.item.id,
+    number: c.item.number,
+    what: d.what,
+    purpose: d.purpose ?? null,
+    applyAfter: c.s === "waiting" || c.s === "collecting" ? c.applyAfter : null,
+    needsOverseers: c.s === "apply" ? c.needsOverseers : false,
+    overseerThreshold: c.s === "apply" ? c.overseerThreshold : 0,
+    overseerKeys: c.s === "apply" ? c.overseers : [],
+    overseers: view.overseers.map((o) => o.label),
+    signed: (c.item.signed as string[]).length,
+    signers: (c.item.signers as string[]).length,
+  };
+}
+export type ChangeView = NonNullable<ReturnType<typeof changeView>>;

@@ -17,6 +17,7 @@ import { day, duration, listWords, money, moneyShort } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import { headline, rulesOf } from "@/lib/rules";
 import { needsYou } from "@/lib/server/home";
+import { itemTitle } from "@/lib/item-words";
 import { adaPrice } from "@/lib/server/prices";
 import { projectContext, projectHistory, refusalsOf, slotsFor } from "@/lib/server/project";
 
@@ -200,7 +201,7 @@ function NeedsYouBox({
         <Link key={n.id} href={`/${network}/sign/${n.id}`} className="group mt-4 block rounded-[14px] bg-raised p-4 transition-colors hover:bg-paper">
           <div className="flex items-center gap-2">
             <Chip tone="waiting">{n.validUntil > Date.now() ? `Closes in ${duration(n.validUntil - Date.now())}` : "Closing"}</Chip>
-            <span className="font-mono text-[11px] text-ink-3">Payment {n.number}</span>
+            <span className="font-mono text-[11px] text-ink-3">{itemTitle(n.kind, n.number)}</span>
             <ArrowRight className="ml-auto size-3.5 text-ink-3 transition-transform group-hover:translate-x-0.5" />
           </div>
           <div className="mt-2 text-[16px] leading-[22px] tracking-[-0.01em] text-ink">
@@ -222,13 +223,13 @@ function NeedsYouBox({
       ))}
       {!needs.length && (
         <p className="mt-3 text-[14px] leading-5 text-ink-2">
-          No payment is waiting for your signature.
+          Nothing is waiting for your signature.
         </p>
       )}
       <div className="mt-5 grid gap-2 border-t border-hairline pt-4">
         {first && (
           <Link href={`/${network}/sign/${first.id}`} className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-ink px-3 text-[14px] text-on-primary hover:opacity-85">
-            Review and sign{needs.length > 1 ? ` payment ${first.number}` : ""} <ArrowRight className="size-3.5" />
+            Review and sign{needs.length > 1 ? ` ${itemTitle(first.kind, first.number).toLowerCase()}` : ""} <ArrowRight className="size-3.5" />
           </Link>
         )}
         <div className="flex gap-2">

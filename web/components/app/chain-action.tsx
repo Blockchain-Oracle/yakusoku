@@ -1,0 +1,229 @@
+"use client";
+
+// One button for everything a wallet signs and pays for alone (a claim, a card payment, a revoke,
+// applying a change, staking, voting, counting): built on the server, read in the wallet, sent,
+// then followed until the chain has it. A refusal keeps its rule's words; a failure says whether
+// money moved. And one helper for items the signers approve together: drafted on the server, then
+// opened on their signing page, where the drafter signs first.
+
+import { Check, ExternalLink } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { buildActionAction, submitActionAction, txOnChainAction } from "@/lib/actions";
+import { moneyShort, shortHash } from "@/lib/format";
+import { explorerTx, type Network } from "@/lib/networks";
+import type { ChainAction } from "@/lib/server/chain-actions";
+import type { PaymentView } from "@/lib/server/payments";
+import { isRefusal } from "@/lib/wallet/cip30";
+import { cn } from "@/lib/utils";
+import { Btn, Problem } from "./form";
+import { useWallet } from "./wallet";
+
+type Phase = { p: "idle" } | { p: "building" } | { p: "signing" } | { p: "sending" } | { p: "sent"; txHash: string; landed: boolean };
+export type Trouble = { title: string; message: string; fix: string | null };
+
+export function ChainActionButton({
+  network,
+  slug,
+  action,
+  children,
+  what,
+  connect,
+  variant = "primary",
+  full,
+  disabled,
+  className,
+  sentLine,
+  onSent,
+}: {
+  network: Network;
+  slug: string;
+  action: ChainAction | (() => ChainAction | string);
+  children: React.ReactNode;
+  /** What the wallet is asked to sign, in its own window. */
+  what: string;
+  /** Why to connect, when no wallet is connected. */
+  connect?: string;
+  variant?: "primary" | "quiet" | "ghost";
+  full?: boolean;
+  disabled?: boolean;
+  className?: string;
+  /** What to say once it is on chain. */
+  sentLine?: string;
+  onSent?: (txHash: string) => void;
+}) {
+  const w = useWallet();
+  const router = useRouter();
+  const [phase, setPhase] = useState<Phase>({ p: "idle" });
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+
+  useEffect(() => {
+    if (phase.p !== "sent" || phase.landed) return;
+    const id = setInterval(async () => {
+      const r = await txOnChainAction(network, phase.txHash);
+      if (r.ok && r.value) {
+        setPhase({ ...phase, landed: true });
+        router.refresh();
+      }
+    }, network === "devnet" ? 1_500 : 5_000);
+    return () => clearInterval(id);
+  }, [phase, network, router]);
+
+  const go = async () => {
+    setTrouble(null);
+    if (!w.connected) return w.openConnect(connect ?? "Connect your wallet to sign this.");
+    const a = typeof action === "function" ? action() : action;
+    if (typeof a === "string") return setTrouble({ title: "Not ready", message: a, fix: null });
+    setPhase({ p: "building" });
+    try {
+      const r = await buildActionAction(network, slug, a, await w.payer());
+      if (!r.ok) {
+        setPhase({ p: "idle" });
+        return setTrouble({ title: r.refusal ? "Refused" : "Couldn't build it", message: r.error, fix: r.refusal?.fix ?? null });
+      }
+      setPhase({ p: "signing" });
+      const witnesses = await w.signTx(r.value.tx, `${what} · fee ${moneyShort("lovelace", r.value.fee).text}`);
+      setPhase({ p: "sending" });
+      const s = await submitActionAction(network, slug, r.value.tx, witnesses);
+      if (!s.ok) {
+        setPhase({ p: "idle" });
+        return setTrouble({ title: "Not sent, no money moved", message: s.error, fix: null });
+      }
+      setPhase({ p: "sent", txHash: s.value.txHash, landed: false });
+      onSent?.(s.value.txHash);
+    } catch (e) {
+      setPhase({ p: "idle" });
+      setTrouble(
+        isRefusal(e)
+          ? { title: "You declined. Nothing was signed.", message: "Nothing was sent.", fix: null }
+          : { title: "Not sent, no money moved", message: e instanceof Error ? e.message : String(e), fix: null },
+      );
+    }
+  };
+
+  if (phase.p === "sent")
+    return (
+      <div className={cn("rise flex items-start gap-2.5 rounded-[12px] bg-sunken p-3.5", className)} aria-live="polite">
+        <span className={cn("mt-[3px] grid size-4 place-items-center rounded-full", phase.landed ? "bg-kept text-white" : "bg-waiting/30")}>
+          {phase.landed ? <Check className="size-3" /> : <span className="size-1.5 animate-pulse rounded-full bg-waiting" />}
+        </span>
+        <div className="min-w-0 text-[13.5px] leading-5">
+          <div className="text-ink">{phase.landed ? (sentLine ?? "On chain.") : "Sent. Waiting for the next block…"}</div>
+          {explorerTx(network, phase.txHash) ? (
+            <a href={explorerTx(network, phase.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[12px] text-ink-3 hover:text-blue">
+              {shortHash(phase.txHash)}
+              <ExternalLink className="size-3" />
+            </a>
+          ) : (
+            <span className="font-mono text-[12px] text-ink-3">{shortHash(phase.txHash)}</span>
+          )}
+        </div>
+      </div>
+    );
+
+  const busy = phase.p !== "idle";
+  return (
+    <div className={cn("space-y-3", full && "w-full", className)}>
+      <Btn variant={variant} full={full} busy={busy} disabled={disabled} onClick={go}>
+        {phase.p === "building" ? "Building…" : phase.p === "signing" ? "Confirm in your wallet…" : phase.p === "sending" ? "Sending…" : children}
+      </Btn>
+      {trouble && (
+        <Problem title={trouble.title} fix={trouble.fix ? <span className="text-[13px] text-ink-2">{trouble.fix}</span> : undefined}>
+          {trouble.message}
+        </Problem>
+      )}
+    </div>
+  );
+}
+
+type ItemDraft = { ok: true; value: PaymentView } | { ok: false; error: string; refusal?: { label: string; message: string; fix: string | null } };
+
+/** Drafts an item, then opens its signing page, where the drafter signs first. */
+export function useDraftItem(network: Network) {
+  const w = useWallet();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const draft = async (connect: string, run: (payer: Awaited<ReturnType<typeof w.payer>>) => Promise<ItemDraft>) => {
+    setTrouble(null);
+    if (!w.connected) return w.openConnect(connect);
+    if (!w.signedIn) return setTrouble({ title: "Sign in first", message: "Drafting names you as its first signer: sign in with the wallet you're connected with.", fix: null });
+    setBusy(true);
+    try {
+      const r = await run(await w.payer());
+      if (!r.ok) return setTrouble({ title: r.refusal ? "Refused" : "Couldn't draft it", message: r.error, fix: r.refusal?.fix ?? null });
+      router.push(`/${network}/sign/${r.value.id}`);
+    } catch (e) {
+      setTrouble({ title: "Couldn't draft it", message: e instanceof Error ? e.message : String(e), fix: null });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { draft, busy, trouble, setTrouble };
+}
+
+export function TroubleNote({ trouble }: { trouble: Trouble | null }) {
+  if (!trouble) return null;
+  return (
+    <Problem title={trouble.title} fix={trouble.fix ? <span className="text-[13px] text-ink-2">{trouble.fix}</span> : undefined}>
+      {trouble.message}
+    </Problem>
+  );
+}
+
+/** The signers who sign an item: you, and enough others to reach the threshold. */
+export function SignersPick({
+  members,
+  threshold,
+  you,
+  value,
+  onChange,
+  label = "Who signs",
+}: {
+  members: { key: string; label: string }[];
+  threshold: number;
+  you: string;
+  value: string[];
+  onChange: (v: string[]) => void;
+  label?: string;
+}) {
+  if (threshold <= 1) return null;
+  return (
+    <fieldset>
+      <legend className="t-label mb-1">{label}</legend>
+      <p className="mb-2 text-[12.5px] leading-[18px] text-ink-3">
+        {threshold} of {members.length} sign: you and {threshold - 1 === 1 ? "one more" : `${threshold - 1} more`}.
+      </p>
+      <ul className="space-y-1">
+        {members.map((m) => {
+          const on = value.includes(m.key) || m.key === you;
+          return (
+            <li key={m.key}>
+              <label className={cn("flex items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[14px]", m.key === you ? "cursor-default text-blue" : "cursor-pointer text-ink hover:bg-sunken")}>
+                <input
+                  type="checkbox"
+                  aria-label={`${m.label} signs`}
+                  checked={on}
+                  disabled={m.key === you}
+                  onChange={(e) => {
+                    const rest = value.filter((k) => k !== m.key && k !== you);
+                    const next = e.target.checked ? [...rest, m.key].slice(-(threshold - 1)) : rest;
+                    onChange([you, ...next]);
+                  }}
+                  className="size-4 accent-[var(--color-blue)]"
+                />
+                {m.label}
+                {m.key === you && " (you)"}
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </fieldset>
+  );
+}
+
+/** The default pick: you, then the first others up to the threshold. */
+export function defaultSigners(members: { key: string }[], threshold: number, you: string) {
+  return [you, ...members.map((m) => m.key).filter((k) => k !== you).slice(0, Math.max(0, threshold - 1))];
+}

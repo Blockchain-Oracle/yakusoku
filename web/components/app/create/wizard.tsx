@@ -23,7 +23,7 @@ import {
 } from "@/lib/actions";
 import { CopyButton } from "@/components/app/copy-text";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { blankDraft, draftProblems, emptyDraft, hasProblems, OPENING_ESTIMATE, PERIOD_WORD, slugify, STEPS, type Draft, type Period, type Step } from "@/lib/draft";
+import { draftFor, draftProblems, emptyDraft, hasProblems, OPENING_ESTIMATE, PERIOD_WORD, slugify, STEPS, type Draft, type Period, type Step } from "@/lib/draft";
 import { day, duration, money, parseAmount, usd } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { TestFunds } from "@/components/app/test-funds";
@@ -318,16 +318,30 @@ function StepHead({ title, line }: { title: string; line: string }) {
 function StartStep({ draft, network, lead, set }: { draft: Draft; network: Network; lead: Props["lead"]; set: (d: Draft) => void }) {
   const choose = (template: Draft["template"]) => {
     if (template === draft.template) return;
-    const base = template === "team" ? emptyDraft(network, lead) : blankDraft(network, lead);
+    const base = draftFor(template, network, lead);
     set({ ...base, name: draft.name, slug: draft.slug, purpose: draft.purpose, endDate: draft.endDate });
   };
-  const cards: { key: Draft["template"]; title: string; line: string; points: string[]; glyph: "pay" | "proof" }[] = [
+  const cards: { key: Draft["template"]; title: string; line: string; points: string[]; glyph: "pay" | "proof" | "cards" | "govern" }[] = [
     {
       key: "team",
       title: "Team payroll",
       line: "Pays a fixed list of people, under a limit every 30 days, with an outside overseer.",
       points: ["2 of 3 signers", "A limit every 30 days", "Payees with totals", "Changes wait a notice"],
       glyph: "pay",
+    },
+    {
+      key: "company",
+      title: "Company",
+      line: "Owners approve; people spend on their own cards, each with a monthly limit and the payees it may pay.",
+      points: ["2 of 3 owners", "Cards for people", "An overseer on large payments", "Changes wait a notice"],
+      glyph: "cards",
+    },
+    {
+      key: "community",
+      title: "Community",
+      line: "A token's holders vote on every payment; stewards carry out exactly what passed.",
+      points: ["Your own token", "Stake, propose, vote", "The chain refuses an unvoted payment", "Set up from Govern"],
+      glyph: "govern",
     },
     { key: "blank", title: "Blank", line: "You alone to start. Add signers, payees and limits yourself.", points: ["Any threshold", "No caps until you set them"], glyph: "proof" },
   ];
@@ -367,9 +381,11 @@ function StartStep({ draft, network, lead, set }: { draft: Draft; network: Netwo
           </button>
         ))}
       </div>
-      <p className="mt-5 text-[13px] leading-5 text-ink-3">
-        Company, DAO and token-project accounts, and accounts from a governance action, open in later releases of this preview.
-      </p>
+      {draft.template === "community" && (
+        <p className="mt-5 text-pretty text-[13px] leading-5 text-ink-3">
+          A Community account opens run by its stewards, like a team. Its Govern tab then launches the token, gives holders their share, opens the vote and hands the account to it, each step in public with its notice.
+        </p>
+      )}
     </>
   );
 }
@@ -581,7 +597,16 @@ function PeopleStep({ draft, update, p, lead }: StepProps & { lead: Props["lead"
   const n = draft.signers.length;
   return (
     <>
-      <StepHead title="Who signs." line="Add each signer by their wallet address, then choose how many sign each payment." />
+      <StepHead
+        title={draft.template === "company" ? "Who approves." : draft.template === "community" ? "Who stewards it." : "Who signs."}
+        line={
+          draft.template === "company"
+            ? "The owners who approve spending, by their wallet addresses, then how many approve each payment. People spend on cards you issue after opening."
+            : draft.template === "community"
+              ? "The stewards run the account until its holders' vote takes over; after that they carry out only what passed."
+              : "Add each signer by their wallet address, then choose how many sign each payment."
+        }
+      />
       <PersonRows list={draft.signers} kind="signers" update={update} p={p} you={lead.address} />
       {p("signers") && <p className="mt-2 text-[12.5px] text-refused-text">{p("signers")}</p>}
       <Btn variant="quiet" className="mt-3" onClick={() => update((d) => ({ ...d, signers: [...d.signers, { address: "", label: "" }] }))}>

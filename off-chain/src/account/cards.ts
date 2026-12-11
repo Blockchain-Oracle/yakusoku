@@ -35,6 +35,7 @@ import {
 import {
   assetDepositAllowListScript,
   feeCapScript,
+  fullRecipientAllowListScript,
   lovelaceSpendingPeriodLimitScript,
   mintRedeemer as settingsMintRedeemer,
   registerWithdrawalScript,
@@ -51,7 +52,7 @@ import {
   walletSpendRedeemer,
 } from "@contracts-library/meshjs";
 
-import { pickCollateral } from "./collateral.js";
+import { pickCollateral, networkPart } from "./collateral.js";
 import { fromStore, ruleScript } from "./create.js";
 import { amountLabel, constr, decode, int, SETTINGS_TOKEN, toData, WALLET_TOKEN } from "./data.js";
 import { sameDatum } from "./deposit.js";
@@ -71,6 +72,11 @@ export type CardTerms = {
   maxFee: number;
   /** After this (POSIX ms) the card spends no more; null for no end. */
   until: number | null;
+  /**
+   * Exact addresses the card may pay (the library's payee allow list on the
+   * card); absent or null for no list. Its change always goes back to itself.
+   */
+  payees?: string[] | null;
 };
 
 export type CardSeeds = { signers: OutRef; wallet: OutRef };
@@ -112,6 +118,11 @@ export function deriveCard(account: AccountScripts, ref: CardRef) {
     assetDepositAllowListScript({ wallet: cred, walletTokenName: WALLET_TOKEN, allowed: [["", [""]]] }),
     "card deposits",
   );
+  // `null` (or absent) is any payee; a list is exactly those payees, so an empty one is a mistake, not "anyone".
+  if (t.payees && t.payees.length === 0) throw new Error("A card limited to payees needs at least one payee");
+  const payees = t.payees
+    ? named(fullRecipientAllowListScript({ wallet: cred, walletTokenName: WALLET_TOKEN, allowed: [...new Set(t.payees)] }), "card payees")
+    : null;
   return {
     ref,
     signers,
@@ -120,7 +131,8 @@ export function deriveCard(account: AccountScripts, ref: CardRef) {
     limit,
     feeCap,
     deposits,
-    spenders: [rules, limit, feeCap] as Script[],
+    payees,
+    spenders: (payees ? [rules, limit, payees, feeCap] : [rules, limit, feeCap]) as Script[],
     depositors: [deposits] as Script[],
     address: scriptAddress(wallet.hash, stakeGuard.hash, networkId),
     signersAddress: scriptAddress(signers.hash, null, networkId),
@@ -203,6 +215,7 @@ export async function planCard(
   await plan.add({
     wallet: [
       team.map((keyHash) => guard.pubKey({ keyHash })),
+      networkPart(loaded.scripts.settings.networkId),
       referenceInput({ utxo: loaded.control.utxo }),
       referenceInput({ utxo: loaded.signers.utxo }),
       referenceInput({ utxo: { step: "records", output: "signers" } }),
@@ -273,6 +286,9 @@ export async function buildCardPayment(
   const period = periodEnd(lower, t.interval);
   const upper = builder.timeAt(builder.slotAt(Math.min(lower + 4 * 60_000, period, t.until ?? Infinity)));
   if (t.until !== null && lower >= t.until) throw new Refused("the card has expired", "This card has passed its end date.");
+  const allowed = t.payees ? new Set(t.payees) : null;
+  const stranger = allowed && payouts.find((p) => !allowed.has(p.address));
+  if (stranger) throw new Refused("not one of the card's payees", "This card may pay only the payees it was issued for.");
   const carried = card.period === period ? card.spent : 0n;
   const held = valueOf(card.utxo);
   const collateralUtxo = await pickCollateral(holder);
@@ -280,7 +296,11 @@ export async function buildCardPayment(
   let fee = 500_000n;
   for (let attempt = 0; attempt < 4; attempt++) {
     const out = payouts.reduce((s, p) => s + p.lovelace, 0n) + fee;
-    if (carried + out > t.cap) throw new Refused("over the card's cap", `This would pass the card's cap of ${amountLabel("lovelace", t.cap)} this period.`);
+    if (carried + out > t.cap)
+      throw new Refused(
+        "over the card's cap",
+        `This would pass the card's cap of ${amountLabel("lovelace", t.cap)} a period: ${amountLabel("lovelace", t.cap > carried ? t.cap - carried : 0n)} is left until ${new Date(period).toUTCString()}. A top-up adds money, not allowance.`,
+      );
     const left = new Map(held);
     left.set("lovelace", (left.get("lovelace") ?? 0n) - out);
     if (left.get("lovelace")! < 0n) throw new Refused("not enough", "The card holds too little ada.");
@@ -307,6 +327,7 @@ export async function buildCardPayment(
       if (hash === c.feeCap.hash)
         throw new Refused("over the card's fee cap", `Its fee would pass the card's cap on fees, ₳${t.maxFee / 1e6}: pay fewer people at once.`);
       if (hash === c.limit.hash) throw new Refused("over the card's cap", `This would pass the card's cap of ${amountLabel("lovelace", t.cap)} this period.`);
+      if (c.payees && hash === c.payees.hash) throw new Refused("not one of the card's payees", "This card may pay only the payees it was issued for.");
       throw e;
     }
   }

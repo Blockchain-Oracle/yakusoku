@@ -15,7 +15,7 @@ import {
   type TxWallet,
 } from "@meshsdk/core";
 
-import { pickCollateral } from "./collateral.js";
+import { ownCollateral } from "./collateral.js";
 import { type PointsTerms, unitOf } from "./data.js";
 import { homeParts } from "./deposit.js";
 import { Refused } from "./pay.js";
@@ -49,6 +49,7 @@ export async function buildPurchase(
   const { params } = await builder.chain();
   const value: Record<string, bigint> = { [policy.hash + p.name]: points };
   value.lovelace = minCoin(output({ address: to, value }), params);
+  const col = await ownCollateral(payer);
   const tx = await builder.build(
     [
       referenceInput({ utxo: loaded.control.utxo }),
@@ -56,9 +57,9 @@ export async function buildPurchase(
       homeParts(loaded, new Map(Object.entries(pay))),
       mint.plutus({ script: { code: policy.code, version: policy.version }, redeemer: { data: mConStr0([]) }, assets: { [p.name]: points } }),
       output({ address: to, value }),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
   return { tx, points };
 }
@@ -68,11 +69,12 @@ export async function buildBurnPoints(builder: TxBuilder, loaded: Loaded, amount
   const p = loaded.terms.record.points;
   if (!p) throw new Refused("no points", "This account doesn't give points.");
   const policy = loaded.scripts.scripts.points;
+  const col = await ownCollateral(payer);
   return builder.build(
     [
       mint.plutus({ script: { code: policy.code, version: policy.version }, redeemer: { data: mConStr1([]) }, assets: { [p.name]: -amount } }),
-      collateral({ utxo: await pickCollateral(payer) }),
+      col.part,
     ],
-    { payer },
+    { payer, canSelect: col.canSelect },
   );
 }

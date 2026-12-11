@@ -11,10 +11,11 @@ import { SignInButton } from "@/components/app/ctas";
 import type { Network } from "@/lib/networks";
 import { accountTabs } from "@/lib/account-tabs";
 import { landedFirstOf, listPayments, paymentView, refreshPayment } from "@/lib/server/payments";
+import { itemLine, itemTitle } from "@/lib/item-words";
 import { adaPrice } from "@/lib/server/prices";
 import { projectContext } from "@/lib/server/project";
 
-export const metadata = { title: "Sign a payment" };
+export const metadata = { title: "Sign" };
 
 /** Where a co-signer lands from the bell or a shared link (PAY-02). */
 export default async function SignPage({ params }: PageProps<"/[network]/sign/[payment]">) {
@@ -45,10 +46,10 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
 
   return (
     <ProjectColour color={view.color} slug={row.project}>
-      <ProjectTabs operator={false} settingsHref={`${base}/settings`} tabs={accountTabs(base, ctx.needsMe)} active="pay" />
+      <ProjectTabs operator={false} settingsHref={`${base}/settings`} tabs={accountTabs(base, ctx.needsMe, ctx.row.template)} active={p.kind === "vesting" || p.kind === "stop" ? "vesting" : p.kind.startsWith("card") ? "cards" : p.kind === "launch" || p.kind === "execute" ? "govern" : "pay"} />
       <main className="mx-auto w-full max-w-[1100px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
       <div className="flex flex-wrap items-center gap-2">
-        <Label>Payment {p.number}</Label>
+        <Label>{itemTitle(p.kind, p.number)}</Label>
         <Chip tone={chip.tone}>{chip.text}</Chip>
       </div>
       {!onAccount && p.state === "confirmed" ? (
@@ -62,7 +63,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       ) : !onAccount ? (
         <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
           <div>
-            <h1 className="t-display-sm text-balance">A payment from {view.name}.</h1>
+            <h1 className="t-display-sm text-balance">{p.kind === "payment" ? `A payment from ${view.name}.` : `${itemTitle(p.kind, p.number)} on ${view.name}.`}</h1>
             <p className="mt-2 text-pretty text-[15px] leading-[22px] text-ink-2">
               {p.signed.length} of {p.signers.length} signed. Signers connect to read it back.
             </p>
@@ -99,6 +100,10 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
             </div>
           ) : (
             <div className="min-w-0 rounded-[22px] bg-raised p-2 min-[400px]:p-5 sm:p-7">
+              {p.kind !== "payment" && <p className="mb-5 px-3 pt-3 text-pretty text-[15px] leading-[22px] text-ink min-[400px]:p-0">{itemLine(p.kind, p.reason, p.detail)}</p>}
+              {p.waitsFor && p.state === "collecting" && (
+                <p className="mb-5 px-3 text-pretty text-[13px] leading-[19px] text-waiting-text min-[400px]:px-0">It builds on a step that is still on its way to the chain; signing opens once that step lands.</p>
+              )}
               <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} peopleHref={`/${network}/${row.project}/people`} />
             </div>
           )}

@@ -1,0 +1,115 @@
+// Everything one wallet signs and pays for itself: a claim, a push, a move, a card's first steps,
+// a card payment, a revoke, applying a change and swapping the rules, the token's seed, opening the
+// vote and publishing its scripts, staking, proposing, accepting, voting, ending a vote, counting it and closing it. The server builds; the browser signs; the server merges and submits. What a submit should
+// record afterwards (a card's step landed, the vote's ref) is kept here, keyed by the transaction's
+// hash, so the browser never carries it.
+
+import "server-only";
+import type { Network } from "../networks";
+import { invalidate, loadProject, projectRow } from "./accounts";
+import { getChain } from "./chain";
+import { offchain, offchainServer } from "./offchain";
+import type { PayerInput } from "./opening";
+import { publishApp } from "./app-events";
+import { refusal, type Refusal } from "./payments";
+
+export type ChainAction =
+  | { kind: "schedule"; id: string; action: "claim" | "push" | "move"; to?: string }
+  | { kind: "change-apply" }
+  | { kind: "change-swap" }
+  | { kind: "card-step"; card: string; step: "seeds" | "records" }
+  | { kind: "card-pay"; card: string; payouts: { address: string; lovelace: string }[] }
+  | { kind: "card-revoke"; card: string }
+  | { kind: "launch-seed" }
+  | { kind: "dao-open"; terms: import("./govern").DaoInput }
+  | { kind: "dao-store" }
+  | { kind: "stake"; amount: string }
+  | { kind: "unstake"; ref: string }
+  | { kind: "propose"; pays: { address: string; unit: string; amount: string; label: string }[]; title: string; link: string }
+  | { kind: "cosign"; id: string }
+  | { kind: "accept"; id: string }
+  | { kind: "vote"; id: string; option: 0 | 1 }
+  | { kind: "end-voting"; id: string }
+  | { kind: "tally"; id: string }
+  | { kind: "close"; id: string };
+
+export type Built = { tx: string; txHash: string; fee: string };
+type After = (txHash: string) => Promise<void>;
+
+const g = globalThis as unknown as { __ykAfter?: Map<string, { at: number; run: After }> };
+const afters = () => (g.__ykAfter ??= new Map<string, { at: number; run: After }>());
+
+export function afterSubmit(txHash: string, run: After) {
+  const m = afters();
+  for (const [k, v] of m) if (Date.now() - v.at > 6 * 3_600_000) m.delete(k);
+  m.set(txHash, { at: Date.now(), run });
+}
+
+type Me = { keyHash: string; address: string } | null;
+
+export async function buildChainAction(
+  network: Network,
+  slug: string,
+  a: ChainAction,
+  payer: PayerInput,
+  me: Me,
+): Promise<{ ok: true; built: Built } | { ok: false; refusal: Refusal }> {
+  const row = await projectRow(network, slug);
+  if (!row) throw new Error("No such account.");
+  try {
+    const tx = await dispatch(network, slug, a, payer, me);
+    return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee) } };
+  } catch (e) {
+    const { view } = await loadProject(row);
+    const r = refusal(e, view);
+    if (r) return { ok: false, refusal: r };
+    const m = e instanceof Error ? e.message : String(e);
+    if (/INSUFFICIENT|insufficient|not enough ada|UTxO Balance/i.test(m))
+      return { ok: false, refusal: { label: "wallet too low", message: "Your wallet holds too little for this and its fee.", fix: network === "preprod" ? "Get test ada from the faucet, then try again." : null } };
+    throw e;
+  }
+}
+
+type Tx = { tx: string; txHash: string; fee: bigint };
+
+async function dispatch(network: Network, slug: string, a: ChainAction, payer: PayerInput, me: Me): Promise<Tx> {
+  switch (a.kind) {
+    case "schedule": {
+      const { buildScheduleTx } = await import("./vesting");
+      return (await buildScheduleTx(network, slug, a.id, a.action, payer, me?.keyHash ?? null, a.to)) as Tx;
+    }
+    case "change-apply": {
+      const { buildApplyTx } = await import("./changes");
+      return (await buildApplyTx(network, slug, payer, me?.keyHash ?? null)) as Tx;
+    }
+    case "change-swap": {
+      const { buildSwapTx } = await import("./changes");
+      return (await buildSwapTx(network, slug, payer)) as Tx;
+    }
+    case "card-step":
+    case "card-pay":
+    case "card-revoke": {
+      const { buildCardAction } = await import("./cards");
+      return buildCardAction(network, slug, a, payer, me);
+    }
+    default: {
+      const { buildGovernAction } = await import("./govern");
+      return buildGovernAction(network, slug, a, payer, me);
+    }
+  }
+}
+
+export async function submitChainAction(network: Network, slug: string, tx: string, witnesses: string): Promise<{ txHash: string }> {
+  const chain = await getChain(network);
+  const { mergeWitness, submitTx } = await offchainServer();
+  const merged = await mergeWitness(tx, witnesses);
+  const txHash = await submitTx(chain, merged.tx);
+  invalidate(network, slug);
+  const after = afters().get(txHash);
+  if (after) {
+    afters().delete(txHash);
+    await after.run(txHash).catch((e) => console.error("[after submit]", e));
+  }
+  await publishApp({ kind: "project", network, project: slug });
+  return { txHash };
+}

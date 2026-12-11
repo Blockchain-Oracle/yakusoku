@@ -32,6 +32,8 @@ export type NeedsYou = {
   projectName: string;
   projectColor: string | null;
   number: number;
+  /** payment, vesting, change, card-wallet…: the sentence says what signing does. */
+  kind: string;
   reason: string;
   payouts: { label: string; unit: string; amount: string }[];
   signed: number;
@@ -75,6 +77,7 @@ export async function needsYou(network: Network, keyHash: string): Promise<Needs
     projectName: rows.get(p.project)?.name ?? p.project,
     projectColor: rows.get(p.project)?.color ?? null,
     number: p.number,
+    kind: p.kind,
     reason: p.reason,
     payouts: p.payouts as NeedsYou["payouts"],
     signed: (p.signed as string[]).length,

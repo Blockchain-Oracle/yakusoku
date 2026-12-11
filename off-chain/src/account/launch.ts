@@ -39,6 +39,7 @@ import { Refused } from "./pay.js";
 import { type AccountScripts, ours, scriptAddress, type Script } from "./scripts.js";
 import { type Loaded, utxosAt, valueOf } from "./state.js";
 import type { OutRef } from "./scripts.js";
+import { networkPart } from "./collateral.js";
 
 const UNIT = mConStr0([]);
 
@@ -133,6 +134,7 @@ export async function buildLaunch(
   return builder.build(
     [
       signers.map((keyHash) => guard.pubKey({ keyHash })),
+      networkPart(loaded.scripts.settings.networkId),
       referenceInput({ utxo: loaded.control.utxo }),
       referenceInput({ utxo: loaded.signers.utxo }),
       referenceInput({ utxo: loaded.terms.utxo }),

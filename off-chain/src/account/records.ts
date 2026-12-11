@@ -27,6 +27,7 @@ import {
 import { settingsOf, type Terms, termsProblem, termsToData, toData } from "./data.js";
 import { Refused } from "./pay.js";
 import type { Loaded } from "./state.js";
+import { networkPart } from "./collateral.js";
 
 export type Which = "signers" | "terms";
 
@@ -76,6 +77,7 @@ export async function buildProposal(
   return builder.build(
     [
       signers.map((keyHash) => guard.pubKey({ keyHash })),
+      networkPart(loaded.scripts.settings.networkId),
       referenceInput({ utxo: loaded.control.utxo }),
       referenceInput({ utxo: change.which === "signers" ? loaded.terms.utxo : loaded.signers.utxo }),
       withdrawal.plutus({ script: { code: teamAuth.code, version: teamAuth.version }, redeemer: { data: mConStr0([]) }, amount: 0n }),
@@ -103,6 +105,7 @@ export async function buildApply(
   return builder.build(
     [
       overseers.map((keyHash) => guard.pubKey({ keyHash })),
+      networkPart(loaded.scripts.settings.networkId),
       referenceInput({ utxo: loaded.control.utxo }),
       applyParts({
         script,

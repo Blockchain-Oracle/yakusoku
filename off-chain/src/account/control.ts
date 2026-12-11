@@ -19,6 +19,7 @@ import { type Control, ControlSpend, controlToData } from "./data.js";
 import { fromStore } from "./create.js";
 import { Refused } from "./pay.js";
 import type { Loaded } from "./state.js";
+import { networkPart } from "./collateral.js";
 
 /** The account's three records, as reference inputs: what its scripts read. */
 export function accountReads(loaded: Loaded): PartEntry[] {
@@ -39,7 +40,7 @@ export function teamParts(loaded: Loaded, signers: string[], label: string): Par
   const count = signers.filter((k) => members.includes(k)).length;
   if (count < threshold)
     throw new Refused(label, `This needs ${threshold} of the account's ${members.length} signers; ${count} of those named are signers.`);
-  return [signers.map((keyHash) => guard.pubKey({ keyHash })), ...accountReads(loaded)];
+  return [signers.map((keyHash) => guard.pubKey({ keyHash })), networkPart(loaded.scripts.settings.networkId), ...accountReads(loaded)];
 }
 
 export type ControlChange =
@@ -94,6 +95,7 @@ export async function buildControlChange(
   return builder.build(
     [
       signers.map((keyHash) => guard.pubKey({ keyHash })),
+      networkPart(loaded.scripts.settings.networkId),
       referenceInput({ utxo: loaded.signers.utxo }),
       referenceInput({ utxo: loaded.terms.utxo }),
       spend.plutus({

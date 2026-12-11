@@ -12,6 +12,8 @@ import { shortAddress } from "@/lib/address";
 import { duration, money, relative, shortHash, usd } from "@/lib/format";
 import { explorerAddress, explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
+import { ChangeSteps } from "@/components/app/change-steps";
+import { changeView, openChange } from "@/lib/server/changes";
 import { getChain } from "@/lib/server/chain";
 import type { HistoryItem } from "@/lib/server/history";
 import { adaPrice } from "@/lib/server/prices";
@@ -68,6 +70,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
       .catch(() => null),
   ]);
   const rules = rulesOf(view);
+  const change = changeView(await openChange(network, project).catch(() => null), view);
   const base = `/${network}/${project}`;
   const opened = ctx.row.openedAt?.getTime() ?? ctx.row.createdAt.getTime();
   const hashOf = (name: string) => view.scripts.find((s) => s.name === name)?.hash ?? null;
@@ -135,6 +138,25 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
         </div>
         <VerifyAll network={network} slug={project} hashes={view.scripts.map((x) => x.hash)} className="max-sm:ml-[34px] max-sm:w-[calc(100%-34px)] max-sm:justify-center" />
       </div>
+
+      {change && change.s !== "in-force" && change.s !== "lost" && (
+        <section className="mt-10 rounded-lg border border-hairline p-5 sm:p-6" aria-labelledby="change">
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip tone="waiting">{change.s === "waiting" ? "a change waits its notice" : "a change on its way"}</Chip>
+          </div>
+          <h2 id="change" className="mt-3 text-[19px] leading-6 tracking-[-0.015em] text-ink">
+            {change.what}.{" "}
+            <span className="text-ink-2">
+              {change.s === "waiting" && change.applyAfter
+                ? `It can't apply before ${new Date(change.applyAfter).toUTCString().slice(5, 22)} UTC; until then the rules below stay in force.`
+                : "Until it is in force, the rules below are the ones the chain checks."}
+            </span>
+          </h2>
+          <div className="mt-5">
+            <ChangeSteps network={network} slug={project} change={change} you={ctx.viewer?.keyHash ?? null} overseer={ctx.role === "overseer"} />
+          </div>
+        </section>
+      )}
 
       <section className="mt-12" aria-labelledby="rules">
         <div className="flex items-end justify-between gap-4 border-b border-hairline pb-3">

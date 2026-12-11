@@ -25,19 +25,25 @@ import {
   mConStr2,
   type MeshWallet,
   mint,
+  minCoin,
   output,
   type PartEntry,
   type Payer,
   referenceInput,
   spend,
+  validity,
   type TxBuilder,
   type TxWallet,
   type UTxO,
+  serializeAddressObj,
   withdrawal,
 } from "@meshsdk/core";
 import {
   acceptDraftParts,
+  cosignProposalParts,
+  rejectDraftParts,
   addressToData,
+  closePositionParts,
   createProposalParts,
   createStakePositionParts,
   daoSettingsToData,
@@ -58,9 +64,9 @@ import {
   voteScript,
 } from "@contracts-library/meshjs";
 
-import { type Payout } from "./pay.js";
+import { type Payout, Refused } from "./pay.js";
 import { batches, buildStoreScripts, byReference, type StoredScripts, storedScripts } from "./refs.js";
-import { assetOfUnit, outRefToData, SETTINGS_TOKEN } from "./data.js";
+import { assetOfUnit, bytes, constr, credentialOf, decode, int, list, optionOf, outRefToData, type PlutusJson, SETTINGS_TOKEN, unitOf, assetOf } from "./data.js";
 import { type AccountScripts, named, type OutRef, ours, scriptAddress, type Script } from "./scripts.js";
 import type { Loaded } from "./state.js";
 
@@ -114,9 +120,23 @@ export function deriveDao(account: AccountScripts, ref: DaoRef) {
 
 export type Dao = ReturnType<typeof deriveDao>;
 
-/** Every DAO transaction is built through here, reading its large scripts from the store when they sit there. */
-function build(builder: TxBuilder, dao: Dao, parts: PartEntry | PartEntry[], options: Parameters<TxBuilder["build"]>[1]) {
-  return builder.build(byReference(parts as PartEntry, dao.stored) as PartEntry[], options);
+/**
+ * Every DAO transaction is built through here, reading its large scripts from the store when they
+ * sit there. With `dao.until` set (the network's forecast horizon from now), no upper bound goes
+ * past it: the library bounds an action by its phase's end, which can lie beyond what the node
+ * accepts. The phase's end still bounds it when it comes first.
+ */
+function build(builder: TxBuilder, dao: Dao & { until?: number }, parts: PartEntry | PartEntry[], options: Parameters<TxBuilder["build"]>[1]) {
+  const placed = byReference(parts as PartEntry, dao.stored) as PartEntry[];
+  return builder.build(dao.until === undefined ? placed : (clampUntil(placed, dao.until) as PartEntry[]), options);
+}
+
+/** Validity parts with their upper bound no later than `until`. */
+function clampUntil(parts: PartEntry, until: number): PartEntry {
+  if (Array.isArray(parts)) return parts.map((x) => clampUntil(x, until)) as PartEntry;
+  const v = parts as { kind?: string; from?: number; until?: number } | null;
+  if (v && typeof v === "object" && v.kind === "validity") return validity({ from: v.from, until: v.until === undefined ? until : Math.min(v.until, until) }) as PartEntry;
+  return parts;
 }
 
 /**
@@ -204,8 +224,17 @@ export async function daoSettingsUtxo(fetcher: { fetchAddressUTxOs(a: string): P
 }
 
 /** A holder stakes `amount` of the token into a new stake position. */
-export async function buildStake(builder: TxBuilder, dao: Dao, holder: MeshWallet, keyHash: string, amount: bigint): Promise<BuiltTx> {
-  const utxos = await holder.getUtxos();
+export async function buildStake(
+  builder: TxBuilder,
+  dao: Dao,
+  holder: MeshWallet | (TxWallet & { getUtxos(): Promise<UTxO[]> }),
+  keyHash: string,
+  amount: bigint,
+): Promise<BuiltTx> {
+  if (amount <= 0n) throw new Error("Stake more than nothing");
+  const utxos = ((await holder.getUtxos()) ?? []) as UTxO[];
+  const held = utxos.reduce((s, u) => s + BigInt(u.output.amount.find((a) => a.unit === dao.ref.stakeUnit)?.quantity ?? "0"), 0n);
+  if (held < amount) throw new Error(`The wallet holds ${held} of the token; ${amount} asked`);
   const seed = utxos.find((u) => u.output.amount.some((a) => a.unit === dao.ref.stakeUnit)) ?? utxos[0]!;
   const datum: StakePositionDatum = { owner: { kind: "key", hash: keyHash }, delegatee: null, locks: [] };
   return build(builder, dao, 
@@ -250,6 +279,20 @@ export function payloadToData(p: Payload) {
   ]);
 }
 
+/**
+ * The payload's pays as exact outputs the ledger takes: each raised to its minimum ada. The
+ * execution pays exactly these, so a pay below the minimum would make a proposal that can pass
+ * and never run.
+ */
+export async function exactPays(builder: TxBuilder, pays: Pay[]): Promise<Pay[]> {
+  const { params } = await builder.chain();
+  return pays.map((pay) => {
+    const datum = pay.inlineDatum === undefined ? undefined : { type: "inline" as const, data: pay.inlineDatum as never };
+    const min = minCoin(output({ address: pay.address, value: pay.value, datum }), params);
+    return (pay.value.lovelace ?? 0n) >= min ? pay : { ...pay, value: { ...pay.value, lovelace: min } };
+  });
+}
+
 // ---------------------------------------------------------------- proposals
 
 export type ProposalState = { utxo: UTxO; datum: ProposalDatum; id: string; payload: Payload };
@@ -278,6 +321,10 @@ export async function buildPropose(
   const id = nftNameFromRef(stakeUtxo.input);
   const staked = BigInt(stakeUtxo.output.amount.find((a) => a.unit === dao.ref.stakeUnit)?.quantity ?? "0");
   const t = dao.ref.terms;
+  const position = stakePositionOf(stakeUtxo.output.plutusData!);
+  if (position.owner.hash !== owner.keyHash) throw new Refused("only the position's owner proposes", "This stake position belongs to someone else.");
+  if (staked < t.thresholds.create)
+    throw new Refused("not enough stake to propose", `A proposal needs ${t.thresholds.create} staked; this position holds ${staked}.`);
   const datum: ProposalDatum = {
     thresholds: t.thresholds,
     timingConfig: t.timings,
@@ -285,10 +332,10 @@ export async function buildPropose(
     status: { kind: "Draft", cosigningStake: staked },
     results: options(dao),
   };
+  // The stake validator pushes the new lock in front of the ones it holds.
   const lockedStake: StakePositionDatum = {
-    owner: { kind: "key", hash: owner.keyHash },
-    delegatee: null,
-    locks: [{ proposalId: id, unlockTime: startTime + t.timings.draftLength, stake: staked }],
+    ...position,
+    locks: [{ proposalId: id, unlockTime: startTime + t.timings.draftLength, stake: staked }, ...position.locks],
   };
   const tx = await build(builder, dao, 
     [
@@ -333,22 +380,31 @@ export async function buildVote(
   from: number,
 ) {
   const stake = BigInt(voterStake.output.amount.find((a) => a.unit === dao.ref.stakeUnit)?.quantity ?? "0");
-  const t = dao.ref.terms.timings;
+  const t = p.datum.timingConfig;
+  const validFrom = builder.timeAt(builder.slotAt(from, "up"));
+  const unlock = p.datum.startTime + t.draftLength + t.votingLength;
+  const position = stakePositionOf(voterStake.output.plutusData!);
+  const who = position.delegatee ?? position.owner;
+  if (who.hash !== voter.keyHash) throw new Refused("only the position's owner or delegate votes", "This stake position votes through someone else.");
+  if (p.datum.status.kind !== "Voting") throw new Refused("the proposal is not open for votes", "Votes open once the proposal is accepted.");
+  if (validFrom >= unlock) throw new Refused("voting has ended", "The voting window of this proposal has closed.");
+  if (position.locks.some((l) => l.proposalId === p.id))
+    throw new Refused("this stake already stands behind the proposal", "A position that proposed or co-signed a proposal, or voted on it, cannot vote on it again.");
+  if (stake < p.datum.thresholds.vote) throw new Refused("not enough stake to vote", `A vote needs ${p.datum.thresholds.vote} staked; this position holds ${stake}.`);
   return build(builder, dao, 
     voteParts({
       voteScript: plutus(dao.vote),
       stakeScript: plutus(dao.stake),
       stakeUtxo: voterStake,
       stakeDatum: {
-        owner: { kind: "key", hash: voter.keyHash },
-        delegatee: null,
-        locks: [{ proposalId: p.id, unlockTime: p.datum.startTime + t.draftLength + t.votingLength, stake }],
+        ...position,
+        locks: [...position.locks.filter((l) => l.unlockTime > validFrom), { proposalId: p.id, unlockTime: unlock, stake }],
       },
       proposalUtxo: p.utxo,
       proposalDatum: p.datum,
       settingsUtxo: settings,
-      voteDatum: { stakeOwner: { kind: "key", hash: voter.keyHash }, proposal: p.id, votedOption: option, stake },
-      validFrom: from,
+      voteDatum: { stakeOwner: position.owner, proposal: p.id, votedOption: option, stake },
+      validFrom,
     }),
     { payer: voter.wallet },
   );
@@ -372,7 +428,10 @@ export async function buildTally(
   from: number,
   payer: Payer,
 ) {
-  const counted = options(dao).map((_, i) => votes.filter((v) => v.option === i).reduce((s, v) => s + v.stake, 0n));
+  if (p.datum.status.kind !== "Tally") throw new Refused("voting has not ended", "Votes are counted after the voting window closes.");
+  // Each tally adds the votes it spends to what earlier tallies counted.
+  const prior = p.datum.status.votes;
+  const counted = options(dao).map((_, i) => (prior[i] ?? 0n) + votes.filter((v) => v.option === i).reduce((s, v) => s + v.stake, 0n));
   const datum: ProposalDatum = { ...p.datum, status: { kind: "Tally", votes: counted } };
   const tx = await build(builder, dao, 
     tallyParts({
@@ -409,7 +468,12 @@ export function executionParts(dao: Dao, p: ProposalState, payloadUtxo: UTxO, fr
   const refund = Object.fromEntries(payloadUtxo.output.amount.filter((a) => a.unit !== nft).map((a) => [a.unit, BigInt(a.quantity)]));
   const tag = { type: "inline" as const, data: outRefToData(payloadUtxo.input.txHash, payloadUtxo.input.outputIndex) };
   return {
-    payouts: p.payload.pays.map((pay) => ({ address: pay.address, assets: pay.value })),
+    // Exact outputs, as the payload lists them: its datum too, when it names one.
+    payouts: p.payload.pays.map((pay) => ({
+      address: pay.address,
+      assets: pay.value,
+      ...(pay.inlineDatum === undefined ? {} : { datum: { type: "inline" as const, data: pay.inlineDatum as never } }),
+    })),
     parts: byReference([
       // Ending checks the tally phase is over from the transaction's start,
       // which the payment sets (`from`, the same time): its validity part goes.
@@ -421,4 +485,265 @@ export function executionParts(dao: Dao, p: ProposalState, payloadUtxo: UTxO, fr
       output({ address: p.payload.refund, value: refund, datum: tag }),
     ], dao.stored) as PartEntry[],
   };
+}
+
+
+// ------------------------------------------------------------------ reading
+
+const vote0 = (j: PlutusJson) => constr(j);
+
+/** A proposal's datum, as `proposalDatumToData` writes it. */
+export function proposalOf(cbor: string): ProposalDatum {
+  const f = constr(decode(cbor), "proposal").fields;
+  const th = constr(f[0]!).fields.map(int);
+  const tm = constr(f[1]!).fields.map((x) => Number(int(x)));
+  const st = constr(f[3]!);
+  const status: ProposalDatum["status"] =
+    st.index === 0 ? { kind: "Draft", cosigningStake: int(st.fields[0]!) } : st.index === 1 ? { kind: "Voting" } : { kind: "Tally", votes: list(st.fields[0]!).map(int) };
+  return {
+    thresholds: { create: th[0]!, cosign: th[1]!, accept: th[2]!, vote: th[3]!, execute: th[4]! },
+    timingConfig: { draftLength: tm[0]!, votingLength: tm[1]!, tallyLength: tm[2]! },
+    startTime: Number(int(f[2]!)),
+    status,
+    results: list(f[4]!).map(bytes),
+  };
+}
+
+export function stakePositionOf(cbor: string): StakePositionDatum {
+  const f = constr(decode(cbor), "stake position").fields;
+  return {
+    owner: credentialOf(f[0]!),
+    delegatee: optionOf(f[1]!, credentialOf),
+    locks: list(f[2]!).map((l) => {
+      const g = vote0(l).fields;
+      return { proposalId: bytes(g[0]!), unlockTime: Number(int(g[1]!)), stake: int(g[2]!) };
+    }),
+  };
+}
+
+export type VoteRecord = { stakeOwner: { kind: "key" | "script"; hash: string }; proposal: string; votedOption: number; stake: bigint };
+
+export function voteOf(cbor: string): VoteRecord {
+  const f = constr(decode(cbor), "vote").fields;
+  return { stakeOwner: credentialOf(f[0]!) as VoteRecord["stakeOwner"], proposal: bytes(f[1]!), votedOption: Number(int(f[2]!)), stake: int(f[3]!) };
+}
+
+/** A payload's pays and refund, as `payloadToData` writes them. */
+export function payloadOf(cbor: string, networkId: 0 | 1): Payload {
+  const f = constr(decode(cbor), "payload").fields;
+  const address = (j: PlutusJson) => serializeAddressObj(j as Parameters<typeof serializeAddressObj>[0], networkId);
+  return {
+    pays: list(f[0]!).map((p) => {
+      const g = constr(p).fields;
+      const value: Record<string, bigint> = {};
+      for (const a of list(g[1]!)) {
+        const h = constr(a).fields;
+        value[unitOf({ policy: bytes(h[0]!), name: bytes(h[1]!) })] = int(h[2]!);
+      }
+      const d = constr(g[2]!);
+      return d.index === 2 ? { address: address(g[0]!), value, inlineDatum: d.fields[0] } : { address: address(g[0]!), value };
+    }),
+    refund: address(f[6]!),
+  };
+}
+
+export type StakeState = { utxo: UTxO; datum: StakePositionDatum; amount: bigint };
+export type VoteState = { utxo: UTxO; datum: VoteRecord };
+export type DaoState = {
+  settings: UTxO | null;
+  proposals: (ProposalState & { payloadUtxo: UTxO | null })[];
+  stakes: StakeState[];
+  votes: VoteState[];
+};
+
+/** Everything the vote holds now: its settings record, proposals with their payloads, stake positions, votes not yet counted. */
+export async function loadDao(fetcher: { fetchAddressUTxOs(a: string): Promise<UTxO[]> }, loaded: Loaded, dao: Dao): Promise<DaoState> {
+  const n = loaded.scripts.settings.networkId;
+  const [settingsUtxos, proposalUtxos, stakeUtxos, voteUtxos, payloadUtxos] = await Promise.all([
+    fetcher.fetchAddressUTxOs(dao.addresses.settings),
+    fetcher.fetchAddressUTxOs(dao.addresses.proposal),
+    fetcher.fetchAddressUTxOs(dao.addresses.stake),
+    fetcher.fetchAddressUTxOs(dao.addresses.vote),
+    fetcher.fetchAddressUTxOs(dao.addresses.payload),
+  ]);
+  const settings = settingsUtxos.find((x) => x.output.amount.some((a) => a.unit === dao.settings.hash + SETTINGS_TOKEN)) ?? null;
+  const nftOf = (u: UTxO, policy: string) => u.output.amount.find((a) => a.unit.startsWith(policy) && a.unit.length > 56)?.unit.slice(56) ?? null;
+  const payloads = new Map<string, UTxO>();
+  for (const u of payloadUtxos) {
+    const id = nftOf(u, dao.payload.hash);
+    if (id && u.output.plutusData) payloads.set(id, u);
+  }
+  const proposals: DaoState["proposals"] = [];
+  for (const u of proposalUtxos) {
+    const id = nftOf(u, dao.proposal.hash);
+    if (!id || !u.output.plutusData) continue;
+    try {
+      const pu = payloads.get(id) ?? null;
+      const payload = pu ? payloadOf(pu.output.plutusData!, n) : { pays: [], refund: "" };
+      proposals.push({ utxo: u, datum: proposalOf(u.output.plutusData), id, payload, payloadUtxo: pu });
+    } catch {
+      // Not one of ours.
+    }
+  }
+  const stakes: StakeState[] = [];
+  for (const u of stakeUtxos) {
+    if (!u.output.plutusData || !nftOf(u, dao.stake.hash)) continue;
+    try {
+      stakes.push({ utxo: u, datum: stakePositionOf(u.output.plutusData), amount: BigInt(u.output.amount.find((a) => a.unit === dao.ref.stakeUnit)?.quantity ?? "0") });
+    } catch {
+      // Not a stake position.
+    }
+  }
+  const votes: VoteState[] = [];
+  for (const u of voteUtxos) {
+    if (!u.output.plutusData || !nftOf(u, dao.vote.hash)) continue;
+    try {
+      votes.push({ utxo: u, datum: voteOf(u.output.plutusData) });
+    } catch {
+      // Not a vote.
+    }
+  }
+  return { settings, proposals, stakes, votes };
+}
+
+/**
+ * Where a proposal stands at `time`: its status on chain and the clock
+ * together, since the validator checks both.
+ * - `draft`: co-signing is open; once the co-signed stake reaches `accept`,
+ *   anyone accepts it and voting opens at once (no need to wait for the draft
+ *   to end).
+ * - `missed`: still a draft after its draft window; it can only be closed.
+ * - `voting`: accepted, votes taken until the voting window ends.
+ * - `closing`: the voting window is over; anyone ends voting to start the count.
+ * - `counting`: votes are counted (in batches) until the tally window ends.
+ * - `decided`: the count is final; the winner (if any) is executed, or the
+ *   proposal is closed.
+ */
+export type Phase = "draft" | "missed" | "voting" | "closing" | "counting" | "decided";
+
+export function phaseBounds(p: ProposalDatum) {
+  const t = p.timingConfig;
+  const draftEnd = p.startTime + t.draftLength;
+  const votingEnd = draftEnd + t.votingLength;
+  return { draftEnd, votingEnd, tallyEnd: votingEnd + t.tallyLength };
+}
+
+export function phaseOf(p: ProposalDatum, time: number): Phase {
+  const b = phaseBounds(p);
+  switch (p.status.kind) {
+    case "Draft":
+      return time < b.draftEnd ? "draft" : "missed";
+    case "Voting":
+      return time < b.votingEnd ? "voting" : "closing";
+    case "Tally":
+      return time < b.tallyEnd ? "counting" : "decided";
+  }
+}
+
+/**
+ * How the count stands: the strict winner (no tie for the most votes) and
+ * whether it carries at least the `execute` threshold, which is what the
+ * library's `EndProposal` declares. Option 0 is yes, 1 is no.
+ */
+export function outcomeOf(p: ProposalDatum): { votes: bigint[]; winner: number | null; carries: boolean } {
+  const votes = p.status.kind === "Tally" ? p.status.votes : p.results.map(() => 0n);
+  let best = -1n;
+  let winner: number | null = null;
+  for (const [i, v] of votes.entries()) {
+    if (v > best) [best, winner] = [v, i];
+    else if (v === best) winner = null;
+  }
+  return { votes, winner, carries: winner !== null && best >= p.thresholds.execute };
+}
+
+/** A holder adds their stake behind a draft; once the co-signed stake reaches `accept`, it can be accepted. */
+export async function buildCosign(
+  builder: TxBuilder,
+  dao: Dao,
+  settings: UTxO,
+  p: ProposalState,
+  stakeUtxo: UTxO,
+  signer: { wallet: TxWallet; keyHash: string },
+  from: number,
+): Promise<BuiltTx> {
+  if (p.datum.status.kind !== "Draft") throw new Refused("the proposal is past its draft", "Only a draft takes co-signers.");
+  const validFrom = builder.timeAt(builder.slotAt(from, "up"));
+  const { draftEnd } = phaseBounds(p.datum);
+  if (validFrom >= draftEnd) throw new Refused("the draft window has closed", "This draft can no longer be co-signed.");
+  const stake = BigInt(stakeUtxo.output.amount.find((a) => a.unit === dao.ref.stakeUnit)?.quantity ?? "0");
+  const position = stakePositionOf(stakeUtxo.output.plutusData!);
+  if ((position.delegatee ?? position.owner).hash !== signer.keyHash)
+    throw new Refused("only the position's owner or delegate co-signs", "This stake position signs through someone else.");
+  if (position.locks.some((l) => l.proposalId === p.id)) throw new Refused("this stake already stands behind the proposal", "This position already backs it.");
+  if (stake < p.datum.thresholds.cosign) throw new Refused("not enough stake to co-sign", `Co-signing needs ${p.datum.thresholds.cosign} staked; this position holds ${stake}.`);
+  return build(
+    builder,
+    dao,
+    cosignProposalParts({
+      script: plutus(dao.proposal),
+      proposalUtxo: p.utxo,
+      settingsUtxo: settings,
+      datum: p.datum,
+      validFrom,
+      stakeScript: plutus(dao.stake),
+      stakeUtxo,
+      stakeDatum: { ...position, locks: [...position.locks, { proposalId: p.id, unlockTime: draftEnd, stake }] },
+      proposalDatum: { ...p.datum, status: { kind: "Draft", cosigningStake: p.datum.status.cosigningStake + stake } },
+    }),
+    { payer: signer.wallet },
+  );
+}
+
+/**
+ * Close a proposal that will not run: a draft that missed its window, or a
+ * count with no winner that carries, or a carried "no". The proposal and its
+ * payload burn and the payload's deposit goes back to the proposer.
+ */
+export async function buildCloseProposal(builder: TxBuilder, dao: Dao, p: ProposalState & { payloadUtxo: UTxO | null }, from: number, payer: Payer): Promise<BuiltTx> {
+  const validFrom = builder.timeAt(builder.slotAt(from, "up"));
+  const phase = phaseOf(p.datum, validFrom);
+  if (phase !== "missed" && phase !== "decided") throw new Refused("the proposal is still open", "A proposal closes after its draft window lapses or its count is final.");
+  const outcome = outcomeOf(p.datum);
+  if (phase === "decided" && outcome.carries && outcome.winner === 0)
+    throw new Refused("the proposal passed", "A passed proposal is executed, not closed.");
+  const ending =
+    phase === "missed"
+      ? rejectDraftParts({ script: plutus(dao.proposal), proposalUtxo: p.utxo, datum: p.datum, validFrom })
+      : endProposalParts({
+          script: plutus(dao.proposal),
+          proposalUtxo: p.utxo,
+          datum: p.datum,
+          validFrom,
+          ...(outcome.carries ? { winnerEffect: { script: plutus(dao.reject) } } : {}),
+        });
+  const pu = p.payloadUtxo;
+  const nft = `${dao.payload.hash}${p.id}`;
+  return build(
+    builder,
+    dao,
+    [
+      ending,
+      pu
+        ? [
+            spend.plutus({ utxo: pu, script: plutus(dao.payload), redeemer: { data: UNIT } }),
+            mint.plutus({ script: plutus(dao.payload), redeemer: { data: mConStr1([]) }, assets: { [p.id]: -1n } }),
+            output({
+              address: p.payload.refund,
+              value: Object.fromEntries(pu.output.amount.filter((a) => a.unit !== nft).map((a) => [a.unit, BigInt(a.quantity)])),
+              datum: { type: "inline", data: outRefToData(pu.input.txHash, pu.input.outputIndex) },
+            }),
+          ]
+        : [],
+    ],
+    { payer },
+  );
+}
+
+/** After its locks have passed, the owner takes the whole position back. */
+export async function buildUnstake(builder: TxBuilder, dao: Dao, s: StakeState, owner: { wallet: TxWallet; keyHash: string }, from: number): Promise<BuiltTx> {
+  const late = s.datum.locks.find((l) => l.unlockTime > from);
+  if (late) throw new Error(`This stake is locked by a vote until ${new Date(late.unlockTime).toISOString()}`);
+  return build(builder, dao, closePositionParts({ script: plutus(dao.stake), stakeUtxo: s.utxo, owner: { kind: "key", hash: owner.keyHash }, validFrom: from }), {
+    payer: owner.wallet,
+  });
 }

@@ -219,8 +219,58 @@ export const payments = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     closedBy: text("closed_by"),
+    /**
+     * What the signers approve together: payment | vesting | stop | change | card-wallet | card-fund |
+     * launch | execute. Every kind is collected, merged and sent the same way.
+     */
+    kind: text("kind").notNull().default("payment"),
+    /** The kind's own data: a schedule's terms, a change's next settings, a card's ref, a proposal's id. */
+    detail: jsonb("detail").notNull().default(sql`'{}'::jsonb`),
   },
   (t) => [index("payments_project").on(t.network, t.project), uniqueIndex("payments_number").on(t.network, t.project, t.number)],
+);
+
+/**
+ * A card (CARD-01–07): its own small wallet for one holder. The ref (seeds and terms) re-derives its
+ * scripts; the chain holds the rest. Issued in steps: seeds and records, the wallet, the payee change, funding.
+ */
+export const cards = pgTable(
+  "cards",
+  {
+    id: text("id").primaryKey(),
+    network: text("network").notNull(),
+    project: text("project").notNull(),
+    number: integer("number").notNull(),
+    holderAddress: text("holder_address").notNull(),
+    holderKey: text("holder_key").notNull(),
+    label: text("label").notNull(),
+    /** { seeds, terms } with bigints as strings. */
+    ref: jsonb("ref").notNull(),
+    /** The issue plan's steps (seeds, records, wallet) as built: name, txHash, tx, needs, sentAt, landedAt. */
+    steps: jsonb("steps").notNull().default(sql`'[]'::jsonb`),
+    /** What the card itself sent: the holder's payments and the revoke, newest last (txHash, at, payouts, fee, kind). */
+    history: jsonb("history").notNull().default(sql`'[]'::jsonb`),
+    /** planned | issued | revoked | abandoned */
+    state: text("state").notNull().default("planned"),
+    issuedBy: text("issued_by").notNull(),
+    revokedBy: text("revoked_by"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("cards_project").on(t.network, t.project), uniqueIndex("cards_number").on(t.network, t.project, t.number)],
+);
+
+/** Who voted from which address (the vote's record holds only the key): the count refunds their ada there. */
+export const voters = pgTable(
+  "voters",
+  {
+    network: text("network").notNull(),
+    keyHash: text("key_hash").notNull(),
+    address: text("address").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("voters_key").on(t.network, t.keyHash)],
 );
 
 /** Invites to signers and overseers (PPL-04): a link to accept by connecting the wallet whose key is on the account. */
