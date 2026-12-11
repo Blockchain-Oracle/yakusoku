@@ -27,14 +27,14 @@ export default async function Gate({ searchParams }: PageProps<"/gate">) {
           autoFocus
           aria-invalid={wrong}
           aria-describedby={wrong ? "wrong" : undefined}
-          className="t-body mt-2 h-11 w-full rounded-md border border-hairline bg-sheet px-3 text-ink outline-none focus-visible:border-accent"
+          className="t-body mt-2 h-11 w-full rounded-md border border-hairline bg-sheet px-3 text-ink outline-none focus-visible:border-blue"
         />
         {wrong ? (
           <p id="wrong" className="t-ui mt-2 text-refused-text">
             That isn&apos;t it. Check with whoever sent you the link.
           </p>
         ) : null}
-        <button type="submit" className="t-ui mt-5 h-11 w-full rounded-md bg-accent font-normal text-on-primary hover:opacity-90">
+        <button type="submit" className="t-ui mt-5 h-11 w-full rounded-md bg-blue font-normal text-white transition-opacity duration-200 hover:opacity-90 dark:text-[#0b1020]">
           Continue
         </button>
       </form>

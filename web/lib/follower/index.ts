@@ -113,11 +113,11 @@ async function run(network: NetworkName, client: ChainClient) {
       // A full page means more are waiting: go again at once (the token bucket paces it).
       if (stored < 100) await sleep(getConfig().pollMs);
     } catch (e) {
-      const msg = scrubAll(e instanceof Error ? e.message : String(e));
+      const msg = describeFailure(e);
       state.status = "degraded";
       state.lastError = msg;
       state.refusals = client.http.refusals;
-      log.warn(`[follower ${network}] ${msg}`);
+      log.warn(`[follower ${network}] ${msg} (${scrubAll(e instanceof Error ? e.message : String(e))})`);
       await db
         .update(chainCursor)
         .set({ status: "degraded", lastError: msg, updatedAt: new Date() })
@@ -128,6 +128,17 @@ async function run(network: NetworkName, client: ChainClient) {
       await sleep(30_000);
     }
   }
+}
+
+/** One plain sentence for the page and health; the raw error goes to the log. */
+function describeFailure(e: unknown): string {
+  if (e instanceof ChainError) {
+    if (e.status === 401 || e.status === 403) return `Demeter refused the key (HTTP ${e.status}). Check DEMETER_API_KEY: it must be the network's port key.`;
+    if (e.status === 429) return "Demeter is rate-limiting this key. Retrying shortly.";
+    if (e.status === 0) return "Can't reach Demeter right now. Retrying shortly.";
+    if (e.status >= 500) return `Demeter answered ${e.status}. Retrying shortly.`;
+  }
+  return scrubAll(e instanceof Error ? e.message : String(e));
 }
 
 function scrubAll(text: string) {

@@ -50,14 +50,23 @@ export function LiveTips({ initial, initialError }: { initial: NetworkTip[]; ini
     };
   }, []);
 
+  // "Live" only when the stream is open and a network is being followed; an open stream with nothing
+  // to follow (a refused key) says so instead of looking healthy.
+  const following = tips.some((t) => t.status === "live" || t.status === "catching_up");
+  const [dot, label] =
+    conn === "reconnecting"
+      ? ["bg-waiting", "Reconnecting…"]
+      : conn === "connecting"
+        ? ["bg-hairline", "Connecting…"]
+        : following
+          ? ["bg-kept", "Live"]
+          : ["bg-waiting", "Connected, not following the chain yet"];
+
   return (
     <section className="mt-12 md:mt-16" aria-live="polite">
       <div className="t-ui mb-4 flex items-center gap-2 text-ink-3">
-        <span
-          className={`size-2 rounded-full ${conn === "open" ? "bg-kept" : conn === "reconnecting" ? "bg-waiting" : "bg-hairline"}`}
-          aria-hidden
-        />
-        {conn === "open" ? "Live" : conn === "reconnecting" ? "Reconnecting…" : "Connecting…"}
+        <span className={`size-2 rounded-full ${dot}`} aria-hidden />
+        {label}
       </div>
       {error ? <p className="t-body rounded-lg border border-hairline bg-raised p-5 text-ink-2">{error}</p> : null}
       <div className="grid gap-4 md:grid-cols-2">
@@ -84,7 +93,7 @@ function TipCard({ tip, now }: { tip: NetworkTip; now: number }) {
       case "catching_up":
         return { text: `Catching up: ${tip.behind ?? "?"} blocks behind`, tone: "waiting" };
       case "degraded":
-        return { text: "Provider not answering, retrying", tone: "refused" };
+        return { text: "Not following", tone: "refused" };
       case "standby":
         return { text: "Standby (another instance is following)", tone: "waiting" };
       case "off":
@@ -103,7 +112,11 @@ function TipCard({ tip, now }: { tip: NetworkTip; now: number }) {
         <h2 className="t-title text-ink">{NAMES[tip.network] ?? tip.network}</h2>
         <span className={`t-ui ${toneText}`}>{status.text}</span>
       </div>
-      {tip.enabled ? (
+      {tip.enabled && tip.height == null ? (
+        <p className={`t-body mt-6 ${tip.error ? "text-refused-text" : "text-ink-2"}`}>
+          {tip.error ?? "Reading the chain's latest block…"}
+        </p>
+      ) : tip.enabled ? (
         <>
           <p className="t-label mt-6 text-ink-3">Block</p>
           <p className="t-numerals mt-1 text-ink" data-testid={`height-${tip.network}`}>
@@ -111,7 +124,7 @@ function TipCard({ tip, now }: { tip: NetworkTip; now: number }) {
           </p>
           <dl className="t-ui mt-5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-ink-2">
             <dt className="text-ink-3">Hash</dt>
-            <dd className="t-amount truncate">{tip.hash ? `${tip.hash.slice(0, 16)}…${tip.hash.slice(-6)}` : "—"}</dd>
+            <dd className="t-amount" title={tip.hash ?? undefined}>{tip.hash ? `${tip.hash.slice(0, 10)}…${tip.hash.slice(-6)}` : "—"}</dd>
             <dt className="text-ink-3">Made</dt>
             <dd>{tip.time ? ago(Math.max(0, Math.floor(now / 1000 - tip.time))) : "—"}</dd>
           </dl>
