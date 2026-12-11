@@ -5,11 +5,23 @@
 // transactions signed one at a time, each after the one before is on chain. Closing the tab and
 // coming back carries on from the first step not on chain.
 
-import { ArrowLeft, Check, Copy, ExternalLink, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { abandonOpeningAction, buildOpeningAction, linkFreeAction, openingAction, saveDraftAction, signOpeningStepAction, type OpeningView } from "@/lib/actions";
+import {
+  abandonOpeningAction,
+  buildOpeningAction,
+  devnetTopUpAction,
+  linkFreeAction,
+  openingAction,
+  payerLovelaceAction,
+  restartOpeningAction,
+  saveDraftAction,
+  signOpeningStepAction,
+  type OpeningView,
+} from "@/lib/actions";
+import { CopyButton } from "@/components/app/copy-text";
 import { decodeAddress, shortAddress } from "@/lib/address";
 import { blankDraft, draftProblems, emptyDraft, hasProblems, OPENING_ESTIMATE, PERIOD_WORD, slugify, STEPS, type Draft, type Period, type Step } from "@/lib/draft";
 import { day, duration, money, parseAmount, usd } from "@/lib/format";
@@ -19,7 +31,7 @@ import { RetryNote } from "@/components/app/refusal";
 import { cn } from "@/lib/utils";
 import { isRefusal } from "@/lib/wallet/cip30";
 import { Glyph, Identicon, Tick } from "@/components/yk/bits";
-import { Btn, Problem, Segmented, TextArea, TextField } from "../form";
+import { Btn, Problem, Segmented, TextArea, TextField, Why } from "../form";
 import { useWallet } from "../wallet";
 import { useOrigin } from "@/lib/use-origin";
 
@@ -71,7 +83,7 @@ function AddressMark({ address, you }: { address: string; you?: boolean }) {
   return decodeAddress(address) ? (
     <Identicon seed={address} size={22} you={you} />
   ) : (
-    <span className="block size-[22px] rounded-[5px] border border-dashed border-ink-faint" aria-hidden />
+    <span className="block size-[30px] rounded-[5px] border border-dashed border-ink-faint" aria-hidden />
   );
 }
 
@@ -241,7 +253,7 @@ export function CreateWizard({ network, lead, initial, adaUsd }: Props) {
           {step === "people" && <PeopleStep draft={draft} update={update} p={p} lead={lead} />}
           {step === "payees" && <PayeesStep draft={draft} update={update} p={p} network={network} adaUsd={adaUsd} />}
           {step === "limits" && <LimitsStep draft={draft} update={update} p={p} network={network} adaUsd={adaUsd} />}
-          {step === "rest" && <RestStep draft={draft} update={update} p={p} network={network} adaUsd={adaUsd} />}
+          {step === "rest" && <RestStep draft={draft} update={update} p={p} network={network} adaUsd={adaUsd} you={lead.address} />}
           {step === "review" && (
             <ReviewStep
               draft={draft}
@@ -394,7 +406,7 @@ function NameStep({ draft, update, p, network }: StepProps & { network: Network 
           hint={
             <>
               People open it at{" "}
-              <span className="break-all font-mono text-[12px] text-ink-2">
+              <span className="font-mono text-[12px] text-ink-2 [overflow-wrap:anywhere]">
                 {host}/{network}/{draft.slug || "your-link"}
               </span>
               . Lowercase letters, digits and dashes; it can&apos;t change once the account opens.
@@ -492,7 +504,19 @@ function PersonRows({
               </span>
               <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
                 <TextField label={mine ? "Name (you)" : "Name"} value={s.label} maxLength={40} onChange={(v) => set(i, { label: v })} error={p(`${kind}.${i}.label`)} />
-                <TextField label="Wallet address" value={s.address} mono placeholder="addr_test1…" onChange={(v) => set(i, { address: v.trim() })} error={p(`${kind}.${i}.address`)} />
+                {mine ? (
+                  <div>
+                    <div className="mb-1.5 text-[13px] text-ink-2">Wallet address</div>
+                    <div className="flex h-10 items-center gap-2 rounded-[10px] bg-sunken pl-3 pr-1">
+                      <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink" title={s.address}>
+                        {shortAddress(s.address)}
+                      </span>
+                      <CopyButton text={s.address} what="your address" />
+                    </div>
+                  </div>
+                ) : (
+                  <TextField label="Wallet address" value={s.address} mono placeholder="addr_test1…" onChange={(v) => set(i, { address: v.trim() })} error={p(`${kind}.${i}.address`)} />
+                )}
               </div>
               <button onClick={() => remove(i)} className="mt-7 grid size-9 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink" aria-label={`Remove ${s.label || "this person"}`}>
                 <Trash2 className="size-4" strokeWidth={1.6} />
@@ -534,7 +558,7 @@ function PeopleStep({ draft, update, p, lead }: StepProps & { lead: Props["lead"
           Overseers <span className="text-ink-3">optional</span>
         </h2>
         <p className="mt-1 max-w-[36em] text-[13.5px] leading-5 text-ink-2">
-          Someone outside the team, like an auditor. They co-sign large payments, approve changes and can pause the account, but can&apos;t pay anyone.
+          Someone outside the team, like an auditor: co-signs large payments and changes, can pause the account, can&apos;t pay anyone.
         </p>
         <div className="mt-4">
           <PersonRows list={draft.overseers} kind="overseers" update={update} p={p} />
@@ -697,7 +721,7 @@ function LimitsStep({ draft, update, p, network, adaUsd }: StepProps & { network
               {draft.overseers.length > 0 && (
                 <TextField
                   className="mt-4"
-                  label="Overseers sign too above"
+                  label="Overseers also sign above"
                   value={l.overseersOver}
                   mono
                   prefix={ticker}
@@ -744,10 +768,14 @@ function LimitsStep({ draft, update, p, network, adaUsd }: StepProps & { network
 
 // ---- 6 rest ---------------------------------------------------------------------------------------
 
-function RestStep({ draft, update, p, network, adaUsd }: StepProps & { network: Network; adaUsd: number | null }) {
+function RestStep({ draft, update, p, network, adaUsd, you }: StepProps & { network: Network; adaUsd: number | null; you?: string }) {
   const stable = NETWORK[network].stable;
   const opening = parseAmount(draft.openingAda, 6);
   const owner = whoIs(draft, draft.returnAddress);
+  const yours = !!you && decodeAddress(you)?.paymentHash === decodeAddress(draft.returnAddress)?.paymentHash;
+  const balance = useBalance(network);
+  const needs = OPENING_ESTIMATE.lovelace + (opening ?? 0n);
+  const w = useWallet();
   return (
     <>
       <StepHead title="Where the rest goes." line="And what the account takes in." />
@@ -762,7 +790,7 @@ function RestStep({ draft, update, p, network, adaUsd }: StepProps & { network: 
             <>
               {owner && (
                 <span className="mb-1 flex items-center gap-1.5 text-ink-2">
-                  <Identicon seed={draft.returnAddress} size={14} /> {owner}&apos;s wallet.
+                  <Identicon seed={draft.returnAddress} size={14} you={yours} /> {owner}&apos;s wallet.
                 </span>
               )}
               When the account closes, or after its end date, everything left goes here and nowhere else.
@@ -807,7 +835,17 @@ function RestStep({ draft, update, p, network, adaUsd }: StepProps & { network: 
           inputMode="decimal"
           onChange={(v) => update((d) => ({ ...d, openingAda: v }))}
           error={p("openingAda")}
-          hint={`From your wallet into the account as it opens${opening && adaUsd ? ` (${usd("lovelace", opening, adaUsd)})` : ""}. Anyone can add more later from its deposit link.`}
+          hint={
+            <>
+              {`From your wallet into the account as it opens${opening && adaUsd ? ` (${usd("lovelace", opening, adaUsd)})` : ""}. Anyone can add more later from its deposit link.`}
+              {balance !== null && balance < needs && (
+                <span className="mt-1 flex items-center gap-1.5 text-waiting-text">
+                  <span className="size-[6px] shrink-0 rounded-[1.5px] bg-waiting" aria-hidden />
+                  {w.connected?.name ?? "Your wallet"} holds {money("lovelace", balance).text}; opening takes about {money("lovelace", needs).text}.
+                </span>
+              )}
+            </>
+          }
         />
       </div>
     </>
@@ -817,8 +855,12 @@ function RestStep({ draft, update, p, network, adaUsd }: StepProps & { network: 
 // ---- 7 review -------------------------------------------------------------------------------------
 
 /** The account in words (ACC-03): what a stranger reads before anything is signed. */
-export function sentences(d: Draft): { text: string; step: Step }[] {
+export function sentences(d: Draft, adaUsd: number | null = null): { text: string; step: Step }[] {
   const out: { text: string; step: Step }[] = [];
+  const amt = (unit: string, q: bigint) => {
+    const u = unit === "lovelace" ? usd(unit, q, adaUsd) : null;
+    return `${money(unit, q).text}${u ? ` (${u})` : ""}`;
+  };
   const names = (l: { label: string }[]) => l.map((x) => x.label || "someone").join(", ").replace(/, ([^,]*)$/, " and $1");
   const home = (a: string) => (whoIs(d, a) ? `${whoIs(d, a)} (${shortAddress(a)})` : shortAddress(a));
   if (d.purpose.trim()) out.push({ text: `“${d.purpose.trim()}”`, step: "name" });
@@ -826,18 +868,18 @@ export function sentences(d: Draft): { text: string; step: Step }[] {
   else out.push({ text: "Has no payees yet: nothing can leave until the signers add some, after the notice.", step: "payees" });
   for (const l of d.limits) {
     const cap = parseAmount(l.cap, 6);
-    if (cap !== null) out.push({ text: `At most ${money(l.unit, cap).text} every ${PERIOD_WORD[l.period]}.`, step: "limits" });
+    if (cap !== null) out.push({ text: `At most ${amt(l.unit, cap)} every ${PERIOD_WORD[l.period]}.`, step: "limits" });
     const over = parseAmount(l.overseersOver, 6);
-    if (over !== null && d.overseers.length) out.push({ text: `Past ${money(l.unit, over).text} in a period, the overseers sign too.`, step: "limits" });
+    if (over !== null && d.overseers.length) out.push({ text: `Past ${amt(l.unit, over)} in a period, the overseers sign too.`, step: "limits" });
   }
   for (const p of d.payees) {
     const t = parseAmount(p.total, 6);
-    if (t !== null) out.push({ text: `${p.label || "A payee"} is paid at most ${money("lovelace", t).text} in all.`, step: "payees" });
+    if (t !== null) out.push({ text: `${p.label || "A payee"} is paid at most ${amt("lovelace", t)} in all.`, step: "payees" });
   }
   out.push({ text: `${d.threshold} of ${d.signers.length} sign every payment: ${names(d.signers)}.`, step: "people" });
   if (d.overseers.length)
     out.push({
-      text: `${names(d.overseers)} ${d.overseers.length === 1 ? "oversees" : "oversee"}: co-${d.overseers.length === 1 ? "signs" : "sign"} large payments and can pause the account.`,
+      text: `${names(d.overseers)} ${d.overseers.length === 1 ? "oversees" : "oversee"}: co-${d.overseers.length === 1 ? "signs" : "sign"} large payments, ${d.overseers.length === 1 ? "approves" : "approve"} changes and can pause the account.`,
       step: "people",
     });
   else out.push({ text: "No overseer: only the signers can pause it or approve a change.", step: "people" });
@@ -872,6 +914,20 @@ function ReviewStep({
   const w = useWallet();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [balanceKey, setBalanceKey] = useState(0);
+  const balance = useBalance(network, balanceKey);
+  const needs = OPENING_ESTIMATE.lovelace + (parseAmount(draft.openingAda, 6) ?? 0n);
+  const short = balance !== null && balance < needs;
+  const [funding, setFunding] = useState(false);
+  const fund = async () => {
+    if (!w.connected) return;
+    setFunding(true);
+    const r = await devnetTopUpAction(w.connected.address);
+    setFunding(false);
+    if (r.ok) setError(null);
+    else setError(`The devnet's faucet didn't send: ${r.error}`);
+    setBalanceKey((k) => k + 1);
+  };
   const firstProblem = Object.entries(problems).find(([, v]) => v);
   const stepOf = (k: string): Step => (k.startsWith("signers") || k.startsWith("overseers") || k === "threshold" || k === "overseerThreshold" ? "people" : k.startsWith("payees") ? "payees" : k.startsWith("limits") || k === "noticeDays" ? "limits" : k === "returnAddress" || k === "openingAda" ? "rest" : "name");
 
@@ -883,7 +939,10 @@ function ReviewStep({
     try {
       const r = await buildOpeningAction(id, await w.payer());
       if (r.ok) onBuilt(r.value);
-      else setError(r.error);
+      else {
+        setError(r.error);
+        setBalanceKey((k) => k + 1);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -895,7 +954,7 @@ function ReviewStep({
     <>
       <StepHead title={draft.name || "Your account"} line={`reads like this. Check every line; the chain will hold it to each one.`} />
       <ol className="divide-y divide-hairline rounded-[16px] bg-raised">
-        {sentences(draft).map((s, i) => (
+        {sentences(draft, adaUsd).map((s, i) => (
           <li key={i} className="flex items-start gap-3 px-5 py-4">
             <span className="mt-[7px] size-[7px] shrink-0 rounded-[2px] bg-ink" />
             <span className="min-w-0 flex-1 text-[15px] leading-[22px] text-ink">{s.text}</span>
@@ -927,10 +986,7 @@ function ReviewStep({
                   )}
                 </dd>
               </div>
-              <p className="text-[12.5px] leading-[18px] text-ink-3">
-                About {money("lovelace", OPENING_ESTIMATE.back).text} of it comes back if the account ever closes; your {money("lovelace", parseAmount(draft.openingAda, 6) ?? 0n).text}{" "}
-                opening deposit is the account&apos;s money. The exact figures come next, before you sign.
-              </p>
+              <p className="text-[12.5px] leading-[18px] text-ink-3">About {money("lovelace", OPENING_ESTIMATE.back).text} of it comes back if the account ever closes.</p>
             </dl>
             {w.connected && (
               <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
@@ -940,28 +996,39 @@ function ReviewStep({
                 <span className="whitespace-nowrap font-mono text-[12px] text-ink-3">{shortAddress(w.connected.address)}</span>
               </p>
             )}
-            {error && (
+            {(short || error) && (
               <div className="mt-4">
-                <Problem
-                  title={low ? `${w.connected?.name ?? "Your wallet"} doesn't hold enough` : "Couldn't build the opening"}
-                  fix={low ? network === "preprod" ? <TestFunds network={network} compact /> : null : <RetryNote />}
-                >
-                  {low
-                    ? `Opening takes about ${money("lovelace", OPENING_ESTIMATE.lovelace + (parseAmount(draft.openingAda, 6) ?? 0n)).text} of ${NETWORK[network].test ? "test " : ""}ada: the network's fees, the deposits and your opening deposit. ${
-                        network === "devnet"
-                          ? "Send this wallet ada from Lead, Kofi or Ama, or connect one of them, then see the cost again."
-                          : network === "preprod"
-                            ? "Get test ada below, then see the cost again."
-                            : "Add ada to this wallet, then see the cost again."
-                      }`
-                    : error}
-                </Problem>
+                {short || low ? (
+                  <Problem
+                    title={
+                      balance !== null
+                        ? `${w.connected?.name ?? "Your wallet"} holds ${money("lovelace", balance).text} of about ${money("lovelace", needs).text}`
+                        : `${w.connected?.name ?? "Your wallet"} doesn't hold enough`
+                    }
+                    fix={
+                      network === "devnet" ? (
+                        <Btn variant="quiet" busy={funding} onClick={fund}>
+                          Add ₳&nbsp;200 from the devnet&apos;s faucet
+                        </Btn>
+                      ) : network === "preprod" ? (
+                        <TestFunds network={network} compact />
+                      ) : null
+                    }
+                  >
+                    {NETWORK[network].test ? "Add test ada to it, then check again." : "Add ada to this wallet, then check again."}
+                    <Why>Opening pays the network&apos;s fees, the deposits the ledger holds with the account&apos;s code and records, and your opening deposit.</Why>
+                  </Problem>
+                ) : (
+                  <Problem title="Couldn't build the opening" fix={<RetryNote />}>
+                    {error}
+                  </Problem>
+                )}
               </div>
             )}
             <Btn className="mt-5" full busy={busy} disabled={saving} onClick={build}>
-              {w.connected ? (busy ? "Building…" : "See the cost") : "Connect a wallet"}
+              {w.connected ? (busy ? "Building…" : short || low ? "Check again" : "See the cost") : "Connect a wallet"}
             </Btn>
-            <p className="mt-2 text-center text-[12px] text-ink-3">Nothing is signed or sent at this step. Six transactions follow, one wallet confirmation each.</p>
+            <p className="mt-2 text-center text-[12px] text-ink-3">Nothing is signed or sent yet.</p>
           </>
         )}
       </div>
@@ -987,6 +1054,8 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
   const lapsed = opening.state === "lapsed";
   const sentAny = steps.some((s) => s.sentAt);
   const landedCount = steps.filter((s) => s.landedAt).length;
+  // Opened on a page where steps had landed already: it says it picked up there.
+  const [resumedAt] = useState(() => (opening.state === "deploying" ? landedCount : 0));
   const leadKey = opening.leadAddress ? decodeAddress(opening.leadAddress)?.paymentHash : null;
   const rightWallet = !w.connected || !leadKey || w.connected.keyHash === leadKey;
 
@@ -1010,7 +1079,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
     // A wallet may not have seen the step before land yet: give it a few tries before giving up.
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
-        const witnesses = await w.signTx(next.tx);
+        const witnesses = await w.signTx(next.tx, `Step ${nextIndex + 1} of ${steps.length} · ${OPENING_STEP[next.name]?.title ?? next.name} · fee ₳ ${ada2(next.fee)}`);
         const r = await signOpeningStepAction(opening.id, next.name, witnesses);
         if (r.ok) {
           setOpening(r.value);
@@ -1041,7 +1110,20 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
   }, [auto, canSign, busy, sign, rightWallet]);
 
   // The network refused a step built on outputs that are gone: signing it again would be refused too.
-  const mustRebuild = !!error && !sentAny && /spent first|signing window had closed/.test(error);
+  const mustRebuild = !!error && /spent first|signing window had closed/.test(error);
+  const notSent = !!error && /No money moved|didn't sign|expired/.test(error);
+  // A seed coin was spent elsewhere: the account's scripts are fixed to it, so only a fresh start works.
+  const seedGone = !!error && /seed this opening needs was spent/.test(error);
+  const restart = async () => {
+    setBusy("restart");
+    const r = await restartOpeningAction(opening.id);
+    setBusy(null);
+    if (r.ok) {
+      setError(null);
+      setOpening(r.value);
+    } else setError(r.error);
+  };
+  const rebuildLabel = landedCount > 0 ? `Build the last ${steps.length - landedCount} again` : "Build it again";
   const rebuild = async () => {
     setError(null);
     setDeclined(false);
@@ -1059,7 +1141,12 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
   const actionLabel = busy
     ? `Confirm in ${w.connected?.name ?? "your wallet"}`
     : waiting
-      ? "Waiting for the network…"
+      ? (
+          <>
+            <span className="max-[379px]:hidden">Waiting for the network…</span>
+            <span className="min-[380px]:hidden">Sending…</span>
+          </>
+        )
       : !w.connected
         ? "Connect your wallet"
         : sentAny
@@ -1074,7 +1161,6 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
     const d = opening.draft;
     const lead = decodeAddress(opening.leadAddress ?? "")?.paymentHash;
     const toTell = [...d.signers, ...d.overseers].filter((x) => decodeAddress(x.address)?.paymentHash !== lead).map((x) => x.label || shortAddress(x.address));
-    const walletStep = steps.find((s) => s.name === "wallet");
     const opened = parseAmount(d.openingAda, 6) ?? 0n;
     return (
       <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-12">
@@ -1089,28 +1175,42 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
         </h1>
 
         <ol className="mt-8 divide-y divide-hairline rounded-[16px] bg-raised">
-          {sentences(d).map((x, i) => (
+          {sentences(d, adaUsd).map((x, i) => (
             <li key={i} className="flex items-start gap-3 px-5 py-3.5">
               <Tick className="mt-[3px] size-4 shrink-0" />
               <span className="min-w-0 flex-1 text-[14.5px] leading-[21px] text-ink">{x.text}</span>
             </li>
           ))}
         </ol>
-        <p className="mt-3 text-[13px] leading-5 text-ink-2">
-          {opened > 0n ? `${money("lovelace", opened).text} is in the account. ` : ""}
-          {steps.length} transactions on chain
-          {walletStep?.txHash && explorerTx(network, walletStep.txHash) ? (
-            <>
-              {" · "}
-              <a href={explorerTx(network, walletStep.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue hover:underline">
-                the last one <ExternalLink className="size-3" />
-              </a>
-            </>
-          ) : walletStep?.txHash ? (
-            <span className="font-mono text-[12px] text-ink-3"> · {walletStep.txHash.slice(0, 10)}…</span>
-          ) : null}
+        <div className="mt-3 text-[13px] leading-5 text-ink-2">
+          {opened > 0n ? `${money("lovelace", opened).text}${usd("lovelace", opened, adaUsd) ? ` (${usd("lovelace", opened, adaUsd)})` : ""} is in the account. ` : ""}
+          <Link href={`/${network}/${opening.slug}/proof`} className="text-blue hover:underline">
+            Check each rule on chain
+          </Link>
           .
-        </p>
+          <details className="group mt-2">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="size-3.5 transition-transform duration-200 group-open:rotate-90" aria-hidden /> {steps.length} transactions on chain
+            </summary>
+            <ol className="mt-2 space-y-1 pl-[18px]">
+              {steps.map((s, i) => (
+                <li key={s.name} className="flex items-baseline gap-3">
+                  <span className="w-3 font-mono text-[11.5px] text-ink-3">{i + 1}</span>
+                  <span className="min-w-0 flex-1 text-ink">{OPENING_STEP[s.name]?.title ?? s.name}</span>
+                  {explorerTx(network, s.txHash) ? (
+                    <a href={explorerTx(network, s.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[11.5px] text-blue hover:underline">
+                      {s.txHash.slice(0, 8)}…{s.txHash.slice(-6)} <ExternalLink className="size-3" />
+                    </a>
+                  ) : (
+                    <span className="font-mono text-[11.5px] text-ink-3">
+                      {s.txHash.slice(0, 8)}…{s.txHash.slice(-6)}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </details>
+        </div>
 
         <div className="mt-8 rounded-[22px] bg-sheet p-5 shadow-[var(--shadow-float)] sm:p-6">
           {toTell.length > 0 && (
@@ -1131,7 +1231,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
           )}
           <div className="text-[13px] text-ink-2">Public link</div>
           <div className="mt-1.5 flex items-center gap-2 rounded-[10px] bg-sunken px-3 py-2.5">
-            <span className="min-w-0 flex-1 break-all font-mono text-[13px] text-ink">{url.replace(/^https?:\/\//, "")}</span>
+            <span className="min-w-0 flex-1 font-mono text-[13px] text-ink [overflow-wrap:anywhere]">{url.replace(/^https?:\/\//, "")}</span>
             <button
               onClick={async () => {
                 await navigator.clipboard.writeText(url);
@@ -1179,16 +1279,21 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
               {lapsed
                 ? "The signing window closed before every step was sent."
                 : sentAny
-                  ? `Step\u00a0${Math.min(nextIndex + 1, steps.length)} of\u00a0${steps.length}. Close this tab any time; it picks up at step\u00a0${Math.min(nextIndex + 1, steps.length)} when you're back.`
+                  ? `Step\u00a0${Math.min(nextIndex + 1, steps.length)} of\u00a0${steps.length}.`
                   : `${COUNT_WORD[steps.length] ?? steps.length} transactions, signed one at a time.`}
             </span>
           </h1>
+          {resumedAt > 0 && !lapsed && (
+            <p className="mt-3 text-[13.5px] text-ink-2">
+              Picked up at step&nbsp;{resumedAt + 1}: {resumedAt === 1 ? "step 1" : `steps 1–${resumedAt}`} landed before.
+            </p>
+          )}
           <ol className="mt-8 space-y-2">
             {steps.map((s, i) => {
               const words = OPENING_STEP[s.name] ?? { title: s.name, line: "" };
-              const state = s.landedAt ? "done" : s.sentAt ? "sent" : i === nextIndex ? (busy === s.name ? "signing" : "next") : "later";
+              const state = s.landedAt ? "done" : s.sentAt ? "sent" : i === nextIndex ? (busy === s.name ? "signing" : mustRebuild ? "refused" : "next") : "later";
               return (
-                <li key={s.name} className={cn("flex items-start gap-4 rounded-[14px] p-4", state === "next" || state === "signing" || state === "sent" ? "bg-sheet shadow-[var(--shadow-float)]" : "bg-raised")}>
+                <li key={s.name} className={cn("flex items-start gap-4 rounded-[14px] p-4", state === "next" || state === "signing" || state === "sent" || state === "refused" ? "bg-sheet shadow-[var(--shadow-float)]" : "bg-raised")}>
                   <span
                     className={cn(
                       "mt-0.5 grid size-6 shrink-0 place-items-center rounded-[6px] font-mono text-[11px]",
@@ -1205,8 +1310,9 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                       </span>
                     </div>
                     <p className="mt-0.5 text-[13px] leading-5 text-ink-2">{words.line}</p>
-                    <p className={cn("mt-1.5 flex flex-wrap items-center gap-x-2 text-[12.5px]", state === "done" ? "text-kept-text" : state === "later" ? "text-ink-3" : "text-ink")}>
+                    <p className={cn("mt-1.5 flex flex-wrap items-center gap-x-2 text-[12.5px]", state === "done" ? "text-kept-text" : state === "later" ? "text-ink-3" : state === "refused" ? "text-refused-text" : "text-ink")}>
                       {(state === "sent" || state === "signing" || state === "next") && <span className="size-[6px] shrink-0 rounded-[1.5px] bg-waiting" aria-hidden />}
+                      {state === "refused" && <span className="size-[6px] shrink-0 rounded-[1.5px] bg-refused" aria-hidden />}
                       {state === "done" && (
                         <>
                           On chain
@@ -1225,6 +1331,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                       {state === "sent" && "Sent. Waiting for the network…"}
                       {state === "signing" && `Confirm in ${w.connected?.name ?? "your wallet"}…`}
                       {state === "next" && (canSign ? "Ready to sign" : "Waits for the step before")}
+                      {state === "refused" && "Refused by the network. Nothing was sent."}
                       {state === "later" && "Later"}
                     </p>
                   </div>
@@ -1256,10 +1363,27 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
             )}
             {error && (
               <div className="mt-4">
-                <Problem title={`Step\u00a0${nextIndex + 1} wasn't sent`}>
-                  {error}
-                  {nextIndex > 0 ? ` Steps 1 to ${nextIndex} stay on chain.` : ""}
-                  {mustRebuild ? " Build the steps again from your wallet as it is now; the cost is worked out again too." : ""}
+                <Problem
+                  title={seedGone ? "This opening can't be finished" : notSent ? `Step\u00a0${nextIndex + 1} wasn't sent. No money moved.` : `Step\u00a0${nextIndex + 1} hit a problem`}
+                >
+                  {seedGone ? (
+                    <>
+                      A coin it was built on was spent by another transaction from your wallet.{landedCount > 0 ? ` Steps 1–${landedCount} stay on chain, unused.` : ""} Start
+                      again from the same draft, on new coins.
+                    </>
+                  ) : notSent ? (
+                    <>
+                      {landedCount > 0 ? `Steps 1–${landedCount} stay on chain. ` : ""}
+                      {mustRebuild
+                        ? landedCount > 0
+                          ? `Build the last ${steps.length - landedCount} again from your wallet as it is now.`
+                          : "Build it again from your wallet as it is now; the cost is worked out again too."
+                        : "Sign again when you're ready."}
+                      <Why>{error}</Why>
+                    </>
+                  ) : (
+                    error
+                  )}
                 </Problem>
               </div>
             )}
@@ -1284,9 +1408,13 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
               </div>
             ) : (
               <>
-                {mustRebuild ? (
+                {seedGone ? (
+                  <Btn className="mt-5 max-lg:hidden" full busy={busy === "restart"} onClick={restart}>
+                    Start again from the draft
+                  </Btn>
+                ) : mustRebuild ? (
                   <Btn className="mt-5 max-lg:hidden" full busy={busy === "build"} onClick={rebuild}>
-                    Build it again
+                    {rebuildLabel}
                   </Btn>
                 ) : (
                   <Btn className="mt-5 max-lg:hidden" full busy={!!busy || !!waiting} disabled={!canSign || !rightWallet} onClick={start}>
@@ -1294,9 +1422,13 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                   </Btn>
                 )}
                 <p className="mt-2 text-center text-[12px] leading-[17px] text-ink-3">
-                  {auto ? "Each next step asks your wallet as soon as the one before lands." : "Your wallet asks once per step."}
+                  {sentAny
+                    ? `Close this tab any time: it picks up at step ${Math.min(nextIndex + 1, steps.length)}.`
+                    : auto
+                      ? "Each next step asks your wallet as soon as the one before lands."
+                      : "Your wallet asks once per step."}
                   {opening.validUntil
-                    ? ` Signable until ${day(opening.validUntil)}, ${new Date(opening.validUntil).toISOString().slice(11, 16)}\u00a0UTC${opening.validUntil > Date.now() ? ` (in ${duration(opening.validUntil - Date.now())})` : ""}.`
+                    ? ` Signable until ${day(opening.validUntil).replace(" ", "\u00a0")}, ${new Date(opening.validUntil).toISOString().slice(11, 16)}\u00a0UTC${opening.validUntil > Date.now() ? ` (in ${duration(opening.validUntil - Date.now())})` : ""}.`
                     : ""}
                 </p>
               </>
@@ -1325,13 +1457,27 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                   in all
                 </>
               ) : null}
-              <span className="block text-ink-3">
-                Step&nbsp;{Math.min(nextIndex + 1, steps.length)} of&nbsp;{steps.length}
+              <span className={cn("block", seedGone || (error && notSent) ? "text-refused-text" : declined ? "text-waiting-text" : "text-ink-3")}>
+                {seedGone ? (
+                  <>This opening can&apos;t be finished</>
+                ) : error && notSent ? (
+                  <>Step&nbsp;{nextIndex + 1} wasn&apos;t sent · no money moved</>
+                ) : declined ? (
+                  <>You didn&apos;t sign step&nbsp;{nextIndex + 1}</>
+                ) : (
+                  <>
+                    Step&nbsp;{Math.min(nextIndex + 1, steps.length)} of&nbsp;{steps.length}
+                  </>
+                )}
               </span>
             </div>
-            {mustRebuild ? (
+            {seedGone ? (
+              <Btn busy={busy === "restart"} onClick={restart}>
+                Start again
+              </Btn>
+            ) : mustRebuild ? (
               <Btn busy={busy === "build"} onClick={rebuild}>
-                Build it again
+                {rebuildLabel}
               </Btn>
             ) : (
               <Btn busy={!!busy || !!waiting} disabled={!canSign || !rightWallet} onClick={start}>
@@ -1350,7 +1496,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
  * you, then opening it. It keeps the content's left edge where it was through the whole flow.
  */
 function PhaseRail({ done }: { done: boolean }) {
-  const rows = [...STEPS.map((s) => STEP_TITLE[s]), "Open the account"];
+  const rows = [...STEPS.map((s) => STEP_TITLE[s]), "Opening"];
   return (
     <nav aria-label="Steps" className="hidden lg:sticky lg:top-24 lg:block lg:self-start">
       <ol className="space-y-0.5">
@@ -1430,4 +1576,30 @@ function DeleteDraft({ id, network }: { id: string; network: Network }) {
       </div>
     </div>
   );
+}
+
+/** What the connected wallet holds in ada, from the coins it would pay with; null until known. Asked again when `key` moves. */
+function useBalance(network: Network, key = 0) {
+  const w = useWallet();
+  const [lovelace, setLovelace] = useState<bigint | null>(null);
+  const address = w.connected?.address;
+  const payer = w.payer;
+  useEffect(() => {
+    if (!address) return;
+    let live = true;
+    void (async () => {
+      try {
+        const r = await payerLovelaceAction(network, await payer());
+        if (!live) return;
+        if (r.ok) setLovelace(BigInt(r.value));
+        else if (/holds nothing/.test(r.error)) setLovelace(0n);
+      } catch {
+        // A wallet that won't say: the build says it instead.
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [address, network, key, payer]);
+  return address ? lovelace : null;
 }

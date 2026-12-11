@@ -148,8 +148,11 @@ export async function buildOpening(viewer: Viewer, id: string, payerInput: Payer
   const row = await getOpening(id);
   if (!row || row.userId !== viewer.userId) throw new Error("That draft isn't yours.");
   const network = row.network as Network;
-  // Some steps landed before the window closed: build the rest on the same seeds, not a second account.
-  if (row.state === "lapsed" && (row.steps as OpeningStep[] | null)?.some((s) => s.landedAt)) return buildRest(row, payerInput);
+  // Some steps landed before the window closed, or before the network refused the next one (a coin it
+  // spent was gone): build the rest on the same seeds, not a second account.
+  const prior = (row.steps as OpeningStep[] | null) ?? [];
+  if (row.state === "lapsed" && prior.some((s) => s.landedAt)) return buildRest(row, payerInput);
+  if (row.state === "deploying" && prior.some((s) => s.landedAt) && !prior.some((s) => s.sentAt && !s.landedAt)) return buildRest(row, payerInput);
   if (row.state === "deploying" && row.steps && !(row.steps as OpeningStep[]).some((s) => s.sentAt)) {
     // Built but nothing sent yet: build again from the wallet as it is now.
   } else if (row.state !== "draft" && row.state !== "lapsed") {
@@ -234,7 +237,7 @@ async function buildRest(row: OpeningRow, payerInput: PayerInput): Promise<Openi
   const chain = await getChain(network);
   const { isOnChain } = await offchainServer();
   const prior = row.steps as OpeningStep[];
-  if (row.validUntil !== null && Date.now() < row.validUntil + 60_000) throw new Error("A step sent just before the window closed may still land. Try again in a minute.");
+  if (row.state === "lapsed" && row.validUntil !== null && Date.now() < row.validUntil + 60_000) throw new Error("A step sent just before the window closed may still land. Try again in a minute.");
   for (const s of prior) if (s.sentAt && !s.landedAt && (await isOnChain(chain, s.txHash))) s.landedAt = Date.now();
   const landed = prior.filter((s) => s.landedAt);
 
@@ -350,6 +353,26 @@ export async function abandonOpening(viewer: Viewer, id: string): Promise<void> 
   const sent = ((row.steps as OpeningStep[] | null) ?? []).some((s) => s.sentAt);
   await db.update(openings).set({ state: "abandoned", updatedAt: new Date() }).where(eq(openings.id, id));
   if (row.slug && !sent) await db.update(projects).set({ state: "abandoned" }).where(and(eq(projects.network, row.network), eq(projects.slug, row.slug), eq(projects.state, "opening")));
+}
+
+/**
+ * An opening whose seeds were spent by another transaction can't be finished: its scripts are fixed to
+ * those coins. Its draft goes back to being a draft, to be built whole again on new seeds; what landed
+ * stays on chain, unused. The link stays this draft's (its project row is rewritten on the next build).
+ */
+export async function restartOpening(viewer: Viewer, id: string): Promise<OpeningRow> {
+  const row = await getOpening(id);
+  if (!row || row.userId !== viewer.userId) throw new Error("That draft isn't yours.");
+  if (row.state !== "deploying" && row.state !== "lapsed") throw new Error("This opening isn't stuck.");
+  if (((row.steps as OpeningStep[] | null) ?? []).some((s) => s.sentAt && !s.landedAt)) throw new Error("A step is still on its way. Wait for it to land.");
+  const { db } = await getDb();
+  const [updated] = await db
+    .update(openings)
+    .set({ state: "draft", steps: null, ref: null, validUntil: null, error: null, updatedAt: new Date(), version: row.version + 1 })
+    .where(and(eq(openings.id, id), eq(openings.version, row.version)))
+    .returning();
+  if (!updated) throw new Error("Another tab moved this opening on. Reload to carry on.");
+  return updated;
 }
 
 /** Whether a link is free on a network: unused, abandoned, or held by this same draft's own opening. */

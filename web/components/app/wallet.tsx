@@ -60,7 +60,8 @@ type Ctx = {
   disconnect(): void;
   signIn(): Promise<{ ok: boolean; error?: string }>;
   signOut(): Promise<void>;
-  signTx(tx: string): Promise<string>;
+  /** `what` names the transaction in a devnet test wallet's ask ("Step 1 of 6 · Prepare · fee ₳ 0.18"). */
+  signTx(tx: string, what?: string): Promise<string>;
   payer(): Promise<PayerInput>;
 };
 
@@ -209,13 +210,13 @@ export function WalletProvider({ network, session, devnet, children }: { network
   }, [router]);
 
   // A devnet test wallet can ask first, the way a browser wallet always does, so declining can be walked too.
-  const [asking, setAsking] = useState<{ name: string; answer: (ok: boolean) => void } | null>(null);
+  const [asking, setAsking] = useState<{ name: string; what?: string; answer: (ok: boolean) => void } | null>(null);
   const signTx = useCallback(
-    async (tx: string) => {
+    async (tx: string, what?: string) => {
       if (!connected) throw new Error("Connect a wallet first.");
       if (connected.kind === "devnet") {
         if (localStorage.getItem(DEVNET_ASK) === "1") {
-          const ok = await new Promise<boolean>((answer) => setAsking({ name: connected.name, answer }));
+          const ok = await new Promise<boolean>((answer) => setAsking({ name: connected.name, what, answer }));
           setAsking(null);
           if (!ok) throw Object.assign(new Error(`${connected.name} declined in the test wallet.`), { code: 2 });
         }
@@ -263,7 +264,7 @@ export function WalletProvider({ network, session, devnet, children }: { network
     <WalletCtx.Provider value={value}>
       {children}
       <ConnectSheet devnet={devnet} />
-      {asking && <DevnetAsk name={asking.name} answer={asking.answer} />}
+      {asking && <DevnetAsk name={asking.name} what={asking.what} answer={asking.answer} />}
     </WalletCtx.Provider>
   );
 }
@@ -292,7 +293,7 @@ function AskToggle() {
 }
 
 /** The test wallet's own prompt: what a browser wallet's window asks, with the same two answers. */
-function DevnetAsk({ name, answer }: { name: string; answer: (ok: boolean) => void }) {
+function DevnetAsk({ name, what, answer }: { name: string; what?: string; answer: (ok: boolean) => void }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && answer(false);
     window.addEventListener("keydown", k);
@@ -305,7 +306,8 @@ function DevnetAsk({ name, answer }: { name: string; answer: (ok: boolean) => vo
         <h2 id="devnet-ask" className="mt-2 text-[17px] tracking-[-0.015em] text-ink">
           Sign this transaction?
         </h2>
-        <p className="mt-1 text-[13px] leading-[19px] text-ink-2">The page asks {name} to sign. Nothing is sent until you do.</p>
+        {what && <p className="mt-1.5 font-mono text-[12px] text-ink">{what}</p>}
+        <p className="mt-1 text-[13px] leading-[19px] text-ink-2">The page asks {name} to sign. Nothing is sent until you&nbsp;do.</p>
         <div className="mt-5 grid grid-cols-2 gap-2">
           <Btn variant="quiet" onClick={() => answer(false)}>
             Decline

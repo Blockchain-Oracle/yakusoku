@@ -153,6 +153,19 @@ export async function devnetWallets(): Promise<DevnetWalletInfo[]> {
   return out;
 }
 
+/** The devnet's own faucet (Yaci's admin top-up): test ada to any address on it, landed before it returns. */
+export async function devnetTopUp(address: string, ada = "200"): Promise<void> {
+  assertDevnet();
+  const chain = await getChain("devnet");
+  const { topupOnDevnet } = await offchainServer();
+  const before = (await chain.provider.fetchAddressUTxOs(address).catch(() => [])).length;
+  if (!(await topupOnDevnet(chain.provider, address, ada))) throw new Error("The devnet's faucet didn't answer.");
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 1_000));
+    if ((await chain.provider.fetchAddressUTxOs(address).catch(() => [])).length > before) return;
+  }
+}
+
 /** A witness set over `tx` from a test wallet: what a browser wallet's signTx(tx, true) answers. */
 export async function devnetSignTx(
   name: DevnetWalletName,

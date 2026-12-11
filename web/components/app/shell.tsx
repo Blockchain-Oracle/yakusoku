@@ -361,11 +361,11 @@ export function LiveRefresh({ network }: { network: Network }) {
   return null;
 }
 
-export function Banner({ tone = "waiting", children }: { tone?: "waiting" | "refused" | "accent"; children: React.ReactNode }) {
+export function Banner({ tone = "waiting", children }: { tone?: "waiting" | "refused"; children: React.ReactNode }) {
   return (
     <div role="status" className="border-b border-hairline bg-sunken">
       <div className="mx-auto flex w-full max-w-[1264px] items-center gap-2.5 px-4 py-2 text-[13px] leading-5 text-ink-2 sm:px-8">
-        <span className={cn("size-1.5 shrink-0 rounded-[1px]", tone === "waiting" ? "bg-waiting" : tone === "refused" ? "bg-refused" : "bg-blue")} />
+        <span className={cn("size-1.5 shrink-0 rounded-[1px]", tone === "refused" ? "bg-refused" : "bg-waiting")} />
         {children}
       </div>
     </div>

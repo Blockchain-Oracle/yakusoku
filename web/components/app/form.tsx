@@ -3,8 +3,8 @@
 // Form pieces for every sheet and wizard: a label above, the problem below in the refused colour,
 // a hint in ink-3, mono for addresses and amounts. Radius 10 (DESIGN.md Shapes), focus in accent.
 
-import { Loader2 } from "lucide-react";
-import { useId } from "react";
+import { ChevronRight, Loader2 } from "lucide-react";
+import { useId, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export function TextField({
@@ -23,6 +23,7 @@ export function TextField({
   autoFocus,
   maxLength,
   onBlur,
+  disabled,
 }: {
   label: string;
   value: string;
@@ -39,8 +40,12 @@ export function TextField({
   autoFocus?: boolean;
   maxLength?: number;
   onBlur?: () => void;
+  disabled?: boolean;
 }) {
   const id = useId();
+  // Amounts read with thousands separators once you leave the field; typing sees the plain number.
+  const [focused, setFocused] = useState(false);
+  const shown = inputMode === "decimal" && !focused ? grouped(value) : value;
   return (
     <div className={className}>
       <label htmlFor={id} className="mb-1.5 block text-[13px] text-ink-2">
@@ -49,6 +54,7 @@ export function TextField({
       <div
         className={cn(
           "flex h-10 items-center rounded-[10px] border bg-paper transition-colors duration-200 focus-within:border-blue",
+          disabled && "bg-sunken text-ink-3",
           error ? "border-refused" : "border-hairline",
         )}
       >
@@ -56,20 +62,25 @@ export function TextField({
         <input
           id={id}
           type={type}
-          value={value}
+          value={shown}
           onChange={(e) => onChange(e.target.value)}
-          onBlur={onBlur}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            onBlur?.();
+          }}
           placeholder={placeholder}
           inputMode={inputMode}
           autoFocus={autoFocus}
           maxLength={maxLength}
+          disabled={disabled}
           spellCheck={false}
           autoComplete="off"
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-e` : hint ? `${id}-h` : undefined}
           className={cn(
             "h-full min-w-0 flex-1 bg-transparent px-3 text-ink outline-none placeholder:text-ink-faint",
-            mono ? "font-mono text-[13px]" : "text-[14px]",
+            mono ? "text-ellipsis font-mono text-[13px]" : "text-[14px]",
             prefix && "pl-2",
           )}
         />
@@ -125,8 +136,8 @@ export function Segmented<T extends string | number>({ value, options, onChange,
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "h-8 rounded-[7px] px-3 text-[13px] transition-colors duration-200",
-            o.value === value ? "bg-sheet text-ink shadow-[0_1px_2px_rgba(17,17,17,0.08)]" : "text-ink-2 hover:text-ink",
+            "h-8 whitespace-nowrap rounded-[7px] px-3 text-[13px] transition-colors duration-200",
+            o.value === value ? "bg-sheet text-ink shadow-[0_1px_2px_rgba(17,17,17,0.08)] ring-1 ring-inset ring-hairline dark:ring-ink-faint/45" : "text-ink-2 hover:text-ink",
           )}
         >
           {o.label}
@@ -207,5 +218,23 @@ export function Problem({
         </div>
       </div>
     </div>
+  );
+}
+
+/** "6000" → "6,000" and "12500.5" → "12,500.5"; anything else as typed. */
+function grouped(v: string) {
+  const m = /^(\d+)(\.\d*)?$/.exec(v.trim());
+  return m ? m[1]!.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (m[2] ?? "") : v;
+}
+
+/** The long reason behind a one-line message, folded until asked for. */
+export function Why({ children, label = "Why" }: { children: React.ReactNode; label?: string }) {
+  return (
+    <details className="group mt-1.5">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[12.5px] text-ink-3 hover:text-ink [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-3 transition-transform duration-200 group-open:rotate-90" aria-hidden /> {label}
+      </summary>
+      <div className="mt-1 text-[12.5px] leading-[18px] text-ink-2">{children}</div>
+    </details>
   );
 }

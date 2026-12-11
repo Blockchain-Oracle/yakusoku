@@ -45,6 +45,35 @@ export async function devnetWalletsAction() {
   });
 }
 
+/** Test ada from the devnet's faucet into an address on it (the low-balance fix on the devnet). */
+export async function devnetTopUpAction(address: string) {
+  return run(async () => {
+    net("devnet");
+    const a = decodeAddress(address);
+    if (!a || a.networkId !== 0) throw new Error("That isn't a devnet address.");
+    const { devnetTopUp } = await import("./server/devnet-wallets");
+    await devnetTopUp(address);
+    return true;
+  });
+}
+
+/** What a paying wallet holds in ada, from the coins it offers (all of them, across its addresses). */
+export async function payerLovelaceAction(network: string, payer: PayerInput) {
+  return run(async () => {
+    const { payerFor } = await import("./server/opening");
+    const w = await payerFor(net(network), payer);
+    const utxos = await w.getUtxos();
+    let lovelace = 0n;
+    // Mesh 2 hands coins in either shape: its own Utxo (value by unit) or the older UTxO (amount list).
+    for (const u of utxos) {
+      if (typeof u === "string") continue;
+      if ("output" in u) lovelace += BigInt(u.output.amount.find((x) => x.unit === "lovelace")?.quantity ?? "0");
+      else lovelace += BigInt((u.value as Record<string, bigint | number | string>).lovelace ?? 0);
+    }
+    return lovelace.toString();
+  });
+}
+
 export async function devnetSignTxAction(name: string, tx: string) {
   return run(async () => {
     net("devnet");
@@ -112,6 +141,15 @@ export async function buildOpeningAction(id: string, payer: PayerInput) {
     const v = await signedIn();
     const { buildOpening } = await import("./server/opening");
     await buildOpening(v, id, payer);
+    return openingView(id);
+  });
+}
+
+export async function restartOpeningAction(id: string) {
+  return run(async () => {
+    const v = await signedIn();
+    const { restartOpening } = await import("./server/opening");
+    await restartOpening(v, id);
     return openingView(id);
   });
 }

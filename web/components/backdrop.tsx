@@ -5,11 +5,14 @@ import { Dithering, DotGrid, GodRays, GrainGradient, MeshGradient } from "@paper
 import { shaderColours } from "@/lib/look/palette";
 import { useTuner } from "@/lib/look/theme";
 
-/**
- * DESIGN: the grain sits behind the top bar and the cover only, never behind panels or body copy.
- * A page without a cover gets this short band, fading out just under the bar.
+/*
+ * DESIGN: the grain sits behind the top bar and the cover only, never behind panels or body copy. The
+ * canvas keeps its recorded 760 px so the shape keeps its proportions; the mask ends at the band's edge:
+ * `--backdrop-band` (globals.css: 170 px, 104 px on phones) on a page without a cover, else the cover's
+ * bottom edge (`--backdrop-end`, set by BackdropCover).
  */
-const BAND = 150;
+const END = "var(--backdrop-end, var(--backdrop-band, 170px))";
+const MASK = `linear-gradient(to bottom, black 0px, black calc(${END} * 0.33), transparent ${END})`;
 
 /**
  * Wraps a page's cover: the grain reaches down to the cover's bottom edge and no further, following it
@@ -21,13 +24,13 @@ export function BackdropCover({ children, className }: { children: React.ReactNo
     const el = ref.current;
     if (!el) return;
     const root = document.documentElement;
-    const set = () => root.style.setProperty("--backdrop-h", `${Math.round(el.getBoundingClientRect().bottom + window.scrollY)}px`);
+    const set = () => root.style.setProperty("--backdrop-end", `${Math.round(el.getBoundingClientRect().bottom + window.scrollY)}px`);
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
     return () => {
       ro.disconnect();
-      root.style.removeProperty("--backdrop-h");
+      root.style.removeProperty("--backdrop-end");
     };
   }, []);
   return (
@@ -148,10 +151,10 @@ export function Backdrop() {
       className="pointer-events-none left-0 right-0 top-0 z-0"
       style={{
         position: top ? "absolute" : "fixed",
-        height: top ? `var(--backdrop-h, ${BAND}px)` : "100vh",
+        height: top ? "max(760px, var(--backdrop-end, 0px))" : "100vh",
         opacity: t.strength / 100,
-        maskImage: top ? "linear-gradient(to bottom, black 35%, transparent 100%)" : undefined,
-        WebkitMaskImage: top ? "linear-gradient(to bottom, black 35%, transparent 100%)" : undefined,
+        maskImage: top ? MASK : undefined,
+        WebkitMaskImage: top ? MASK : undefined,
       }}
     >
       {shader}

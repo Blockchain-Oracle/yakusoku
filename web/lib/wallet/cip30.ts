@@ -95,7 +95,7 @@ export async function readNetwork(api: Cip30Api): Promise<NetworkRead> {
   } catch {}
   const networkId = await api.getNetworkId();
   const known = Object.values(NETWORK).find((n) => n.magic === magic);
-  const label = known ? known.label : magic === 2 ? "Preview" : networkId === 1 ? "Mainnet" : "a test network";
+  const label = known ? (known.networkId === 1 ? "Mainnet" : known.label) : magic === 2 ? "Preview" : networkId === 1 ? "Mainnet" : "a test network";
   return { magic, networkId, label };
 }
 

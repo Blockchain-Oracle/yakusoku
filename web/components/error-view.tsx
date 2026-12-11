@@ -1,5 +1,6 @@
 "use client";
 
+import { CopyButton } from "@/components/app/copy-text";
 import Link from "next/link";
 import { useEffect } from "react";
 
@@ -13,7 +14,14 @@ export function ErrorView({ error, reset }: { error: Error & { digest?: string }
       <h1 className="t-display-sm text-balance">
         This page broke. <span className="text-ink-2">Nothing was signed or sent because of it: money only moves when you confirm in your wallet.</span>
       </h1>
-      {error.digest && <p className="mt-4 font-mono text-[12px] text-ink-3">Reference {error.digest}</p>}
+      {error.digest && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-ink-3">
+          <span>
+            Reference <span className="font-mono text-ink-2">{error.digest}</span>: quote it if you report this; the server&apos;s log keeps the details under it.
+          </span>
+          <CopyButton text={error.digest} what="the reference" />
+        </div>
+      )}
       <div className="mt-8 flex flex-wrap gap-2">
         <button onClick={reset} className="inline-flex h-10 items-center rounded-[10px] bg-ink px-4 text-[14px] text-on-primary hover:opacity-85">
           Try again

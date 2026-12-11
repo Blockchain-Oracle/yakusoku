@@ -132,12 +132,14 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
   const moved =
     startQ === null || endQ === null ? null : endQ === startQ ? "no change" : `${endQ > startQ ? "up" : "down"} ${money(unit, endQ > startQ ? endQ - startQ : startQ - endQ).text}`;
   // What a dot stands for: the tallest bar is ROWS dots.
-  const perDot = top > 0n ? money(unit, top / BigInt(ROWS)) : null;
+  // What a dot stands for: a round step (1, 2 or 5 × 10ⁿ), the smallest that fits the tallest bar in ROWS dots.
+  const step = niceStep((top + BigInt(ROWS) - 1n) / BigInt(ROWS));
+  const perDot = top > 0n ? money(unit, step) : null;
 
   const rects: React.ReactNode[] = [];
   bars.forEach((b, i) => {
     if (b.q === null) return;
-    const filled = b.q > 0n && top > 0n ? Math.max(1, Math.round((Number(b.q) / Number(top)) * ROWS)) : 0;
+    const filled = b.q > 0n && top > 0n ? Math.min(ROWS, Math.max(1, Math.round(Number(b.q) / Number(step)))) : 0;
     const x0 = i * (barW + gap) + Math.floor((barW - drawn) / 2);
     for (let r = 0; r < ROWS; r++) {
       const on = ROWS - r <= filled;
@@ -239,7 +241,7 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <span className="text-[12px] leading-4 text-ink-3">
-          {perDot ? `One dot ≈ ${perDot.text}; one column, ${GRAIN_WORD[first?.grain ?? "day"]}.` : "No money in it yet."}
+          {perDot ? `One dot is ${perDot.text}; one column, ${GRAIN_WORD[first?.grain ?? "day"]}.` : "No money in it yet."}
         </span>
         <div role="radiogroup" aria-label="Range" className="flex gap-0.5">
           {(["1W", "1M", "3M", "1Y", "All"] as Range[]).map((r) => (
@@ -264,4 +266,13 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
       </div>
     </div>
   );
+}
+
+/** The smallest of 1, 2 or 5 × 10ⁿ base units at or above `raw`. */
+function niceStep(raw: bigint): bigint {
+  if (raw <= 1n) return 1n;
+  let p = 1n;
+  while (p * 10n <= raw) p *= 10n;
+  for (const m of [1n, 2n, 5n, 10n]) if (m * p >= raw) return m * p;
+  return 10n * p;
 }

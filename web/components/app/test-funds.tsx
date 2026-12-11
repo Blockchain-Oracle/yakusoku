@@ -3,7 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Btn } from "@/components/app/form";
-import { dripAction, dripStateAction } from "@/lib/actions";
+import { dripAction, dripStateAction, txOnChainAction } from "@/lib/actions";
 import { duration, money } from "@/lib/format";
 import { explorerTx, FAUCETS, NETWORK, type Network } from "@/lib/networks";
 import type { DripState } from "@/lib/server/drip";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
  * Preprod's test money (NET-04): our drip sends enough to open an account, once a wallet a day; the
  * public faucets are always offered beside it. Never shown off Preprod.
  */
-type Phase = { p: "idle" } | { p: "sending" } | { p: "sent"; txHash: string } | { p: "error"; message: string };
+type Phase = { p: "idle" } | { p: "sending" } | { p: "sent"; txHash: string } | { p: "landed"; txHash: string } | { p: "error"; message: string };
 
 export function TestFunds({
   network,
@@ -31,6 +31,21 @@ export function TestFunds({
 }) {
   const [state, setState] = useState<DripState | null>(initial ?? null);
   const [phase, setPhase] = useState<Phase>(initialPhase ?? { p: "idle" });
+  // Once sent, it watches the chain (one request every 6 s, for up to 3 minutes) and says when it's in.
+  const sentHash = phase.p === "sent" ? phase.txHash : null;
+  useEffect(() => {
+    if (!sentHash || initialPhase) return;
+    let tries = 0;
+    const t = setInterval(async () => {
+      tries++;
+      const r = await txOnChainAction(network, sentHash);
+      if (r.ok && r.value) {
+        clearInterval(t);
+        setPhase({ p: "landed", txHash: sentHash });
+      } else if (tries >= 30) clearInterval(t);
+    }, 6_000);
+    return () => clearInterval(t);
+  }, [sentHash, network, initialPhase]);
 
   useEffect(() => {
     if (initial || network !== "preprod") return;
@@ -67,7 +82,24 @@ export function TestFunds({
 
   let line: React.ReactNode;
   let action: React.ReactNode = null;
-  if (phase.p === "sent") {
+  if (phase.p === "landed") {
+    const url = explorerTx(network, phase.txHash);
+    line = (
+      <>
+        <span className="text-kept-text">In your wallet.</span> Open an account with it, or keep it for paying in.{" "}
+        {url && (
+          <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-blue hover:underline">
+            See it <ExternalLink className="size-3" />
+          </a>
+        )}
+      </>
+    );
+    action = compact ? null : (
+      <a href={`/${network}/new`} className="inline-flex h-9 items-center rounded-md border border-hairline bg-raised px-3.5 text-[13.5px] text-ink hover:bg-sheet">
+        Open an account
+      </a>
+    );
+  } else if (phase.p === "sent") {
     const url = explorerTx(network, phase.txHash);
     line = (
       <>
@@ -106,7 +138,7 @@ export function TestFunds({
         <div className="min-w-0">
           <p className="text-[14px] leading-[21px] text-ink-2">{line}</p>
           {phase.p === "error" && (
-            <p className="mt-1 text-[12.5px] leading-[18px] text-refused-text">Not sent: {phase.message.replace(/\.$/, "")}. Nothing left our wallet.</p>
+            <p className="mt-1 text-[12.5px] leading-[18px] text-refused-text">Not sent: {lowerFirst(phase.message.replace(/\.$/, ""))}. Nothing left our wallet.</p>
           )}
           <div className="mt-1.5">{faucets}</div>
         </div>
@@ -114,4 +146,9 @@ export function TestFunds({
       </div>
     </div>
   );
+}
+
+/** "Our wallet…" → "our wallet…" after a colon; an acronym ("UTxO…") stays as it is. */
+function lowerFirst(t: string) {
+  return /^[A-Z][a-z]/.test(t) ? t[0]!.toLowerCase() + t.slice(1) : t;
 }

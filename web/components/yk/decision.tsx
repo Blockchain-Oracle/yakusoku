@@ -83,6 +83,7 @@ export function SignatureDots({
       {words && (
         <span className="whitespace-nowrap text-[13px] text-ink-2">
           {have} of {need} signed
+          {of > need && <span className="text-ink-3"> · any {need} of {of}</span>}
         </span>
       )}
     </div>

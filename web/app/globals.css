@@ -322,3 +322,17 @@ html.has-bg.duo:not(.dark) header.duo-dark,
 html.has-bg.duo:not(.dark) .duo-dark.bg-paper\/90 {
   background-color: color-mix(in oklab, var(--paper) 96%, transparent);
 }
+
+/* Where the grain fades out on a page without a cover (components/backdrop.tsx): under the bar, sooner on phones. */
+:root {
+  --backdrop-band: 170px;
+}
+@media (max-width: 639px) {
+  :root {
+    --backdrop-band: 104px;
+  }
+}
+/* Native controls (the date picker's icon, scrollbars) follow the theme. */
+.dark {
+  color-scheme: dark;
+}

@@ -27,7 +27,7 @@ export default async function ProfilePage({ params }: PageProps<"/[network]/sett
   const mine = await switcherProjects(network, v.keyHash);
   const chosen = chosenName(v);
   return (
-    <main className="mx-auto grid w-full max-w-[1100px] flex-1 grid-cols-1 gap-10 px-4 pb-24 pt-10 sm:px-8 md:pt-14 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-14">
+    <main className="mx-auto grid w-full max-w-[1100px] flex-1 grid-cols-1 gap-10 px-4 pb-24 pt-10 sm:px-8 md:pt-14 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-x-14 lg:gap-y-6 lg:items-start">
       <div className="min-w-0">
         <div className="flex items-center gap-4">
           <Identicon seed={v.address} size={48} you />
@@ -45,7 +45,15 @@ export default async function ProfilePage({ params }: PageProps<"/[network]/sett
           </div>
           <p className="mt-2 break-all font-mono text-[12.5px] leading-[19px] text-ink">{v.address}</p>
         </div>
-        <p className="mt-6 max-w-[34em] text-[14.5px] leading-[21px] text-ink-2">
+      </div>
+      {/* On phones the form comes right after who you are; on wide screens it sits beside both. */}
+      <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <ActionBox>
+          <ProfileForm name={chosen ?? ""} email={v.notifyEmail ?? ""} placeholder={v.wallet?.replace(/\s*\(test\)$/, "") ?? "Your name"} />
+        </ActionBox>
+      </div>
+      <div className="min-w-0 lg:col-start-1">
+        <p className="max-w-[34em] text-[14.5px] leading-[21px] text-ink-2">
           You signed in with {v.wallet ?? "your wallet"} by signing a message. Your address is who you are here: there is no password, and nothing here can move your money.
         </p>
         <Label className="mt-10 block">Your accounts</Label>
@@ -64,11 +72,6 @@ export default async function ProfilePage({ params }: PageProps<"/[network]/sett
             ))}
           </ul>
         )}
-      </div>
-      <div>
-        <ActionBox>
-          <ProfileForm name={chosen ?? ""} email={v.notifyEmail ?? ""} placeholder={v.wallet?.replace(/\s*\(test\)$/, "") ?? "Your name"} />
-        </ActionBox>
       </div>
     </main>
   );

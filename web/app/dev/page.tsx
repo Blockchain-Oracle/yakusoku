@@ -3,7 +3,8 @@
 // The component gallery (SHELL-12): every shared piece in each of its states, with example values,
 // in the approved look. For building and reviewing screens; not linked from the product.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Btn, Problem, Segmented, TextField } from "@/components/app/form";
 import { RefusalBox, RetryNote } from "@/components/app/refusal";
 import { BalanceChart } from "@/components/app/account/balance-chart";
@@ -11,7 +12,7 @@ import { TestFunds } from "@/components/app/test-funds";
 import { Banner, ProjectMark } from "@/components/app/shell";
 import { ActionBox } from "@/components/yk/action";
 import { Address, Amount, Chip, Glyph, Identicon, Numerals, Tick } from "@/components/yk/bits";
-import { SignatureDots } from "@/components/yk/decision";
+import { DecisionRow, Phases, SignatureDots } from "@/components/yk/decision";
 import { DotField, DotMeter } from "@/components/yk/dots";
 import { PausedStrip } from "@/components/app/account/paused-strip";
 import { PromiseRow, type Slot } from "@/components/yk/promise-row";
@@ -155,7 +156,10 @@ export default function Gallery() {
 
       <Section title="Fields">
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="Amount" value={text} onChange={setText} mono prefix="₳" placeholder="0" hint="≈ $0" />
+          <Focused>
+            <TextField label="Amount, focused" value={text} onChange={setText} mono prefix="₳" placeholder="0" hint="The accent border and ring show where typing goes." />
+          </Focused>
+          <TextField label="Amount, filled" value="6000" onChange={() => {}} mono prefix="₳" inputMode="decimal" hint="≈ $2,520. Separators show once you leave the field." />
           <TextField label="Reason" value="December contributor pay" onChange={() => {}} hint="One line. It goes on chain with the payment." />
           <TextField
             label="Reason, too long"
@@ -163,6 +167,7 @@ export default function Gallery() {
             onChange={() => {}}
             error="One line, at most 64 characters: this one has 82."
           />
+          <TextField label="Return address, can't change" value="addr_test1qr…74t9rr" onChange={() => {}} mono disabled hint="Fixed once the account opens." />
           <Segmented
             label="Period"
             value={seg}
@@ -203,7 +208,7 @@ export default function Gallery() {
         <div className="space-y-2 overflow-hidden rounded-lg border border-hairline">
           <Banner tone="waiting">You&apos;re offline. What you see is as it was; signing waits until you&apos;re back.</Banner>
           <Banner tone="waiting">Catching up with Preprod: 1,204 blocks behind. Balances may lag until it&apos;s level.</Banner>
-          <Banner tone="accent">{condition("mainnet-beta").copy}.</Banner>
+          <Banner tone="waiting">{condition("mainnet-beta").copy}.</Banner>
           <Banner tone="refused">
             <span>
               {condition("provider-down").copy}. It tries again by itself;{" "}
@@ -222,7 +227,35 @@ export default function Gallery() {
           <SignatureDots have={1} need={2} of={2} names={[{ short: "Lead", signed: true, you: true }, { short: "Kofi", signed: false }]} words />
           <SignatureDots have={2} need={2} of={3} words />
         </div>
-        <DotMeter value={18.6} total={40} segments={40} className="mt-6 max-w-[380px]" label="₳ 18,600 of ₳ 40,000 used" />
+        <div className="mt-6 max-w-[380px]">
+          <div className="mb-2 flex items-baseline justify-between text-[13px]">
+            <span className="text-ink-2">This period</span>
+            <span className="font-mono text-ink">
+              ₳&nbsp;18,600 <span className="text-ink-3">of ₳&nbsp;40,000</span>
+            </span>
+          </div>
+          <DotMeter value={18.6} total={40} segments={40} label="₳ 18,600 of ₳ 40,000 used" />
+        </div>
+        <div className="mt-8 max-w-[760px]">
+          <DecisionRow
+            project="Glacier core team"
+            place="pay"
+            what="Pay Ama ₳ 1,200"
+            detail="December contributor pay. Needs 2 of 3 signers; Lead has signed."
+            meter={<SignatureDots have={1} need={2} of={3} words />}
+            when="Signable 23 h more"
+            action={<Btn>Sign</Btn>}
+          />
+          <Phases
+            className="mt-6"
+            phases={[
+              { label: "Drafted by Lead", when: "11 Dec, 09:12", state: "done" },
+              { label: "Signatures: 1 of 2", when: "now", state: "now" },
+              { label: "Sent to the network", state: "next" },
+              { label: "On chain", state: "next" },
+            ]}
+          />
+        </div>
         <div className="mt-6 divide-y divide-hairline rounded-lg bg-raised px-5">
           <PromiseRow text="Pays only these 2 people." now="Opened 3 days ago" slots={slots((i) => (i < 87 ? "empty" : "success"))} verifyHref="#" compact />
           <PromiseRow
@@ -234,6 +267,17 @@ export default function Gallery() {
           />
           <PromiseRow text="A change waits 7 days, in public." tone="waiting" slots={slots(() => "success")} note={{ tone: "waiting", text: "A change can apply in 3 days." }} verifyHref="#" compact />
         </div>
+      </Section>
+
+      <Section title="Loading">
+        <Sample caption="A sheet or box while its figures load: the payment sheet, the deposit box">
+          <div className="max-w-[420px] space-y-3 rounded-lg bg-raised p-5">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        </Sample>
       </Section>
 
       <Section title="Paused strip">
@@ -316,7 +360,7 @@ function Sample({ caption, children }: { caption: string; children: React.ReactN
   return (
     <figure className="min-w-0">
       {children}
-      <figcaption className="mt-2 text-[12px] leading-4 text-ink-3">{caption}</figcaption>
+      <figcaption className="mt-2 text-pretty text-[12px] leading-4 text-ink-3">{caption}</figcaption>
     </figure>
   );
 }
@@ -328,4 +372,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       {children}
     </section>
   );
+}
+
+/** Puts real focus in the field inside, without scrolling to it, so its focus style shows. */
+function Focused({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector("input")?.focus({ preventScroll: true });
+  }, []);
+  return <div ref={ref}>{children}</div>;
 }

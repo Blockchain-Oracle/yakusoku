@@ -238,7 +238,7 @@ export function ProjectMark({ size = 28, className }: { size?: number; className
 }
 
 /** The foot of every app page: who keeps it, the way to Status and the component gallery, the network. */
-export function Kept({ network }: { network: string }) {
+export function Kept({ network }: { network?: string }) {
   return (
     <footer className="mx-auto mt-auto flex w-full max-w-[1264px] flex-wrap items-center justify-between gap-3 px-4 pb-10 pt-16 sm:px-8">
       <div className="flex items-center gap-2 text-[13px] text-ink-3">
@@ -251,7 +251,7 @@ export function Kept({ network }: { network: string }) {
         <a href="/dev" className="text-ink-2 underline-offset-4 hover:text-ink hover:underline">
           Components
         </a>
-        <Chip pill>{network}</Chip>
+        {network && <Chip pill>{network}</Chip>}
       </div>
     </footer>
   );
