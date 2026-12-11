@@ -133,12 +133,21 @@ export function CreateWizard({ network, lead, initial, adaUsd }: Props) {
 
   // The link is checked against the network's accounts as it's typed.
   const [takenSlug, setTakenSlug] = useState<string | null>(null);
+  // A taken link comes with the first free one beside it, one click away.
+  const [freeSlug, setFreeSlug] = useState<{ for: string; slug: string } | null>(null);
   useEffect(() => {
     const slug = draft.slug;
     if (!slug || slug.length < 3) return;
     const t = setTimeout(async () => {
       const r = await linkFreeAction(network, slug, id);
       if (r.ok) setTakenSlug((was) => (r.value ? (was === slug ? null : was) : slug));
+      if (r.ok && !r.value) {
+        const base = slug.slice(0, 27).replace(/-+$/, "");
+        const tries = [`${base}-2`, `${base}-3`, `${base}-${new Date().getUTCFullYear()}`];
+        const answers = await Promise.all(tries.map((c) => linkFreeAction(network, c, id)));
+        const i = answers.findIndex((q) => q.ok && q.value);
+        if (i >= 0) setFreeSlug({ for: slug, slug: tries[i]! });
+      }
     }, 400);
     return () => clearTimeout(t);
   }, [draft.slug, network, id]);
@@ -249,7 +258,7 @@ export function CreateWizard({ network, lead, initial, adaUsd }: Props) {
 
         <section aria-labelledby="step-title" className="min-w-0">
           {step === "start" && <StartStep draft={draft} network={network} lead={lead} set={(d) => update(() => d)} />}
-          {step === "name" && <NameStep draft={draft} update={update} p={p} network={network} />}
+          {step === "name" && <NameStep draft={draft} update={update} p={p} network={network} free={takenSlug === draft.slug && freeSlug?.for === draft.slug ? freeSlug.slug : null} />}
           {step === "people" && <PeopleStep draft={draft} update={update} p={p} lead={lead} />}
           {step === "payees" && <PayeesStep draft={draft} update={update} p={p} network={network} adaUsd={adaUsd} />}
           {step === "limits" && <LimitsStep draft={draft} update={update} p={p} network={network} adaUsd={adaUsd} />}
@@ -367,7 +376,7 @@ function StartStep({ draft, network, lead, set }: { draft: Draft; network: Netwo
 
 type StepProps = { draft: Draft; update: (f: (d: Draft) => Draft) => void; p: (k: string) => string | null };
 
-function NameStep({ draft, update, p, network }: StepProps & { network: Network }) {
+function NameStep({ draft, update, p, network, free }: StepProps & { network: Network; free: string | null }) {
   const origin = useOrigin();
   const host = origin.replace(/^https?:\/\//, "");
   const [slugTouched, setSlugTouched] = useState(draft.slug !== slugify(draft.name));
@@ -413,6 +422,18 @@ function NameStep({ draft, update, p, network }: StepProps & { network: Network 
             </>
           }
         />
+        {free && (
+          <button
+            type="button"
+            onClick={() => {
+              setSlugTouched(true);
+              update((d) => ({ ...d, slug: free }));
+            }}
+            className="-mt-4 inline-flex h-8 items-center rounded-md border border-hairline bg-raised px-3 text-[13px] text-ink hover:bg-sheet"
+          >
+            Use <span className="mx-1 font-mono text-[12.5px]">/{free}</span> instead: it&apos;s free
+          </button>
+        )}
         <TextArea
           label="What it's for (one sentence, public)"
           value={draft.purpose}
