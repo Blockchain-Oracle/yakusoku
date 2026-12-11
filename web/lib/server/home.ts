@@ -26,18 +26,19 @@ export async function switcherProjects(network: Network, keyHash: string | null)
     .filter((p) => p.state === "open" || p.role);
 }
 
-export type NeedsYou = { id: string; project: string; projectName: string; number: number; reason: string; payouts: { label: string; unit: string; amount: string }[]; signed: number; needed: number; validUntil: number; state: string };
+export type NeedsYou = { id: string; project: string; projectName: string; projectColor: string | null; number: number; reason: string; payouts: { label: string; unit: string; amount: string }[]; signed: number; needed: number; validUntil: number; state: string };
 
 export async function needsYou(network: Network, keyHash: string): Promise<NeedsYou[]> {
   const { db } = await getDb();
   const open = await db.select().from(payments).where(and(eq(payments.network, network), inArray(payments.state, ["collecting", "ready"])));
   const mine = open.filter((p) => (p.signers as string[]).includes(keyHash) && !(p.signed as string[]).includes(keyHash));
   if (!mine.length) return [];
-  const names = new Map((await db.select({ slug: projects.slug, name: projects.name }).from(projects).where(eq(projects.network, network))).map((r) => [r.slug, r.name]));
+  const rows = new Map((await db.select({ slug: projects.slug, name: projects.name, color: projects.color }).from(projects).where(eq(projects.network, network))).map((r) => [r.slug, r]));
   return mine.map((p) => ({
     id: p.id,
     project: p.project,
-    projectName: names.get(p.project) ?? p.project,
+    projectName: rows.get(p.project)?.name ?? p.project,
+    projectColor: rows.get(p.project)?.color ?? null,
     number: p.number,
     reason: p.reason,
     payouts: p.payouts as NeedsYou["payouts"],
@@ -96,12 +97,12 @@ export async function accountCards(network: Network, mine: MyProject[], keyHash:
   );
 }
 
-/** The open account a visitor is shown: the one with the most payments made, else the first open one. */
+/** The open account a visitor is shown: the one with the most payments landed, else the first open one. */
 export async function liveExample(network: Network): Promise<string | null> {
   const { db } = await getDb();
   const open = await db.select({ slug: projects.slug }).from(projects).where(and(eq(projects.network, network), eq(projects.state, "open")));
   if (!open.length) return null;
-  const paid = await db.select({ project: payments.project }).from(payments).where(and(eq(payments.network, network), eq(payments.state, "paid")));
+  const paid = await db.select({ project: payments.project }).from(payments).where(and(eq(payments.network, network), eq(payments.state, "confirmed")));
   const count = new Map<string, number>();
   for (const p of paid) count.set(p.project, (count.get(p.project) ?? 0) + 1);
   return [...open].sort((a, b) => (count.get(b.slug) ?? 0) - (count.get(a.slug) ?? 0))[0]!.slug;

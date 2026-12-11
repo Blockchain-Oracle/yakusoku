@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { LinkButton, SignInButton } from "@/components/app/ctas";
 import { ProjectMark } from "@/components/app/shell";
-import { Chip, Glyph, Label } from "@/components/yk/bits";
+import { Chip, Label } from "@/components/yk/bits";
 import { SignatureDots } from "@/components/yk/decision";
 import { DotMeter } from "@/components/yk/dots";
 import { PromiseRow } from "@/components/yk/promise-row";
@@ -75,6 +75,11 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
                 <PromiseRow key={r.id} text={r.text} now={r.now} slots={slotsFor(r.kind, opened, history, refusals)} verifyHref={`${base}/proof#${r.id}`} compact />
               ))}
             </div>
+            {rules.length > 4 && (
+              <Link href={base} className="mt-3 inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
+                See all {rules.length} on {shown.row.name} <ArrowRight className="size-3.5" />
+              </Link>
+            )}
           </section>
         )}
       </main>
@@ -120,7 +125,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
               <li key={n.id}>
                 <Link href={`/${network}/sign/${n.id}`} className="group block rounded-xl bg-sheet p-5 shadow-[var(--shadow-float)] transition-colors hover:bg-raised">
                   <div className="flex items-center gap-2 text-[12.5px] text-ink-2">
-                    <Glyph place="pay" size={12} /> {n.projectName} · payment {n.number}
+                    <ProjectMark name={n.projectName} color={n.projectColor} size={16} /> {n.projectName} · payment {n.number}
                     <ArrowRight className="ml-auto size-3.5 text-ink-3 transition-transform group-hover:translate-x-0.5" />
                   </div>
                   <div className="mt-2 text-[18px] leading-6 tracking-[-0.015em] text-ink">

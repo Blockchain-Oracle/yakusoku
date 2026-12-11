@@ -319,12 +319,17 @@ export function LiveRefresh({ network }: { network: Network }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    // A refresh whose fetch fails makes Next load the whole page again, which offline (or with the server
+    // unreachable) replaces this page with the browser's error page. So refresh only while both are up;
+    // a refresh that came due meanwhile runs once they're back (the stream's snapshot asks for one).
+    let live = false;
     const refresh = (wait: number) => {
       if (timer.current) return;
       const since = Date.now() - last.current;
       timer.current = setTimeout(
         () => {
           timer.current = null;
+          if (!live || !navigator.onLine) return;
           last.current = Date.now();
           router.refresh();
         },
@@ -332,8 +337,14 @@ export function LiveRefresh({ network }: { network: Network }) {
       );
     };
     const es = new EventSource("/api/events");
-    es.onopen = () => setConn("open");
-    es.onerror = () => setConn("lost");
+    es.onopen = () => {
+      live = true;
+      setConn("open");
+    };
+    es.onerror = () => {
+      live = false;
+      setConn("lost");
+    };
     es.addEventListener("tip", (m) => {
       const e = JSON.parse((m as MessageEvent).data) as { network: string; status: string; behind: number | null };
       if (e.network !== network) return;

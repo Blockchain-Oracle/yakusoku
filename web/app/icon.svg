@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">
+  <style>
+    .i { fill: #111111 }
+    .b { fill: #0033AD }
+    @media (prefers-color-scheme: dark) {
+      .i { fill: #EDECEA }
+      .b { fill: #6E8BFF }
+    }
+  </style>
+  <rect class="i" x="0" y="0" width="8" height="8" rx="1.5" />
+  <rect class="i" x="10" y="0" width="8" height="8" rx="1.5" />
+  <rect class="i" x="0" y="10" width="8" height="8" rx="1.5" />
+  <rect class="b" x="10" y="10" width="8" height="8" rx="1.5" />
+</svg>
