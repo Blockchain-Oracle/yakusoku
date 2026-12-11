@@ -190,7 +190,7 @@ const GLYPHS: Record<PlaceKey, string> = {
 };
 
 /* Marks that aren't places: money coming in, the mirror of Pay's arrow. */
-const MARKS = { in: "..#.." + ".#..." + "@####" + ".#..." + "..#.." } as const;
+const MARKS = { in: "..#.." + "#.#.#" + ".###." + "#.@.#" + "#####" } as const;
 
 export function Glyph({ place, size = 20, className, mono }: { place: PlaceKey | keyof typeof MARKS; size?: number; className?: string; mono?: boolean }) {
   // Whole-pixel grid so the dots stay crisp at small sizes: cell = dot + 1 px gap.

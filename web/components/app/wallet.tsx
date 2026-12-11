@@ -603,15 +603,26 @@ export function WalletButton() {
         onClick={() => w.openConnect()}
         disabled={!online}
         title={online ? undefined : "You're offline. Connect when you're back."}
-        className="ml-1 flex h-9 shrink-0 items-center gap-2 rounded-md border border-hairline bg-raised px-3.5 text-[13.5px] text-ink transition-colors duration-200 hover:bg-sheet disabled:cursor-not-allowed disabled:opacity-50"
+        aria-label={wrong ? `${wrong.name} is on the wrong network` : w.session ? "Reconnect your wallet" : undefined}
+        className={cn(
+          "relative ml-1 flex h-9 shrink-0 items-center gap-2 rounded-md border border-hairline bg-raised px-3.5 text-[13.5px] text-ink transition-colors duration-200 hover:bg-sheet disabled:cursor-not-allowed disabled:opacity-50",
+          // A phone has room for one square here, as a connected wallet's mark takes: the words go, a waiting dot says something needs you.
+          (wrong || w.session) && "max-[399px]:w-9 max-[399px]:justify-center max-[399px]:px-0",
+        )}
       >
-        {wrong ? (
+        {(wrong || w.session) && (
           <>
+            <Wallet className="size-4 min-[400px]:hidden" strokeWidth={1.7} aria-hidden />
+            <span className="absolute -right-1 -top-1 size-2 rounded-[2px] border border-paper bg-waiting min-[400px]:hidden" aria-hidden />
+          </>
+        )}
+        {wrong ? (
+          <span className="flex items-center gap-2 max-[399px]:hidden">
             <span className="size-[6px] rounded-[1.5px] bg-waiting" aria-hidden />
             <span className="hidden sm:inline">{wrong.name} ·</span> Wrong network
-          </>
+          </span>
         ) : w.session ? (
-          "Reconnect"
+          <span className="max-[399px]:hidden">Reconnect</span>
         ) : (
           "Connect"
         )}

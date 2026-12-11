@@ -5,7 +5,7 @@
 // banners that say when the chain or the connection is behind, and the live refresher: every open
 // screen re-reads the server when a block lands or something of ours changes.
 
-import { Bell, Check, ChevronDown, Plus, Settings } from "lucide-react";
+import { Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Settings } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -306,11 +306,12 @@ export function ProjectTabs({ tabs, operator, settingsHref, active: forced }: { 
   }, [active]);
   return (
     <div className="sticky top-14 z-30 border-b border-hairline bg-paper/72 backdrop-blur-md">
+      <div className="relative mx-auto w-full max-w-[1264px]">
       <nav
         ref={row}
         onScroll={measure}
         data-more={more}
-        className="tab-scroll mx-auto flex h-11 w-full max-w-[1264px] items-stretch gap-1 overflow-x-auto px-4 sm:px-8"
+        className="tab-scroll flex h-11 w-full items-stretch gap-1 overflow-x-auto scroll-smooth px-4 sm:px-8"
         aria-label="Account"
       >
         {tabs.map((t) => {
@@ -345,6 +346,27 @@ export function ProjectTabs({ tabs, operator, settingsHref, active: forced }: { 
           </>
         )}
       </nav>
+      {(more === "left" || more === "both") && (
+        <button
+          type="button"
+          aria-label="Earlier tabs"
+          onClick={() => row.current?.scrollBy({ left: -160 })}
+          className="absolute inset-y-0 left-0 flex w-8 items-center justify-center text-ink-2 hover:text-ink"
+        >
+          <ChevronLeft className="size-4" strokeWidth={1.8} />
+        </button>
+      )}
+      {(more === "right" || more === "both") && (
+        <button
+          type="button"
+          aria-label="More tabs"
+          onClick={() => row.current?.scrollBy({ left: 160 })}
+          className="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-ink-2 hover:text-ink"
+        >
+          <ChevronRight className="size-4" strokeWidth={1.8} />
+        </button>
+      )}
+      </div>
     </div>
   );
 }

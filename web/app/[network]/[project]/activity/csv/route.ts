@@ -11,12 +11,12 @@ export async function GET(_: Request, { params }: { params: Promise<{ network: s
   const read = await projectHistoryRead(ctx.view);
   if (read.failed) return new Response("The history couldn't be read from the network just now, so nothing was exported. Try again in a moment.", { status: 503 });
   const history = read.items;
-  const rows: unknown[][] = [["time (UTC)", "kind", "description", "asset", "change to the account", "transaction", "network"]];
+  const rows: unknown[][] = [["time (UTC)", "kind", "description", "asset", "change to the account", "of which network fee", "transaction", "network"]];
   for (const h of history) {
     const deltas = h.delta.length ? h.delta : [{ unit: "lovelace", quantity: "0" }];
     for (const d of deltas) {
       const t = tokenOf(d.unit);
-      rows.push([new Date(h.time).toISOString(), h.kind, describe(h, ctx.view), t.ticker === "₳" ? "ADA" : t.ticker, quantity(d.quantity, t.decimals).replace(/,/g, "").replace("−", "-"), h.hash, NETWORK[network as Network].label]);
+      rows.push([new Date(h.time).toISOString(), h.kind, describe(h, ctx.view), t.ticker === "₳" ? "ADA" : t.ticker, quantity(d.quantity, t.decimals).replace(/,/g, "").replace("−", "-"), d.unit === "lovelace" && h.fee ? "-" + quantity(h.fee, 6).replace(/,/g, "") : "", h.hash, NETWORK[network as Network].label]);
     }
   }
   return new Response(csv(rows), {

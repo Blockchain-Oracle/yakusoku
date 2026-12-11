@@ -26,6 +26,8 @@ export type HistoryItem = {
   /** Who sent a deposit: the first input's address. */
   from: string | null;
   payment: { id: string; number: number; reason: string } | null;
+  /** The network fee in lovelace, for the account's own payments (an outside transaction's fee isn't read). */
+  fee: string | null;
 };
 
 const g = globalThis as unknown as { __ykHist?: Map<string, { at: number; items: Promise<HistoryItem[]> }> };
@@ -111,6 +113,7 @@ async function read(view: AccountView): Promise<HistoryItem[]> {
         paid,
         from: kind === "deposit" ? (b.inputs.find((i) => i.address !== wallet)?.address ?? null) : null,
         payment: p ? { id: p.id, number: p.number, reason: p.reason } : null,
+        fee: kind === "payment" && p ? String(p.fee) : null,
       };
     });
 }

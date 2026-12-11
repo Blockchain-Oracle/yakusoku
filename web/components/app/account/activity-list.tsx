@@ -97,14 +97,13 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
 }
 
 /** The money a movement moved: in with +, out with −; exact, in mono, right-aligned. */
-function amountOf(h: HistoryItem): string {
-  if (h.kind === "payment") {
-    const out = new Map<string, bigint>();
-    for (const p of h.paid) out.set(p.unit, (out.get(p.unit) ?? 0n) + BigInt(p.quantity));
-    return [...out].map(([u, q]) => `−${money(u, q).text}`).join(" ");
-  }
-  const into = h.delta.filter((d) => BigInt(d.quantity) > 0n);
-  return into.map((d) => `+${money(d.unit, d.quantity).text}`).join(" ");
+/** What the movement did to the account, unit by unit: a payment's figure includes its network fee, so the list adds up to the balance. */
+function amountOf(h: HistoryItem): string[] {
+  const moved = h.delta.filter((d) => (h.kind === "payment" ? BigInt(d.quantity) < 0n : BigInt(d.quantity) > 0n));
+  return moved.map((d) => {
+    const q = BigInt(d.quantity);
+    return `${q < 0n ? "−" : "+"}\u2009${money(d.unit, q < 0n ? -q : q).text}`;
+  });
 }
 
 /** The transaction's id: an explorer link where there is a public explorer, else the hash to copy. */
@@ -149,7 +148,10 @@ export function MovementRow({ h, view, network, checks }: { h: HistoryItem; view
             {checks.map((c, i) => (
               <span key={c.anchor}>
                 {i > 0 && " · "}
-                <a href={`#${c.anchor}`} className="whitespace-nowrap underline-offset-[3px] hover:text-ink hover:underline">
+                <a
+                  href={`#${c.anchor}`}
+                  className="whitespace-nowrap text-ink-2 underline decoration-ink-3/60 decoration-dotted underline-offset-[3px] hover:text-blue hover:decoration-solid"
+                >
                   {c.word}
                 </a>
               </span>
@@ -160,23 +162,45 @@ export function MovementRow({ h, view, network, checks }: { h: HistoryItem; view
           <span suppressHydrationWarning className="whitespace-nowrap">
             {relative(h.time)}
           </span>
-          <span aria-hidden>·</span>
-          <TxRef hash={h.hash} network={network} />
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <span aria-hidden>·</span>
+            <TxRef hash={h.hash} network={network} />
+          </span>
         </p>
       </div>
-      <span className="t-amount whitespace-nowrap pt-px text-right text-[13.5px] text-ink">{amountOf(h)}</span>
+      <span className="pt-px text-right">
+        {amountOf(h).map((a) => (
+          <span key={a} className="t-amount block whitespace-nowrap text-[13.5px] text-ink">
+            {a}
+          </span>
+        ))}
+        {h.fee && <span className="t-amount block whitespace-nowrap text-[11.5px] text-ink-3">fee {money("lovelace", h.fee).text}</span>}
+      </span>
     </li>
   );
 }
 
-export function ActivityList({ items, network, view }: { items: HistoryItem[]; network: Network; view: AccountView }) {
+export function ActivityList({ items, network, view, hint }: { items: HistoryItem[]; network: Network; view: AccountView; hint?: boolean }) {
+  const onlyOpened = hint && items.length > 0 && items.every((a) => a.kind === "opened");
   if (!items.length)
     return <p className="border-y border-hairline py-6 text-[14px] text-ink-3">Nothing yet. Deposits and payments appear here as the chain records them.</p>;
   return (
-    <ol className="divide-y divide-hairline border-y border-hairline">
-      {items.map((a) => (
-        <MovementRow key={a.hash} h={a} view={view} network={network} />
-      ))}
-    </ol>
+    <>
+      <ol className="divide-y divide-hairline border-y border-hairline">
+        {items.map((a) => (
+          <MovementRow key={a.hash} h={a} view={view} network={network} />
+        ))}
+      </ol>
+      {onlyOpened && (
+        <p className="mt-4 text-pretty text-[13.5px] leading-5 text-ink-2">
+          Deposits and payments show here as the chain records them.{" "}
+          {!view.closed && (
+            <Link href={`/${network}/${view.slug}/deposit`} className="text-blue underline-offset-[3px] hover:underline">
+              Add money
+            </Link>
+          )}
+        </p>
+      )}
+    </>
   );
 }

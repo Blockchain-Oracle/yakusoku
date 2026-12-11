@@ -78,7 +78,6 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
   const perRule = rules.map((r) => slotsFor(r.kind, opened, history, refusals));
   const shared = perRule[0]?.map((_, i) => perRule.map((x) => x[i]!).reduce((a, b) => (WORST[b.status as keyof typeof WORST] > WORST[a.status as keyof typeof WORST] ? b : a))) ?? [];
   const rowsDiffer = perRule.some((x) => x.some((d) => d.status === "error"));
-  const days = Math.max(1, Math.ceil((Date.now() - opened) / 86_400_000));
   // The rules the chain ran on a movement, each linking to its promise.
   const checksFor = (h: HistoryItem): Check[] => {
     if (h.kind === "deposit") return [{ word: "deposit list", anchor: "deposits" }];
@@ -128,10 +127,13 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
                 : "Nothing has left yet. Every payment will be checked against these rules by the chain itself."}
           </p>
           <p className="mt-0.5 text-[12.5px] leading-[18px] text-ink-2">
-            <VerifyStatus read={`Read from ${NETWORK[network].label}${tip ? ` at block ${tip.height.toLocaleString("en-US")}` : ""} as this page loaded`} />
+            <VerifyStatus
+              read={`Read from ${NETWORK[network].label}${tip ? ` at block ${tip.height.toLocaleString("en-US")}` : ""} as this page loaded`}
+              at={tip ? `Read at block ${tip.height.toLocaleString("en-US")}` : `Read from ${NETWORK[network].label}`}
+            />
           </p>
         </div>
-        <VerifyAll network={network} slug={project} hashes={view.scripts.map((x) => x.hash)} className="max-sm:ml-[34px]" />
+        <VerifyAll network={network} slug={project} hashes={view.scripts.map((x) => x.hash)} className="max-sm:ml-[34px] max-sm:w-[calc(100%-34px)] max-sm:justify-center" />
       </div>
 
       <section className="mt-12" aria-labelledby="rules">
@@ -139,7 +141,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
           <h2 id="rules" className="text-[21px] tracking-[-0.02em]">
             The promises
           </h2>
-          <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">{rowsDiffer ? "Last 90 days" : `Open ${days === 1 ? "1 day" : `${days} days`}`}</span>
+          <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">{rowsDiffer ? "Last 90 days" : `Open ${duration(Date.now() - opened)}`}</span>
         </div>
         {!rowsDiffer && !unread && (
           <div className="border-b border-hairline">
@@ -298,7 +300,8 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
         </div>
         <p className="mt-3 max-w-[40em] text-[13.5px] leading-5 text-ink-2">
           Each rule is a script; the chain runs it on every transaction that touches the account. Verify fetches a script&apos;s code and hashes it in your browser: if the hash matches,
-          that code is what the account runs.
+          that code is what the account runs. The code comes from the chain where a copy is stored there, otherwise from Yakusoku&apos;s published build; either way its hash has to
+          match the one the chain checks.
         </p>
         <ScriptList scripts={used} words={SCRIPT_WORDS} network={network} slug={project} />
         {others.length > 0 && (
@@ -331,7 +334,7 @@ function ScriptList({ scripts, words, network, slug }: { scripts: { name: string
             <span className="text-[13.5px] text-ink">{x.name}</span>
             {words[x.name] && <span className="text-[12.5px] text-ink-2"> · {words[x.name]}</span>}
             <span className="block">
-              <CopyText text={x.hash} label={x.hash} className="font-mono text-[11px] text-ink-3" />
+              <CopyText text={x.hash} label={x.hash} className="break-all text-left font-mono text-[11px] text-ink-3 [&>span]:whitespace-normal" />
             </span>
           </span>
           <VerifyScript network={network} slug={slug} hash={x.hash} />

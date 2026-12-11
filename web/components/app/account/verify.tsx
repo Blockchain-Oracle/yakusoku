@@ -41,7 +41,7 @@ type Result =
   | { s: "idle" }
   | { s: "checking" }
   | { s: "ok"; source: "chain" | "derived"; size: number; got: string }
-  | { s: "bad"; got: string }
+  | { s: "bad"; source: "chain" | "derived"; got: string }
   | { s: "error"; message: string };
 type Run = { total: number; done: number; ok: number; bad: number; failed: number; at: number; chain: number } | null;
 
@@ -64,7 +64,7 @@ async function check(network: string, slug: string, hash: string): Promise<Resul
     if (!res.ok) throw new Error("The code couldn't be fetched from the network.");
     const j = (await res.json()) as { cbor: string; source: "chain" | "derived" };
     const got = scriptHash(j.cbor);
-    r = got === hash ? { s: "ok", source: j.source, size: j.cbor.length / 2, got } : { s: "bad", got };
+    r = got === hash ? { s: "ok", source: j.source, size: j.cbor.length / 2, got } : { s: "bad", source: j.source, got };
   } catch (e) {
     r = { s: "error", message: e instanceof Error ? e.message : String(e) };
   }
@@ -100,16 +100,36 @@ export function VerifyScript({ network, slug, hash, className }: { network: stri
   if (st.s === "ok")
     return (
       <span
-        className={cn("inline-flex items-center gap-1 whitespace-nowrap font-mono text-[11px] text-kept-text", className)}
+        className={cn("inline-flex flex-wrap items-center gap-x-1 font-mono text-[11px] text-kept-text", className)}
         title={`Your browser hashed ${st.size.toLocaleString()} bytes to ${st.got}: the same hash the account uses.`}
       >
-        <Check className="size-3" /> Matches · {st.got.slice(0, 8)}… · {st.source === "chain" ? "code from the chain" : "code from the blueprint"}
+        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+          <Check className="size-3" /> Matches · {st.got.slice(0, 8)}…
+        </span>
+        <span className="whitespace-nowrap">· {st.source === "chain" ? "code from the chain" : "code from the published build"}</span>
       </span>
     );
   if (st.s === "bad")
     return (
-      <span className={cn("inline-flex items-center gap-1 font-mono text-[11px] text-refused-text", className)} title={`Your browser got ${st.got}`}>
-        <X className="size-3" /> Doesn&apos;t match: the code hashes to {st.got.slice(0, 8)}…
+      <span className={cn("inline-flex flex-wrap items-center gap-x-1 font-mono text-[11px] text-refused-text", className)} title={`Your browser got ${st.got}`}>
+        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+          <X className="size-3" /> Doesn&apos;t match · {st.got.slice(0, 8)}…
+        </span>
+        <span className="whitespace-nowrap">
+          · {st.source === "chain" ? "code from the chain" : "code from the published build"} ·{" "}
+          <button onClick={() => void check(network, slug, hash)} className="text-blue underline-offset-4 hover:underline">
+            check again
+          </button>
+        </span>
+      </span>
+    );
+  if (st.s === "error")
+    return (
+      <span className={cn("inline-flex items-center gap-1 whitespace-nowrap font-mono text-[11px] text-ink-3", className)} title={st.message}>
+        not checked ·
+        <button onClick={() => void check(network, slug, hash)} className="text-blue underline-offset-4 hover:underline">
+          try again
+        </button>
       </span>
     );
   return (
@@ -117,9 +137,9 @@ export function VerifyScript({ network, slug, hash, className }: { network: stri
       onClick={() => void check(network, slug, hash)}
       disabled={st.s === "checking"}
       className={cn("inline-flex items-center gap-1 whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.06em] text-blue underline-offset-4 hover:underline disabled:text-ink-3", className)}
-      title={st.s === "error" ? st.message : "Recompute this script's hash in your browser"}
+      title="Recompute this script's hash in your browser"
     >
-      {st.s === "checking" ? "Hashing…" : st.s === "error" ? "Couldn't fetch · try again" : "Verify"}
+      {st.s === "checking" ? "Hashing…" : "Verify"}
     </button>
   );
 }
@@ -153,24 +173,38 @@ export function VerifyAll({ network, slug, hashes, className }: { network: strin
 }
 
 /** The banner's second line: when the page was read, then what the visitor's own check found. */
-export function VerifyStatus({ read }: { read: string }) {
+export function VerifyStatus({ read, at }: { read: string; at: string }) {
   const r = useRun();
   if (!r || r.done < r.total) return <>{read} · {r ? `hashing ${r.done} of ${r.total} in your browser…` : "verify every script in your own browser"}</>;
-  if (r.bad) return <span className="text-refused-text">{r.bad} of {r.total} scripts don&apos;t match the code the network serves. Don&apos;t rely on this account until that&apos;s explained.</span>;
+  if (r.bad)
+    return (
+      <>
+        {at} ·{" "}
+        <span className="text-refused-text">
+          {r.bad} of {r.total} scripts don&apos;t match: the code your browser fetched hashes to something other than what the account runs. The chain still enforces the
+          account&apos;s own scripts, so the money follows them; what isn&apos;t proven is that this page describes them. Verify again, and until it matches, trust the chain
+          over these words.
+        </span>
+      </>
+    );
   if (r.failed)
     return r.ok ? (
       <>
-        {r.ok} of {r.total} match. {r.failed} couldn&apos;t be fetched, so your browser didn&apos;t check {r.failed === 1 ? "it" : "them"}: verify again.
+        {at} · {r.ok} of {r.total} match. {r.failed} couldn&apos;t be fetched, so your browser didn&apos;t check {r.failed === 1 ? "it" : "them"}: verify again.
       </>
     ) : (
       <>
-        Your browser couldn&apos;t fetch the scripts&apos; code, so nothing was checked here. That says nothing against the account: the chain runs its rules either way. Check
-        your connection and verify again.
+        {at} · Your browser couldn&apos;t fetch the scripts&apos; code, so nothing was checked here. That says nothing against the account: the chain runs its rules either
+        way. Check your connection and verify again.
       </>
     );
   return (
-    <span className="text-kept-text">
-      All {r.total} scripts checked in your browser: each hash matches ({r.chain === r.total ? "code from the chain" : `${r.chain} from the chain, ${r.total - r.chain} from the blueprint`}).
-    </span>
+    <>
+      {at} ·{" "}
+      <span className="text-kept-text">
+        all {r.total} scripts checked in your browser: each hash matches (
+        {r.chain === r.total ? "code from the chain" : `${r.chain} from the chain, ${r.total - r.chain} from the published build`}).
+      </span>
+    </>
   );
 }
