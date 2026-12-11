@@ -331,30 +331,35 @@ function AskToggle() {
   );
 }
 
-/** The test wallet's own prompt: what a browser wallet's window asks, with the same two answers. */
+/**
+ * The test wallet's own prompt: what a browser wallet's window asks, with the same two answers.
+ * Its own dialog layer, opened last, so it sits over whatever asked for the signature (the payment
+ * sheet included): it takes the pointer and the focus, and Escape declines it without closing the
+ * sheet beneath. Centred on wider screens, a bottom sheet on phones.
+ */
 function DevnetAsk({ name, what, answer }: { name: string; what?: string; answer: (ok: boolean) => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && answer(false);
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [answer]);
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-center bg-ink/20 p-4 backdrop-blur-[2px]">
-      <div role="dialog" aria-modal="true" aria-labelledby="devnet-ask" className="rise w-full max-w-[340px] rounded-[18px] bg-sheet p-5 shadow-[var(--shadow-float)]">
-        <div className="t-label">{name} · devnet test wallet</div>
-        <h2 id="devnet-ask" className="mt-2 text-[17px] tracking-[-0.015em] text-ink">
-          Sign this transaction?
-        </h2>
-        {what && <p className="mt-3 rounded-[10px] bg-sunken px-3 py-2.5 text-pretty font-mono text-[12.5px] leading-[18px] text-ink">{what}</p>}
-        <p className="mt-2.5 text-pretty text-[13px] leading-[19px] text-ink-2">The page asks {name} to sign. Nothing is sent until you&nbsp;do.</p>
-        <div className="mt-5 grid grid-cols-2 gap-2">
-          <Btn variant="quiet" onClick={() => answer(false)}>
-            Decline
-          </Btn>
-          <Btn onClick={() => answer(true)}>Sign</Btn>
-        </div>
-      </div>
-    </div>
+    <Dialog.Root open onOpenChange={(o) => !o && answer(false)}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[70] bg-ink/25 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          onPointerDownOutside={(e) => e.preventDefault()}
+          className="rise fixed inset-x-0 bottom-0 z-[70] rounded-t-xl bg-sheet p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] focus:outline-none sm:inset-0 sm:m-auto sm:h-fit sm:w-[360px] sm:rounded-[18px]"
+        >
+          <div className="t-label">{name} · devnet test wallet</div>
+          <Dialog.Title className="mt-2 text-[17px] tracking-[-0.015em] text-ink">Sign this transaction?</Dialog.Title>
+          {what && <p className="mt-3 rounded-[10px] bg-sunken px-3 py-2.5 text-pretty font-mono text-[12.5px] leading-[18px] text-ink">{what}</p>}
+          <p className="mt-2.5 text-pretty text-[13px] leading-[19px] text-ink-2">The page asks {name} to sign. Nothing is sent until you&nbsp;do.</p>
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            <Btn variant="quiet" onClick={() => answer(false)}>
+              Decline
+            </Btn>
+            <Btn onClick={() => answer(true)}>Sign</Btn>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 

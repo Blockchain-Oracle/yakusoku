@@ -35,14 +35,18 @@ export const projectContext = cache(async (networkParam: string, slug: string): 
     const { view } = await loadProject(row);
     const { db } = await getDb();
     const open = await db
-      .select({ signers: payments.signers, signed: payments.signed, state: payments.state })
+      .select({ signers: payments.signers, signed: payments.signed, state: payments.state, validUntil: payments.validUntil })
       .from(payments)
       // Waiting means it can still be signed or sent: stale and expired ones need building again.
       .where(and(eq(payments.network, network), eq(payments.project, slug), inArray(payments.state, ["collecting", "ready", "sending"])));
-    const needsMe = v ? open.filter((p) => p.state === "collecting" && (p.signers as string[]).includes(v.keyHash) && !(p.signed as string[]).includes(v.keyHash)).length : 0;
+    // A window that has closed counts as closed here too, before the page's refresh marks it expired.
+    const now = Date.now();
+    const needsMe = v
+      ? open.filter((p) => p.state === "collecting" && p.validUntil > now && (p.signers as string[]).includes(v.keyHash) && !(p.signed as string[]).includes(v.keyHash)).length
+      : 0;
     // On an open account the chain says who is who.
     const chainRole = v ? roleOf(view, v.keyHash) : null;
-    return { kind: "open", row, view, viewer: v, role: chainRole, openPayments: open.length, needsMe };
+    return { kind: "open", row, view, viewer: v, role: chainRole, openPayments: open.filter((p) => p.state !== "collecting" || p.validUntil > now).length, needsMe };
   } catch (e) {
     return { kind: "error", row, viewer: v, role, message: e instanceof Error ? e.message : String(e) };
   }

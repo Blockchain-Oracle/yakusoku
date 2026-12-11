@@ -34,7 +34,7 @@ export function describe(h: HistoryItem, view: AccountView): string {
   return "The account's records changed.";
 }
 
-const linkLook = "underline decoration-ink-3/45 decoration-dotted underline-offset-[3px] transition-colors hover:text-blue hover:decoration-solid";
+const linkLook = "text-blue underline-offset-[3px] hover:underline";
 
 /** A person in a line: identicon, then the label linking to People, else the short address. */
 function Person({ who }: { who: Who }) {

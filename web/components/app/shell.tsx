@@ -316,7 +316,11 @@ export function ProjectTabs({ tabs, operator, settingsHref }: { tabs: TabDef[]; 
             >
               {t.place && <Glyph place={t.place} size={12} mono={!on} className={on ? "" : "opacity-60"} />}
               {t.label}
-              {t.count !== undefined && t.count > 0 && <span className="rounded-[4px] bg-sunken px-1.5 font-mono text-[10.5px] leading-[16px] text-ink-2">{t.count}</span>}
+              {t.count !== undefined && t.count > 0 && (
+                <span className="rounded-[4px] bg-blue px-1.5 font-mono text-[10.5px] leading-[16px] text-white dark:text-[#0b1020]" aria-label={`${t.count} waiting for you`}>
+                  {t.count}
+                </span>
+              )}
               {on && <span className="absolute inset-x-2 bottom-0 h-[2px] bg-blue" />}
             </Link>
           );

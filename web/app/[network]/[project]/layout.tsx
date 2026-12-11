@@ -14,7 +14,8 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
   const ctx = await projectContext(network, project);
   if (ctx.kind === "missing") notFound();
   const base = `/${network}/${project}`;
-  const open = ctx.kind === "open" ? ctx.openPayments : 0;
+  // The Pay tab's badge counts only what waits on you; the queue's own heading keeps the full count.
+  const needsMe = ctx.kind === "open" ? ctx.needsMe : 0;
   return (
     <ProjectColour color={ctx.row.color}>
       <ProjectTabs
@@ -22,7 +23,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
         settingsHref={`${base}/settings`}
         tabs={[
           { key: "overview", label: "Overview", href: base },
-          { key: "pay", label: "Pay", href: `${base}/pay`, place: "pay", count: open },
+          { key: "pay", label: "Pay", href: `${base}/pay`, place: "pay", count: needsMe },
           { key: "people", label: "People", href: `${base}/people` },
           { key: "proof", label: "Proof", href: `${base}/proof`, place: "proof" },
           { key: "activity", label: "Activity", href: `${base}/activity` },

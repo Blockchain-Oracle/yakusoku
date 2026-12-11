@@ -26,7 +26,7 @@ const LINE: Record<string, (p: PaymentView, names: string[]) => string> = {
   ready: () => "All signatures in · not sent yet",
   sending: () => "Sent · waiting for the network",
   stale: () => `${condition("stale").copy}. Nothing was sent`,
-  expired: (p) => `${condition("window-closed", { date: moment(p.validUntil) }).copy}. Nothing was sent`,
+  expired: (p) => `The signing window closed ${duration(Date.now() - p.validUntil)} ago (${moment(p.validUntil)}). Nothing was sent`,
   failed: (p) => p.error ?? "The network refused it. No money moved.",
 };
 
@@ -38,6 +38,7 @@ export function PaymentCard({
   you,
   role,
   landedFirst,
+  compact = false,
 }: {
   p: PaymentView;
   view: AccountView;
@@ -46,6 +47,8 @@ export function PaymentCard({
   role: string | null;
   /** For a stale payment: the one that landed first and changed what it spends. */
   landedFirst?: { number: number; id: string } | null;
+  /** A dead payment folded with others: one short row, not a full card. */
+  compact?: boolean;
 }) {
   const w = useWallet();
   const router = useRouter();
@@ -90,6 +93,70 @@ export function PaymentCard({
     }
   };
 
+  const why =
+    p.state === "stale" && landedFirst ? (
+      <>
+        <Link href={`/${network}/sign/${landedFirst.id}`} className="text-blue hover:underline">
+          Payment {landedFirst.number}
+        </Link>{" "}
+        landed first and spent what this one spends. Nothing was sent
+      </>
+    ) : (
+      (LINE[p.state]?.(p, waiting.map(nameOf)) ?? p.state)
+    );
+  const mayDiscard = ["collecting", "ready", "stale", "expired", "failed"].includes(p.state) && (you === p.drafterKey || (!!you && p.signers.includes(you)));
+
+  if (compact && dead)
+    return (
+      <li id={`p${p.number}`} className="scroll-mt-32 py-3 first:pt-1 last:pb-1">
+        <div className="flex items-baseline gap-3">
+          <Link href={`/${network}/sign/${p.id}`} className="min-w-0 flex-1 text-[14px] leading-5 text-ink hover:underline">
+            <span className="mr-2 font-mono text-[11.5px] text-ink-3">Payment {p.number}</span>
+            Pay {p.payouts.map((x) => x.label).join(" and ")} · {p.reason}
+          </Link>
+          <span className="t-amount shrink-0 text-[14px] text-ink-2">{total}</span>
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span suppressHydrationWarning className={cn("min-w-0 flex-1 basis-[240px] text-pretty text-[12.5px] leading-[18px]", p.state === "failed" ? "text-refused-text" : "text-ink-3")}>
+            {why}.
+          </span>
+          {onAccount && (
+            <span className="flex flex-wrap items-center gap-1.5">
+              {confirming ? (
+                <>
+                  <span className="text-[12.5px] text-ink-2">Discard it? Nothing was sent.</span>
+                  <button onClick={() => setConfirming(false)} className="h-8 rounded-[8px] px-2.5 text-[13px] text-ink-2 hover:bg-sunken hover:text-ink">
+                    Keep
+                  </button>
+                  <button disabled={busy === "discard"} onClick={() => act("discard")} className="h-8 rounded-[8px] border border-hairline px-2.5 text-[13px] text-ink hover:bg-sunken disabled:opacity-50">
+                    {busy === "discard" ? "Discarding…" : "Discard"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {role === "signer" && (
+                    <button disabled={busy === "rebuild"} onClick={() => act("rebuild")} className="h-8 rounded-[8px] border border-hairline bg-raised px-2.5 text-[13px] text-ink hover:bg-sunken disabled:opacity-50">
+                      {busy === "rebuild" ? "Building…" : "Build it again"}
+                    </button>
+                  )}
+                  {mayDiscard && (
+                    <button onClick={() => setConfirming(true)} className="h-8 rounded-[8px] px-2.5 text-[13px] text-ink-2 hover:bg-sunken hover:text-ink">
+                      Discard
+                    </button>
+                  )}
+                </>
+              )}
+            </span>
+          )}
+        </div>
+        {error && (
+          <div className="mt-2">
+            <Problem title="That didn't work">{error}</Problem>
+          </div>
+        )}
+      </li>
+    );
+
   return (
     <li id={`p${p.number}`} className="scroll-mt-32 rounded-[18px] bg-raised p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -112,19 +179,10 @@ export function PaymentCard({
             names={p.signers.map((k) => ({ short: nameOf(k), signed: p.signed.includes(k), you: k === you }))}
           />
         )}
-        <span className={cn("text-[13px]", p.state === "failed" ? "text-refused-text" : "text-ink-2")}>
-          {p.state === "stale" && landedFirst ? (
-            <>
-              <Link href={`/${network}/sign/${landedFirst.id}`} className="text-blue hover:underline">
-                Payment {landedFirst.number}
-              </Link>{" "}
-              landed first and spent what this one spends. Nothing was sent
-            </>
-          ) : (
-            (LINE[p.state]?.(p, waiting.map(nameOf)) ?? p.state)
-          )}
+        <span suppressHydrationWarning className={cn("text-[13px]", p.state === "failed" ? "text-refused-text" : "text-ink-2")}>
+          {why}
         </span>
-        {p.state === "collecting" && <span className="font-mono text-[11.5px] text-ink-3">closes in {duration(p.validUntil - Date.now())}</span>}
+        {p.state === "collecting" && <span suppressHydrationWarning className="font-mono text-[11.5px] text-ink-3">closes in {duration(p.validUntil - Date.now())}</span>}
       </div>
 
       {error && (
@@ -155,8 +213,7 @@ export function PaymentCard({
               Build it again
             </Btn>
           )}
-          {["collecting", "ready", "stale", "expired", "failed"].includes(p.state) &&
-            (you === p.drafterKey || (you && p.signers.includes(you))) &&
+          {mayDiscard &&
             (confirming ? (
               <span className="ml-auto flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
                 Discard payment {p.number}? Nothing was sent.
@@ -175,5 +232,47 @@ export function PaymentCard({
         </div>
       )}
     </li>
+  );
+}
+
+/** The folded payments that need building again, discarded together: a second click confirms. Nothing was sent for any of them. */
+export function DiscardAll({ network, ids }: { network: Network; ids: string[] }) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (ids.length < 2) return null;
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    let failed = 0;
+    for (const id of ids) {
+      const r = await discardPaymentAction(network, id);
+      if (!r.ok) failed++;
+    }
+    setBusy(false);
+    setConfirming(false);
+    if (failed) setError(`${failed} of ${ids.length} couldn't be discarded. Try again, or discard them one by one.`);
+    router.refresh();
+  };
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2 border-b border-hairline pb-2.5 text-[12.5px] text-ink-2">
+      {error && <span className="mr-auto text-refused-text">{error}</span>}
+      {confirming ? (
+        <>
+          <span>Discard all {ids.length}? Nothing was sent for any of them.</span>
+          <button onClick={() => setConfirming(false)} className="h-8 rounded-[8px] px-2.5 text-[13px] text-ink-2 hover:bg-sunken hover:text-ink">
+            Keep
+          </button>
+          <button disabled={busy} onClick={go} className="h-8 rounded-[8px] border border-hairline px-2.5 text-[13px] text-ink hover:bg-sunken disabled:opacity-50">
+            {busy ? "Discarding…" : `Discard ${ids.length}`}
+          </button>
+        </>
+      ) : (
+        <button onClick={() => setConfirming(true)} className="h-8 rounded-[8px] px-2.5 text-[13px] text-ink-2 hover:bg-sunken hover:text-ink">
+          Discard all {ids.length}
+        </button>
+      )}
+    </div>
   );
 }

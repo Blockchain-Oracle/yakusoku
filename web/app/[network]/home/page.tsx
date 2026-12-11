@@ -156,7 +156,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
                       Pay {n.payouts.map((p) => `${p.label}\u00a0${money(p.unit, p.amount).text}`).join(", ")}
                     </Link>
                     <p className="mt-1 text-[13.5px] leading-5 text-ink-2">
-                      {[n.reason, ...n.caps.map((c) => `Inside the ${moneyShort(c.unit, c.cap).text} cap, ${moneyShort(c.unit, c.leftAfter).text} left after this.`)].filter(Boolean).join(" · ")}
+                      {[n.reason, ...n.caps.map((c) => `Inside the ${moneyShort(c.unit, c.cap).text} limit, ${moneyShort(c.unit, c.leftAfter).text} left after this.`)].filter(Boolean).join(" · ")}
                     </p>
                     <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2">
                       <SignatureDots have={n.signed} need={n.needed} of={n.needed} />
@@ -314,7 +314,7 @@ function AccountCardView({ c, network, adaUsd }: { c: AccountCard; network: Netw
               </div>
             </>
           ) : (
-            <div className="mt-4 font-mono text-[11px] text-ink-3">No cap on ada</div>
+            <div className="mt-4 font-mono text-[11px] text-ink-3">No limit on ada</div>
           )}
         </>
       ) : (

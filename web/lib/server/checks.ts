@@ -20,7 +20,7 @@ export type CheckLine = {
   rules: string;
 };
 
-const PAY_RULES = "payee list, period cap, approval tier, payee total, signers, fee cap";
+const PAY_RULES = "payee list, period limit, approval tier, payee total, signers, fee cap";
 
 export async function checksOf(network: Network, view: AccountView, history: HistoryItem[]): Promise<CheckLine[]> {
   const label = (a: string) => view.payees.find((p) => p.address === a)?.label ?? shortAddress(a);

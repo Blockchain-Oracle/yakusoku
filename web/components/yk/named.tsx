@@ -33,7 +33,7 @@ export function Named({ text, people }: { text: string; people: NamedPerson[] })
           <Link
             key={i}
             href={p.href}
-            className="underline decoration-ink-3/45 decoration-dotted underline-offset-[3px] transition-colors hover:text-blue hover:decoration-solid"
+            className="text-blue underline-offset-[3px] hover:underline"
           >
             {part}
           </Link>

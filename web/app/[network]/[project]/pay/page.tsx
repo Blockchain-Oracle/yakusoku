@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { cn } from "@/lib/utils";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { TabHead } from "@/components/app/account/header";
 import { Money } from "@/components/app/account/money";
 import { NewPaymentButton } from "@/components/app/pay/new-payment";
 import { LinkButton, SignInButton } from "@/components/app/ctas";
-import { PaymentCard } from "@/components/app/pay/payment-card";
+import { DiscardAll, PaymentCard } from "@/components/app/pay/payment-card";
 import { Glyph, Label } from "@/components/yk/bits";
 import { Named, peopleOf } from "@/components/yk/named";
 import { shortAddress } from "@/lib/address";
@@ -161,16 +162,20 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
             )}
             {onAccount && dead.length > 0 && (
               <details className="group mt-4 rounded-[18px] border border-hairline">
-                <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3.5 text-[14px] text-ink-2 hover:text-ink sm:px-5">
-                  <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" />
-                  {dead.length} {dead.length === 1 ? "needs" : "need"} building again
-                  <span className="text-ink-3">· nothing was sent</span>
+                <summary className="flex cursor-pointer list-none items-start gap-2 px-4 py-3.5 text-[14px] leading-5 text-ink-2 hover:text-ink sm:px-5">
+                  <ChevronDown className="mt-0.5 size-4 shrink-0 transition-transform group-open:rotate-180" />
+                  <span className="min-w-0">
+                    {dead.length} {dead.length === 1 ? "needs" : "need"} building again <span className="text-ink-3">· nothing was sent</span>
+                  </span>
                 </summary>
-                <ul className="space-y-3 px-3 pb-3 sm:px-4 sm:pb-4">
-                  {dead.map((p) => (
-                    <PaymentCard key={p.id} p={p} view={view} network={network} you={you} role={role} landedFirst={p.state === "stale" ? landedFirst(p) : null} />
-                  ))}
-                </ul>
+                <div className="px-4 pb-2 sm:px-5">
+                  <DiscardAll network={network} ids={dead.filter((p) => you && (p.drafterKey === you || p.signers.includes(you))).map((p) => p.id)} />
+                  <ul className="divide-y divide-hairline">
+                    {dead.map((p) => (
+                      <PaymentCard key={p.id} compact p={p} view={view} network={network} you={you} role={role} landedFirst={p.state === "stale" ? landedFirst(p) : null} />
+                    ))}
+                  </ul>
+                </div>
               </details>
             )}
           </section>
@@ -188,34 +193,35 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
                   return (
                     <li key={l.key} className="flex items-start gap-3 py-3.5">
                       <Glyph place="pay" size={15} className="mt-[3px]" mono={l.tone !== "kept"} />
-                      <div className="min-w-0 flex-1">
-                        <p className={l.tone === "refused" ? "text-[14px] leading-5 text-refused-text" : "text-[14px] leading-5 text-ink"}>
+                      {/* Under 400px the amount and time sit on a line under the title, so the title and its line keep the width. */}
+                      <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-3 min-[400px]:grid-cols-[minmax(0,1fr)_auto]">
+                        <p className={cn("text-[14px] leading-5 min-[400px]:col-start-1 min-[400px]:row-start-1", l.tone === "refused" ? "text-refused-text" : "text-ink")}>
                           <Named text={l.text} people={people} />
                           {l.payment && (
                             <>
                               {" · "}
-                              <Link href={l.payment.href} className="underline decoration-ink-3/45 decoration-dotted underline-offset-[3px] hover:text-blue hover:decoration-solid">
+                              <Link href={l.payment.href} className="text-blue underline-offset-[3px] hover:underline">
                                 payment {l.payment.number}
                               </Link>
                             </>
                           )}
                         </p>
-                        <p className="mt-0.5 text-[12.5px] leading-[18px] text-ink-3 [overflow-wrap:anywhere]">{l.sub}</p>
+                        <div className="mt-0.5 flex items-baseline gap-2 min-[400px]:col-start-2 min-[400px]:row-span-3 min-[400px]:row-start-1 min-[400px]:mt-0 min-[400px]:block min-[400px]:text-right">
+                          <div className={l.tone === "kept" ? "t-amount text-[14px] text-ink" : "t-amount text-[14px] text-ink-3 line-through decoration-ink-3/50"}>{l.amount}</div>
+                          <div className="text-[12px] text-ink-3 min-[400px]:mt-0.5 min-[400px]:whitespace-nowrap">{relative(l.at)}</div>
+                        </div>
+                        <p className="mt-0.5 text-[12.5px] leading-[18px] text-ink-3 [overflow-wrap:anywhere] min-[400px]:col-start-1">{l.sub}</p>
                         {l.hash &&
                           (tx ? (
-                            <a href={tx} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-0.5 font-mono text-[11.5px] text-blue hover:underline">
+                            <a href={tx} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-0.5 justify-self-start whitespace-nowrap font-mono text-[11.5px] text-blue hover:underline min-[400px]:col-start-1">
                               {shortHash(l.hash)}
                               <ArrowUpRight className="size-3" />
                             </a>
                           ) : (
-                            <span className="mt-1 block font-mono text-[11.5px] text-ink-3" title={l.hash}>
+                            <span className="mt-1 block whitespace-nowrap font-mono text-[11.5px] text-ink-3 min-[400px]:col-start-1" title={l.hash}>
                               {shortHash(l.hash)}
                             </span>
                           ))}
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div className={l.tone === "kept" ? "t-amount text-[14px] text-ink" : "t-amount text-[14px] text-ink-3 line-through decoration-ink-3/50"}>{l.amount}</div>
-                        <div className="mt-0.5 text-[12px] text-ink-3">{relative(l.at)}</div>
                       </div>
                     </li>
                   );

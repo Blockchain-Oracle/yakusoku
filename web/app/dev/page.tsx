@@ -261,7 +261,7 @@ export default function Gallery() {
           <PromiseRow
             text="At most ₳ 5,000 every 30 days."
             slots={slots((i) => (i === 60 ? "error" : i % 7 === 3 ? "success" : "empty"))}
-            note={{ tone: "refused", text: "Held: an attempt over the cap was refused." }}
+            note={{ tone: "refused", text: "Held: an attempt over the limit was refused." }}
             verifyHref="#"
             compact
           />

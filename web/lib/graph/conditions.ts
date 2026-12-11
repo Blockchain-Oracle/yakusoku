@@ -17,7 +17,7 @@ const C = {
   paused: ["Paused by an overseer. Payments are stopped", "place:/{account}/people#overseers", "Ask an overseer to resume"],
   ended: ["This account ended on {end_date}. Anyone can return what is left", null, null],
   "payee-not-listed": ["{address} isn't a payee of this account", "modal:change?kind=payee-add", "Propose adding a payee"],
-  "over-month-cap": ["Only {left} left this period. It resets on {reset_date}", "field:amount=max", "Pay {left}"],
+  "over-month-cap": ["Only {left} of the limit is left this period. It resets on {reset_date}", "field:amount=max", "Pay {left}"],
   "over-payee-total": ["{payee} has {left} left of their {total} total", "field:amount=max", "Pay {left}"],
   "over-balance": ["The account holds {balance}; this needs about {needed} with the fee", "modal:deposit", "Add money"],
   "asset-not-allowed": ["This account holds only {assets}", null, null],

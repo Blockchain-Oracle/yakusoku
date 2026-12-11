@@ -325,8 +325,8 @@ function StartStep({ draft, network, lead, set }: { draft: Draft; network: Netwo
     {
       key: "team",
       title: "Team payroll",
-      line: "Pays a fixed list of people, under a cap every 30 days, with an outside overseer.",
-      points: ["2 of 3 signers", "A cap every 30 days", "Payees with totals", "Changes wait a notice"],
+      line: "Pays a fixed list of people, under a limit every 30 days, with an outside overseer.",
+      points: ["2 of 3 signers", "A limit every 30 days", "Payees with totals", "Changes wait a notice"],
       glyph: "pay",
     },
     { key: "blank", title: "Blank", line: "You alone to start. Add signers, payees and limits yourself.", points: ["Any threshold", "No caps until you set them"], glyph: "proof" },
@@ -751,7 +751,7 @@ function LimitsStep({ draft, update, p, network, adaUsd }: StepProps & { network
                   mono
                   prefix={ticker}
                   inputMode="decimal"
-                  placeholder="no cap"
+                  placeholder="no limit"
                   onChange={(v) => set(i, { cap: v })}
                   error={p(`limits.${i}.cap`)}
                   hint={l.unit === "lovelace" ? approxUsd(l.cap, adaUsd) : undefined}

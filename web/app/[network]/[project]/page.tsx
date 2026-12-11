@@ -208,7 +208,7 @@ function NeedsYouBox({
           </div>
           {(n.reason || n.caps.length > 0) && (
             <p className="mt-1 text-[13px] leading-[19px] text-ink-2">
-              {[n.reason, ...n.caps.map((c) => `${moneyShort(c.unit, c.leftAfter).text} of the cap left after this.`)].filter(Boolean).join(" · ")}
+              {[n.reason, ...n.caps.map((c) => `${moneyShort(c.unit, c.leftAfter).text} of the limit left after this.`)].filter(Boolean).join(" · ")}
             </p>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">

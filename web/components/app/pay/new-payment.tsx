@@ -21,13 +21,21 @@ import { isRefusal } from "@/lib/wallet/cip30";
 import { Identicon, Label } from "@/components/yk/bits";
 import { Btn, Problem, TextField } from "../form";
 import { useWallet } from "../wallet";
-import { refusalTitle } from "@/lib/rules";
+import { KEEP_LOVELACE, refusalTitle } from "@/lib/rules";
 import type { Fix } from "@/lib/graph/conditions";
 import { RefusalBox, RetryNote } from "../refusal";
 import { ReadBack } from "./read-back";
 import { useOrigin } from "@/lib/use-origin";
 
 type Row = { on: boolean; unit: string; amount: string };
+
+/** An amount as typed, with its thousands grouped ("7000.5" → "7,000.5"); anything unreadable stays as typed. */
+const grouped = (text: string) => {
+  const s = text.replace(/[,\s_]/g, "");
+  if (!/^\d+(\.\d*)?$/.test(s)) return text;
+  const [w, f] = s.split(".");
+  return BigInt(w!).toLocaleString("en") + (f !== undefined ? `.${f}` : "");
+};
 type After = { unit: string; left: string; cap: string | null; spent: string };
 type Check = { state: "idle" } | { state: "checking" } | { state: "ok"; fee: string; after: After[] } | { state: "refused"; refusal: Refusal } | { state: "error"; message: string };
 type Phase = { p: "form" } | { p: "building" } | { p: "review"; pay: PaymentView } | { p: "signing"; pay: PaymentView } | { p: "done"; pay: PaymentView };
@@ -75,6 +83,11 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
   const [reason, setReason] = useState("");
   const [link, setLink] = useState("");
   const [check, setCheck] = useState<Check>({ state: "idle" });
+  // The network fee counts against the limit, so Max leaves room for it: the last check's figure, else a cautious guess.
+  const [fee, setFee] = useState(900_000n);
+  useEffect(() => {
+    if (check.state === "ok") setFee(BigInt(check.fee));
+  }, [check]);
   const [phase, setPhase] = useState<Phase>({ p: "form" });
   const [problem, setProblem] = useState<{ title: string; message: string; fix: string | null; refusal?: Refusal } | null>(null);
 
@@ -82,7 +95,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
   const applyFix = (fix: Fix, r: Refusal) => {
     if (fix.target === "amount=max" && r.setAmount) {
       const payee = view.payees.find((p) => p.address === r.setAmount!.address);
-      if (payee) setRows((x) => ({ ...x, [payee.key]: { ...x[payee.key]!, unit: r.setAmount!.unit, amount: money(r.setAmount!.unit, r.setAmount!.amount).value.replace(/,/g, "") } }));
+      if (payee) setRows((x) => ({ ...x, [payee.key]: { ...x[payee.key]!, unit: r.setAmount!.unit, amount: money(r.setAmount!.unit, r.setAmount!.amount).value } }));
     } else if (fix.target === "signers=overseers") setOverseers(view.overseers.map((o) => o.key));
     setProblem(null);
   };
@@ -209,13 +222,21 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                   const bal = BigInt(view.balances.find((b) => b.unit === r.unit)?.quantity ?? "0");
                   const capLeft = lim?.cap ? BigInt(lim.cap) - BigInt(lim.spent) : null;
                   const theirLeft = total ? BigInt(total.total) - BigInt(total.paid) : null;
-                  const keep = r.unit === "lovelace" ? 5_000_000n : 0n;
-                  const max = [theirLeft, capLeft, bal - keep].filter((x): x is bigint => x !== null).reduce((a, b) => (b < a ? b : a));
+                  const keep = r.unit === "lovelace" ? KEEP_LOVELACE : 0n;
+                  const feePart = r.unit === "lovelace" ? fee : 0n;
+                  // Max is the most every rule allows: the lowest of the limit (less the fee it counts), their total and the balance (less what stays).
+                  const bounds = [
+                    capLeft !== null && { q: capLeft - feePart, why: feePart ? "what's left of the limit, less the network fee it counts" : "what's left of the limit" },
+                    theirLeft !== null && { q: theirLeft, why: `what's left of ${p.label}'s total` },
+                    { q: bal - keep, why: keep ? `what ${view.name} holds, less the ${moneyShort(r.unit, keep).text} it keeps as its deposit` : `what ${view.name} holds` },
+                  ].filter((x): x is { q: bigint; why: string } => !!x);
+                  const most = bounds.reduce((a, b) => (b.q < a.q ? b : a));
+                  const max = most.q;
                   const t = tokenOf(r.unit);
                   const presets: { label: string; q: bigint }[] = [];
-                  if (theirLeft !== null && theirLeft > 0n) presets.push({ label: "What's left for them", q: theirLeft });
+                  // What's left of their total, only while it can be paid now (else Max says the most).
+                  if (theirLeft !== null && theirLeft > 0n && theirLeft < max) presets.push({ label: "What's left for them", q: theirLeft });
                   if (max > 0n) presets.push({ label: "Max", q: max });
-                  const keeps = keep > 0n && max === bal - keep;
                   return (
                     <li key={p.key} className={cn("rounded-[14px] border p-3.5 transition-colors", r.on ? "border-hairline bg-raised" : "border-transparent bg-raised/60 hover:bg-raised")}>
                       <label className="flex cursor-pointer items-center gap-3">
@@ -249,6 +270,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                               label={`Amount to ${p.label}`}
                               value={r.amount}
                               onChange={(v) => set({ amount: v })}
+                              onBlur={() => set({ amount: grouped(r.amount) })}
                               mono
                               prefix={t.ticker}
                               inputMode="decimal"
@@ -266,8 +288,8 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                               {presets.map((x) => (
                                 <button
                                   key={x.label}
-                                  onClick={() => set({ amount: money(r.unit, x.q).value.replace(/,/g, "") })}
-                                  title={`${money(r.unit, x.q).text}${x.label === "Max" && keeps ? `; ${moneyShort(r.unit, keep).text} stays as the account's deposit` : ""}`}
+                                  onClick={() => set({ amount: money(r.unit, x.q).value })}
+                                  title={money(r.unit, x.q).text}
                                   className="rounded-md border border-hairline px-2 py-1 text-[12px] text-ink-2 hover:bg-sunken hover:text-ink"
                                 >
                                   {x.label} · <span className="font-mono">{moneyShort(r.unit, x.q).text}</span>
@@ -275,6 +297,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                               ))}
                             </div>
                           )}
+                          {max > 0n && <p className="text-pretty text-[12px] leading-[17px] text-ink-3">Max is {most.why}.</p>}
                         </div>
                       )}
                     </li>

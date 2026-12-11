@@ -215,7 +215,10 @@ export function Problem({
       <div className="flex items-start gap-2.5">
         <span className={cn("mt-[6px] size-2 shrink-0 rounded-[2px]", tone === "refused" ? "bg-refused" : "bg-waiting")} />
         <div className="min-w-0 flex-1">
-          <div className={cn("text-pretty text-[14px] leading-5", tone === "refused" ? "text-refused-text" : "text-waiting-text")}>{title}</div>
+          {/* A title may say how long ago something closed: the browser's minute can differ from the server's. */}
+          <div suppressHydrationWarning className={cn("text-pretty text-[14px] leading-5", tone === "refused" ? "text-refused-text" : "text-waiting-text")}>
+            {title}
+          </div>
           {children && <div className="mt-1 text-[13.5px] leading-5 text-ink-2">{children}</div>}
           {fix && <div className="mt-3">{fix}</div>}
         </div>

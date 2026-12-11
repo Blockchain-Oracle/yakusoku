@@ -96,9 +96,12 @@ export function headline(v: AccountView): { sentence: string; consequence: strin
   };
 }
 
+/** What a payment of the account's most keeps back in ada, as its deposit: the sheet's Max and a refusal's fix keep the same. */
+export const KEEP_LOVELACE = 5_000_000n;
+
 const TITLES: Record<string, string> = {
   "not enough": "Not enough in the account",
-  "over the period's cap": "Over this period's cap",
+  "over the period's cap": "Over this period's limit",
   "not a payee": "Not one of the payees",
   "needs a higher approval tier": "The overseers must sign this too",
   "over a payee's total": "Over what they can be paid in all",
@@ -111,5 +114,5 @@ const TITLES: Record<string, string> = {
   closed: "The account is closed",
 };
 
-/** A refusal's rule label as a heading a person reads ("Over this period's cap"). */
+/** A refusal's rule label as a heading a person reads ("Over this period's limit"). */
 export const refusalTitle = (label: string) => TITLES[label] ?? label.charAt(0).toUpperCase() + label.slice(1);

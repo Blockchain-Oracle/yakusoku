@@ -74,7 +74,9 @@ export function ReadBack({
     // A payslip: typeset on sheet paper, no radius, a ruled top edge (DESIGN, Place objects: Pay).
     <article className={cn("border border-hairline bg-sheet", className)} aria-label={`Payslip${p.number !== undefined ? ` for payment ${p.number}` : ""}`}>
       <header className="flex items-center justify-between gap-3 border-b-[3px] border-double border-ink/70 px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-3 sm:px-5">
-        <span className="min-w-0 truncate">Payslip · {view.name}</span>
+        <span className="min-w-0 truncate">
+          Payslip<span className="max-[399px]:hidden"> · {view.name}</span>
+        </span>
         {p.number !== undefined && <span className="shrink-0">Payment {p.number}</span>}
       </header>
       <div className="space-y-5 px-4 py-4 sm:px-5 sm:py-5">
@@ -101,7 +103,7 @@ export function ReadBack({
           </div>
         )}
 
-        <Section title={`${view.name}, before and after`}>
+        <Section title="Before and after">
           {units.map((u) => {
             const before = BigInt(view.balances.find((b) => b.unit === u)?.quantity ?? "0");
             const after = d?.after.get(u) ?? before - (out.get(u) ?? 0n);
@@ -161,8 +163,8 @@ export function ReadBack({
               );
             })}
           </ul>
-          {(!p.state || p.state === "collecting") && <p className="mt-2.5 text-[12px] leading-[17px] text-ink-3">
-            {left > 0 ? `Sign by ${moment(p.validUntil)} (${duration(left)} left). After that it can be rebuilt with the same payees.` : `The signing window closed ${moment(p.validUntil)}.`}
+          {(!p.state || p.state === "collecting") && <p suppressHydrationWarning className="mt-2.5 text-[12px] leading-[17px] text-ink-3">
+            {left > 0 ? `Sign by ${moment(p.validUntil)} (${duration(left)} left). After that it can be rebuilt with the same payees.` : `The signing window closed ${duration(-left)} ago (${moment(p.validUntil)}). Nothing was sent.`}
           </p>}
         </Section>
 
@@ -239,7 +241,7 @@ function Row({ label, before, after, note }: { label: string; before?: string; a
           )}
           <span className="whitespace-nowrap">{after}</span>
         </span>
-        {note && <span className="t-amount block text-[11.5px] text-ink-3 sm:ml-2 sm:inline">{note}</span>}
+        {note && <span className="t-amount block text-[11.5px] text-ink-3">{note}</span>}
       </span>
     </div>
   );

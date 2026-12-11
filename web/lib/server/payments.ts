@@ -15,6 +15,7 @@ import { getDb } from "../db";
 import { payments } from "../db/schema";
 import { decodeAddress, shortAddress } from "../address";
 import { day, duration, money, moneyShort } from "../format";
+import { KEEP_LOVELACE } from "../rules";
 import { condition, LABEL_CONDITION, type Condition } from "../graph/conditions";
 import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
@@ -34,6 +35,10 @@ export type Refusal = {
   condition?: Condition;
   /** For "Pay {left}": which payout to set, and to what (base units). */
   setAmount?: { address: string | null; unit: string; amount: string };
+  /** Why the fix's amount is what it is: the rule that set it. */
+  fixNote?: string;
+  /** Every other rule the typed amount breaks, the biggest overshoot first. */
+  also?: string[];
 };
 export type CheckResult = { ok: true; after: { unit: string; left: string; cap: string | null; spent: string }[]; fee: string } | { ok: false; refusal: Refusal };
 
@@ -175,7 +180,7 @@ async function feeEstimate(network: Network, slug: string): Promise<bigint> {
   return last && last.fee > 0 ? ((BigInt(last.fee) + 9_999n) / 10_000n) * 10_000n : EST_FEE;
 }
 
-async function preflight(loaded: Loaded, view: AccountView, payouts: PayoutInput[], signers: string[], from: number, est = EST_FEE): Promise<CheckResult> {
+async function preflight(loaded: Loaded, view: AccountView, payouts: PayoutInput[], signers: string[], from: number, est = EST_FEE, inner = false): Promise<CheckResult> {
   const { nextState, Refused, credentialOfAddress } = await offchain();
   const firstUnit = payouts[0]?.unit;
   try {
@@ -218,9 +223,72 @@ async function preflight(loaded: Loaded, view: AccountView, payouts: PayoutInput
     return { ok: true, after, fee: est.toString() };
   } catch (e) {
     const r = refusal(e, view, firstUnit, payouts, signers, est);
-    if (r) return { ok: false, refusal: r };
-    throw e;
+    if (!r) throw e;
+    if (!inner && payouts.length === 1 && AMOUNT_RULES.has(r.label)) await mostThatPasses(r, loaded, view, payouts[0]!, signers, from, est);
+    return { ok: false, refusal: r };
   }
+}
+
+/** The rules an amount alone can break. */
+const AMOUNT_RULES = new Set(["over the period's cap", "over a payee's total", "needs a higher approval tier", "not enough"]);
+
+/**
+ * A refused amount's fix is the most that clears every rule at once, never one that a second rule
+ * then refuses: each rule's bound for this payee (the limit less the fee it counts, a tier the
+ * chosen signers don't meet, what's left of their total, the balance less what stays), the lowest
+ * wins, and the check runs again on it before it is offered. The other rules the typed amount
+ * breaks are listed under the one the chain names.
+ */
+async function mostThatPasses(r: Refusal, loaded: Loaded, view: AccountView, p: PayoutInput, signers: string[], from: number, est: bigint) {
+  const u = p.unit;
+  const a = BigInt(p.amount);
+  const fee = u === "lovelace" ? est : 0n;
+  const m = (q: bigint) => moneyShort(u, q > 0n ? q : 0n).text;
+  const lim = view.limits.find((l) => l.unit === u);
+  const spent = lim ? BigInt(lim.spent) : 0n;
+  const signed = (keys: string[]) => new Set(signers.filter((k) => keys.includes(k))).size;
+  type Bound = { label: string; q: bigint; why: string; broken: string; over: bigint };
+  const bounds: Bound[] = [];
+  if (lim && lim.cap !== null) {
+    const cap = BigInt(lim.cap);
+    bounds.push({
+      label: "over the period's cap",
+      q: cap - spent - fee,
+      why: fee ? `what's left of the ${m(cap)} limit, less the ${m(fee)} network fee it counts` : `what's left of the ${m(cap)} limit`,
+      broken: `Over the ${m(cap)} limit: ${m(cap - spent)} is left this period`,
+      over: spent + a + fee - cap,
+    });
+    const rec = loaded.control.record;
+    for (const t of lim.tiers) {
+      const met = t.needs === "overseers" ? signed(rec.overseers) >= rec.overseerThreshold : signed(loaded.signers.members) >= Number(t.needs);
+      if (met) continue;
+      const who = t.needs === "overseers" ? view.overseers.map((o) => o.label).join(" or ") || "an overseer" : `${t.needs} signers`;
+      const line = BigInt(t.over);
+      bounds.push({ label: "needs a higher approval tier", q: line - spent - fee, why: `the most before ${who} must sign too`, broken: `Past ${m(line)} this period, so ${who} must sign too`, over: spent + a + fee - line });
+    }
+  }
+  const payee = view.payees.find((y) => y.address === p.address);
+  const total = payee?.totals.find((t) => t.unit === u);
+  if (payee && total) {
+    const left = BigInt(total.total) - BigInt(total.paid);
+    bounds.push({ label: "over a payee's total", q: left, why: `what's left of ${payee.label}'s ${m(BigInt(total.total))} total`, broken: `Over ${payee.label}'s ${m(left)} left of their ${m(BigInt(total.total))} total`, over: a - left });
+  }
+  const bal = BigInt(view.balances.find((b) => b.unit === u)?.quantity ?? "0");
+  const keep = u === "lovelace" ? KEEP_LOVELACE : 0n;
+  bounds.push({ label: "not enough", q: bal - keep, why: keep ? `what ${view.name} holds, less the ${m(keep)} it keeps as its deposit` : `what ${view.name} holds`, broken: `More than ${view.name} holds: ${m(bal)}`, over: a + fee - bal });
+
+  const also = bounds.filter((b) => b.over > 0n && b.label !== r.label).sort((x, y) => (y.over > x.over ? 1 : y.over < x.over ? -1 : 0));
+  if (also.length) r.also = also.map((b) => b.broken);
+
+  delete r.setAmount;
+  const best = bounds.reduce((x, y) => (y.q < x.q ? y : x));
+  if (best.q <= 0n || best.q >= a) return;
+  const again = await preflight(loaded, view, [{ ...p, amount: best.q.toString() }], signers, from, est, true);
+  if (!again.ok) return;
+  r.setAmount = { address: p.address, unit: u, amount: best.q.toString() };
+  r.fixNote = `The most every rule allows now: ${best.why}.`;
+  // A rule an amount fixes offers the amount; the others (add money, add an overseer) keep their own fix, with this as the other way out.
+  if (r.condition?.fix?.target === "amount=max") r.condition = { ...r.condition, fix: { ...r.condition.fix, copy: `Pay ${m(best.q)}` } };
 }
 
 export async function listPayments(network: Network, slug: string): Promise<PaymentRow[]> {
