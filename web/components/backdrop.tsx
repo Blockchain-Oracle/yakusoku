@@ -5,6 +5,21 @@ import { Dithering, DotGrid, GodRays, GrainGradient, MeshGradient } from "@paper
 import { shaderColours } from "@/lib/look/palette";
 import { useTuner } from "@/lib/look/theme";
 
+/**
+ * A page made of forms keeps the grain to a short band under the header, so labels and helper text sit
+ * on solid paper (DESIGN: body text never sits on the moving grain). Set while the page is mounted.
+ */
+export function useBackdropHeight(px: number | null) {
+  useEffect(() => {
+    if (px === null) return;
+    const root = document.documentElement;
+    root.style.setProperty("--backdrop-h", `${px}px`);
+    return () => {
+      root.style.removeProperty("--backdrop-h");
+    };
+  }, [px]);
+}
+
 /*
  * Background behind the page, from Paper's shader library (the shaders behind many Framer backgrounds).
  * "top": fills the top of the page and fades out under the content. "page": fixed behind everything.
@@ -116,7 +131,7 @@ export function Backdrop() {
       className="pointer-events-none left-0 right-0 top-0 z-0"
       style={{
         position: top ? "absolute" : "fixed",
-        height: top ? 760 : "100vh",
+        height: top ? "var(--backdrop-h, 760px)" : "100vh",
         opacity: t.strength / 100,
         maskImage: top ? "linear-gradient(to bottom, black 35%, transparent 100%)" : undefined,
         WebkitMaskImage: top ? "linear-gradient(to bottom, black 35%, transparent 100%)" : undefined,

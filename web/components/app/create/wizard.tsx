@@ -5,19 +5,20 @@
 // transactions signed one at a time, each after the one before is on chain. Closing the tab and
 // coming back carries on from the first step not on chain.
 
-import { ArrowLeft, Check, Copy, ExternalLink, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, Copy, ExternalLink, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { abandonOpeningAction, buildOpeningAction, openingAction, saveDraftAction, signOpeningStepAction, type OpeningView } from "@/lib/actions";
+import { abandonOpeningAction, buildOpeningAction, linkFreeAction, openingAction, saveDraftAction, signOpeningStepAction, type OpeningView } from "@/lib/actions";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { draftProblems, emptyDraft, hasProblems, PERIOD_WORD, slugify, STEPS, type Draft, type Period, type Step } from "@/lib/draft";
+import { blankDraft, draftProblems, emptyDraft, hasProblems, OPENING_ESTIMATE, PERIOD_WORD, slugify, STEPS, type Draft, type Period, type Step } from "@/lib/draft";
 import { day, duration, money, parseAmount, usd } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { TestFunds } from "@/components/app/test-funds";
 import { cn } from "@/lib/utils";
 import { isRefusal } from "@/lib/wallet/cip30";
-import { Identicon } from "@/components/yk/bits";
+import { Glyph, Identicon, Tick } from "@/components/yk/bits";
+import { useBackdropHeight } from "@/components/backdrop";
 import { Btn, Problem, Segmented, TextArea, TextField } from "../form";
 import { useWallet } from "../wallet";
 import { useOrigin } from "@/lib/use-origin";
@@ -33,17 +34,19 @@ const STEP_TITLE: Record<Step, string> = {
 };
 
 const OPENING_STEP: Record<string, { title: string; line: string }> = {
-  seeds: { title: "Prepare", line: "Four small outputs back to your wallet. They tie the account's scripts to this account alone." },
-  refs: { title: "Put the account's scripts on chain", line: "Stored once, so every later transaction stays small and cheap." },
-  control: { title: "Create the control record", line: "Mints the account's control token, the key every rule checks." },
+  seeds: { title: "Prepare", line: "Sets aside four small amounts in your wallet. They make this account's code its own." },
+  refs: { title: "Put the account's code on chain", line: "Stored once, so every later transaction stays small and cheap." },
+  control: { title: "Create the control record", line: "The key every rule checks." },
   records: { title: "Write who signs and the terms", line: "Both live on chain; a change to either waits the notice period." },
   store: { title: "Store the spending rules", line: "The checks every payment and deposit runs." },
-  wallet: { title: "Open the wallet", line: "With your opening deposit, every rule switched on." },
+  wallet: { title: "Open the account", line: "Your opening deposit goes in and every rule switches on." },
   abstain: { title: "Set the vote", line: "The account's stake abstains, as a treasury-funded account must." },
 };
 
+const COUNT_WORD: Record<number, string> = { 6: "Six", 7: "Seven" };
+
 const NOTICE: { value: number; label: string; devOnly?: boolean }[] = [
-  { value: 10 / 1440, label: "10 minutes", devOnly: false },
+  { value: 10 / 1440, label: "10 min", devOnly: false },
   { value: 1, label: "1 day" },
   { value: 2, label: "2 days" },
   { value: 7, label: "7 days" },
@@ -55,6 +58,29 @@ type Props = {
   lead: { address: string; label: string };
   initial: OpeningView | null;
   adaUsd: number | null;
+};
+
+/** "≈ $2,100" for an amount of ada being typed, or nothing when there's no price or no number yet. */
+const approxUsd = (whole: string, adaUsd: number | null) => {
+  const q = parseAmount(whole, 6);
+  return q !== null && q > 0n ? (usd("lovelace", q, adaUsd) ?? undefined) : undefined;
+};
+
+/** An address's identicon once it's a real address; an empty frame until then. */
+function AddressMark({ address, you }: { address: string; you?: boolean }) {
+  return decodeAddress(address) ? (
+    <Identicon seed={address} size={22} you={you} />
+  ) : (
+    <span className="block size-[22px] rounded-[5px] border border-dashed border-ink-faint" aria-hidden />
+  );
+}
+
+/** The name the draft gives an address (a signer, overseer or payee), matched by its wallet key. */
+const whoIs = (d: Draft, address: string): string | null => {
+  const key = decodeAddress(address)?.paymentHash;
+  if (!key) return null;
+  const hit = [...d.signers, ...d.overseers, ...d.payees].find((x) => x.label && decodeAddress(x.address)?.paymentHash === key);
+  return hit?.label ?? null;
 };
 
 /** Where a resumed draft opens: its first step with something to fix, else the review. */
@@ -93,10 +119,26 @@ export function CreateWizard({ network, lead, initial, adaUsd }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked, initial?.id]);
 
-  const problems = useMemo(() => draftProblems(draft, network, step === "review" ? undefined : step), [draft, network, step]);
-  const all = useMemo(() => draftProblems(draft, network), [draft, network]);
+  // The link is checked against the network's accounts as it's typed.
+  const [takenSlug, setTakenSlug] = useState<string | null>(null);
+  useEffect(() => {
+    const slug = draft.slug;
+    if (!slug || slug.length < 3) return;
+    const t = setTimeout(async () => {
+      const r = await linkFreeAction(network, slug, id);
+      if (r.ok) setTakenSlug((was) => (r.value ? (was === slug ? null : was) : slug));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [draft.slug, network, id]);
+  const withTaken = useCallback(
+    (x: Record<string, string | undefined>, s?: Step) =>
+      takenSlug && takenSlug === draft.slug && (!s || s === "name") && !x.slug ? { ...x, slug: `"${takenSlug}" is taken on ${NETWORK[network].label}. Pick another link.` } : x,
+    [takenSlug, draft.slug, network],
+  );
+  const problems = useMemo(() => withTaken(draftProblems(draft, network, step === "review" ? undefined : step), step === "review" ? undefined : step), [draft, network, step, withTaken]);
+  const all = useMemo(() => withTaken(draftProblems(draft, network)), [draft, network, withTaken]);
   const show = shown.has(step) || step === "review";
-  const p = (k: string) => (show ? (problems[k] ?? null) : null);
+  const p = (k: string) => (show || (k === "slug" && takenSlug === draft.slug) ? (problems[k] ?? null) : null);
 
   const update = useCallback((f: (d: Draft) => Draft) => {
     dirty.current = true;
@@ -129,10 +171,18 @@ export function CreateWizard({ network, lead, initial, adaUsd }: Props) {
   const next = () => {
     if (hasProblems(problems)) {
       setShown((x) => new Set(x).add(step));
+      requestAnimationFrame(() => {
+        const first = document.querySelector<HTMLElement>('section [aria-invalid="true"], section [data-problem]');
+        first?.scrollIntoView({ block: "center", behavior: "smooth" });
+        first?.focus?.({ preventScroll: true });
+      });
       return;
     }
     go(STEPS[index + 1]!);
   };
+
+  // The form sits on solid paper: the grain keeps to a band under the header while drafting.
+  useBackdropHeight(opening && opening.state !== "draft" ? null : 150);
 
   if (opening && opening.state !== "draft") {
     return <Opening network={network} opening={opening} setOpening={setOpening} adaUsd={adaUsd} onEdit={() => setOpening(null)} />;
@@ -144,7 +194,7 @@ export function CreateWizard({ network, lead, initial, adaUsd }: Props) {
         <Link href={`/${network}/home`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
           <ArrowLeft className="size-3.5" /> Home
         </Link>
-        <span className="text-[12.5px] text-ink-3" aria-live="polite">
+        <span className="text-[12.5px] text-ink-2" aria-live="polite">
           {saved === "saving" ? "Saving…" : saved === "saved" ? "Draft saved" : saved === "error" ? "Couldn't save. Still trying." : ""}
         </span>
       </div>
@@ -188,10 +238,10 @@ export function CreateWizard({ network, lead, initial, adaUsd }: Props) {
 
         <section aria-labelledby="step-title" className="min-w-0">
           {step === "start" && <StartStep draft={draft} network={network} lead={lead} set={(d) => update(() => d)} />}
-          {step === "name" && <NameStep draft={draft} update={update} p={p} />}
+          {step === "name" && <NameStep draft={draft} update={update} p={p} network={network} />}
           {step === "people" && <PeopleStep draft={draft} update={update} p={p} lead={lead} />}
-          {step === "payees" && <PayeesStep draft={draft} update={update} p={p} network={network} />}
-          {step === "limits" && <LimitsStep draft={draft} update={update} p={p} network={network} />}
+          {step === "payees" && <PayeesStep draft={draft} update={update} p={p} network={network} adaUsd={adaUsd} />}
+          {step === "limits" && <LimitsStep draft={draft} update={update} p={p} network={network} adaUsd={adaUsd} />}
           {step === "rest" && <RestStep draft={draft} update={update} p={p} network={network} adaUsd={adaUsd} />}
           {step === "review" && (
             <ReviewStep
@@ -207,16 +257,20 @@ export function CreateWizard({ network, lead, initial, adaUsd }: Props) {
           )}
 
           {step !== "review" && (
-            <div className="mt-10 flex items-center justify-between gap-3 border-t border-hairline pt-5">
+            <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-5">
               {index > 0 ? (
-                <Btn variant="ghost" onClick={() => go(STEPS[index - 1]!)}>
+                <Btn variant="quiet" onClick={() => go(STEPS[index - 1]!)}>
                   Back
                 </Btn>
               ) : (
                 <span />
               )}
-              <div className="flex items-center gap-3">
-                {shown.has(step) && hasProblems(problems) && <span className="hidden text-[13px] text-refused-text sm:inline">Fix what's marked to go on.</span>}
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+                {shown.has(step) && hasProblems(problems) && (
+                  <span className="text-[13px] text-refused-text" role="status">
+                    Fix what&apos;s marked to go on.
+                  </span>
+                )}
                 <Btn onClick={next}>{index === STEPS.length - 2 ? "Review" : "Continue"}</Btn>
               </div>
             </div>
@@ -241,28 +295,19 @@ function StepHead({ title, line }: { title: string; line: string }) {
 
 function StartStep({ draft, network, lead, set }: { draft: Draft; network: Network; lead: Props["lead"]; set: (d: Draft) => void }) {
   const choose = (template: Draft["template"]) => {
-    const base = emptyDraft(network, lead);
-    const keep = { name: draft.name, slug: draft.slug, purpose: draft.purpose, signers: draft.signers.length ? draft.signers : base.signers };
-    if (template === "team") {
-      set({
-        ...base,
-        ...keep,
-        template,
-        limits: [
-          { unit: "lovelace", period: "month", cap: "5000", overseersOver: "" },
-          ...(NETWORK[network].stable ? [{ unit: NETWORK[network].stable!.unit, period: "month" as Period, cap: "2000", overseersOver: "" }] : []),
-        ],
-      });
-    } else set({ ...base, ...keep, template, limits: [], threshold: 1, payees: [] });
+    if (template === draft.template) return;
+    const base = template === "team" ? emptyDraft(network, lead) : blankDraft(network, lead);
+    set({ ...base, name: draft.name, slug: draft.slug, purpose: draft.purpose, endDate: draft.endDate });
   };
-  const cards: { key: Draft["template"]; title: string; line: string; points: string[] }[] = [
+  const cards: { key: Draft["template"]; title: string; line: string; points: string[]; glyph: "pay" | "proof" }[] = [
     {
       key: "team",
       title: "Team payroll",
-      line: "Pays a fixed list of people, under limits each month, with an outside overseer.",
+      line: "Pays a fixed list of people, under a cap every 30 days, with an outside overseer.",
       points: ["2 of 3 signers", "A cap every 30 days", "Payees with totals", "Changes wait a notice"],
+      glyph: "pay",
     },
-    { key: "blank", title: "Blank", line: "Signers and nothing else. Add payees and limits yourself.", points: ["Any threshold", "No caps until you set them"] },
+    { key: "blank", title: "Blank", line: "You alone to start. Add signers, payees and limits yourself.", points: ["Any threshold", "No caps until you set them"], glyph: "proof" },
   ];
   return (
     <>
@@ -280,9 +325,12 @@ function StartStep({ draft, network, lead, set }: { draft: Draft; network: Netwo
               draft.template === c.key ? "border-blue bg-sheet shadow-[var(--shadow-float)]" : "border-hairline bg-raised hover:bg-sheet",
             )}
           >
-            <span className="flex items-center justify-between">
-              <span className="text-[17px] tracking-[-0.015em] text-ink">{c.title}</span>
-              <span className={cn("grid size-4 place-items-center rounded-full border", draft.template === c.key ? "border-blue bg-blue" : "border-hairline")}>
+            <span className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2.5">
+                <Glyph place={c.glyph} size={18} mono />
+                <span className="text-[17px] tracking-[-0.015em] text-ink">{c.title}</span>
+              </span>
+              <span className={cn("grid size-4 shrink-0 place-items-center rounded-full border", draft.template === c.key ? "border-blue bg-blue" : "border-ink-3")}>
                 {draft.template === c.key && <span className="size-1.5 rounded-full bg-white" />}
               </span>
             </span>
@@ -308,7 +356,9 @@ function StartStep({ draft, network, lead, set }: { draft: Draft; network: Netwo
 
 type StepProps = { draft: Draft; update: (f: (d: Draft) => Draft) => void; p: (k: string) => string | null };
 
-function NameStep({ draft, update, p }: StepProps) {
+function NameStep({ draft, update, p, network }: StepProps & { network: Network }) {
+  const origin = useOrigin();
+  const host = origin.replace(/^https?:\/\//, "");
   const [slugTouched, setSlugTouched] = useState(draft.slug !== slugify(draft.name));
   const end = draft.endDate ? Date.parse(`${draft.endDate}T00:00:00Z`) : null;
   const preset = (months: number | null) =>
@@ -342,7 +392,15 @@ function NameStep({ draft, update, p }: StepProps) {
             update((d) => ({ ...d, slug: v.toLowerCase().replace(/[^a-z0-9-]/g, "") }));
           }}
           error={p("slug")}
-          hint="Lowercase letters, digits and dashes. It can't change after the account opens."
+          hint={
+            <>
+              People open it at{" "}
+              <span className="break-all font-mono text-[12px] text-ink-2">
+                {host}/{network}/{draft.slug || "your-link"}
+              </span>
+              . Lowercase letters, digits and dashes; it can&apos;t change once the account opens.
+            </>
+          }
         />
         <TextArea
           label="What it's for (one sentence, public)"
@@ -416,7 +474,12 @@ function PersonRows({
       const nextList = d[kind].filter((_, j) => j !== i);
       return kind === "signers"
         ? { ...d, signers: nextList, threshold: Math.min(d.threshold, Math.max(1, nextList.length)) }
-        : { ...d, overseers: nextList, overseerThreshold: Math.min(d.overseerThreshold, Math.max(1, nextList.length)) };
+        : {
+            ...d,
+            overseers: nextList,
+            overseerThreshold: Math.min(d.overseerThreshold, Math.max(1, nextList.length)),
+            limits: nextList.length ? d.limits : d.limits.map((l) => ({ ...l, overseersOver: "" })),
+          };
     });
   return (
     <ul className="space-y-3">
@@ -425,8 +488,8 @@ function PersonRows({
         return (
           <li key={i} className="rounded-[14px] bg-raised p-4">
             <div className="flex items-start gap-3">
-              <span className="mt-8 hidden sm:block">
-                <Identicon seed={s.address || String(i)} size={22} you={!!mine} />
+              <span className="mt-[30px] shrink-0">
+                <AddressMark address={s.address} you={!!mine} />
               </span>
               <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
                 <TextField label={mine ? "Name (you)" : "Name"} value={s.label} maxLength={40} onChange={(v) => set(i, { label: v })} error={p(`${kind}.${i}.label`)} />
@@ -447,7 +510,7 @@ function PeopleStep({ draft, update, p, lead }: StepProps & { lead: Props["lead"
   const n = draft.signers.length;
   return (
     <>
-      <StepHead title="Who signs." line="Every payment needs this many of them. Add each by their wallet address." />
+      <StepHead title="Who signs." line="Add each signer by their wallet address, then choose how many sign each payment." />
       <PersonRows list={draft.signers} kind="signers" update={update} p={p} you={lead.address} />
       {p("signers") && <p className="mt-2 text-[12.5px] text-refused-text">{p("signers")}</p>}
       <Btn variant="quiet" className="mt-3" onClick={() => update((d) => ({ ...d, signers: [...d.signers, { address: "", label: "" }] }))}>
@@ -472,8 +535,7 @@ function PeopleStep({ draft, update, p, lead }: StepProps & { lead: Props["lead"
           Overseers <span className="text-ink-3">optional</span>
         </h2>
         <p className="mt-1 max-w-[36em] text-[13.5px] leading-5 text-ink-2">
-          Someone outside the team, such as an auditor or a community steward. They co-sign payments above a limit you set, approve changes, and can pause the account. They
-          can't pay anyone on their own.
+          Someone outside the team, like an auditor. They co-sign large payments, approve changes and can pause the account, but can&apos;t pay anyone.
         </p>
         <div className="mt-4">
           <PersonRows list={draft.overseers} kind="overseers" update={update} p={p} />
@@ -499,7 +561,7 @@ function PeopleStep({ draft, update, p, lead }: StepProps & { lead: Props["lead"
 
 // ---- 4 payees -------------------------------------------------------------------------------------
 
-function PayeesStep({ draft, update, p, network }: StepProps & { network: Network }) {
+function PayeesStep({ draft, update, p, network, adaUsd }: StepProps & { network: Network; adaUsd: number | null }) {
   const [paste, setPaste] = useState<string | null>(null);
   const signerKeys = new Set(draft.signers.map((s) => decodeAddress(s.address)?.paymentHash).filter(Boolean));
   const set = (i: number, patch: Partial<Draft["payees"][number]>) => update((d) => ({ ...d, payees: d.payees.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
@@ -527,10 +589,23 @@ function PayeesStep({ draft, update, p, network }: StepProps & { network: Networ
           return (
             <li key={i} className="rounded-[14px] bg-raised p-4">
               <div className="flex items-start gap-3">
-                <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[160px_minmax(0,1fr)_130px]">
+                <span className="mt-[30px] shrink-0">
+                  <AddressMark address={s.address} />
+                </span>
+                <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[150px_minmax(0,1fr)_130px]">
                   <TextField label="Name" value={s.label} maxLength={40} onChange={(v) => set(i, { label: v })} error={p(`payees.${i}.label`)} />
                   <TextField label="Address" value={s.address} mono placeholder="addr_test1…" onChange={(v) => set(i, { address: v.trim() })} error={p(`payees.${i}.address`)} />
-                  <TextField label="Total, all time" value={s.total} mono prefix="₳" inputMode="decimal" placeholder="no limit" onChange={(v) => set(i, { total: v })} error={p(`payees.${i}.total`)} />
+                  <TextField
+                    label="Total, all time"
+                    value={s.total}
+                    mono
+                    prefix="₳"
+                    inputMode="decimal"
+                    placeholder="no limit"
+                    onChange={(v) => set(i, { total: v })}
+                    error={p(`payees.${i}.total`)}
+                    hint={approxUsd(s.total, adaUsd)}
+                  />
                 </div>
                 <button
                   onClick={() => update((d) => ({ ...d, payees: d.payees.filter((_, j) => j !== i) }))}
@@ -550,7 +625,7 @@ function PayeesStep({ draft, update, p, network }: StepProps & { network: Networ
         <Btn variant="quiet" onClick={() => update((d) => ({ ...d, payees: [...d.payees, { address: "", label: "", total: "" }] }))}>
           <Plus className="size-4" /> Add a payee
         </Btn>
-        <Btn variant="ghost" onClick={() => setPaste(paste === null ? "" : null)}>
+        <Btn variant="quiet" onClick={() => setPaste(paste === null ? "" : null)}>
           Paste a list
         </Btn>
       </div>
@@ -576,7 +651,7 @@ function PayeesStep({ draft, update, p, network }: StepProps & { network: Networ
 
 // ---- 5 limits -------------------------------------------------------------------------------------
 
-function LimitsStep({ draft, update, p, network }: StepProps & { network: Network }) {
+function LimitsStep({ draft, update, p, network, adaUsd }: StepProps & { network: Network; adaUsd: number | null }) {
   const stable = NETWORK[network].stable;
   const units = ["lovelace", ...(stable && draft.stable ? [stable.unit] : [])];
   const set = (i: number, patch: Partial<Draft["limits"][number]>) => update((d) => ({ ...d, limits: d.limits.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
@@ -587,16 +662,29 @@ function LimitsStep({ draft, update, p, network }: StepProps & { network: Networ
       <ul className="space-y-3">
         {draft.limits.map((l, i) => {
           const ticker = money(l.unit, 0).unit;
+          const name = l.unit === "lovelace" ? "ada" : (NETWORK[network].stable?.ticker ?? ticker);
           return (
             <li key={i} className="rounded-[14px] bg-raised p-4">
               <div className="flex items-center justify-between gap-3">
-                <span className="font-mono text-[13px] text-ink">{ticker}</span>
-                <button onClick={() => update((d) => ({ ...d, limits: d.limits.filter((_, j) => j !== i) }))} className="grid size-8 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink" aria-label={`Remove the ${ticker} limit`}>
-                  <X className="size-4" />
-                </button>
+                <span className="text-[14px] text-ink">
+                  Limit on {name} {l.unit === "lovelace" && <span className="text-ink-3">(₳)</span>}
+                </span>
+                <Btn variant="ghost" onClick={() => update((d) => ({ ...d, limits: d.limits.filter((_, j) => j !== i) }))} aria-label={`Remove the limit on ${name}`}>
+                  Remove
+                </Btn>
               </div>
               <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <TextField label="At most" value={l.cap} mono prefix={ticker} inputMode="decimal" placeholder="no cap" onChange={(v) => set(i, { cap: v })} error={p(`limits.${i}.cap`)} />
+                <TextField
+                  label="At most"
+                  value={l.cap}
+                  mono
+                  prefix={ticker}
+                  inputMode="decimal"
+                  placeholder="no cap"
+                  onChange={(v) => set(i, { cap: v })}
+                  error={p(`limits.${i}.cap`)}
+                  hint={l.unit === "lovelace" ? approxUsd(l.cap, adaUsd) : undefined}
+                />
                 <div>
                   <div className="mb-1.5 text-[13px] text-ink-2">Every</div>
                   <Segmented
@@ -629,7 +717,7 @@ function LimitsStep({ draft, update, p, network }: StepProps & { network: Networ
         <div className="mt-3 flex flex-wrap gap-2">
           {free.map((u) => (
             <Btn key={u} variant="quiet" onClick={() => update((d) => ({ ...d, limits: [...d.limits, { unit: u, period: "month", cap: "", overseersOver: "" }] }))}>
-              <Plus className="size-4" /> Limit {money(u, 0).unit}
+              <Plus className="size-4" /> Add a limit on {u === "lovelace" ? "ada" : (NETWORK[network].stable?.ticker ?? money(u, 0).unit)}
             </Btn>
           ))}
         </div>
@@ -660,6 +748,7 @@ function LimitsStep({ draft, update, p, network }: StepProps & { network: Networ
 function RestStep({ draft, update, p, network, adaUsd }: StepProps & { network: Network; adaUsd: number | null }) {
   const stable = NETWORK[network].stable;
   const opening = parseAmount(draft.openingAda, 6);
+  const owner = whoIs(draft, draft.returnAddress);
   return (
     <>
       <StepHead title="Where the rest goes." line="And what the account takes in." />
@@ -670,8 +759,25 @@ function RestStep({ draft, update, p, network, adaUsd }: StepProps & { network: 
           mono
           onChange={(v) => update((d) => ({ ...d, returnAddress: v.trim() }))}
           error={p("returnAddress")}
-          hint="When the account closes, or after its end date, everything left goes here and nowhere else."
+          hint={
+            <>
+              {owner && (
+                <span className="mb-1 flex items-center gap-1.5 text-ink-2">
+                  <Identicon seed={draft.returnAddress} size={14} /> {owner}&apos;s wallet.
+                </span>
+              )}
+              When the account closes, or after its end date, everything left goes here and nowhere else.
+            </>
+          }
         />
+        {!stable && (
+          <div className="rounded-[14px] bg-raised p-4">
+            <span className="block text-[14px] text-ink">Takes ada</span>
+            <span className="mt-0.5 block text-[13px] leading-5 text-ink-2">
+              {NETWORK[network].label} has no dollar token, so deposits of any token besides ada are refused. On Preprod and Mainnet an account can take a stable dollar too.
+            </span>
+          </div>
+        )}
         {stable && (
           <label className="flex cursor-pointer items-start gap-3 rounded-[14px] bg-raised p-4">
             <input
@@ -715,6 +821,8 @@ function RestStep({ draft, update, p, network, adaUsd }: StepProps & { network: 
 export function sentences(d: Draft): { text: string; step: Step }[] {
   const out: { text: string; step: Step }[] = [];
   const names = (l: { label: string }[]) => l.map((x) => x.label || "someone").join(", ").replace(/, ([^,]*)$/, " and $1");
+  const home = (a: string) => (whoIs(d, a) ? `${whoIs(d, a)} (${shortAddress(a)})` : shortAddress(a));
+  if (d.purpose.trim()) out.push({ text: `“${d.purpose.trim()}”`, step: "name" });
   if (d.payees.length) out.push({ text: `Pays only ${d.payees.length === 1 ? "one person" : `these ${d.payees.length} people`}: ${names(d.payees)}.`, step: "payees" });
   else out.push({ text: "Has no payees yet: nothing can leave until the signers add some, after the notice.", step: "payees" });
   for (const l of d.limits) {
@@ -733,11 +841,12 @@ export function sentences(d: Draft): { text: string; step: Step }[] {
       text: `${names(d.overseers)} ${d.overseers.length === 1 ? "oversees" : "oversee"}: co-${d.overseers.length === 1 ? "signs" : "sign"} large payments and can pause the account.`,
       step: "people",
     });
+  else out.push({ text: "No overseer: only the signers can pause it or approve a change.", step: "people" });
   out.push({ text: `A change to signers, payees or limits waits ${d.noticeDays < 1 ? `${Math.round(d.noticeDays * 1440)} minutes` : duration(d.noticeDays * 86_400_000)}, in public.`, step: "limits" });
   if (d.endDate) {
     const t = Date.parse(`${d.endDate}T00:00:00Z`);
-    out.push({ text: `Ends on ${day(t, { year: true })}. After that anyone can send what's left to ${shortAddress(d.returnAddress)}.`, step: "name" });
-  } else out.push({ text: `No end date. When it closes, what's left goes to ${shortAddress(d.returnAddress)}.`, step: "rest" });
+    out.push({ text: `Ends on ${day(t, { year: true })}. After that anyone can send what's left to ${home(d.returnAddress)}.`, step: "name" });
+  } else out.push({ text: `No end date. When it closes, what's left goes to ${home(d.returnAddress)}.`, step: "rest" });
   out.push({ text: d.stable ? "Takes ada and tUSDM. Any other token is refused." : "Takes ada only. Any other token is refused.", step: "rest" });
   return out;
 }
@@ -809,13 +918,27 @@ function ReviewStep({
         ) : (
           <>
             <div className="t-title">Open it</div>
-            <p className="mt-1 text-[13.5px] leading-5 text-ink-2">
-              Next we build the six transactions and show what they cost before you sign anything. Your wallet then confirms them one at a time, about ten minutes in all on{" "}
-              {NETWORK[network].label}.
-            </p>
+            <dl className="mt-3 space-y-1.5 text-[13.5px]">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <dt className="text-ink-2">About, from your wallet</dt>
+                <dd className="whitespace-nowrap font-mono text-ink">
+                  {money("lovelace", OPENING_ESTIMATE.lovelace + (parseAmount(draft.openingAda, 6) ?? 0n)).text}
+                  {usd("lovelace", OPENING_ESTIMATE.lovelace + (parseAmount(draft.openingAda, 6) ?? 0n), adaUsd) && (
+                    <span className="ml-1.5 text-[11.5px] text-ink-3">{usd("lovelace", OPENING_ESTIMATE.lovelace + (parseAmount(draft.openingAda, 6) ?? 0n), adaUsd)}</span>
+                  )}
+                </dd>
+              </div>
+              <p className="text-[12.5px] leading-[18px] text-ink-3">
+                About {money("lovelace", OPENING_ESTIMATE.back).text} of it comes back if the account ever closes; your {money("lovelace", parseAmount(draft.openingAda, 6) ?? 0n).text}{" "}
+                opening deposit is the account&apos;s money. The exact figures come next, before you sign.
+              </p>
+            </dl>
             {w.connected && (
-              <p className="mt-3 flex items-center gap-2 text-[13px] text-ink-2">
-                <Identicon seed={w.connected.address} size={14} you /> Paid from {w.connected.name} · <span className="font-mono text-[12px]">{shortAddress(w.connected.address)}</span>
+              <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
+                <span className="flex items-center gap-2 whitespace-nowrap">
+                  <Identicon seed={w.connected.address} size={14} you /> Paid from {w.connected.name}
+                </span>
+                <span className="whitespace-nowrap font-mono text-[12px] text-ink-3">{shortAddress(w.connected.address)}</span>
               </p>
             )}
             {error && (
@@ -831,7 +954,7 @@ function ReviewStep({
             <Btn className="mt-5" full busy={busy} disabled={saving} onClick={build}>
               {w.connected ? (busy ? "Building…" : "See the cost") : "Connect a wallet"}
             </Btn>
-            {adaUsd !== null && <p className="mt-2 text-center text-[12px] text-ink-3">Nothing is signed or sent at this step.</p>}
+            <p className="mt-2 text-center text-[12px] text-ink-3">Nothing is signed or sent at this step. Six transactions follow, one wallet confirmation each.</p>
           </>
         )}
       </div>
@@ -890,7 +1013,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
         break;
       } catch (e) {
         if (isRefusal(e)) {
-          setError(`${w.connected.name} didn't sign. Nothing was sent; sign when you're ready.`);
+          setError(`${w.connected.name} didn't sign; sign when you're ready.`);
           setAuto(false);
           break;
         }
@@ -908,34 +1031,111 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
     if (auto && canSign && !busy && rightWallet) void sign();
   }, [auto, canSign, busy, sign, rightWallet]);
 
+  const rebuild = async () => {
+    setError(null);
+    if (!w.connected) return w.openConnect("Connect the wallet that started this opening.");
+    setBusy("build");
+    const r = await buildOpeningAction(opening.id, await w.payer());
+    setBusy(null);
+    if (r.ok) setOpening(r.value);
+    else setError(r.error);
+  };
+  const start = () => {
+    setAuto(true);
+    void sign();
+  };
+  const actionLabel = busy
+    ? `Confirm in ${w.connected?.name ?? "your wallet"}`
+    : waiting
+      ? "Waiting for the network…"
+      : !w.connected
+        ? "Connect your wallet"
+        : sentAny
+          ? `Sign step ${nextIndex + 1} of ${steps.length}`
+          : `Sign and open (${steps.length} steps)`;
+
   const cost = opening.cost;
   const origin = useOrigin();
   const url = origin ? `${origin}/${network}/${opening.slug}` : "";
 
   if (done) {
+    const d = opening.draft;
+    const lead = decodeAddress(opening.leadAddress ?? "")?.paymentHash;
+    const toTell = [...d.signers, ...d.overseers].filter((x) => decodeAddress(x.address)?.paymentHash !== lead).map((x) => x.label || shortAddress(x.address));
+    const walletStep = steps.find((s) => s.name === "wallet");
+    const opened = parseAmount(d.openingAda, 6) ?? 0n;
     return (
-      <main className="mx-auto w-full max-w-[720px] flex-1 px-4 pb-28 pt-12 sm:px-8 md:pt-20">
-        <h1 className="t-display-md text-balance">
-          {opening.draft.name} is open. <span className="text-ink-2">Every rule you read is now kept by the chain.</span>
+      <main className="mx-auto w-full max-w-[760px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-12">
+        <Link href={`/${network}/home`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
+          <ArrowLeft className="size-3.5" /> Home
+        </Link>
+        <h1 className="t-display-md mt-6 text-balance">
+          {d.name} is open. <span className="text-ink-2">Every rule below is now kept by the chain.</span>
         </h1>
-        <div className="mt-10 rounded-[22px] bg-sheet p-5 shadow-[var(--shadow-float)] sm:p-6">
+
+        <ol className="mt-8 divide-y divide-hairline rounded-[16px] bg-raised">
+          {sentences(d).map((x, i) => (
+            <li key={i} className="flex items-start gap-3 px-5 py-3.5">
+              <Tick className="mt-[3px] size-4 shrink-0" />
+              <span className="min-w-0 flex-1 text-[14.5px] leading-[21px] text-ink">{x.text}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 text-[13px] leading-5 text-ink-2">
+          {opened > 0n ? `${money("lovelace", opened).text} is in the account. ` : ""}
+          {steps.length} transactions on chain
+          {walletStep?.txHash && explorerTx(network, walletStep.txHash) ? (
+            <>
+              {" · "}
+              <a href={explorerTx(network, walletStep.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue hover:underline">
+                the last one <ExternalLink className="size-3" />
+              </a>
+            </>
+          ) : walletStep?.txHash ? (
+            <span className="font-mono text-[12px] text-ink-3"> · {walletStep.txHash.slice(0, 10)}…</span>
+          ) : null}
+          .
+        </p>
+
+        <div className="mt-8 rounded-[22px] bg-sheet p-5 shadow-[var(--shadow-float)] sm:p-6">
+          {toTell.length > 0 && (
+            <>
+              <div className="t-title">Tell {toTell.join(", ").replace(/, ([^,]*)$/, " and $1")}</div>
+              <p className="mt-1 text-[13.5px] leading-5 text-ink-2">
+                {toTell.length === 1 ? "They sign" : "They sign"} with you. Send each their invite from People: it opens the account and asks them to sign in with the wallet it names.
+              </p>
+              <Link
+                href={`/${network}/${opening.slug}/people`}
+                className="mt-4 inline-flex h-10 items-center rounded-[10px] bg-ink px-4 text-[14px] text-on-primary hover:opacity-85"
+              >
+                Invite them
+              </Link>
+              <div className="my-6 border-t border-hairline" />
+            </>
+          )}
           <div className="text-[13px] text-ink-2">Public link</div>
           <div className="mt-1.5 flex items-center gap-2 rounded-[10px] bg-sunken px-3 py-2.5">
-            <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink">{url}</span>
+            <span className="min-w-0 flex-1 break-all font-mono text-[13px] text-ink">{url.replace(/^https?:\/\//, "")}</span>
             <button
               onClick={async () => {
                 await navigator.clipboard.writeText(url);
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1500);
               }}
-              className="grid size-8 place-items-center rounded-md text-ink-2 hover:bg-hairline"
+              className="grid size-8 shrink-0 place-items-center rounded-md text-ink-2 hover:bg-hairline"
               aria-label="Copy link"
             >
               {copied ? <Check className="size-4 text-kept-text" /> : <Copy className="size-4" />}
             </button>
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
-            <Link href={`/${network}/${opening.slug}`} className="inline-flex h-10 items-center rounded-[10px] bg-ink px-4 text-[14px] text-on-primary hover:opacity-85">
+            <Link
+              href={`/${network}/${opening.slug}`}
+              className={cn(
+                "inline-flex h-10 items-center rounded-[10px] px-4 text-[14px]",
+                toTell.length ? "border border-hairline bg-raised text-ink hover:bg-sheet" : "bg-ink text-on-primary hover:opacity-85",
+              )}
+            >
               Go to the account
             </Link>
             <Link href={`/${network}/${opening.slug}/deposit`} className="inline-flex h-10 items-center rounded-[10px] border border-hairline bg-raised px-4 text-[14px] text-ink hover:bg-sheet">
@@ -948,8 +1148,11 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
   }
 
   return (
-    <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-12">
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
+    <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-36 pt-8 sm:px-8 md:pt-12 lg:pb-28">
+      <Link href={`/${network}/home`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
+        <ArrowLeft className="size-3.5" /> Home
+      </Link>
+      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
         <section>
           <h1 className="t-display-sm text-balance">
             Opening {opening.draft.name}.{" "}
@@ -957,8 +1160,8 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
               {lapsed
                 ? "The signing window closed before every step was sent."
                 : sentAny
-                  ? `Step ${Math.min(nextIndex + 1, steps.length)} of ${steps.length}. You can close this tab; it carries on from here.`
-                  : `${steps.length} transactions, signed one at a time.`}
+                  ? `Step\u00a0${Math.min(nextIndex + 1, steps.length)} of\u00a0${steps.length}. Close this tab any time; it picks up at step\u00a0${Math.min(nextIndex + 1, steps.length)} when you're back.`
+                  : `${COUNT_WORD[steps.length] ?? steps.length} transactions, signed one at a time.`}
             </span>
           </h1>
           <ol className="mt-8 space-y-2">
@@ -976,20 +1179,26 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                     {state === "done" ? <Check className="size-3.5" strokeWidth={2.5} /> : i + 1}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
                       <span className="text-[14.5px] text-ink">{words.title}</span>
-                      <span className="font-mono text-[11.5px] text-ink-3">fee {money("lovelace", s.fee).text}</span>
+                      <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-3">fee {money("lovelace", s.fee).text}</span>
                     </div>
                     <p className="mt-0.5 text-[13px] leading-5 text-ink-2">{words.line}</p>
-                    <p className={cn("mt-1.5 text-[12.5px]", state === "done" ? "text-kept-text" : state === "later" ? "text-ink-3" : "text-blue")}>
+                    <p className={cn("mt-1.5 flex flex-wrap items-center gap-x-2 text-[12.5px]", state === "done" ? "text-kept-text" : state === "later" ? "text-ink-3" : "text-ink")}>
+                      {(state === "sent" || state === "signing" || state === "next") && <span className="size-[6px] shrink-0 rounded-[1.5px] bg-waiting" aria-hidden />}
                       {state === "done" && (
                         <>
                           On chain
-                          {explorerTx(network, s.txHash) && (
-                            <a href={explorerTx(network, s.txHash)!} target="_blank" rel="noreferrer" className="ml-2 inline-flex items-center gap-1 text-ink-3 hover:text-ink">
-                              view <ExternalLink className="size-3" />
-                            </a>
-                          )}
+                          {s.txHash &&
+                            (explorerTx(network, s.txHash) ? (
+                              <a href={explorerTx(network, s.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[11.5px] text-ink-3 hover:text-ink">
+                                {s.txHash.slice(0, 8)}…{s.txHash.slice(-6)} <ExternalLink className="size-3" />
+                              </a>
+                            ) : (
+                              <span className="font-mono text-[11.5px] text-ink-3">
+                                {s.txHash.slice(0, 8)}…{s.txHash.slice(-6)}
+                              </span>
+                            ))}
                         </>
                       )}
                       {state === "sent" && "Sent. Waiting for the network…"}
@@ -1008,10 +1217,10 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
           <div className="rounded-[22px] bg-sheet p-5 shadow-[var(--shadow-float)] sm:p-6">
             {cost && (
               <dl className="space-y-2 text-[13.5px]">
-                <CostRow label="Network fees" value={cost.fees} adaUsd={adaUsd} />
-                <CostRow label="Held with the account's records" value={cost.held} adaUsd={adaUsd} hint="Ledger deposits that stay with the scripts and records." />
-                {BigInt(cost.deposits) > 0n && <CostRow label="Stake deposits" value={cost.deposits} adaUsd={adaUsd} />}
-                <CostRow label="Your opening deposit" value={cost.opening} adaUsd={adaUsd} hint="Lands in the account's wallet." />
+                <CostRow label="Network fees" value={cost.fees} adaUsd={adaUsd} note="Spent." />
+                <CostRow label="Deposits that come back" value={cost.back} adaUsd={adaUsd} note="The ledger holds these with the account's code and rules; they return if it ever closes." />
+                <CostRow label="Deposits kept for good" value={cost.kept} adaUsd={adaUsd} note="Its records and the checks no one may switch off." />
+                <CostRow label="Your opening deposit" value={cost.opening} adaUsd={adaUsd} note="Lands in the account: its money from then on." />
                 <div className="border-t border-hairline pt-2">
                   <CostRow label="From your wallet in all" value={cost.total} adaUsd={adaUsd} strong />
                 </div>
@@ -1026,7 +1235,18 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
             )}
             {error && (
               <div className="mt-4">
-                <Problem title={`Step ${nextIndex + 1} wasn't sent`}>{error} Nothing after it was sent.</Problem>
+                <Problem
+                  title={`Step\u00a0${nextIndex + 1} wasn't sent`}
+                  fix={
+                    !sentAny && /refused|spent|expired/i.test(error) ? (
+                      <Btn variant="quiet" busy={busy === "build"} onClick={rebuild}>
+                        Build it again
+                      </Btn>
+                    ) : null
+                  }
+                >
+                  {error} {nextIndex > 0 ? `Steps 1 to ${nextIndex} stay on chain; nothing after them was sent.` : "Nothing was sent."}
+                </Problem>
               </div>
             )}
             {lapsed ? (
@@ -1037,47 +1257,20 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                     account; your wallet signs only what&apos;s left.
                   </p>
                 )}
-                <Btn
-                  full
-                  busy={busy === "build"}
-                  onClick={async () => {
-                    setError(null);
-                    if (!w.connected) return w.openConnect("Connect the wallet that started this opening.");
-                    setBusy("build");
-                    const r = await buildOpeningAction(opening.id, await w.payer());
-                    setBusy(null);
-                    if (r.ok) setOpening(r.value);
-                    else setError(r.error);
-                  }}
-                >
+                <Btn full busy={busy === "build"} onClick={rebuild}>
                   {landedCount > 0 ? `Build the last ${steps.length - landedCount} again` : "Build them again"}
                 </Btn>
               </div>
             ) : (
               <>
-                <Btn
-                  className="mt-5"
-                  full
-                  busy={!!busy || !!waiting}
-                  disabled={!canSign || !rightWallet}
-                  onClick={() => {
-                    setAuto(true);
-                    void sign();
-                  }}
-                >
-                  {busy
-                    ? `Confirm in ${w.connected?.name ?? "your wallet"}`
-                    : waiting
-                      ? "Waiting for the network…"
-                      : !w.connected
-                        ? "Connect your wallet"
-                        : sentAny
-                          ? `Sign step ${nextIndex + 1} of ${steps.length}`
-                          : `Sign and open (${steps.length} steps)`}
+                <Btn className="mt-5 max-lg:hidden" full busy={!!busy || !!waiting} disabled={!canSign || !rightWallet} onClick={start}>
+                  {actionLabel}
                 </Btn>
                 <p className="mt-2 text-center text-[12px] leading-[17px] text-ink-3">
                   {auto ? "Each next step asks your wallet as soon as the one before lands." : "Your wallet asks once per step."}
-                  {opening.validUntil ? ` Signable until ${day(opening.validUntil)}, ${new Date(opening.validUntil).toISOString().slice(11, 16)} UTC.` : ""}
+                  {opening.validUntil
+                    ? ` Signable until ${day(opening.validUntil)}, ${new Date(opening.validUntil).toISOString().slice(11, 16)}\u00a0UTC${opening.validUntil > Date.now() ? ` (in ${duration(opening.validUntil - Date.now())})` : ""}.`
+                    : ""}
                 </p>
               </>
             )}
@@ -1092,24 +1285,45 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
           </div>
         </aside>
       </div>
+
+      {!lapsed && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-paper/90 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md lg:hidden">
+          <div className="mx-auto flex max-w-[640px] items-center gap-3">
+            <div className="min-w-0 flex-1 text-[12.5px] leading-[17px] text-ink-2">
+              {cost ? (
+                <>
+                  <span className="whitespace-nowrap font-mono text-ink">{money("lovelace", cost.total).text}</span> in all
+                </>
+              ) : null}
+              <span className="block text-ink-3">
+                Step&nbsp;{Math.min(nextIndex + 1, steps.length)} of&nbsp;{steps.length}
+              </span>
+            </div>
+            <Btn busy={!!busy || !!waiting} disabled={!canSign || !rightWallet} onClick={start}>
+              {actionLabel}
+            </Btn>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
 
-function CostRow({ label, value, adaUsd, hint, strong }: { label: string; value: string; adaUsd: number | null; hint?: string; strong?: boolean }) {
-  const m = money("lovelace", value);
+/** One line of the opening's cost: two decimals to read (the exact figure on hover), ≈ USD beside it. */
+function CostRow({ label, value, adaUsd, note, strong }: { label: string; value: string; adaUsd: number | null; note?: string; strong?: boolean }) {
+  const exact = money("lovelace", value);
+  const shown = (Number(BigInt(value)) / 1e6).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const u = usd("lovelace", value, adaUsd);
   return (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt className={cn("min-w-0", strong ? "text-ink" : "text-ink-2")} title={hint}>
-        {label}
-      </dt>
-      <dd className="text-right">
-        <span className={cn("font-mono tabular-nums", strong ? "text-[15px] text-ink" : "text-[13px] text-ink")}>
-          <span className="text-ink-3">₳</span> {m.value}
-        </span>
-        {u && <span className="ml-1.5 font-mono text-[11.5px] text-ink-3">{u}</span>}
-      </dd>
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <dt className={cn("min-w-0", strong ? "text-ink" : "text-ink-2")}>{label}</dt>
+        <dd className="whitespace-nowrap text-right" title={exact.text}>
+          <span className={cn("font-mono tabular-nums", strong ? "text-[15px] text-ink" : "text-[13px] text-ink")}>₳&nbsp;{shown}</span>
+          {u && <span className="ml-1.5 font-mono text-[11.5px] text-ink-3">{u}</span>}
+        </dd>
+      </div>
+      {note && <p className="mt-0.5 text-[12px] leading-[17px] text-ink-3">{note}</p>}
     </div>
   );
 }
@@ -1122,7 +1336,7 @@ function DeleteDraft({ id, network }: { id: string; network: Network }) {
   if (!asking)
     return (
       <button className="text-ink-2 hover:text-ink" onClick={() => setAsking(true)}>
-        Delete draft
+        Delete the draft
       </button>
     );
   return (

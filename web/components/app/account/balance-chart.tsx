@@ -20,40 +20,52 @@ const STEP = 8;
 const HEIGHT = ROWS * STEP - (STEP - DOT);
 
 type Range = "1W" | "1M" | "3M" | "1Y" | "All";
-type Grain = "hour" | "day" | "week" | "month";
+type Grain = "5m" | "15m" | "hour" | "6h" | "day" | "week" | "month";
 type Bucket = { start: number; end: number; grain: Grain };
 
-const hourStart = (t: number) => t - (t % HOUR);
+const MIN = 60_000;
+const SIZE: Record<Exclude<Grain, "month">, number> = { "5m": 5 * MIN, "15m": 15 * MIN, hour: HOUR, "6h": 6 * HOUR, day: DAY, week: 7 * DAY };
 const midnight = (t: number) => {
   const d = new Date(t);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
+};
+// The start of the period holding t, counted from local midnight so a 6-hour bar starts at 00, 06, 12, 18.
+const periodStart = (t: number, size: number) => {
+  const m = midnight(t);
+  return m + Math.floor((t - m) / size) * size;
 };
 const monthStart = (t: number, back = 0) => {
   const d = new Date(t);
   return new Date(d.getFullYear(), d.getMonth() - back, 1).getTime();
 };
 
+/*
+ * The bars a range draws, oldest first, each one real period. "All" picks the finest period that keeps
+ * it to about 25 bars, so an account opened ten minutes ago reads in 5-minute bars and a year-old one
+ * in months: the chart always spans the account's own life, never a window it mostly wasn't open for.
+ */
 function buckets(range: Range, now: number, opened: number): Bucket[] {
-  const span = now - opened;
+  const span = Math.max(0, now - opened);
+  const fit = (g: Exclude<Grain, "month">) => Math.ceil(span / SIZE[g]) + 1;
   const [grain, count]: [Grain, number] =
     range === "1W" ? ["day", 7]
     : range === "1M" ? ["day", 30]
     : range === "3M" ? ["week", 13]
     : range === "1Y" ? ["month", 12]
-    : span <= 2 * DAY ? ["hour", Math.max(12, Math.ceil(span / HOUR) + 1)]
-    : span <= 30 * DAY ? ["day", Math.max(7, Math.ceil(span / DAY) + 1)]
-    : span <= 26 * 7 * DAY ? ["week", Math.ceil(span / (7 * DAY)) + 1]
-    : ["month", Math.min(60, Math.ceil(span / (30 * DAY)) + 1)];
+    : span <= 2 * HOUR ? ["5m", Math.max(6, fit("5m"))]
+    : span <= 6 * HOUR ? ["15m", fit("15m")]
+    : span <= DAY ? ["hour", fit("hour")]
+    : span <= 6 * DAY ? ["6h", fit("6h")]
+    : span <= 30 * DAY ? ["day", fit("day")]
+    : span <= 26 * 7 * DAY ? ["week", fit("week")]
+    : ["month", Math.min(40, Math.ceil(span / (30 * DAY)) + 1)];
   const out: Bucket[] = [];
   for (let i = count - 1; i >= 0; i--) {
     if (grain === "month") out.push({ start: monthStart(now, i), end: Math.min(now, monthStart(now, i - 1)), grain });
-    else if (grain === "hour") {
-      const end = hourStart(now) + HOUR - i * HOUR;
-      out.push({ start: end - HOUR, end: Math.min(now, end), grain });
-    } else {
-      const size = grain === "day" ? DAY : 7 * DAY;
-      const end = midnight(now) + DAY - i * size;
+    else {
+      const size = SIZE[grain];
+      const end = (grain === "day" || grain === "week" ? midnight(now) + DAY : periodStart(now, size) + size) - i * size;
       out.push({ start: end - size, end: Math.min(now, end), grain });
     }
   }
@@ -64,8 +76,14 @@ const SPAN: Record<Range, string> = { "1W": "Last 7 days", "1M": "Last 30 days",
 
 const when = (b: Bucket, last: boolean) =>
   last ? "Now"
-  : b.grain === "hour" ? `${day(b.start)}, ${new Date(b.start).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
+  : b.grain === "5m" || b.grain === "15m" || b.grain === "hour" || b.grain === "6h" ? `${day(b.start)}, ${new Date(b.start).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
   : b.grain === "day" ? day(b.start) : b.grain === "week" ? `Week of ${day(b.start)}` : new Date(b.start).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+
+// The axis names where the bars start, as short as it can be: a time alone when that's today.
+const axisLabel = (b: Bucket, now: number) =>
+  b.grain === "month" ? new Date(b.start).toLocaleDateString("en-GB", { month: "short", year: "numeric" })
+  : b.grain !== "day" && b.grain !== "week" && midnight(b.start) === midnight(now) ? `From ${new Date(b.start).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
+  : when(b, false);
 
 export function BalanceChart({ series, opened, adaUsd, className }: { series: BalanceSeries; opened: number; adaUsd: number | null; className?: string }) {
   const units = useMemo(() => Object.keys(series).filter((u) => series[u]!.some((p) => p.q !== "0")), [series]);
@@ -199,7 +217,7 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
         )}
       </div>
       <div className="mt-2 flex items-center justify-between gap-3">
-        <span className="font-mono text-[11px] text-ink-3">{first ? (first.grain === "month" ? new Date(first.start).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : when(first, false)) : ""}</span>
+        <span className="whitespace-nowrap font-mono text-[11px] text-ink-3">{first ? axisLabel(first, now) : ""}</span>
         <div role="radiogroup" aria-label="Range" className="flex gap-0.5">
           {(["1W", "1M", "3M", "1Y", "All"] as Range[]).map((r) => (
             <button

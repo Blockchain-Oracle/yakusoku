@@ -129,7 +129,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
       )}
 
       <section className="mt-12" aria-labelledby="accounts">
-        <div className="flex items-end justify-between gap-4">
+        <div className="flex items-center justify-between gap-4">
           <Label>Your accounts</Label>
           <LinkButton href={`/${network}/new`}>New account</LinkButton>
         </div>

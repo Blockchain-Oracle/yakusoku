@@ -43,7 +43,7 @@ export function TopBar({ projects, networks }: { projects: SwitcherProject[]; ne
   return (
     <header className="sticky top-0 z-40 border-b border-hairline bg-paper/72 backdrop-blur-md">
       <div className="mx-auto flex h-14 w-full max-w-[1264px] items-center gap-1.5 px-4 sm:px-8">
-        <YakusokuMark />
+        <YakusokuMark compact={!!current} />
         {current ? (
           <>
             <span className="mx-1 text-ink-faint" aria-hidden>
@@ -68,7 +68,7 @@ export function TopBar({ projects, networks }: { projects: SwitcherProject[]; ne
             </Link>
           </nav>
         )}
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           <NetworkPill networks={networks} />
           <div className="hidden sm:block">
             <ThemeToggle />
@@ -89,12 +89,12 @@ function ProjectSwitcher({ current, projects }: { current: SwitcherProject; proj
     <div className="relative min-w-0">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 transition-colors duration-200 hover:bg-sunken"
+        className="flex min-w-0 max-w-full items-center gap-2 rounded-md px-1.5 py-1 transition-colors duration-200 hover:bg-sunken"
         aria-expanded={open}
         aria-haspopup="menu"
       >
         <ProjectMark name={current.name} color={current.color} size={22} />
-        <span className="max-w-[16ch] truncate text-[14px] text-ink sm:max-w-[28ch]">{current.name}</span>
+        <span className="min-w-0 max-w-[16ch] truncate text-[14px] text-ink max-[379px]:sr-only sm:max-w-[28ch]">{current.name}</span>
         {current.role && <Chip className="hidden h-[18px] px-1.5 text-[10px] sm:inline-flex">{current.role}</Chip>}
         <ChevronDown className="size-3.5 shrink-0 text-ink-3" strokeWidth={1.8} />
       </button>

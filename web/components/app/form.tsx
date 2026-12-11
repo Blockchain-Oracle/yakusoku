@@ -145,6 +145,7 @@ export function Btn({
   className,
   type = "button",
   full,
+  "aria-label": ariaLabel,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
@@ -154,10 +155,12 @@ export function Btn({
   className?: string;
   type?: "button" | "submit";
   full?: boolean;
+  "aria-label"?: string;
 }) {
   return (
     <button
       type={type}
+      aria-label={ariaLabel}
       onClick={onClick}
       disabled={disabled || busy}
       className={cn(

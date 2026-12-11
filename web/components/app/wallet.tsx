@@ -28,6 +28,7 @@ import {
   type InjectedWallet,
 } from "@/lib/wallet/cip30";
 import { Identicon } from "@/components/yk/bits";
+import { Btn } from "./form";
 
 export type Session = { keyHash: string; address: string; name: string; wallet: string | null } | null;
 
@@ -207,10 +208,17 @@ export function WalletProvider({ network, session, devnet, children }: { network
     router.refresh();
   }, [router]);
 
+  // A devnet test wallet can ask first, the way a browser wallet always does, so declining can be walked too.
+  const [asking, setAsking] = useState<{ name: string; answer: (ok: boolean) => void } | null>(null);
   const signTx = useCallback(
     async (tx: string) => {
       if (!connected) throw new Error("Connect a wallet first.");
       if (connected.kind === "devnet") {
+        if (localStorage.getItem(DEVNET_ASK) === "1") {
+          const ok = await new Promise<boolean>((answer) => setAsking({ name: connected.name, answer }));
+          setAsking(null);
+          if (!ok) throw Object.assign(new Error(`${connected.name} declined in the test wallet.`), { code: 2 });
+        }
         const r = await devnetSignTxAction(connected.name, tx);
         if (!r.ok) throw new Error(r.error);
         return r.value;
@@ -255,7 +263,57 @@ export function WalletProvider({ network, session, devnet, children }: { network
     <WalletCtx.Provider value={value}>
       {children}
       <ConnectSheet devnet={devnet} />
+      {asking && <DevnetAsk name={asking.name} answer={asking.answer} />}
     </WalletCtx.Provider>
+  );
+}
+
+// ---- devnet test wallets: asking before signing ----------------------------------------------
+
+const DEVNET_ASK = "yk-devnet-ask";
+
+function AskToggle() {
+  const [on, setOn] = useState(false);
+  useEffect(() => setOn(localStorage.getItem(DEVNET_ASK) === "1"), []);
+  return (
+    <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-[13px] leading-[18px] text-ink-2">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          setOn(e.target.checked);
+          localStorage.setItem(DEVNET_ASK, e.target.checked ? "1" : "0");
+        }}
+        className="mt-0.5 size-4 accent-[var(--accent)]"
+      />
+      Ask before each signature, the way a browser wallet does
+    </label>
+  );
+}
+
+/** The test wallet's own prompt: what a browser wallet's window asks, with the same two answers. */
+function DevnetAsk({ name, answer }: { name: string; answer: (ok: boolean) => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && answer(false);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [answer]);
+  return (
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-ink/20 p-4 backdrop-blur-[2px]">
+      <div role="dialog" aria-modal="true" aria-labelledby="devnet-ask" className="rise w-full max-w-[340px] rounded-[18px] bg-sheet p-5 shadow-[var(--shadow-float)]">
+        <div className="t-label">{name} · devnet test wallet</div>
+        <h2 id="devnet-ask" className="mt-2 text-[17px] tracking-[-0.015em] text-ink">
+          Sign this transaction?
+        </h2>
+        <p className="mt-1 text-[13px] leading-[19px] text-ink-2">The page asks {name} to sign. Nothing is sent until you do.</p>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <Btn variant="quiet" onClick={() => answer(false)}>
+            Decline
+          </Btn>
+          <Btn onClick={() => answer(true)}>Sign</Btn>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -371,7 +429,10 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
                       onClick={() => void w.connect(`devnet:${t.name}`)}
                     />
                   ))}
-                  <p className="mt-2 text-[12px] leading-[17px] text-ink-3">Keys kept on this machine; they sign on the server. Only on the local devnet.</p>
+                  <p className="mt-2 text-[12px] leading-[17px] text-ink-3">
+                    Keys kept on this machine; they sign on the server. Only on the local devnet. Kojo starts empty, like a new wallet.
+                  </p>
+                  <AskToggle />
                 </div>
               )}
             </div>
@@ -464,6 +525,9 @@ export function WalletButton() {
     );
   }
   const c = w.connected;
+  // Who it is before what it is: the name they chose, a test wallet's own name, else the short address.
+  const chosen = w.session && w.session.name !== `${w.session.address.slice(0, 12)}…${w.session.address.slice(-6)}` ? w.session.name : null;
+  const label = w.signedIn ? (chosen ?? (c.kind === "devnet" ? c.name : null)) : null;
   return (
     <div className="relative ml-1">
       <button
@@ -474,7 +538,9 @@ export function WalletButton() {
         aria-label={w.signedIn ? "Wallet menu" : "Sign in"}
       >
         <Identicon seed={c.address} size={14} you />
-        <span className="hidden max-w-[14ch] truncate text-[13px] text-ink sm:inline">{w.signedIn && w.session ? w.session.name : <span className="font-mono text-[12px] text-ink-2">{`${c.address.slice(0, 9)}…${c.address.slice(-4)}`}</span>}</span>
+        <span className="hidden max-w-[14ch] truncate text-[13px] text-ink sm:inline">
+          {label ?? <span className="font-mono text-[12px] text-ink-2">{`${c.address.slice(0, 9)}…${c.address.slice(-4)}`}</span>}
+        </span>
         {!w.signedIn && <span className="rounded-[4px] bg-blue px-1.5 text-[11px] leading-[18px] text-white dark:text-[#0b1020]">Sign in</span>}
       </button>
       {open && (

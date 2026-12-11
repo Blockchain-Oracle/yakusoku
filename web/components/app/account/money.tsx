@@ -59,9 +59,9 @@ export function Money({
           const left = cap > spent ? cap - spent : 0n;
           return (
             <div key={l.unit} className="mt-6 border-t border-hairline pt-5">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-[13.5px] text-ink">{PERIOD(l.interval)}</span>
-                <span className="font-mono text-[11.5px] text-ink-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="whitespace-nowrap text-[13.5px] text-ink">{PERIOD(l.interval)}</span>
+                <span className="ml-auto font-mono text-[11.5px] text-ink-3">
                   resets {l.resetsAt > now ? `in ${duration(l.resetsAt - now)} (${day(l.resetsAt)})` : "now"}
                 </span>
               </div>
@@ -72,11 +72,11 @@ export function Money({
                 className="mt-3"
                 label={`${money(l.unit, spent).text} of ${money(l.unit, cap).text} used`}
               />
-              <div className="mt-2 flex justify-between font-mono text-[11.5px] text-ink-3">
-                <span>
+              <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-0.5 font-mono text-[11.5px] text-ink-3">
+                <span className="whitespace-nowrap">
                   <span className="text-ink">{money(l.unit, spent).text}</span> used
                 </span>
-                <span>
+                <span className="ml-auto whitespace-nowrap">
                   {money(l.unit, left).text} left of {money(l.unit, cap).text}
                 </span>
               </div>

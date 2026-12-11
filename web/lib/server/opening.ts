@@ -17,7 +17,7 @@ import { decodeAddress } from "../address";
 import { draftProblems, hasProblems, PERIOD_MS, type Draft } from "../draft";
 import { clean, parseAmount } from "../format";
 import { NETWORK, type Network } from "../networks";
-import { chainCost } from "../tx-read";
+import { chainCostEach } from "../tx-read";
 import { getChain } from "./chain";
 import { devnetWallet, isDevnetWallet } from "./devnet-wallets";
 import type { Viewer } from "./auth";
@@ -159,8 +159,7 @@ export async function buildOpening(viewer: Viewer, id: string, payerInput: Payer
   const problems = draftProblems(draft, network);
   if (hasProblems(problems)) throw new Error(Object.values(problems)[0]);
 
-  const [taken] = await db.select().from(projects).where(and(eq(projects.network, network), eq(projects.slug, draft.slug)));
-  if (taken && taken.state !== "abandoned" && !(taken.state === "opening" && row.slug === draft.slug)) throw new Error(`"${draft.slug}" is taken on ${NETWORK[network].label}. Pick another link.`);
+  if (!(await linkFree(network, draft.slug, row.slug))) throw new Error(`"${draft.slug}" is taken on ${NETWORK[network].label}. Pick another link.`);
 
   const chain = await getChain(network);
   const payer = await payerFor(network, payerInput);
@@ -323,7 +322,15 @@ export async function signOpeningStep(id: string, name: string, witnesses: strin
   const merged = await mergeWitness(step.tx, witnesses);
   const missing = step.needs.filter((k) => !merged.signed.includes(k));
   if (missing.length) throw new Error("The wallet didn't sign with every key this step needs. Is it the wallet that started the opening?");
-  await submitTx(chain, merged.tx);
+  try {
+    await submitTx(chain, merged.tx);
+  } catch (e) {
+    const m = e instanceof Error ? e.message : String(e);
+    if (/BadInputs|UtxoNotFound|unknown (tx )?input|inputs? (are|were|is) (already )?spent|ValueNotConserved/i.test(m))
+      throw new Error("The network refused it: something this step spends was spent first, most likely by another transaction from your wallet. No money moved.");
+    if (/OutsideValidity|expired/i.test(m)) throw new Error("The network refused it: its signing window had closed. No money moved.");
+    throw new Error(`The network refused it (${m.replace(/\s+/g, " ").slice(0, 160)}). No money moved.`);
+  }
   step.tx = merged.tx;
   step.sentAt = Date.now();
   const { db } = await getDb();
@@ -345,14 +352,38 @@ export async function abandonOpening(viewer: Viewer, id: string): Promise<void> 
   if (row.slug && !sent) await db.update(projects).set({ state: "abandoned" }).where(and(eq(projects.network, row.network), eq(projects.slug, row.slug), eq(projects.state, "opening")));
 }
 
+/** Whether a link is free on a network: unused, abandoned, or held by this same draft's own opening. */
+export async function linkFree(network: Network, slug: string, ownSlug: string | null = null): Promise<boolean> {
+  const { db } = await getDb();
+  const [taken] = await db.select().from(projects).where(and(eq(projects.network, network), eq(projects.slug, slug)));
+  return !taken || taken.state === "abandoned" || (taken.state === "opening" && ownSlug === slug);
+}
+
 /**
- * What the opening takes from the lead's wallet in all, read from the transactions themselves: every
- * fee, the stake deposits, the ada held with the account's records and scripts, and the opening deposit.
+ * What the opening takes from the lead's wallet, read from the transactions themselves and split by
+ * what happens to it:
+ *   spent  every fee;
+ *   back   what returns if the account closes: the reference scripts' ada (refs, store) and the rules'
+ *          stake deposits (wallet), swept home after the close;
+ *   kept   what stays for good: the authorisers' stake deposits (control; an authoriser refuses
+ *          deregistration, spec/account.md) and the ada the control and records outputs hold;
+ *   opening the deposit that lands in the account, which is the account's money from then on.
  */
 export function openingCost(steps: OpeningStep[], draft: Draft, lead: string | null) {
   const opening = parseAmount(draft.openingAda, 6) ?? 0n;
   if (!lead) return null;
-  const c = chainCost(steps, lead);
-  const held = c.locked > opening ? c.locked - opening : 0n;
-  return { fees: c.fees.toString(), deposits: c.deposits.toString(), held: held.toString(), opening: opening.toString(), total: (c.fees + c.deposits + c.locked).toString() };
+  const each = chainCostEach(steps, lead);
+  let fees = 0n;
+  let back = 0n;
+  let kept = 0n;
+  let total = 0n;
+  steps.forEach((s, i) => {
+    const c = each[i]!;
+    fees += c.fees;
+    total += c.fees + c.deposits + c.locked;
+    if (s.name === "control" || s.name === "records") kept += c.deposits + c.locked;
+    else if (s.name === "wallet") back += c.deposits + (c.locked > opening ? c.locked - opening : 0n);
+    else back += c.deposits + c.locked;
+  });
+  return { fees: fees.toString(), back: back.toString(), kept: kept.toString(), opening: opening.toString(), total: total.toString() };
 }

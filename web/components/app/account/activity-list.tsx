@@ -28,7 +28,10 @@ export function ActivityList({ items, network, view }: { items: HistoryItem[]; n
         return (
           <li key={a.hash} className="flex items-start gap-3 py-3.5">
             {a.kind === "payment" ? <Glyph place="pay" size={15} className="mt-[3px]" mono /> : a.kind === "deposit" ? <Tick className="mt-[1px] size-4" /> : <Glyph place="proof" size={15} className="mt-[3px]" mono />}
-            <p className="min-w-0 flex-1 text-[14px] leading-5 text-ink">{describe(a, view)}</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] leading-5 text-ink">{describe(a, view)}</p>
+              <span className="mt-0.5 block text-[12px] text-ink-3 sm:hidden">{relative(a.time)}</span>
+            </div>
             {href ? (
               <a href={href} target="_blank" rel="noreferrer" className="hidden shrink-0 font-mono text-[11.5px] text-ink-3 hover:text-blue sm:block">
                 {shortHash(a.hash)}
@@ -36,7 +39,7 @@ export function ActivityList({ items, network, view }: { items: HistoryItem[]; n
             ) : (
               <span className="hidden shrink-0 font-mono text-[11.5px] text-ink-3 sm:block">{shortHash(a.hash)}</span>
             )}
-            <span className="w-[120px] shrink-0 text-right text-[12.5px] text-ink-3">{relative(a.time)}</span>
+            <span className="hidden shrink-0 whitespace-nowrap text-right text-[12.5px] text-ink-3 sm:block">{relative(a.time)}</span>
           </li>
         );
       })}

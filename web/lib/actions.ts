@@ -65,6 +65,16 @@ export async function devnetSignDataAction(name: string, payloadHex: string) {
 
 // ---- opening ------------------------------------------------------------------------------------
 
+/** Whether a draft's link is still free, checked as it's typed (the build checks again). */
+export async function linkFreeAction(network: string, slug: string, draftId: string | null) {
+  return run(async () => {
+    await signedIn();
+    const { getOpening, linkFree } = await import("./server/opening");
+    const own = draftId ? ((await getOpening(draftId))?.slug ?? null) : null;
+    return linkFree(net(network), slug, own);
+  });
+}
+
 export async function saveDraftAction(network: string, id: string | null, draft: Draft) {
   return run(async () => {
     const v = await signedIn();

@@ -216,10 +216,17 @@ function Row({ label, before, after, note }: { label: string; before?: string; a
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-hairline py-2 last:border-b-0">
       <span className="text-[13px] text-ink-2">{label}</span>
-      <span className="t-amount text-right text-[13px] text-ink">
-        {before && <span className="text-ink-3">{before} → </span>}
-        {after}
-        {note && <span className="ml-2 text-[11.5px] text-ink-3">{note}</span>}
+      <span className="ml-auto text-right">
+        <span className="t-amount block text-[13px] text-ink sm:inline">
+          {before && (
+            <>
+              <span className="whitespace-nowrap text-ink-3">{before}</span>
+              <span className="text-ink-3"> → </span>
+            </>
+          )}
+          <span className="whitespace-nowrap">{after}</span>
+        </span>
+        {note && <span className="t-amount block text-[11.5px] text-ink-3 sm:ml-2 sm:inline">{note}</span>}
       </span>
     </div>
   );

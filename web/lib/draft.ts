@@ -47,25 +47,47 @@ export type Draft = {
 export const STEPS = ["start", "name", "people", "payees", "limits", "rest", "review"] as const;
 export type Step = (typeof STEPS)[number];
 
+const blankPerson = (): DraftPerson => ({ address: "", label: "" });
+
+/**
+ * The Team payroll template in the shape it promises: you and two more signers, 2 of 3 signing, an
+ * overseer outside the team, and a cap every 30 days (with one for the stable token where there is one).
+ */
 export function emptyDraft(network: Network, lead: { address: string; label: string } | null): Draft {
+  const stable = NETWORK[network].stable;
   return {
     template: "team",
     name: "",
     slug: "",
     purpose: "",
     endDate: "",
-    signers: lead ? [{ address: lead.address, label: lead.label }] : [],
+    signers: [...(lead ? [{ address: lead.address, label: lead.label }] : []), blankPerson(), blankPerson()],
     threshold: 2,
-    overseers: [],
+    overseers: [blankPerson()],
     overseerThreshold: 1,
     noticeDays: 2,
     payees: [],
-    limits: [{ unit: "lovelace", period: "month", cap: "1000", overseersOver: "" }],
+    limits: [
+      { unit: "lovelace", period: "month", cap: "5000", overseersOver: "3000" },
+      ...(stable ? [{ unit: stable.unit, period: "month" as Period, cap: "2000", overseersOver: "" }] : []),
+    ],
     returnAddress: lead?.address ?? "",
     openingAda: "20",
-    stable: NETWORK[network].stable !== null,
+    stable: stable !== null,
   };
 }
+
+/** Blank: you alone, signing alone, and nothing else until you add it. */
+export function blankDraft(network: Network, lead: { address: string; label: string } | null): Draft {
+  return { ...emptyDraft(network, lead), template: "blank", signers: lead ? [{ address: lead.address, label: lead.label }] : [blankPerson()], threshold: 1, overseers: [], payees: [], limits: [] };
+}
+
+/**
+ * What an opening costs before it's built, from S01's measurement (the devnet runs mainnet's fees and
+ * deposits): about ₳151 besides the opening deposit, about ₳127 of it back if the account closes. The
+ * cost step shows the exact figures, read from the built transactions.
+ */
+export const OPENING_ESTIMATE = { lovelace: 151_000_000n, back: 127_000_000n };
 
 export const slugify = (name: string) =>
   clean(name)
@@ -103,15 +125,17 @@ export function draftProblems(d: Draft, network: Network, step?: Step): Problems
       seen.add(keyOf(s.address));
       if (!clean(s.label)) p[`signers.${i}.label`] = "A name people will recognise.";
     });
-    if (d.threshold < 1 || d.threshold > Math.max(1, d.signers.length)) p.threshold = `Between 1 and ${Math.max(1, d.signers.length)}.`;
+    if (d.threshold < 1) p.threshold = "At least one signature.";
+    else if (d.threshold > d.signers.length)
+      p.threshold = `${d.threshold} signatures need ${d.threshold} signers and there ${d.signers.length === 1 ? "is 1" : `are ${d.signers.length}`}: add ${d.threshold - d.signers.length} more, or ask for fewer.`;
     d.overseers.forEach((s, i) => {
       const e = addressProblem(s.address, network, { key: true });
-      if (e) p[`overseers.${i}.address`] = e;
+      if (e) p[`overseers.${i}.address`] = s.address.trim() ? e : "Paste the overseer's wallet address, or remove this row: an overseer is optional.";
       else if (seen.has(keyOf(s.address))) p[`overseers.${i}.address`] = "An overseer can't also be a signer: they check the signers.";
       if (!clean(s.label)) p[`overseers.${i}.label`] = "A name people will recognise.";
     });
     if (d.overseers.length > 0 && (d.overseerThreshold < 1 || d.overseerThreshold > d.overseers.length))
-      p.overseerThreshold = `Between 1 and ${d.overseers.length}.`;
+      p.overseerThreshold = d.overseerThreshold < 1 ? "At least one overseer's signature." : `There ${d.overseers.length === 1 ? "is 1 overseer" : `are ${d.overseers.length} overseers`}: ask for ${d.overseers.length} or fewer.`;
   }
   if (want("payees")) {
     const seen = new Set<string>();

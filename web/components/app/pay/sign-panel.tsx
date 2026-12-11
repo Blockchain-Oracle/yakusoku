@@ -6,7 +6,7 @@
 import { Check, ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { signPaymentAction } from "@/lib/actions";
+import { draftPaymentAction, signPaymentAction } from "@/lib/actions";
 import { decodeAddress } from "@/lib/address";
 import { moment } from "@/lib/format";
 import { condition } from "@/lib/graph/conditions";
@@ -50,6 +50,21 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
     }
   };
 
+  const rebuild = async () => {
+    setProblem(null);
+    if (!w.connected) return w.openConnect("Connect the wallet you signed in with to build this payment again.");
+    setBusy(true);
+    try {
+      const r = await draftPaymentAction(network, view.slug, { payouts: p.payouts, signers: p.signers, reason: p.reason, link: p.link ?? undefined }, await w.payer());
+      if (!r.ok) return setProblem({ title: "It couldn't be built again", message: r.refusal?.fix ? `${r.error} ${r.refusal.fix}` : r.error });
+      router.push(`/${network}/sign/${r.value.id}`);
+    } catch (e) {
+      setProblem({ title: "It couldn't be built again", message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (p.state === "confirmed")
     return (
       <State tone="kept" title={`Paid. It landed ${p.confirmedAt ? moment(Date.parse(p.confirmedAt)) : ""}.`}>
@@ -62,12 +77,22 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
     );
   if (p.state === "sending" || p.state === "ready")
     return <State tone="waiting" title="Every signature is in. Sent, waiting for the network.">It lands with the next block or two; this page updates when it does.</State>;
-  if (p.state === "stale" || p.state === "expired" || p.state === "failed")
+  if (p.state === "stale" || p.state === "expired" || p.state === "failed") {
+    const isSigner = !!you && view.members.some((m) => m.key === you);
     return (
-      <State tone="refused" title={p.state === "expired" ? `The signing window closed ${moment(p.validUntil)}.` : p.state === "stale" ? "Something it spends changed first." : "The network refused it."}>
-        {p.error ?? "Nothing was sent. "} Build it again from the Pay tab: same payees, amounts and reason; everyone signs again.
-      </State>
+      <div className="space-y-3">
+        <State tone="refused" title={p.state === "expired" ? `The signing window closed ${moment(p.validUntil)}.` : p.state === "stale" ? "Something it spends changed first." : "The network refused it."}>
+          {p.error ?? "Nothing was sent."} {isSigner ? "Build it again with the same payees, amounts and reason; everyone signs again." : "A signer can build it again with the same payees and amounts."}
+        </State>
+        {isSigner && (
+          <Btn full busy={busy} onClick={rebuild}>
+            {busy ? `Confirm in ${w.connected?.name ?? "your wallet"}` : "Build it again"}
+          </Btn>
+        )}
+        {problem && <Problem title={problem.title}>{problem.message}</Problem>}
+      </div>
     );
+  }
   if (p.state === "discarded") return <State tone="ink" title="Discarded. Nothing was sent." />;
   if (p.state === "refused") return <State tone="refused" title="Refused before anyone signed." />;
 

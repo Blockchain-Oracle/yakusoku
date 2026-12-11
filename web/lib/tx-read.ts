@@ -108,6 +108,17 @@ export function readTx(cborHex: string): ReadTx {
  * What a chain of transactions takes from one wallet in all: fees, certificate deposits, and every
  * output to anyone else that a later transaction of the chain doesn't spend again.
  */
+/** The same sums, kept apart per transaction (by its position in `txs`). */
+export function chainCostEach(txs: { txHash: string; tx: string }[], home: string): { fees: bigint; deposits: bigint; locked: bigint }[] {
+  const read = txs.map((t) => ({ hash: t.txHash, body: readTx(t.tx) }));
+  const spent = new Set(read.flatMap((r) => r.body.inputs.map((i) => `${i.txHash}#${i.index}`)));
+  return read.map((r) => ({
+    fees: r.body.fee,
+    deposits: r.body.certificateDeposits,
+    locked: r.body.outputs.reduce((sum, o) => (o.address !== home && !spent.has(`${r.hash}#${o.index}`) ? sum + o.value.lovelace : sum), 0n),
+  }));
+}
+
 export function chainCost(txs: { txHash: string; tx: string }[], home: string): { fees: bigint; deposits: bigint; locked: bigint } {
   const read = txs.map((t) => ({ hash: t.txHash, body: readTx(t.tx) }));
   const spent = new Set(read.flatMap((r) => r.body.inputs.map((i) => `${i.txHash}#${i.index}`)));

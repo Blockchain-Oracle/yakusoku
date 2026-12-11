@@ -1,7 +1,8 @@
-// The devnet's test wallets (Lead, Kofi, Ama): three named wallets whose keys live in ./.data and
-// sign on the server, so the whole path (create, deposit, pay with two signers) can be walked in a
-// browser with no wallet extension. They exist only on the local devnet; preprod and mainnet never
-// see them, and every entry point checks the network first.
+// The devnet's test wallets: named wallets whose keys live in ./.data and sign on the server, so the
+// whole path (create, deposit, pay with two signers) can be walked in a browser with no wallet
+// extension. Lead, Kofi and Ama are kept topped up; Kojo starts empty and stays so unless someone
+// sends to him, which is what a newcomer's fresh wallet looks like. They exist only on the local
+// devnet; preprod and mainnet never see them, and every entry point checks the network first.
 
 import "server-only";
 import { offchainServer } from "./offchain";
@@ -11,7 +12,9 @@ import type { MeshWallet } from "yakusoku-off-chain/server";
 import { getConfig } from "./config";
 import { availability, getChain } from "./chain";
 
-export const DEVNET_WALLETS = ["Lead", "Kofi", "Ama"] as const;
+export const DEVNET_WALLETS = ["Lead", "Kofi", "Ama", "Kojo"] as const;
+/** Never topped up from the faucet. */
+const STARTS_EMPTY: readonly DevnetWalletName[] = ["Kojo"];
 export type DevnetWalletName = (typeof DEVNET_WALLETS)[number];
 
 export const isDevnetWallet = (x: unknown): x is DevnetWalletName =>
@@ -88,7 +91,7 @@ export type DevnetWalletInfo = {
   lovelace: string;
 };
 
-/** The three wallets with their addresses and ada; each is topped up from the devnet's faucet when low. */
+/** The wallets with their addresses and ada; each but Kojo is topped up from the devnet's faucet when low. */
 export async function devnetWallets(): Promise<DevnetWalletInfo[]> {
   assertDevnet();
   const chain = await getChain("devnet");
@@ -108,7 +111,7 @@ export async function devnetWallets(): Promise<DevnetWalletInfo[]> {
         ),
       0n,
     );
-    if (lovelace < 400_000_000n) {
+    if (lovelace < 400_000_000n && !STARTS_EMPTY.includes(name)) {
       const warn = (e: unknown) => {
         console.warn(
           `[devnet] top-up of ${name} failed: ${e instanceof Error ? e.message : JSON.stringify(e)}`,
