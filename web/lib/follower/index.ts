@@ -108,6 +108,7 @@ async function run(network: NetworkName, client: ChainClient) {
       if (!lease) await sleep(10_000);
     }
     state.leader = true;
+    state.status = "starting"; // until the first page lands; the stored cursor's status shows meanwhile
     state.lastError = null;
     log.info(`[follower ${network}] following (this process holds the follower lock)`);
     await lead(network, client, lease, state, h.db);
