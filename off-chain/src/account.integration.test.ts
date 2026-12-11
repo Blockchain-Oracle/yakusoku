@@ -530,7 +530,9 @@ describe.skipIf(!url || bundledBlueprint === null)("an account's life on the dev
     const held = BigInt(loaded.wallet!.utxo.output.amount.find((a) => a.unit === "lovelace")!.quantity);
     const closing = await buildClose(builder, loaded, all.map((p) => p.key), alice.wallet, await chainTime(provider));
     const home = closing.outputs.find((o) => o.address === alice.address && !o.change);
-    expect(home?.value.lovelace).toBe(held);
+    // Everything the wallet held, plus each rule's ₳2 stake deposit refunded by the close.
+    const rules = BigInt(loaded.scripts.spenders.length + loaded.scripts.depositors.length);
+    expect(home?.value.lovelace).toBe(held + 2_000_000n * rules);
     await send("close (3 of 3)", closing, all.map((p) => p.wallet));
     await reload();
     expect(loaded.wallet).toBeNull();
