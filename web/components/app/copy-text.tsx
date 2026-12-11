@@ -4,6 +4,26 @@ import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
+/** A visible copy button for a value shown whole beside it. */
+export function CopyButton({ text, what }: { text: string; what: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label={`Copy ${what}`}
+      onClick={async () => {
+        await navigator.clipboard.writeText(text);
+        setDone(true);
+        setTimeout(() => setDone(false), 1400);
+      }}
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-hairline bg-raised px-2.5 text-[12.5px] text-ink transition-colors hover:bg-sheet"
+    >
+      {done ? <Check className="size-3.5 text-kept-text" /> : <Copy className="size-3.5 text-ink-3" />}
+      {done ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
 /** Shows a short form; copies the whole thing (an address, a hash). */
 export function CopyText({ text, label, className }: { text: string; label: string; className?: string }) {
   const [done, setDone] = useState(false);

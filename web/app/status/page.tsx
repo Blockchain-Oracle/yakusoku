@@ -1,6 +1,5 @@
 import { connection } from "next/server";
-import { YakusokuMark } from "@/components/mark";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { PlainBar } from "@/components/plain-bar";
 import { LiveTips } from "@/components/live-tips";
 import { readTips, type NetworkTip } from "@/lib/live/tips";
 import { log } from "@/lib/server/log";
@@ -23,14 +22,7 @@ export default async function Status() {
   const renderedAt = Date.now();
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-hairline bg-paper/80 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between px-4 sm:px-5">
-          <a href="/preprod/home" aria-label="Yakusoku home">
-            <YakusokuMark />
-          </a>
-          <ThemeToggle />
-        </div>
-      </header>
+      <PlainBar />
       <main className="mx-auto w-full max-w-[1120px] flex-1 px-4 pb-24 pt-14 sm:px-5 md:pt-20">
         <LiveTips initial={tips} initialError={error} renderedAt={renderedAt} />
       </main>

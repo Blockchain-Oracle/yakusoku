@@ -237,13 +237,22 @@ export function ProjectMark({ size = 28, className }: { size?: number; className
   );
 }
 
+/** The foot of every app page: who keeps it, the way to Status and the component gallery, the network. */
 export function Kept({ network }: { network: string }) {
   return (
-    <footer className="mx-auto flex w-full max-w-[1264px] flex-wrap items-center justify-between gap-3 px-4 pb-10 pt-16 sm:px-8">
+    <footer className="mx-auto mt-auto flex w-full max-w-[1264px] flex-wrap items-center justify-between gap-3 px-4 pb-10 pt-16 sm:px-8">
       <div className="flex items-center gap-2 text-[13px] text-ink-3">
         <Glyph place="proof" size={14} mono /> Kept by Yakusoku
       </div>
-      <Chip pill>{network}</Chip>
+      <div className="flex items-center gap-4 text-[13px]">
+        <a href="/status" className="text-ink-2 underline-offset-4 hover:text-ink hover:underline">
+          Status
+        </a>
+        <a href="/dev" className="text-ink-2 underline-offset-4 hover:text-ink hover:underline">
+          Components
+        </a>
+        <Chip pill>{network}</Chip>
+      </div>
     </footer>
   );
 }

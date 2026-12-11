@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { LiveRefresh, TopBar, type NetworkChoice } from "@/components/app/shell";
 import { WalletProvider } from "@/components/app/wallet";
+import { Kept } from "@/components/yk/bits";
 import { isNetwork, NETWORK, NETWORKS } from "@/lib/networks";
 import { viewer } from "@/lib/server/auth";
 import { availability } from "@/lib/server/chain";
@@ -21,6 +22,7 @@ export default async function NetworkLayout({ children, params }: LayoutProps<"/
         <>
           <LiveRefresh network={network} />
           {children}
+          <Kept network={NETWORK[network].label} />
         </>
       ) : (
         <main className="mx-auto w-full max-w-[702px] flex-1 px-4 pb-24 pt-20 sm:px-8">

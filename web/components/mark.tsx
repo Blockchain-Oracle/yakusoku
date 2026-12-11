@@ -11,7 +11,7 @@ export function YakusokuMark({ compact }: { compact?: boolean }) {
         <rect x="0" y="10" width="8" height="8" rx="1.5" className="fill-ink" />
         <rect x="10" y="10" width="8" height="8" rx="1.5" className="fill-blue" />
       </svg>
-      <span className={compact ? "hidden text-[15px] font-normal tracking-[-0.02em] text-ink sm:inline" : "text-[15px] font-normal tracking-[-0.02em] text-ink"}>Yakusoku</span>
+      <span className={compact ? "hidden text-[15px] font-normal tracking-[-0.02em] text-ink sm:inline" : "text-[15px] font-normal tracking-[-0.02em] text-ink max-[379px]:hidden"}>Yakusoku</span>
     </Link>
   );
 }

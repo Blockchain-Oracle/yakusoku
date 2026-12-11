@@ -19,7 +19,7 @@ export function Lost({ network }: { network?: string }) {
             Try Preprod
           </Link>
         )}
-        <Link href="/status" className="inline-flex h-10 items-center rounded-[10px] px-3 text-[14px] text-ink-2 hover:text-ink">
+        <Link href="/status" className="inline-flex h-10 items-center rounded-[10px] border border-hairline bg-raised px-4 text-[14px] text-ink hover:bg-sheet">
           Status
         </Link>
       </div>

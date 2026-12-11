@@ -5,13 +5,14 @@
 
 import { useState } from "react";
 import { Btn, Problem, Segmented, TextField } from "@/components/app/form";
-import { RefusalBox } from "@/components/app/refusal";
+import { RefusalBox, RetryNote } from "@/components/app/refusal";
 import { BalanceChart } from "@/components/app/account/balance-chart";
 import { TestFunds } from "@/components/app/test-funds";
 import { Banner, ProjectMark } from "@/components/app/shell";
-import { Amount, Chip, Glyph, Identicon, Label, Numerals, Tick } from "@/components/yk/bits";
+import { ActionBox } from "@/components/yk/action";
+import { Address, Amount, Chip, Glyph, Identicon, Numerals, Tick } from "@/components/yk/bits";
 import { SignatureDots } from "@/components/yk/decision";
-import { DotMeter } from "@/components/yk/dots";
+import { DotField, DotMeter } from "@/components/yk/dots";
 import { PromiseRow, type Slot } from "@/components/yk/promise-row";
 import { condition, type ConditionId } from "@/lib/graph/conditions";
 import type { PlaceKey } from "@/lib/places";
@@ -24,14 +25,15 @@ const slots = (pattern: (i: number) => Slot["status"]): Slot[] =>
     return { day: new Date(Date.now() - (89 - i) * DAY).toISOString(), status, value: status === "success" ? "Kept · 2 payments checked" : status === "error" ? "Refused an attempt" : "No payments" };
   });
 
-const EXAMPLES: { id: ConditionId; label: string; vars: Record<string, string> }[] = [
-  { id: "over-month-cap", label: "over the period's cap", vars: { left: "₳ 1,200", reset_date: "2 Jan" } },
+// Each refusal as the product shows it: the condition in words, and the fix the server writes beside it.
+const EXAMPLES: { id: ConditionId; label: string; vars: Record<string, string>; fix?: string }[] = [
+  { id: "over-month-cap", label: "over the period's cap", vars: { left: "₳ 1,200", reset_date: "2 Jan, in 22 days" } },
   { id: "over-payee-total", label: "over a payee's total", vars: { payee: "Yaw", left: "₳ 400", total: "₳ 12,000" } },
-  { id: "over-balance", label: "not enough", vars: { balance: "₳ 419", needed: "₳ 900.6" } },
-  { id: "payee-not-listed", label: "not a payee", vars: { address: "addr_test1qz8…" } },
+  { id: "over-balance", label: "not enough", vars: { balance: "₳ 419", needed: "₳ 900.60" } },
+  { id: "payee-not-listed", label: "not a payee", vars: { address: "Kwabena (addr_test1qz8…3k7d)" }, fix: "Adding them as a payee is a terms change: it applies after the public notice period." },
   { id: "over-tier", label: "needs a higher approval tier", vars: { line: "₳ 3,000", who: "Efua" } },
-  { id: "paused", label: "the account is paused", vars: { account: "preprod/example" } },
-  { id: "fee-over-cap", label: "fee over the cap", vars: { fee: "of this payment", cap: "₳ 3" } },
+  { id: "paused", label: "the account is paused", vars: { account: "preprod/example" }, fix: "An overseer or the signers can resume it." },
+  { id: "fee-over-cap", label: "fee over the cap", vars: { fee: "of ₳ 3.40", cap: "of ₳ 3" }, fix: "Try again when the network is quieter, or raise the cap with a terms change." },
   { id: "window-closed", label: "window closed", vars: { date: "11 Dec, 15:09 UTC" } },
   { id: "stale", label: "stale", vars: {} },
 ];
@@ -44,10 +46,13 @@ export default function Gallery() {
   return (
     <main className="mx-auto w-full max-w-[1100px] flex-1 space-y-16 px-4 pb-24 pt-10 sm:px-8">
       <header>
-        <Label>Component gallery · example values</Label>
-        <h1 className="t-display-sm mt-3">
+        <h1 className="t-display-sm">
           Every piece, every state. <span className="text-ink-2">The values here are examples; the product shows only the chain.</span>
         </h1>
+        <p className="mt-4 max-w-[44em] text-[14px] leading-[21px] text-ink-2">
+          Live on every app page rather than here: the top bar with its network and wallet menus, the connect sheet (Devnet&apos;s test wallets included) and the bell. The action box
+          with a real account is on each account&apos;s Overview.
+        </p>
       </header>
 
       <Section title="Buttons">
@@ -61,34 +66,68 @@ export default function Gallery() {
       </Section>
 
       <Section title="Chips">
-        <div className="flex flex-wrap gap-2">
-          <Chip pill tone="waiting">
-            Preprod
-          </Chip>
-          <Chip pill tone="accent">
-            Mainnet
-          </Chip>
-          <Chip tone="kept">kept</Chip>
-          <Chip tone="waiting">signing</Chip>
-          <Chip tone="refused">expired</Chip>
-          <Chip>signer</Chip>
-          <Chip tone="kept">independent</Chip>
-          <Chip tone="waiting">also a payee</Chip>
+        <div className="flex flex-wrap items-start gap-6">
+          <Sample caption="Networks">
+            <div className="flex gap-2">
+              <Chip pill>Preprod</Chip>
+              <Chip pill>Mainnet beta</Chip>
+            </div>
+          </Sample>
+          <Sample caption="States: their colour with their word">
+            <div className="flex gap-2">
+              <Chip tone="kept">kept</Chip>
+              <Chip tone="waiting">signing</Chip>
+              <Chip tone="refused">expired</Chip>
+            </div>
+          </Sample>
+          <Sample caption="Roles">
+            <div className="flex gap-2">
+              <Chip>signer</Chip>
+              <Chip>independent</Chip>
+              <Chip>also a payee</Chip>
+            </div>
+          </Sample>
         </div>
       </Section>
 
       <Section title="Amounts, identities, marks">
-        <div className="flex flex-wrap items-center gap-6">
-          <Amount unit="₳" value="12,000" size="lg" usd="≈ $1,476" />
-          <Amount unit="₳" value="100" />
-          <Amount unit="tUSDM" value="250.5" size="sm" />
-          <Identicon seed="addr_test1qq-example-1" size={24} />
-          <Identicon seed="addr_test1qq-example-2" size={24} you />
-          <ProjectMark name="Glacier" color="#0033AD" size={28} />
-          <Numerals className="text-[40px] leading-none">42</Numerals>
-          <Tick />
-          <Tick tone="waiting" />
-          <Tick tone="refused" />
+        <div className="flex flex-wrap items-end gap-8">
+          <Sample caption="Amount, large, with ≈ USD">
+            <Amount unit="₳" value="12,000" size="lg" usd="≈ $1,476" />
+          </Sample>
+          <Sample caption="Amount">
+            <Amount unit="₳" value="100" usd="≈ $12" />
+          </Sample>
+          <Sample caption="A stable token">
+            <Amount unit="tUSDM" value="250.50" size="sm" />
+          </Sample>
+          <Sample caption="Someone's identicon">
+            <Identicon seed="addr_test1qq-example-1" size={24} />
+          </Sample>
+          <Sample caption="Yours (blue)">
+            <Identicon seed="addr_test1qq-example-2" size={24} you />
+          </Sample>
+          <Sample caption="An account with no logo: its initial in its colour">
+            <ProjectMark name="Glacier" color="#2F6F73" size={28} />
+          </Sample>
+          <Sample caption="Numerals">
+            <Numerals className="text-[40px] leading-none">42</Numerals>
+          </Sample>
+          <Sample caption="Kept · waiting · refused">
+            <div className="flex gap-2">
+              <Tick />
+              <Tick tone="waiting" />
+              <Tick tone="refused" />
+            </div>
+          </Sample>
+        </div>
+        <div className="mt-6 flex flex-wrap gap-8">
+          <Sample caption="Address: a name first, the short form under it">
+            <Address short="addr_test1qz8…3k7d" name="Kwabena" />
+          </Sample>
+          <Sample caption="Your address">
+            <Address short="addr_test1qq4…9xa2" name="Kofi" you />
+          </Sample>
         </div>
         <div className="mt-5 flex flex-wrap gap-4">
           {PLACES.map((p) => (
@@ -102,7 +141,13 @@ export default function Gallery() {
       <Section title="Fields">
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Amount" value={text} onChange={setText} mono prefix="₳" placeholder="0" hint="≈ $0" />
-          <TextField label="Reason" value="December contributor pay" onChange={() => {}} error="One line, at most 64 characters." />
+          <TextField label="Reason" value="December contributor pay" onChange={() => {}} hint="One line. It goes on chain with the payment." />
+          <TextField
+            label="Reason, too long"
+            value="December contributor pay for the core team, the design review and the audit fixes"
+            onChange={() => {}}
+            error="One line, at most 64 characters: this one has 82."
+          />
           <Segmented
             label="Period"
             value={seg}
@@ -118,12 +163,22 @@ export default function Gallery() {
 
       <Section title="Problems and refusals (from the capability graph)">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Problem title="Couldn't build the payment">The chain provider didn&apos;t answer. Nothing was sent.</Problem>
-          <Problem title="This wallet isn't the one you signed in with" tone="waiting">
-            Switch to it in your wallet, or sign in again with this one.
+          <Problem title="Couldn't build the payment" fix={<RetryNote />}>
+            The chain provider didn&apos;t answer.
+          </Problem>
+          <Problem
+            title="This wallet isn't the one you signed in with"
+            tone="waiting"
+            fix={
+              <Btn variant="quiet" onClick={() => {}}>
+                Sign in with this one
+              </Btn>
+            }
+          >
+            Switch back to it in your wallet, or sign in again with this one.
           </Problem>
           {EXAMPLES.map((e) => {
-            const r: Refusal = { label: e.label, message: "", fix: null, condition: condition(e.id, e.vars), setAmount: { address: null, unit: "lovelace", amount: "1" } };
+            const r: Refusal = { label: e.label, message: "", fix: e.fix ?? null, condition: condition(e.id, e.vars), setAmount: { address: null, unit: "lovelace", amount: "1" } };
             return <RefusalBox key={e.id} r={r} onFix={() => {}} depositHref="#" />;
           })}
         </div>
@@ -132,17 +187,25 @@ export default function Gallery() {
       <Section title="Banners">
         <div className="space-y-2 overflow-hidden rounded-lg border border-hairline">
           <Banner tone="waiting">You&apos;re offline. What you see is as it was; signing waits until you&apos;re back.</Banner>
-          <Banner tone="waiting">{condition("catching-up", { pct: 64 }).copy}</Banner>
-          <Banner tone="accent">{condition("mainnet-beta").copy}</Banner>
-          <Banner tone="refused">{condition("provider-down").copy}</Banner>
+          <Banner tone="waiting">Catching up with Preprod: 1,204 blocks behind. Balances may lag until it&apos;s level.</Banner>
+          <Banner tone="accent">{condition("mainnet-beta").copy}.</Banner>
+          <Banner tone="refused">
+            <span>
+              {condition("provider-down").copy}. It tries again by itself;{" "}
+              <a href="/status" className="text-blue hover:underline">
+                Status
+              </a>{" "}
+              shows when it&apos;s back.
+            </span>
+          </Banner>
         </div>
       </Section>
 
       <Section title="Signatures, meters, promises">
         <div className="flex flex-wrap gap-8">
-          <SignatureDots have={0} need={2} of={2} />
-          <SignatureDots have={1} need={2} of={2} names={[{ short: "Lead", signed: true, you: true }, { short: "Kofi", signed: false }]} />
-          <SignatureDots have={2} need={2} of={3} />
+          <SignatureDots have={0} need={2} of={2} words />
+          <SignatureDots have={1} need={2} of={2} names={[{ short: "Lead", signed: true, you: true }, { short: "Kofi", signed: false }]} words />
+          <SignatureDots have={2} need={2} of={3} words />
         </div>
         <DotMeter value={18.6} total={40} segments={40} className="mt-6 max-w-[380px]" label="₳ 18,600 of ₳ 40,000 used" />
         <div className="mt-6 divide-y divide-hairline rounded-lg bg-raised px-5">
@@ -158,23 +221,55 @@ export default function Gallery() {
         </div>
       </Section>
 
+      <Section title="Dot field">
+        <Sample caption="One dot per claim: 412 of 1,000 claimed, yours in blue, two refused">
+          <DotField total={1000} filled={412} cols={50} yours={37} refused={[600, 777]} label="412 of 1,000 claimed" className="max-w-[380px]" />
+        </Sample>
+      </Section>
+
+      <Section title="Action box">
+        <ActionBox className="max-w-[420px]">
+          <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">Nothing needs you</div>
+          <p className="mt-2 text-[14px] text-ink-2">No payment is waiting for your signature.</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Btn>New payment</Btn>
+            <Btn variant="quiet">Add money</Btn>
+          </div>
+        </ActionBox>
+      </Section>
+
       <Section title="Balance over time">
-        <div className="max-w-[380px] rounded-lg bg-raised p-5">
-          <BalanceChart series={{ lovelace: SAMPLE_SERIES }} opened={SAMPLE_OPENED} adaUsd={0.42} />
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Sample caption="Paid out more than it took in">
+            <div className="rounded-lg bg-raised p-5">
+              <BalanceChart series={{ lovelace: SAMPLE_SERIES }} opened={SAMPLE_OPENED} adaUsd={0.42} />
+            </div>
+          </Sample>
+          <Sample caption="Growing">
+            <div className="rounded-lg bg-raised p-5">
+              <BalanceChart series={{ lovelace: RISING }} opened={SAMPLE_OPENED} adaUsd={0.42} />
+            </div>
+          </Sample>
+          <Sample caption="Just opened, nothing in it yet">
+            <div className="rounded-lg bg-raised p-5">
+              <BalanceChart series={{ lovelace: [] }} opened={JUST_OPENED} adaUsd={0.42} />
+            </div>
+          </Sample>
         </div>
       </Section>
 
       <Section title="Test money (Preprod only)">
         <div className="grid max-w-[760px] gap-3">
           <TestFunds network="preprod" initial={{ kind: "ready", ada: "250000000", stable: "100000000" }} />
+          <TestFunds network="preprod" initial={{ kind: "ready", ada: "250000000", stable: "100000000" }} initialPhase={{ p: "sending" }} />
+          <TestFunds network="preprod" initial={{ kind: "ready", ada: "250000000", stable: "100000000" }} initialPhase={{ p: "sent", txHash: "9f3c2a71e0b45d8c6a1f2e3d4c5b6a7980f1e2d3c4b5a6978877665544332211" }} />
+          <TestFunds network="preprod" initial={{ kind: "ready", ada: "250000000", stable: "100000000" }} initialPhase={{ p: "error", message: "Our test-funds wallet couldn't reach the network" }} />
           <TestFunds network="preprod" initial={{ kind: "used", next: SAMPLE_NEXT, txHash: null }} />
           <TestFunds network="preprod" initial={{ kind: "empty" }} />
           <TestFunds network="preprod" initial={{ kind: "off" }} />
-          <div className="rounded-lg bg-raised p-5">
-            <Problem title="Your wallet doesn't hold enough" fix={<TestFunds network="preprod" initial={{ kind: "ready", ada: "250000000", stable: null }} compact />}>
-              Opening takes about ₳ 160 of test ada: fees, the scripts&apos; deposits and your opening deposit.
-            </Problem>
-          </div>
+          <Problem title="Kofi doesn't hold enough" fix={<TestFunds network="preprod" initial={{ kind: "ready", ada: "250000000", stable: null }} compact />}>
+            Opening takes about ₳ 171 of test ada: the network&apos;s fees, the deposits and your opening deposit. Get test ada below, then see the cost again.
+          </Problem>
         </div>
       </Section>
     </main>
@@ -184,10 +279,24 @@ export default function Gallery() {
 // Sample inputs for the gallery only: a balance that took deposits and paid out over 60 days.
 const DAY_MS = 86_400_000;
 const SAMPLE_OPENED = Date.UTC(2026, 9, 12);
-const SAMPLE_NEXT = Date.UTC(2026, 11, 12, 9, 30);
+const SAMPLE_NEXT = Date.now() + 14 * 3_600_000;
+const JUST_OPENED = Date.now() - 20 * 60_000;
 const SAMPLE_SERIES = [
   [0, 20], [2, 5020], [9, 4120], [16, 3220], [23, 2320], [30, 7320], [37, 6420], [44, 5520], [51, 4620], [58, 3720],
 ].map(([d, ada]) => ({ t: SAMPLE_OPENED + d * DAY_MS, q: String(ada * 1_000_000) }));
+const RISING = [
+  [0, 20], [3, 1020], [10, 2520], [17, 2100], [24, 3900], [31, 5100], [38, 4700], [45, 6800], [52, 8300], [58, 9100],
+].map(([d, ada]) => ({ t: SAMPLE_OPENED + d * DAY_MS, q: String(ada * 1_000_000) }));
+
+/** One sample with a caption saying what it is. */
+function Sample({ caption, children }: { caption: string; children: React.ReactNode }) {
+  return (
+    <figure className="min-w-0">
+      {children}
+      <figcaption className="mt-2 text-[12px] leading-4 text-ink-3">{caption}</figcaption>
+    </figure>
+  );
+}
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (

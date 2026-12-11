@@ -23,7 +23,7 @@ import { Btn, Problem, TextField } from "../form";
 import { useWallet } from "../wallet";
 import { refusalTitle } from "@/lib/rules";
 import type { Fix } from "@/lib/graph/conditions";
-import { RefusalBox } from "../refusal";
+import { RefusalBox, RetryNote } from "../refusal";
 import { ReadBack } from "./read-back";
 import { useOrigin } from "@/lib/use-origin";
 
@@ -331,7 +331,11 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
           (problem.refusal ? (
             <RefusalBox r={problem.refusal} onFix={applyFix} depositHref={`/${network}/${view.slug}/deposit`} className="mt-5" />
           ) : (
-            <Problem title={problem.title} fix={problem.fix ? <span className="text-[13px] text-ink-2">{problem.fix}</span> : null} className="mt-5">
+            <Problem
+              title={problem.title}
+              fix={problem.fix ? <span className="text-[13px] text-ink-2">{problem.fix}</span> : problem.title.startsWith("Couldn't") ? <RetryNote /> : null}
+              className="mt-5"
+            >
               {problem.message}
             </Problem>
           ))}

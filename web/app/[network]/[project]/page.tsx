@@ -1,4 +1,5 @@
 import { ArrowRight } from "lucide-react";
+import { BackdropCover } from "@/components/backdrop";
 import Link from "next/link";
 import { CheckBox } from "@/components/app/account/check-box";
 import { DepositBox } from "@/components/app/account/deposit-box";
@@ -66,7 +67,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
 
   return (
     <>
-      <section className="border-b border-hairline bg-project-tint">
+      <BackdropCover className="border-b border-hairline bg-project-tint">
         <div className="mx-auto grid w-full max-w-[1264px] grid-cols-1 gap-8 px-4 pb-10 pt-10 sm:px-8 sm:pt-14 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pb-14">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
@@ -76,7 +77,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
                 <div className="font-mono text-[11.5px] text-project-ink">/{view.slug}</div>
               </div>
               <div className="flex flex-wrap gap-1.5 sm:ml-4">
-                <Chip pill tone={NETWORK[network].test ? "waiting" : "accent"}>
+                <Chip pill>
                   {NETWORK[network].label}
                 </Chip>
                 <Chip>
@@ -106,7 +107,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
             </ActionBox>
           </div>
         </div>
-      </section>
+      </BackdropCover>
 
       <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pt-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-14">
         <aside className="space-y-6 lg:sticky lg:top-[128px] lg:order-last lg:self-start">
@@ -184,7 +185,7 @@ function NeedsYouBox({
             Pay {n.payouts.map((p) => `${p.label} ${money(p.unit, p.amount).text}`).join(", ")}
           </div>
           <div className="mt-3 flex items-center justify-between gap-3">
-            <SignatureDots have={n.signed} need={n.needed} of={n.needed} />
+            <SignatureDots have={n.signed} need={n.needed} of={n.needed} words />
             <span className="font-mono text-[11px] text-ink-3">closes in {duration(n.validUntil - Date.now())}</span>
           </div>
         </Link>

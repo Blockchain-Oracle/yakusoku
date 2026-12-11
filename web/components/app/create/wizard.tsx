@@ -15,10 +15,10 @@ import { blankDraft, draftProblems, emptyDraft, hasProblems, OPENING_ESTIMATE, P
 import { day, duration, money, parseAmount, usd } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { TestFunds } from "@/components/app/test-funds";
+import { RetryNote } from "@/components/app/refusal";
 import { cn } from "@/lib/utils";
 import { isRefusal } from "@/lib/wallet/cip30";
 import { Glyph, Identicon, Tick } from "@/components/yk/bits";
-import { useBackdropHeight } from "@/components/backdrop";
 import { Btn, Problem, Segmented, TextArea, TextField } from "../form";
 import { useWallet } from "../wallet";
 import { useOrigin } from "@/lib/use-origin";
@@ -182,7 +182,6 @@ export function CreateWizard({ network, lead, initial, adaUsd }: Props) {
   };
 
   // The form sits on solid paper: the grain keeps to a band under the header while drafting.
-  useBackdropHeight(opening && opening.state !== "draft" ? null : 150);
 
   if (opening && opening.state !== "draft") {
     return <Opening network={network} opening={opening} setOpening={setOpening} adaUsd={adaUsd} onEdit={() => setOpening(null)} />;
@@ -944,10 +943,18 @@ function ReviewStep({
             {error && (
               <div className="mt-4">
                 <Problem
-                  title={low ? "Your wallet doesn't hold enough" : "Couldn't build the opening"}
-                  fix={low && network === "preprod" ? <TestFunds network={network} compact /> : null}
+                  title={low ? `${w.connected?.name ?? "Your wallet"} doesn't hold enough` : "Couldn't build the opening"}
+                  fix={low ? network === "preprod" ? <TestFunds network={network} compact /> : null : <RetryNote />}
                 >
-                  {low ? `Opening takes about ₳ 160 of ${NETWORK[network].test ? "test " : ""}ada: fees, the scripts' deposits and your opening deposit. ${error}` : error}
+                  {low
+                    ? `Opening takes about ${money("lovelace", OPENING_ESTIMATE.lovelace + (parseAmount(draft.openingAda, 6) ?? 0n)).text} of ${NETWORK[network].test ? "test " : ""}ada: the network's fees, the deposits and your opening deposit. ${
+                        network === "devnet"
+                          ? "Send this wallet ada from Lead, Kofi or Ama, or connect one of them, then see the cost again."
+                          : network === "preprod"
+                            ? "Get test ada below, then see the cost again."
+                            : "Add ada to this wallet, then see the cost again."
+                      }`
+                    : error}
                 </Problem>
               </div>
             )}
@@ -969,6 +976,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [auto, setAuto] = useState(false);
+  const [declined, setDeclined] = useState(false);
   const [copied, setCopied] = useState(false);
   const steps = opening.steps;
   const next = steps.find((s) => !s.landedAt);
@@ -996,6 +1004,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
   const sign = useCallback(async () => {
     if (!next) return;
     setError(null);
+    setDeclined(false);
     if (!w.connected) return w.openConnect("Connect the wallet that started this opening.");
     setBusy(next.name);
     // A wallet may not have seen the step before land yet: give it a few tries before giving up.
@@ -1013,7 +1022,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
         break;
       } catch (e) {
         if (isRefusal(e)) {
-          setError(`${w.connected.name} didn't sign; sign when you're ready.`);
+          setDeclined(true);
           setAuto(false);
           break;
         }
@@ -1031,8 +1040,11 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
     if (auto && canSign && !busy && rightWallet) void sign();
   }, [auto, canSign, busy, sign, rightWallet]);
 
+  // The network refused a step built on outputs that are gone: signing it again would be refused too.
+  const mustRebuild = !!error && !sentAny && /spent first|signing window had closed/.test(error);
   const rebuild = async () => {
     setError(null);
+    setDeclined(false);
     if (!w.connected) return w.openConnect("Connect the wallet that started this opening.");
     setBusy("build");
     const r = await buildOpeningAction(opening.id, await w.payer());
@@ -1065,11 +1077,14 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
     const walletStep = steps.find((s) => s.name === "wallet");
     const opened = parseAmount(d.openingAda, 6) ?? 0n;
     return (
-      <main className="mx-auto w-full max-w-[760px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-12">
+      <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-12">
         <Link href={`/${network}/home`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
           <ArrowLeft className="size-3.5" /> Home
         </Link>
-        <h1 className="t-display-md mt-6 text-balance">
+        <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[240px_minmax(0,640px)] lg:gap-16">
+          <PhaseRail done />
+          <section className="min-w-0">
+        <h1 className="t-display-md text-balance">
           {d.name} is open. <span className="text-ink-2">Every rule below is now kept by the chain.</span>
         </h1>
 
@@ -1102,7 +1117,8 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
             <>
               <div className="t-title">Tell {toTell.join(", ").replace(/, ([^,]*)$/, " and $1")}</div>
               <p className="mt-1 text-[13.5px] leading-5 text-ink-2">
-                {toTell.length === 1 ? "They sign" : "They sign"} with you. Send each their invite from People: it opens the account and asks them to sign in with the wallet it names.
+                {toTell.length === 1 ? `${toTell[0]} signs with you. Send the invite from People` : "They sign with you. Send each their invite from People"}: it opens the account and asks
+                them to sign in with the wallet it names.
               </p>
               <Link
                 href={`/${network}/${opening.slug}/people`}
@@ -1143,6 +1159,8 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
             </Link>
           </div>
         </div>
+          </section>
+        </div>
       </main>
     );
   }
@@ -1152,8 +1170,9 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
       <Link href={`/${network}/home`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
         <ArrowLeft className="size-3.5" /> Home
       </Link>
-      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
-        <section>
+      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[240px_minmax(0,1fr)_320px] lg:gap-x-16 xl:grid-cols-[240px_minmax(0,1fr)_360px]">
+        <PhaseRail done={false} />
+        <section className="min-w-0">
           <h1 className="t-display-sm text-balance">
             Opening {opening.draft.name}.{" "}
             <span className="text-ink-2">
@@ -1181,7 +1200,9 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
                       <span className="text-[14.5px] text-ink">{words.title}</span>
-                      <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-3">fee {money("lovelace", s.fee).text}</span>
+                      <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-3" title={money("lovelace", s.fee).text}>
+                        fee ₳&nbsp;{ada2(s.fee)}
+                      </span>
                     </div>
                     <p className="mt-0.5 text-[13px] leading-5 text-ink-2">{words.line}</p>
                     <p className={cn("mt-1.5 flex flex-wrap items-center gap-x-2 text-[12.5px]", state === "done" ? "text-kept-text" : state === "later" ? "text-ink-3" : "text-ink")}>
@@ -1235,17 +1256,17 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
             )}
             {error && (
               <div className="mt-4">
-                <Problem
-                  title={`Step\u00a0${nextIndex + 1} wasn't sent`}
-                  fix={
-                    !sentAny && /refused|spent|expired/i.test(error) ? (
-                      <Btn variant="quiet" busy={busy === "build"} onClick={rebuild}>
-                        Build it again
-                      </Btn>
-                    ) : null
-                  }
-                >
-                  {error} {nextIndex > 0 ? `Steps 1 to ${nextIndex} stay on chain; nothing after them was sent.` : "Nothing was sent."}
+                <Problem title={`Step\u00a0${nextIndex + 1} wasn't sent`}>
+                  {error}
+                  {nextIndex > 0 ? ` Steps 1 to ${nextIndex} stay on chain.` : ""}
+                  {mustRebuild ? " Build the steps again from your wallet as it is now; the cost is worked out again too." : ""}
+                </Problem>
+              </div>
+            )}
+            {declined && (
+              <div className="mt-4">
+                <Problem title={`You didn't sign step\u00a0${nextIndex + 1}`} tone="waiting">
+                  Nothing was sent. Sign when you&apos;re ready{nextIndex > 0 ? `; steps 1 to ${nextIndex} stay on chain` : ""}.
                 </Problem>
               </div>
             )}
@@ -1263,9 +1284,15 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
               </div>
             ) : (
               <>
-                <Btn className="mt-5 max-lg:hidden" full busy={!!busy || !!waiting} disabled={!canSign || !rightWallet} onClick={start}>
-                  {actionLabel}
-                </Btn>
+                {mustRebuild ? (
+                  <Btn className="mt-5 max-lg:hidden" full busy={busy === "build"} onClick={rebuild}>
+                    Build it again
+                  </Btn>
+                ) : (
+                  <Btn className="mt-5 max-lg:hidden" full busy={!!busy || !!waiting} disabled={!canSign || !rightWallet} onClick={start}>
+                    {actionLabel}
+                  </Btn>
+                )}
                 <p className="mt-2 text-center text-[12px] leading-[17px] text-ink-3">
                   {auto ? "Each next step asks your wallet as soon as the one before lands." : "Your wallet asks once per step."}
                   {opening.validUntil
@@ -1275,10 +1302,10 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
               </>
             )}
             {!sentAny && !busy && (
-              <div className="mt-4 flex justify-center gap-4 text-[12.5px]">
-                <button className="text-ink-2 hover:text-ink" onClick={onEdit}>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Btn variant="quiet" onClick={onEdit}>
                   Edit the draft
-                </button>
+                </Btn>
                 <DeleteDraft id={opening.id} network={network} />
               </div>
             )}
@@ -1292,16 +1319,25 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
             <div className="min-w-0 flex-1 text-[12.5px] leading-[17px] text-ink-2">
               {cost ? (
                 <>
-                  <span className="whitespace-nowrap font-mono text-ink">{money("lovelace", cost.total).text}</span> in all
+                  <span className="whitespace-nowrap font-mono text-ink" title={money("lovelace", cost.total).text}>
+                    ₳&nbsp;{ada2(cost.total)}
+                  </span>{" "}
+                  in all
                 </>
               ) : null}
               <span className="block text-ink-3">
                 Step&nbsp;{Math.min(nextIndex + 1, steps.length)} of&nbsp;{steps.length}
               </span>
             </div>
-            <Btn busy={!!busy || !!waiting} disabled={!canSign || !rightWallet} onClick={start}>
-              {actionLabel}
-            </Btn>
+            {mustRebuild ? (
+              <Btn busy={busy === "build"} onClick={rebuild}>
+                Build it again
+              </Btn>
+            ) : (
+              <Btn busy={!!busy || !!waiting} disabled={!canSign || !rightWallet} onClick={start}>
+                {actionLabel}
+              </Btn>
+            )}
           </div>
         </div>
       )}
@@ -1309,10 +1345,45 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
   );
 }
 
+/**
+ * The wizard's rail kept in place once the draft is built (wide screens only): every step behind
+ * you, then opening it. It keeps the content's left edge where it was through the whole flow.
+ */
+function PhaseRail({ done }: { done: boolean }) {
+  const rows = [...STEPS.map((s) => STEP_TITLE[s]), "Open the account"];
+  return (
+    <nav aria-label="Steps" className="hidden lg:sticky lg:top-24 lg:block lg:self-start">
+      <ol className="space-y-0.5">
+        {rows.map((title, i) => {
+          const current = !done && i === rows.length - 1;
+          return (
+            <li key={title}>
+              <div
+                aria-current={current ? "step" : undefined}
+                className={cn("flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-[13.5px]", current ? "bg-sunken text-ink" : "text-ink-2")}
+              >
+                <span className={cn("grid size-5 shrink-0 place-items-center rounded-[5px] font-mono text-[10.5px]", current ? "border border-ink text-ink" : "bg-ink text-on-primary")}>
+                  {current ? i + 1 : <Check className="size-3" strokeWidth={2.5} />}
+                </span>
+                {title}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+/** Ada to two decimals, for reading; the exact figure goes in a title beside it. */
+function ada2(lovelace: string | bigint) {
+  return (Number(BigInt(lovelace)) / 1e6).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 /** One line of the opening's cost: two decimals to read (the exact figure on hover), ≈ USD beside it. */
 function CostRow({ label, value, adaUsd, note, strong }: { label: string; value: string; adaUsd: number | null; note?: string; strong?: boolean }) {
   const exact = money("lovelace", value);
-  const shown = (Number(BigInt(value)) / 1e6).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const shown = ada2(value);
   const u = usd("lovelace", value, adaUsd);
   return (
     <div>
@@ -1335,27 +1406,28 @@ function DeleteDraft({ id, network }: { id: string; network: Network }) {
   const [busy, setBusy] = useState(false);
   if (!asking)
     return (
-      <button className="text-ink-2 hover:text-ink" onClick={() => setAsking(true)}>
+      <Btn variant="quiet" onClick={() => setAsking(true)}>
         Delete the draft
-      </button>
+      </Btn>
     );
   return (
-    <span className="flex items-center gap-3 text-ink-2" role="group" aria-label="Delete this draft?">
-      Delete it? Nothing was sent.
-      <button className="text-ink-2 hover:text-ink" onClick={() => setAsking(false)} disabled={busy}>
-        Keep
-      </button>
-      <button
-        className="text-ink hover:underline disabled:opacity-50"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          await abandonOpeningAction(id);
-          window.location.href = `/${network}/home`;
-        }}
-      >
-        {busy ? "Deleting…" : "Delete"}
-      </button>
-    </span>
+    <div className="col-span-2 rounded-[12px] bg-sunken p-3" role="group" aria-label="Delete this draft?">
+      <p className="text-[13px] leading-[18px] text-ink-2">Delete this draft? Nothing was sent, so nothing on chain is lost.</p>
+      <div className="mt-2.5 grid grid-cols-2 gap-2">
+        <Btn variant="quiet" onClick={() => setAsking(false)} disabled={busy}>
+          Keep it
+        </Btn>
+        <Btn
+          busy={busy}
+          onClick={async () => {
+            setBusy(true);
+            await abandonOpeningAction(id);
+            window.location.href = `/${network}/home`;
+          }}
+        >
+          Delete
+        </Btn>
+      </div>
+    </div>
   );
 }

@@ -75,7 +75,7 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
             <p className="mt-2 max-w-[40em] text-[14px] leading-5 text-ink-2">Any signer drafts a payment; {view.threshold} of them sign it before it can leave.</p>
             <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
               {view.members.map((m) => (
-                <Person key={m.key} k={m.key} label={m.label} address={m.address} r="signer" chips={payeeKeys.has(m.key) ? <Chip tone="waiting">also a payee</Chip> : null} />
+                <Person key={m.key} k={m.key} label={m.label} address={m.address} r="signer" chips={payeeKeys.has(m.key) ? <Chip>also a payee</Chip> : null} />
               ))}
             </ul>
           </section>
@@ -121,7 +121,7 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[15px] text-ink">{p.label}</span>
-                          {memberKeys.has(p.key) && <Chip tone="waiting">also a signer</Chip>}
+                          {memberKeys.has(p.key) && <Chip>also a signer</Chip>}
                         </div>
                         <CopyText text={p.address} label={shortAddress(p.address)} className="font-mono text-[11.5px] text-ink-3" />
                       </div>

@@ -6,6 +6,7 @@
 // this same box on the deposit page.
 
 import { Check, Copy, ExternalLink } from "lucide-react";
+import { RetryNote } from "../refusal";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { buildDepositAction, submitDepositAction, txOnChainAction } from "@/lib/actions";
@@ -152,6 +153,8 @@ export function DepositBox({
                       </a>
                     )}
                   </span>
+                ) : refusal.title.startsWith("Couldn't") ? (
+                  <RetryNote />
                 ) : null
               }
             >

@@ -44,7 +44,20 @@ export function Phases({ phases, className }: { phases: Phase[]; className?: str
   );
 }
 
-export function SignatureDots({ have, need, of, names }: { have: number; need: number; of: number; names?: { short: string; signed: boolean; you?: boolean }[] }) {
+export function SignatureDots({
+  have,
+  need,
+  of,
+  names,
+  words,
+}: {
+  have: number;
+  need: number;
+  of: number;
+  names?: { short: string; signed: boolean; you?: boolean }[];
+  /** Say it beside the dots: "1 of 2 signed". */
+  words?: boolean;
+}) {
   return (
     <div className="flex items-center gap-3">
       <span className="flex gap-1" role="img" aria-label={`${have} of ${need} signatures`}>
@@ -65,6 +78,11 @@ export function SignatureDots({ have, need, of, names }: { have: number; need: n
               <Identicon seed={n.short} size={10} you={n.you} />
             </span>
           ))}
+        </span>
+      )}
+      {words && (
+        <span className="whitespace-nowrap text-[13px] text-ink-2">
+          {have} of {need} signed
         </span>
       )}
     </div>

@@ -163,11 +163,15 @@ export function Btn({
       aria-label={ariaLabel}
       onClick={onClick}
       disabled={disabled || busy}
+      aria-busy={busy || undefined}
       className={cn(
+        // Busy keeps its fill (it's working, with the spinner); only disabled fades.
         "inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-4 text-[14px] transition-[opacity,background-color] duration-200 disabled:cursor-not-allowed",
-        variant === "primary" && "bg-ink text-on-primary hover:opacity-85 disabled:opacity-50",
-        variant === "quiet" && "border border-hairline bg-raised text-ink hover:bg-sheet disabled:opacity-50",
-        variant === "ghost" && "text-ink-2 hover:bg-sunken hover:text-ink disabled:opacity-50",
+        variant === "primary" && "bg-ink text-on-primary hover:opacity-85",
+        variant === "quiet" && "border border-hairline bg-raised text-ink hover:bg-sheet",
+        variant === "ghost" && "text-ink-2 hover:bg-sunken hover:text-ink",
+        disabled && !busy && "opacity-50",
+        busy && "cursor-progress",
         full && "w-full",
         className,
       )}

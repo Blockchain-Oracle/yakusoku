@@ -72,6 +72,8 @@ function buckets(range: Range, now: number, opened: number): Bucket[] {
   return out;
 }
 
+const GRAIN_WORD: Record<Grain, string> = { "5m": "5 minutes", "15m": "15 minutes", hour: "an hour", "6h": "6 hours", day: "a day", week: "a week", month: "a month" };
+
 const SPAN: Record<Range, string> = { "1W": "Last 7 days", "1M": "Last 30 days", "3M": "Last 3 months", "1Y": "Last 12 months", All: "Since it opened" };
 
 const when = (b: Bucket, last: boolean) =>
@@ -125,7 +127,12 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
   const rangeStart = bars[0]?.start ?? 0;
   const startQ = range === "All" || rangeStart < opened ? (points[0] ? BigInt(points[0].q) : null) : balanceAt(points, rangeStart);
   const endQ = bars[n - 1]?.q ?? null;
-  const change = startQ === null || endQ === null ? null : endQ === startQ ? "No change" : `${endQ > startQ ? "+" : "−"}${money(unit, endQ > startQ ? endQ - startQ : startQ - endQ).text}`;
+  // The balance now, then how it moved, in words: a sign alone reads as a negative balance.
+  const now$ = endQ === null ? null : money(unit, endQ);
+  const moved =
+    startQ === null || endQ === null ? null : endQ === startQ ? "no change" : `${endQ > startQ ? "up" : "down"} ${money(unit, endQ > startQ ? endQ - startQ : startQ - endQ).text}`;
+  // What a dot stands for: the tallest bar is ROWS dots.
+  const perDot = top > 0n ? money(unit, top / BigInt(ROWS)) : null;
 
   const rects: React.ReactNode[] = [];
   bars.forEach((b, i) => {
@@ -165,7 +172,17 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
           {sel === null ? (
             <>
               <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">{SPAN[range]}</div>
-              <div className="t-amount mt-0.5 text-[13.5px] text-ink">{change === null ? <span className="text-ink-3">—</span> : change}</div>
+              <div className="t-amount mt-0.5 text-[13.5px] text-ink">
+                {now$ === null ? (
+                  <span className="text-ink-3">—</span>
+                ) : (
+                  <>
+                    <span className="whitespace-nowrap">{now$.text} now</span>
+                    {usd(unit, endQ!.toString(), adaUsd) && <span className="ml-1.5 text-[12px] text-ink-3">{usd(unit, endQ!.toString(), adaUsd)}</span>}
+                    {moved && <span className="block text-[12px] text-ink-2 sm:ml-1.5 sm:inline">{moved}</span>}
+                  </>
+                )}
+              </div>
             </>
           ) : (
             <>
@@ -216,8 +233,14 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
           </svg>
         )}
       </div>
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <span className="whitespace-nowrap font-mono text-[11px] text-ink-3">{first ? axisLabel(first, now) : ""}</span>
+      <div className="mt-2 flex items-center justify-between gap-3 font-mono text-[11px] text-ink-3">
+        <span className="whitespace-nowrap">{first ? axisLabel(first, now) : ""}</span>
+        <span className="whitespace-nowrap">Now</span>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <span className="text-[12px] leading-4 text-ink-3">
+          {perDot ? `One dot ≈ ${perDot.text}; one column, ${GRAIN_WORD[first?.grain ?? "day"]}.` : "No money in it yet."}
+        </span>
         <div role="radiogroup" aria-label="Range" className="flex gap-0.5">
           {(["1W", "1M", "3M", "1Y", "All"] as Range[]).map((r) => (
             <button
@@ -230,7 +253,7 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
                 setSel(null);
               }}
               className={cn(
-                "h-7 rounded-[6px] px-2 font-mono text-[11px] tracking-[0.04em] transition-colors",
+                "h-7 min-w-[30px] rounded-[6px] px-2 font-mono text-[11px] tracking-[0.04em] transition-colors max-sm:h-10 max-sm:min-w-[40px]",
                 r === range ? "bg-sunken text-ink" : "text-ink-3 hover:text-ink",
               )}
             >

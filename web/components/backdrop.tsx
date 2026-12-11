@@ -1,23 +1,40 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dithering, DotGrid, GodRays, GrainGradient, MeshGradient } from "@paper-design/shaders-react";
 import { shaderColours } from "@/lib/look/palette";
 import { useTuner } from "@/lib/look/theme";
 
 /**
- * A page made of forms keeps the grain to a short band under the header, so labels and helper text sit
- * on solid paper (DESIGN: body text never sits on the moving grain). Set while the page is mounted.
+ * DESIGN: the grain sits behind the top bar and the cover only, never behind panels or body copy.
+ * A page without a cover gets this short band, fading out just under the bar.
  */
-export function useBackdropHeight(px: number | null) {
+const BAND = 150;
+
+/**
+ * Wraps a page's cover: the grain reaches down to the cover's bottom edge and no further, following it
+ * as it grows or wraps. Only one cover per page.
+ */
+export function BackdropCover({ children, className }: { children: React.ReactNode; className?: string }) {
+  const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (px === null) return;
+    const el = ref.current;
+    if (!el) return;
     const root = document.documentElement;
-    root.style.setProperty("--backdrop-h", `${px}px`);
+    const set = () => root.style.setProperty("--backdrop-h", `${Math.round(el.getBoundingClientRect().bottom + window.scrollY)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
     return () => {
+      ro.disconnect();
       root.style.removeProperty("--backdrop-h");
     };
-  }, [px]);
+  }, []);
+  return (
+    <section ref={ref} className={className}>
+      {children}
+    </section>
+  );
 }
 
 /*
@@ -131,7 +148,7 @@ export function Backdrop() {
       className="pointer-events-none left-0 right-0 top-0 z-0"
       style={{
         position: top ? "absolute" : "fixed",
-        height: top ? "var(--backdrop-h, 760px)" : "100vh",
+        height: top ? `var(--backdrop-h, ${BAND}px)` : "100vh",
         opacity: t.strength / 100,
         maskImage: top ? "linear-gradient(to bottom, black 35%, transparent 100%)" : undefined,
         WebkitMaskImage: top ? "linear-gradient(to bottom, black 35%, transparent 100%)" : undefined,

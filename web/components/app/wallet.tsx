@@ -518,7 +518,7 @@ export function WalletButton() {
     return (
       <button
         onClick={() => w.openConnect()}
-        className="ml-1 h-9 shrink-0 rounded-md bg-ink px-3.5 text-[13.5px] text-on-primary transition-opacity duration-200 hover:opacity-85"
+        className="ml-1 h-9 shrink-0 rounded-md border border-hairline bg-raised px-3.5 text-[13.5px] text-ink transition-colors duration-200 hover:bg-sheet"
       >
         {w.session ? "Reconnect" : "Connect"}
       </button>
@@ -569,6 +569,13 @@ export function WalletButton() {
               <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-2">{c.address}</span>
               {copied ? <Check className="size-3.5 text-kept-text" /> : <Copy className="size-3.5 text-ink-3" />}
             </button>
+            {/* On phones the bar has no room for Home and New account: they live here. */}
+            <a role="menuitem" href={`/${w.network}/home`} className="block rounded-md px-2.5 py-2 text-[13.5px] text-ink hover:bg-sunken md:hidden">
+              Home
+            </a>
+            <a role="menuitem" href={`/${w.network}/new`} className="block rounded-md px-2.5 py-2 text-[13.5px] text-ink hover:bg-sunken md:hidden">
+              New account
+            </a>
             <a role="menuitem" href={`/${w.network}/settings`} className="block rounded-md px-2.5 py-2 text-[13.5px] text-ink hover:bg-sunken">
               Profile
             </a>

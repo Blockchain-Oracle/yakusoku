@@ -7,7 +7,7 @@ import { saveProfileAction } from "@/lib/actions";
 import { Btn, Problem, TextField } from "./form";
 
 /** Profile (SHELL-02): the name people see beside your address, and an email for notifications. */
-export function ProfileForm({ name, email }: { name: string; email: string }) {
+export function ProfileForm({ name, email, placeholder }: { name: string; email: string; placeholder: string }) {
   const router = useRouter();
   const [n, setN] = useState(name);
   const [e, setE] = useState(email);
@@ -27,7 +27,7 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
   };
   return (
     <div className="space-y-4">
-      <TextField label="Display name" value={n} onChange={setN} maxLength={40} hint="Shown beside your address where you sign. Accounts keep the label their signers gave you." />
+      <TextField label="Display name" value={n} onChange={setN} maxLength={40} placeholder={placeholder} hint="Shown beside your address where you sign. Accounts keep the label their signers gave you." />
       <TextField
         label="Email for notifications (optional)"
         value={e}

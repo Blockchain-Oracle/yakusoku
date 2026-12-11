@@ -70,9 +70,7 @@ export function TopBar({ projects, networks }: { projects: SwitcherProject[]; ne
         )}
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <NetworkPill networks={networks} />
-          <div className="hidden sm:block">
-            <ThemeToggle />
-          </div>
+          <ThemeToggle />
           {w.session && <BellButton />}
           <WalletButton />
         </div>
@@ -139,7 +137,7 @@ function NetworkPill({ networks }: { networks: NetworkChoice[] }) {
   return (
     <div className="relative">
       <button onClick={() => setOpen((o) => !o)} className="mr-1 rounded-full" aria-label={`Network: ${meta.label}. Change`} aria-expanded={open}>
-        <Chip pill tone={meta.test ? "waiting" : "accent"} className="cursor-pointer hover:bg-hairline">
+        <Chip pill className="cursor-pointer hover:bg-hairline">
           {meta.label}
         </Chip>
       </button>

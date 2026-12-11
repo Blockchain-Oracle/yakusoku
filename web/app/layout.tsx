@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Doto, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Backdrop } from "@/components/backdrop";
+import { ThemeSync } from "@/components/theme-sync";
 import { DEFAULT_TUNER, tunerCss } from "@/lib/look/palette";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <style id="yk-look" dangerouslySetInnerHTML={{ __html: tunerCss(DEFAULT_TUNER) }} />
       </head>
       <body className="relative min-h-full">
+        <ThemeSync />
         <Backdrop />
         <div className="relative z-[1] flex min-h-dvh flex-col">{children}</div>
       </body>

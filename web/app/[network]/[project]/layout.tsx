@@ -1,7 +1,5 @@
 import { notFound } from "next/navigation";
 import { ProjectTabs } from "@/components/app/shell";
-import { Kept } from "@/components/yk/bits";
-import { NETWORK, type Network } from "@/lib/networks";
 import { projectContext } from "@/lib/server/project";
 
 export async function generateMetadata({ params }: LayoutProps<"/[network]/[project]">) {
@@ -30,7 +28,6 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
         ]}
       />
       <div className="flex flex-1 flex-col">{children}</div>
-      <Kept network={NETWORK[network as Network].label} />
     </>
   );
 }

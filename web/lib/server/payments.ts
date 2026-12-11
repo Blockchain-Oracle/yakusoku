@@ -14,7 +14,7 @@ import type { Loaded } from "yakusoku-off-chain";
 import { getDb } from "../db";
 import { payments } from "../db/schema";
 import { decodeAddress } from "../address";
-import { day, money } from "../format";
+import { day, duration, money } from "../format";
 import { condition, LABEL_CONDITION, type Condition } from "../graph/conditions";
 import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
@@ -57,7 +57,7 @@ function fixFor(label: string, view: AccountView, unit?: string): string | null 
     case "over the period's cap": {
       if (!limit || limit.cap === null) return null;
       const left = BigInt(limit.cap) - BigInt(limit.spent);
-      const reset = new Date(limit.resetsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+      const reset = `${new Date(limit.resetsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} (in ${duration(Math.max(0, limit.resetsAt - Date.now()))})`;
       return `Pay up to ${money(limit.unit, left > 0n ? left : 0n).text} now, or the rest after the period resets on ${reset}.`;
     }
     case "not a payee":
@@ -76,6 +76,8 @@ function fixFor(label: string, view: AccountView, unit?: string): string | null 
       return `Pick ${view.threshold} signers, yourself among them.`;
     case "one period per payment":
       return "Send it after the period resets.";
+    case "fee over the cap":
+      return "Try again when the network is quieter, or raise the cap with a terms change.";
     default:
       return null;
   }
@@ -97,7 +99,7 @@ function refusal(e: unknown, view: AccountView, unit?: string, payouts: PayoutIn
       if (!limit || limit.cap === null) break;
       const left = BigInt(limit.cap) - BigInt(limit.spent);
       const l = left > 0n ? left : 0n;
-      r.condition = condition(id, { left: money(u, l).text, reset_date: day(limit.resetsAt) });
+      r.condition = condition(id, { left: money(u, l).text, reset_date: `${day(limit.resetsAt)}, in ${duration(Math.max(0, limit.resetsAt - Date.now()))}` });
       // One payee: the fix sets their amount to what's left.
       if (payouts.length === 1 && l > 0n) r.setAmount = { address: payouts[0]!.address, unit: u, amount: l.toString() };
       break;

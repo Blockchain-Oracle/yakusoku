@@ -22,15 +22,34 @@ export function RefusalBox({ r, onFix, depositHref, className }: { r: Refusal; o
         <button onClick={() => onFix(fix, r)} className="inline-flex h-9 items-center rounded-[10px] bg-ink px-3 text-[13.5px] text-on-primary hover:opacity-85">
           {fix.copy}
         </button>
+      ) : fix.kind === "action" && onFix ? (
+        <button onClick={() => onFix(fix, r)} className="inline-flex h-9 items-center rounded-[10px] bg-ink px-3 text-[13.5px] text-on-primary hover:opacity-85">
+          {fix.copy}
+        </button>
       ) : fix.kind === "place" ? (
         <Link href={fix.target} className="text-[13px] text-blue hover:underline">
           {fix.copy}
         </Link>
       ) : null
     ) : null;
+  // A fix the signers make through a terms change (its flow comes later) is said, not offered as a button.
+  const said = r.fix ?? (fix && fix.kind === "modal" && fix.target.startsWith("change") ? `${fix.copy}: a terms change, which applies after the public notice period.` : null);
   return (
-    <Problem title={refusalTitle(r.label)} className={className} fix={button ?? (r.fix ? <span className="text-[13px] text-ink-2">{r.fix}</span> : null)}>
+    <Problem title={refusalTitle(r.label)} className={className} fix={button ?? (said ? <span className="text-[13px] text-ink-2">{said}</span> : null)}>
       {r.condition ? `${r.condition.copy}.` : r.message}
     </Problem>
+  );
+}
+
+/** Under a build that failed for no rule (the network didn't answer, a wallet hiccup): what to do next. */
+export function RetryNote() {
+  return (
+    <span className="text-[13px] leading-[18px] text-ink-2">
+      Nothing was sent. Try again; if it keeps failing,{" "}
+      <Link href="/status" className="text-blue hover:underline">
+        Status
+      </Link>{" "}
+      shows whether the network is answering.
+    </span>
   );
 }
