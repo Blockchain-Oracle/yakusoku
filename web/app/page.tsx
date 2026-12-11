@@ -22,17 +22,23 @@ export default async function Home() {
   return (
     <>
       <header className="sticky top-0 z-10 border-b border-hairline bg-paper/80 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between px-5">
+        <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between px-4 sm:px-5">
           <YakusokuMark />
           <ThemeToggle />
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[1120px] flex-1 px-5 pb-24 pt-14 md:pt-20">
+      <main className="mx-auto w-full max-w-[1120px] flex-1 px-4 pb-24 pt-14 sm:px-5 md:pt-20">
         <LiveTips initial={tips} initialError={error} renderedAt={renderedAt} />
       </main>
       <footer className="border-t border-hairline">
-        <div className="t-ui mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-2 px-5 py-5 text-ink-3">
-          <span>Chain data: Demeter (Blockfrost-compatible API).</span>
+        <div className="t-ui mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-2 px-4 py-5 text-ink-3 sm:px-5">
+          <span>
+            Chain data:{" "}
+            <a className="underline-offset-4 hover:text-ink hover:underline" href="https://demeter.run" target="_blank" rel="noreferrer">
+              Demeter
+            </a>{" "}
+            (Blockfrost-compatible API).
+          </span>
           <a className="underline-offset-4 hover:text-ink hover:underline" href="/api/health">
             Health
           </a>

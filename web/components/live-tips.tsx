@@ -14,7 +14,7 @@ const EXPLORER: Record<string, string> = {
   preprod: "https://preprod.cexplorer.io/block/",
   mainnet: "https://cexplorer.io/block/",
 };
-const DEMETER = "https://demeter.run";
+const DEMETER_CONSOLE = "https://console.demeter.run"; // where port keys are made (sign-in first)
 // DESIGN.md motion: numbers roll like an odometer, 900 ms, ease-out-expo. Held still under reduced motion.
 const ROLL = { duration: 900, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
 
@@ -30,6 +30,10 @@ function merge(prev: NetworkTip[], next: Partial<NetworkTip> & { network: string
 // Standby with a block is still fresh: another instance follows and this one hears every block it writes.
 const isFollowing = (t: NetworkTip) => t.status === "live" || t.status === "catching_up" || (t.status === "standby" && t.height != null);
 const firstSentence = (s: string) => s.split(/(?<=\.)\s/)[0];
+const lower = (network: string) => (NAMES[network] ?? network).toLowerCase();
+/** The heading's short form of a follower's failure; the card keeps the detail and the fix. */
+const shortFailure = (t: NetworkTip) =>
+  t.error?.includes("refused the key") ? `Demeter refused the ${lower(t.network)} key.` : firstSentence(t.error ?? "The provider is not answering.");
 
 /**
  * The first page's live part: what the app is doing, in words, then one card per network.
@@ -49,9 +53,13 @@ export function LiveTips({
   const [conn, setConn] = useState<Conn>("connecting");
   const [dbError, setDbError] = useState(initialError);
   const [now, setNow] = useState(renderedAt);
+  // The server read this state a moment ago, so it counts as fresh while the stream opens; only a
+  // stream that drops, or still hasn't opened after 5 s, makes the numbers "last seen".
+  const [graceOver, setGraceOver] = useState(false);
 
   useEffect(() => {
     setNow(Date.now());
+    const grace = setTimeout(() => setGraceOver(true), 5000);
     const es = new EventSource("/api/events");
     es.onopen = () => setConn("open");
     es.onerror = () => setConn("reconnecting"); // the browser retries on its own (retry: 3000)
@@ -76,67 +84,79 @@ export function LiveTips({
     return () => {
       es.close();
       clearInterval(tick);
+      clearTimeout(grace);
     };
   }, []);
 
+  const stale = conn === "reconnecting" || (conn === "connecting" && graceOver);
   const enabled = tips.filter((t) => t.enabled);
   const following = tips.filter(isFollowing);
+  const catching = following.find((t) => t.status === "catching_up");
   const refused = enabled.find((t) => t.status === "degraded");
+  const standby = tips.some((t) => t.status === "standby" && t.height != null);
 
   // The heading says what is true now: a promise when following, the reason when not.
   let headline = "Every block, as it lands.";
   let sub: string | null;
+  let state: [Tone, string];
   if (dbError) {
     headline = "Not following the chain.";
     sub = "The database is not ready yet.";
+    state = ["refused", "Not following"];
+  } else if (catching) {
+    headline = `Catching up on ${lower(catching.network)}.`;
+    sub = catching.behind != null ? `${catching.behind.toLocaleString("en-US")} blocks to the tip.` : null;
+    state = ["waiting", "Catching up"];
   } else if (following.length) {
-    sub = `Following ${following.map((t) => NAMES[t.network].toLowerCase()).join(" and ")}.`;
+    sub = `Following ${following.map((t) => lower(t.network)).join(" and ")}.`;
+    state = ["kept", "Live"];
   } else if (refused) {
     headline = "Not following the chain.";
-    sub = `${NAMES[refused.network]}: ${firstSentence(refused.error ?? "the provider is not answering.")}`;
+    sub = shortFailure(refused);
+    state = ["refused", "Not following"];
   } else if (!enabled.length) {
     headline = "Not following the chain.";
     sub = "No network has a key yet.";
+    state = ["none", "No keys"];
   } else {
     sub = "Reading the latest block…";
+    state = ["waiting", "Starting"];
   }
-
-  const [connTone, connText]: [Tone, string] =
-    conn === "reconnecting"
-      ? ["waiting", "Reconnecting"]
-      : conn === "connecting"
-        ? ["none", "Connecting"]
-        : following.length
-          ? ["kept", "Live"]
-          : ["waiting", "Connected · not following"];
+  const [chipTone, chipText]: [Tone, string] =
+    conn === "reconnecting" ? ["waiting", "Reconnecting"] : stale ? ["none", "Connecting"] : state;
 
   return (
     <>
-      {/* On the grain the second line is ink-2: ink-3 falls under 3:1 on its darker patches (DESIGN.md, proposed). */}
+      {/* On the grain the second line is ink-2: ink-3 falls under 3:1 on its darker patches (DESIGN.md P1).
+          inline-block moves a second line that doesn't fit to its own line whole, instead of stranding words. */}
       <h1 className="t-display max-w-[15em] text-balance text-ink">
-        {headline} {sub ? <span className="text-ink-2">{sub}</span> : null}
+        {headline} {sub ? <span className="inline-block text-ink-2">{sub}</span> : null}
       </h1>
       <div className="mt-8" role="status" aria-live="polite">
-        <Chip tone={connTone}>{connText}</Chip>
+        <Chip tone={chipTone}>{chipText}</Chip>
       </div>
 
       {dbError ? (
-        <section className="mt-10 max-w-xl rounded-lg bg-raised p-5 sm:p-6">
-          <h2 className="t-title text-ink">Waiting for the database</h2>
-          <p className="t-body mt-2">
-            Yakusoku can&apos;t read its database right now. It keeps retrying on its own; the{" "}
-            <a className="text-blue underline-offset-4 hover:underline" href="/api/health">
-              health check
-            </a>{" "}
-            names the cause.
-          </p>
-        </section>
+        <p className="t-body mt-10 max-w-xl rounded-lg bg-raised p-5 sm:p-6">
+          Yakusoku keeps retrying on its own. The{" "}
+          <a className="text-blue underline-offset-4 hover:underline" href="/api/health">
+            health check
+          </a>{" "}
+          names the cause.
+        </p>
       ) : (
-        <div className="mt-10 grid gap-3 md:grid-cols-2 [&>*]:min-w-0">
-          {tips.map((t) => (
-            <TipCard key={t.network} tip={t} now={now} stale={conn !== "open"} />
-          ))}
-        </div>
+        <>
+          <div className="mt-10 grid gap-3 md:grid-cols-2 [&>*]:min-w-0">
+            {tips.map((t) => (
+              <TipCard key={t.network} tip={t} now={now} stale={stale} />
+            ))}
+          </div>
+          {standby ? (
+            <p className="t-ui mt-3 rounded-lg bg-raised px-5 py-3 text-ink-2">
+              Another Yakusoku instance is following the chain; this one shows what it writes and takes over if it stops.
+            </p>
+          ) : null}
+        </>
       )}
     </>
   );
@@ -146,7 +166,9 @@ function ago(seconds: number) {
   if (seconds < 5) return "just now";
   if (seconds < 60) return `${seconds} s ago`;
   const m = Math.floor(seconds / 60);
-  return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`;
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  return h < 48 ? `${h} h ago` : `${Math.floor(h / 24)} days ago`;
 }
 
 function cardStatus(tip: NetworkTip, stale: boolean): [Tone, string] {
@@ -158,7 +180,8 @@ function cardStatus(tip: NetworkTip, stale: boolean): [Tone, string] {
     case "degraded":
       return ["refused", "Not following"];
     case "standby":
-      return ["waiting", "Standby"];
+      // The role is this process's (the panel under the cards says so); the chain's state is the leader's.
+      return tip.height != null ? (stale ? ["waiting", "Last seen"] : ["kept", "Up to date"]) : ["waiting", "Standby"];
     case "off":
       return ["none", "Off"];
     default:
@@ -177,15 +200,18 @@ function TipCard({ tip, now, stale }: { tip: NetworkTip; now: number; stale: boo
       </div>
 
       {!tip.enabled ? (
-        <p className="t-body mt-5">
-          <Reason text={tip.reason ?? "Off."} />
-        </p>
+        <div className="mt-5">
+          <p className="t-body">
+            <Reason text={tip.reason ?? "Off."} />
+          </p>
+          {/key/i.test(tip.reason ?? "") ? <KeyLink network={tip.network} /> : null}
+        </div>
       ) : tip.height == null ? (
         <div className="mt-5">
           <p className={`t-body ${tip.error ? "text-refused-text" : ""}`}>
             {tip.error ? <Reason text={tip.error} /> : "Reading the chain's latest block…"}
           </p>
-          {tip.status === "degraded" ? <KeyLink /> : null}
+          {tip.error?.includes("refused the key") ? <KeyLink network={tip.network} /> : null}
         </div>
       ) : (
         <>
@@ -205,13 +231,13 @@ function TipCard({ tip, now, stale }: { tip: NetworkTip; now: number; stale: boo
               </>
             ) : null}
           </dl>
-          {tip.status === "standby" ? (
-            <p className="t-ui mt-4 text-ink-2">Another Yakusoku instance is following; this one takes over if it stops.</p>
-          ) : null}
           {tip.error ? (
-            <p className="t-ui mt-4 text-refused-text">
-              <Reason text={tip.error} />
-            </p>
+            <>
+              <p className="t-ui mt-4 text-refused-text">
+                <Reason text={tip.error} />
+              </p>
+              {tip.error.includes("refused the key") ? <KeyLink network={tip.network} /> : null}
+            </>
           ) : null}
         </>
       )}
@@ -269,15 +295,15 @@ function Reason({ text }: { text: string }) {
   );
 }
 
-function KeyLink() {
+function KeyLink({ network }: { network: string }) {
   return (
     <a
-      href={DEMETER}
+      href={DEMETER_CONSOLE}
       target="_blank"
       rel="noreferrer"
       className="t-ui mt-3 inline-flex items-center gap-0.5 text-blue underline-offset-4 hover:underline"
     >
-      Get a port key on Demeter
+      Get a {lower(network)} port key on Demeter
       <ArrowUpRight className="size-3.5" strokeWidth={1.6} aria-hidden />
     </a>
   );

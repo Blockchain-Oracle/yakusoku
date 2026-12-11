@@ -50,10 +50,10 @@ export function getConfig(): ServerConfig {
     networks: {
       preprod: preprodKey
         ? { name: "preprod", enabled: true, key: preprodKey }
-        : { name: "preprod", enabled: false, reason: "No DEMETER_API_KEY in .env.local" },
+        : { name: "preprod", enabled: false, reason: "No DEMETER_API_KEY in .env.local, so preprod is off." },
       mainnet: mainnetKey
         ? { name: "mainnet", enabled: true, key: mainnetKey }
-        : { name: "mainnet", enabled: false, reason: "No mainnet key (DEMETER_API_KEY_MAINNET), so mainnet is off" },
+        : { name: "mainnet", enabled: false, reason: "No mainnet key (DEMETER_API_KEY_MAINNET), so mainnet is off." },
     },
     accessPassphrase: (process.env.ACCESS_PASSPHRASE ?? "").trim() || null,
     noindex: process.env.NOINDEX === "1",
