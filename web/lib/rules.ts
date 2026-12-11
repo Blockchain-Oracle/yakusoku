@@ -3,7 +3,7 @@
 // account as the chain holds it (AccountView), never from the draft it was opened with.
 
 import type { AccountView } from "./server/accounts";
-import { day, duration, money } from "./format";
+import { day, duration, money, moneyShort } from "./format";
 
 export type Rule = {
   id: string;
@@ -35,7 +35,7 @@ export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
         kind: "cap",
         script: "accountRules",
         text: `At most ${money(l.unit, l.cap).text} every ${PERIOD(l.interval)}.`,
-        now: `${money(l.unit, l.spent).text} used, ${money(l.unit, left > 0n ? left : 0n).text} left · resets ${l.resetsAt > now ? `in ${duration(l.resetsAt - now)} (${day(l.resetsAt)})` : "now"}`,
+        now: `${moneyShort(l.unit, l.spent).text} used, ${moneyShort(l.unit, left > 0n ? left : 0n).text} left · resets ${l.resetsAt > now ? `in ${duration(l.resetsAt - now)} (${day(l.resetsAt)})` : "now"}`,
       });
     }
     for (const t of l.tiers)
@@ -48,7 +48,7 @@ export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
         kind: "total",
         script: "accountRules",
         text: `${p.label} is paid at most ${money(t.unit, t.total).text} in all.`,
-        now: `${money(t.unit, t.paid).text} paid so far`,
+        now: `${moneyShort(t.unit, t.paid).text} paid so far`,
       });
   out.push({
     id: "signers",

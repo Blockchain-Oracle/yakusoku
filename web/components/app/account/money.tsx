@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Amount, Label } from "@/components/yk/bits";
 import { DotMeter } from "@/components/yk/dots";
-import { day, duration, money, usd } from "@/lib/format";
+import { day, duration, money, moneyShort, usd } from "@/lib/format";
 import type { BalanceSeries } from "@/lib/balance";
 import type { AccountView } from "@/lib/server/accounts";
 import { BalanceChart } from "./balance-chart";
@@ -38,9 +38,10 @@ export function Money({
       <ul className="mt-4 space-y-2.5">
         {view.balances.length === 0 && <li className="font-mono text-[15px] text-ink-3">—</li>}
         {view.balances.map((b) => {
-          const m = money(b.unit, b.quantity);
+          // Rounded to two places here; the exact amount on hover, in the proof and in exports.
+          const m = moneyShort(b.unit, b.quantity);
           return (
-            <li key={b.unit} className="flex items-center justify-between gap-3">
+            <li key={b.unit} className="flex items-center justify-between gap-3" title={money(b.unit, b.quantity).text}>
               <span className="flex min-w-0 items-center gap-2.5">
                 <TokenLogo unit={b.unit} size={18} />
                 <Amount unit={m.unit} value={m.value} size="md" />
@@ -70,14 +71,14 @@ export function Money({
                 total={Math.max(Number(cap) / 1e6, 1e-6)}
                 segments={40}
                 className="mt-3"
-                label={`${money(l.unit, spent).text} of ${money(l.unit, cap).text} used`}
+                label={`${moneyShort(l.unit, spent).text} of ${moneyShort(l.unit, cap).text} used`}
               />
               <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-0.5 font-mono text-[11.5px] text-ink-3">
                 <span className="whitespace-nowrap">
-                  <span className="text-ink">{money(l.unit, spent).text}</span> used
+                  <span className="text-ink">{moneyShort(l.unit, spent).text}</span> used
                 </span>
                 <span className="ml-auto whitespace-nowrap">
-                  {money(l.unit, left).text} left of {money(l.unit, cap).text}
+                  {moneyShort(l.unit, left).text} left of {moneyShort(l.unit, cap).text}
                 </span>
               </div>
             </div>

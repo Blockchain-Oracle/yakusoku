@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Segmented } from "@/components/app/form";
 import { balanceAt, type BalanceSeries } from "@/lib/balance";
-import { day, money, usd } from "@/lib/format";
+import { day, moneyShort as money, usd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /*

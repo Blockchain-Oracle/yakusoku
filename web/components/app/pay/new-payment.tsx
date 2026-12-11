@@ -12,7 +12,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkPaymentAction, draftPaymentAction, signPaymentAction } from "@/lib/actions";
-import { day, money, parseAmount, tokenOf, usd } from "@/lib/format";
+import { day, money, moneyShort, parseAmount, tokenOf, usd } from "@/lib/format";
 import type { Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView, Refusal } from "@/lib/server/payments";
@@ -420,7 +420,7 @@ function CheckLine({
             );
           })}
         <li>
-          Network fee about {money("lovelace", check.fee).text}
+          Network fee about {moneyShort("lovelace", check.fee).text}
           {usd("lovelace", check.fee, adaUsd) ? ` (${usd("lovelace", check.fee, adaUsd)})` : ""}, paid by {view.name}
         </li>
       </ul>
