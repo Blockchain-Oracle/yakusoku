@@ -157,7 +157,17 @@ export function VerifyStatus({ read }: { read: string }) {
   const r = useRun();
   if (!r || r.done < r.total) return <>{read} · {r ? `hashing ${r.done} of ${r.total} in your browser…` : "verify every script in your own browser"}</>;
   if (r.bad) return <span className="text-refused-text">{r.bad} of {r.total} scripts don&apos;t match the code the network serves. Don&apos;t rely on this account until that&apos;s explained.</span>;
-  if (r.failed) return <>{read} · {r.ok} of {r.total} match; {r.failed} couldn&apos;t be fetched. Try again.</>;
+  if (r.failed)
+    return r.ok ? (
+      <>
+        {r.ok} of {r.total} match. {r.failed} couldn&apos;t be fetched, so your browser didn&apos;t check {r.failed === 1 ? "it" : "them"}: verify again.
+      </>
+    ) : (
+      <>
+        Your browser couldn&apos;t fetch the scripts&apos; code, so nothing was checked here. That says nothing against the account: the chain runs its rules either way. Check
+        your connection and verify again.
+      </>
+    );
   return (
     <span className="text-kept-text">
       All {r.total} scripts checked in your browser: each hash matches ({r.chain === r.total ? "code from the chain" : `${r.chain} from the chain, ${r.total - r.chain} from the blueprint`}).

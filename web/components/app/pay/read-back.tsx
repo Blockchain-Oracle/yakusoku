@@ -70,10 +70,12 @@ export function ReadBack({
   const units = [...new Set(["lovelace", ...view.balances.map((b) => b.unit), ...out.keys()])];
   const fee = d?.tx?.fee ?? BigInt(p.fee);
   const left = p.validUntil - Date.now();
-  // Today's balance is "before" only while the payment can still go: once it is sent, landed or
-  // dead, the account has moved on, so both sides come from the bytes (what it spent, what it
-  // returns), and a dead one says what the account holds now beside them.
-  const pending = !p.state || ["collecting", "ready", "sending"].includes(p.state);
+  // Today's balance and this period's spend are "before" only while the payment can still change
+  // (collecting, ready). Once it is sent it may land within a block and today's figures already
+  // include it, so both sides come from the bytes (what it spent, what it returns); a dead one says
+  // what the account holds now beside them.
+  const open = !p.state || ["collecting", "ready"].includes(p.state);
+  const pending = open || p.state === "sending";
   const dead = !!p.state && ["stale", "expired", "failed", "discarded"].includes(p.state);
   const paidOut = (u: string) =>
     (d?.tx?.outputs ?? [])
@@ -128,10 +130,10 @@ export function ReadBack({
           </div>
         )}
 
-        <Section title={pending ? "Before and after" : dead ? "As built, never sent" : "Before and after, as signed"}>
+        <Section title={open ? "Before and after" : dead ? "As built, never sent" : "Before and after, as signed"}>
           {units.map((u) => {
             const now = BigInt(view.balances.find((b) => b.unit === u)?.quantity ?? "0");
-            const before = pending || !d?.tx ? now : builtBefore(u);
+            const before = open || !d?.tx ? now : builtBefore(u);
             const after = d?.after.get(u) ?? before - (out.get(u) ?? 0n);
             if (before === 0n && after === 0n) return null;
             return (
@@ -145,7 +147,7 @@ export function ReadBack({
             );
           })}
           {view.limits
-            .filter((l) => pending && l.cap !== null && out.has(l.unit))
+            .filter((l) => open && l.cap !== null && out.has(l.unit))
             .map((l) => {
               const spent = BigInt(l.spent);
               // The fee counts against the ada limit like the payment itself (the chain's rule counts it).
