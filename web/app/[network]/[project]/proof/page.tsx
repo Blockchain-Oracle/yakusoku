@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ArrowUpRight, Download } from "lucide-react";
 import { ShareButton } from "@/components/app/account/share";
 import { VerifyAll, VerifyScript } from "@/components/app/account/verify";
@@ -121,7 +122,14 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
           <p className="mt-5 text-[14.5px] leading-[21px] text-ink-2">Nobody can pay anyone outside the list, or change a rule without the public notice. Not even the signers.</p>
         </div>
         <div id="addresses" className="scroll-mt-32">
-          <h2 className="border-b border-hairline pb-3 text-[21px] tracking-[-0.02em]">Where the money is</h2>
+          <div className="flex items-baseline justify-between gap-3 border-b border-hairline pb-3">
+            <h2 className="text-[21px] tracking-[-0.02em]">Where the money is</h2>
+            {!view.closed && (
+              <Link href={`/${network}/${project}/deposit`} className="shrink-0 text-[13px] text-blue hover:underline">
+                Add money
+              </Link>
+            )}
+          </div>
           <ul className="mt-2 divide-y divide-hairline">
             {view.balances.map((b) => {
               const m = money(b.unit, b.quantity);
@@ -160,6 +168,9 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
                 );
               })}
           </ul>
+          <p className="mt-4 text-[12.5px] leading-[18px] text-ink-3">
+            These addresses are for checking on an explorer, not for sending: money sent straight to a script doesn&apos;t join the account&apos;s balance. Add money through the account.
+          </p>
         </div>
       </section>
 

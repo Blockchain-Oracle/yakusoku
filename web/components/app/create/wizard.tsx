@@ -13,7 +13,8 @@ import { abandonOpeningAction, buildOpeningAction, openingAction, saveDraftActio
 import { decodeAddress, shortAddress } from "@/lib/address";
 import { draftProblems, emptyDraft, hasProblems, PERIOD_WORD, slugify, STEPS, type Draft, type Period, type Step } from "@/lib/draft";
 import { day, duration, money, parseAmount, usd } from "@/lib/format";
-import { explorerTx, FAUCETS, NETWORK, type Network } from "@/lib/networks";
+import { explorerTx, NETWORK, type Network } from "@/lib/networks";
+import { TestFunds } from "@/components/app/test-funds";
 import { cn } from "@/lib/utils";
 import { isRefusal } from "@/lib/wallet/cip30";
 import { Identicon } from "@/components/yk/bits";
@@ -821,13 +822,7 @@ function ReviewStep({
               <div className="mt-4">
                 <Problem
                   title={low ? "Your wallet doesn't hold enough" : "Couldn't build the opening"}
-                  fix={
-                    low && NETWORK[network].test && network === "preprod" ? (
-                      <a href={FAUCETS.ada} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13px] text-blue hover:underline">
-                        Get test ada from the faucet <ExternalLink className="size-3" />
-                      </a>
-                    ) : null
-                  }
+                  fix={low && network === "preprod" ? <TestFunds network={network} compact /> : null}
                 >
                   {low ? `Opening takes about ₳ 160 of ${NETWORK[network].test ? "test " : ""}ada: fees, the scripts' deposits and your opening deposit. ${error}` : error}
                 </Problem>

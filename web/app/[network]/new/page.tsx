@@ -2,7 +2,7 @@ import { SignInButton } from "@/components/app/ctas";
 import { CreateWizard } from "@/components/app/create/wizard";
 import { openingAction } from "@/lib/actions";
 import type { Network } from "@/lib/networks";
-import { viewer } from "@/lib/server/auth";
+import { chosenName, viewer } from "@/lib/server/auth";
 import { getOpening } from "@/lib/server/opening";
 import { adaPrice } from "@/lib/server/prices";
 
@@ -31,5 +31,5 @@ export default async function NewAccount({ params, searchParams }: PageProps<"/[
     }
   }
   const adaUsd = await adaPrice().catch(() => null);
-  return <CreateWizard network={network} lead={{ address: v.address, label: v.name }} initial={initial} adaUsd={adaUsd?.adaUsd ?? null} />;
+  return <CreateWizard network={network} lead={{ address: v.address, label: chosenName(v) ?? "" }} initial={initial} adaUsd={adaUsd?.adaUsd ?? null} />;
 }

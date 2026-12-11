@@ -210,6 +210,24 @@ export async function submitDepositAction(network: string, slug: string, tx: str
 
 // ---- the bell and the profile --------------------------------------------------------------------
 
+// ---- preprod test funds (NET-04) ------------------------------------------------------------------
+
+export async function dripStateAction(network: string) {
+  return run(async () => {
+    const v = await signedIn();
+    const { dripState } = await import("./server/drip");
+    return dripState(net(network), v.keyHash);
+  });
+}
+
+export async function dripAction(network: string) {
+  return run(async () => {
+    const v = await signedIn();
+    const { sendDrip } = await import("./server/drip");
+    return sendDrip(net(network), { keyHash: v.keyHash, address: v.address });
+  });
+}
+
 export async function bellAction() {
   return run(async () => {
     const v = await viewer();

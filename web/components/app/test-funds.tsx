@@ -1,0 +1,99 @@
+"use client";
+
+import { ExternalLink } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Btn } from "@/components/app/form";
+import { dripAction, dripStateAction } from "@/lib/actions";
+import { money } from "@/lib/format";
+import { explorerTx, FAUCETS, NETWORK, type Network } from "@/lib/networks";
+import type { DripState } from "@/lib/server/drip";
+import { cn } from "@/lib/utils";
+
+/*
+ * Preprod's test money (NET-04): our drip sends enough to open an account, once a wallet a day; the
+ * public faucets are always offered beside it. Never shown off Preprod.
+ */
+export function TestFunds({ network, initial, className, compact }: { network: Network; initial?: DripState; className?: string; compact?: boolean }) {
+  const [state, setState] = useState<DripState | null>(initial ?? null);
+  const [phase, setPhase] = useState<{ p: "idle" } | { p: "sending" } | { p: "sent"; txHash: string } | { p: "error"; message: string }>({ p: "idle" });
+
+  useEffect(() => {
+    if (initial || network !== "preprod") return;
+    let live = true;
+    void dripStateAction(network).then((r) => live && setState(r.ok ? r.value : { kind: "off" }));
+    return () => {
+      live = false;
+    };
+  }, [initial, network]);
+
+  if (network !== "preprod") return null;
+  const stable = NETWORK.preprod.stable!;
+  const what = state?.kind === "ready" ? [money("lovelace", state.ada).text, state.stable ? `${money(stable.unit, state.stable).text}` : null].filter(Boolean).join(" and ") : null;
+
+  const send = async () => {
+    setPhase({ p: "sending" });
+    const r = await dripAction(network);
+    if (r.ok) setPhase({ p: "sent", txHash: r.value.txHash });
+    else setPhase({ p: "error", message: r.error });
+  };
+
+  const faucets = (
+    <span className="text-[12.5px] text-ink-3">
+      {compact ? "Or the public faucets: " : "Public faucets: "}
+      <a href={FAUCETS.ada} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-blue hover:underline">
+        tADA <ExternalLink className="size-3" />
+      </a>
+      {" · "}
+      <a href={FAUCETS.tusdm} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-blue hover:underline">
+        tUSDM <ExternalLink className="size-3" />
+      </a>
+    </span>
+  );
+
+  let line: React.ReactNode;
+  let action: React.ReactNode = null;
+  if (phase.p === "sent") {
+    const url = explorerTx(network, phase.txHash);
+    line = (
+      <>
+        Sent to your wallet; it lands within a minute or two.{" "}
+        {url && (
+          <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-blue hover:underline">
+            See it <ExternalLink className="size-3" />
+          </a>
+        )}
+      </>
+    );
+  } else if (!state) line = <span className="text-ink-3">Checking the test-funds wallet…</span>;
+  else if (state.kind === "ready") {
+    line = <>Get {what} from us, once a day: enough to open an account and pay from it.</>;
+    action = (
+      <Btn busy={phase.p === "sending"} onClick={send} variant={compact ? "quiet" : "primary"}>
+        {phase.p === "sending" ? "Sending…" : "Get test funds"}
+      </Btn>
+    );
+  } else if (state.kind === "used") {
+    const next = new Date(state.next);
+    line = (
+      <>
+        This wallet had its test funds today. More after {next.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+        {next.getDate() !== new Date().getDate() ? " tomorrow" : ""}.
+      </>
+    );
+  } else if (state.kind === "empty") line = <>Our test-funds wallet is empty right now; the public faucets still give test ada.</>;
+  else line = <>Preprod runs on test money: the public faucets give it for free.</>;
+
+  return (
+    <div className={cn(compact ? "" : "rounded-lg bg-raised p-5 sm:p-6", className)}>
+      {!compact && <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">Test money</div>}
+      <div className={cn("flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", !compact && "mt-2")}>
+        <div className="min-w-0">
+          <p className="text-[14px] leading-[21px] text-ink-2">{line}</p>
+          {phase.p === "error" && <p className="mt-1 text-[12.5px] leading-[18px] text-refused-text">{phase.message}</p>}
+          <div className="mt-1.5">{faucets}</div>
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
+      </div>
+    </div>
+  );
+}

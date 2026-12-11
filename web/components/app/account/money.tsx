@@ -2,14 +2,27 @@ import Link from "next/link";
 import { Amount, Label } from "@/components/yk/bits";
 import { DotMeter } from "@/components/yk/dots";
 import { day, duration, money, usd } from "@/lib/format";
+import type { BalanceSeries } from "@/lib/balance";
 import type { AccountView } from "@/lib/server/accounts";
+import { BalanceChart } from "./balance-chart";
 import { TokenLogo } from "./token-logo";
 
 const PERIOD = (ms: number) => (ms === 86_400_000 ? "Today" : ms === 7 * 86_400_000 ? "This week" : "These 30 days");
 const SET_ASIDE: Record<string, string> = { streams: "Streams", vesting: "Vesting and locks", milestones: "Milestone grants", airdrops: "Airdrops", seasons: "Campaign seasons" };
 
 /** The money (ACC-07, ACC-08): what the account holds, this period against its caps, what is set aside. */
-export function Money({ view, adaUsd, base }: { view: AccountView; adaUsd: number | null; base: string }) {
+export function Money({
+  view,
+  adaUsd,
+  base,
+  chart,
+}: {
+  view: AccountView;
+  adaUsd: number | null;
+  base: string;
+  /** The balance over time, where the page shows it (the Overview). */
+  chart?: { series: BalanceSeries; opened: number };
+}) {
   const now = Date.now();
   const aside = view.setAside.filter((s) => s.count > 0);
   return (
@@ -37,6 +50,7 @@ export function Money({ view, adaUsd, base }: { view: AccountView; adaUsd: numbe
           );
         })}
       </ul>
+      {chart && <BalanceChart series={chart.series} opened={chart.opened} adaUsd={adaUsd} className="mt-6 border-t border-hairline pt-5" />}
       {view.limits
         .filter((l) => l.cap !== null)
         .map((l) => {

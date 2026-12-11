@@ -6,6 +6,8 @@
 import { useState } from "react";
 import { Btn, Problem, Segmented, TextField } from "@/components/app/form";
 import { RefusalBox } from "@/components/app/refusal";
+import { BalanceChart } from "@/components/app/account/balance-chart";
+import { TestFunds } from "@/components/app/test-funds";
 import { Banner, ProjectMark } from "@/components/app/shell";
 import { Amount, Chip, Glyph, Identicon, Label, Numerals, Tick } from "@/components/yk/bits";
 import { SignatureDots } from "@/components/yk/decision";
@@ -155,9 +157,37 @@ export default function Gallery() {
           <PromiseRow text="A change waits 7 days, in public." tone="waiting" slots={slots(() => "success")} note={{ tone: "waiting", text: "A change can apply in 3 days." }} verifyHref="#" compact />
         </div>
       </Section>
+
+      <Section title="Balance over time">
+        <div className="max-w-[380px] rounded-lg bg-raised p-5">
+          <BalanceChart series={{ lovelace: SAMPLE_SERIES }} opened={SAMPLE_OPENED} adaUsd={0.42} />
+        </div>
+      </Section>
+
+      <Section title="Test money (Preprod only)">
+        <div className="grid max-w-[760px] gap-3">
+          <TestFunds network="preprod" initial={{ kind: "ready", ada: "250000000", stable: "100000000" }} />
+          <TestFunds network="preprod" initial={{ kind: "used", next: SAMPLE_NEXT, txHash: null }} />
+          <TestFunds network="preprod" initial={{ kind: "empty" }} />
+          <TestFunds network="preprod" initial={{ kind: "off" }} />
+          <div className="rounded-lg bg-raised p-5">
+            <Problem title="Your wallet doesn't hold enough" fix={<TestFunds network="preprod" initial={{ kind: "ready", ada: "250000000", stable: null }} compact />}>
+              Opening takes about ₳ 160 of test ada: fees, the scripts&apos; deposits and your opening deposit.
+            </Problem>
+          </div>
+        </div>
+      </Section>
     </main>
   );
 }
+
+// Sample inputs for the gallery only: a balance that took deposits and paid out over 60 days.
+const DAY_MS = 86_400_000;
+const SAMPLE_OPENED = Date.UTC(2026, 9, 12);
+const SAMPLE_NEXT = Date.UTC(2026, 11, 12, 9, 30);
+const SAMPLE_SERIES = [
+  [0, 20], [2, 5020], [9, 4120], [16, 3220], [23, 2320], [30, 7320], [37, 6420], [44, 5520], [51, 4620], [58, 3720],
+].map(([d, ada]) => ({ t: SAMPLE_OPENED + d * DAY_MS, q: String(ada * 1_000_000) }));
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (

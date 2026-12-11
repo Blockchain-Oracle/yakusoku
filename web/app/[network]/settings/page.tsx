@@ -5,7 +5,7 @@ import { ActionBox } from "@/components/yk/action";
 import { Chip, Identicon, Label } from "@/components/yk/bits";
 import { shortAddress } from "@/lib/address";
 import { NETWORK, type Network } from "@/lib/networks";
-import { viewer } from "@/lib/server/auth";
+import { chosenName, viewer } from "@/lib/server/auth";
 import { switcherProjects } from "@/lib/server/home";
 import Link from "next/link";
 
@@ -56,7 +56,7 @@ export default async function ProfilePage({ params }: PageProps<"/[network]/sett
       </div>
       <div>
         <ActionBox>
-          <ProfileForm name={v.name} email={v.notifyEmail ?? ""} />
+          <ProfileForm name={chosenName(v) ?? ""} email={v.notifyEmail ?? ""} />
         </ActionBox>
       </div>
     </main>

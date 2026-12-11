@@ -276,3 +276,18 @@ export const chainTxs = pgTable(
   },
   (t) => [primaryKey({ columns: [t.network, t.hash] })],
 );
+
+/** Test funds the preprod drip sent (NET-04): one send a wallet a day. */
+export const drips = pgTable(
+  "drips",
+  {
+    id: text("id").primaryKey(),
+    network: text("network").notNull(),
+    keyHash: text("key_hash").notNull(),
+    address: text("address").notNull(),
+    /** Null while the send is being built; the row is removed if it fails. */
+    txHash: text("tx_hash"),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("drips_by_key").on(t.network, t.keyHash, t.sentAt)],
+);

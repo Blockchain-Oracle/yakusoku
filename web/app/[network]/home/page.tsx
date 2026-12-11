@@ -6,7 +6,9 @@ import { Chip, Glyph, Label } from "@/components/yk/bits";
 import { SignatureDots } from "@/components/yk/decision";
 import { duration, money } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
+import { TestFunds } from "@/components/app/test-funds";
 import { viewer } from "@/lib/server/auth";
+import { dripState } from "@/lib/server/drip";
 import { needsYou, switcherProjects } from "@/lib/server/home";
 import { myDrafts } from "@/lib/server/opening";
 import type { Draft } from "@/lib/draft";
@@ -169,6 +171,8 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
           </ul>
         )}
       </section>
+
+      {network === "preprod" && <TestFunds network={network} initial={await dripState(network, v.keyHash).catch(() => ({ kind: "off" as const }))} className="mt-12" />}
     </main>
   );
 }

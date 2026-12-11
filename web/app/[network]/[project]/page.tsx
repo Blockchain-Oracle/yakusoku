@@ -10,6 +10,7 @@ import { ActionBox } from "@/components/yk/action";
 import { Chip, Glyph, Label } from "@/components/yk/bits";
 import { SignatureDots } from "@/components/yk/decision";
 import { PromiseRow } from "@/components/yk/promise-row";
+import { balanceSeries } from "@/lib/balance";
 import { day, duration, money } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import { headline, rulesOf } from "@/lib/rules";
@@ -109,7 +110,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
 
       <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pt-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-14">
         <aside className="space-y-6 lg:sticky lg:top-[128px] lg:order-last lg:self-start">
-          <Money view={view} adaUsd={adaUsd} base={base} />
+          <Money view={view} adaUsd={adaUsd} base={base} chart={{ series: balanceSeries(view.balances, history, opened), opened }} />
         </aside>
 
         <div className="min-w-0 space-y-14">

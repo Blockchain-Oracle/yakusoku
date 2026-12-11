@@ -24,6 +24,8 @@ export type ServerConfig = {
   devnet: { indexerUrl: string; adminUrl?: string } | null;
   /** The public origin, for sign-in messages and links (BETTER_AUTH_URL or the request's). */
   publicUrl: string | null;
+  /** The preprod test-funds drip's wallet (NET-04), when DRIP_MNEMONIC is set. Never on mainnet. */
+  drip: { words: string[] } | null;
 };
 
 const g = globalThis as unknown as { __ykConfig?: ServerConfig };
@@ -66,6 +68,7 @@ export function getConfig(): ServerConfig {
       ? { indexerUrl: process.env.INDEXER_URL!.trim(), adminUrl: (process.env.YACI_ADMIN_URL ?? "").trim() || undefined }
       : null,
     publicUrl: (process.env.BETTER_AUTH_URL ?? process.env.PUBLIC_URL ?? "").trim() || null,
+    drip: (process.env.DRIP_MNEMONIC ?? "").trim().split(/\s+/).length >= 12 ? { words: process.env.DRIP_MNEMONIC!.trim().split(/\s+/) } : null,
   };
   g.__ykConfig = cfg;
   return cfg;
@@ -77,5 +80,6 @@ export function secretValues(): string[] {
   const out: string[] = [];
   for (const n of Object.values(c.networks)) if (n.enabled) out.push(n.key);
   if (c.databaseUrl) out.push(c.databaseUrl);
+  if (c.drip) out.push(c.drip.words.join(" "));
   return out;
 }

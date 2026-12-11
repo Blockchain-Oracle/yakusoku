@@ -11,6 +11,7 @@ import {
   deserializeAddress,
   MeshWallet,
   type NetworkInput,
+  output,
   resolvePaymentKeyHash,
   resolveTxHash,
   signedKeyHashes,
@@ -137,6 +138,16 @@ export async function submitTx(chain: Chain, tx: string): Promise<string> {
   const hash = await chain.provider.submitTx(tx);
   CachedFetcher.wrap(chain.provider).clearVolatile();
   return hash;
+}
+
+/**
+ * Sends `value` from a wallet the server holds (the preprod test-funds drip) to `to`, signs it with
+ * that wallet and submits it. Returns the transaction's hash.
+ */
+export async function sendFrom(chain: Chain, wallet: MeshWallet, to: string, value: Record<string, bigint>): Promise<string> {
+  const built = await chain.builder.build([output({ address: to, value })], { payer: wallet });
+  const signed = await wallet.signTx(built.tx, false, true);
+  return submitTx(chain, signed);
 }
 
 /** Whether a transaction is in a block (its outputs can be read). */

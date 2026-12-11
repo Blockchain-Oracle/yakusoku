@@ -99,7 +99,7 @@ const cardano = () =>
           let userId = found?.userId;
           if (!userId) {
             const user = await ctx.context.internalAdapter.createUser({
-              name: `${address.slice(0, 12)}…${address.slice(-6)}`,
+              name: placeholderName(address),
               email: `${keyHash}@wallet.yakusoku.invalid`,
               emailVerified: false,
             }, { method: "cardano" });
@@ -158,6 +158,12 @@ export function getAuth(): Promise<Auth> {
     });
   return g.__ykAuth;
 }
+
+/** Better Auth needs a name at sign-up; until the person picks one it is their short address. */
+export const placeholderName = (address: string) => `${address.slice(0, 12)}…${address.slice(-6)}`;
+
+/** The name the person chose, or null while it is still the placeholder. */
+export const chosenName = (v: { name: string; address: string }) => (v.name && v.name !== placeholderName(v.address) ? v.name : null);
 
 export type Viewer = {
   userId: string;
