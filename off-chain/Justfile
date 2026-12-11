@@ -12,12 +12,12 @@
 # before bumping either package.
 
 # Install dependencies only when needed — node_modules is missing, or
-# package.json changed since the last install. Keeps repeat runs fast and quiet
-# (no npm output at all when deps are already up to date).
-#`--no-fund --no-audit --loglevel=error` trims npm's noise when it does run.
-# Delete node_modules (or `just clean`) to force a fresh install.
+# package.json or package-lock.json changed since the last install — and
+# exactly as package-lock.json pins them (`npm ci`), so every machine gets the
+# same tree. After changing a dependency, run `npm install` once to update the
+# lockfile. `--no-fund --no-audit --loglevel=error` trims npm's noise.
 _install:
-    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+    @if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ] || [ package.json -nt node_modules ]; then npm ci --no-fund --no-audit --loglevel=error; fi
 
 # Build the importable library into dist/ (JS + type declarations).
 build: _install

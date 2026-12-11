@@ -28,22 +28,41 @@ test-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · testing · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile test
 
+# --- Web (Next.js): the preprod frontend ---
+build-web:
+    @echo '{{BOLD + CYAN}}▶ web · building · Next.js{{NORMAL}}'
+    @just -f web/Justfile build
+
+test-web:
+    @echo '{{BOLD + CYAN}}▶ web · testing · Next.js{{NORMAL}}'
+    @just -f web/Justfile test
+
+# Run the preprod app with one key (DEMETER_API_KEY in .env.local) on http://localhost:3000
+frontend:
+    @sh scripts/frontend.sh
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
 # --- Aggregate tasks ---
-build: build-on-chain build-off-chain
+build: build-on-chain build-off-chain build-web
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-integration
+test: build-on-chain test-on-chain test-off-chain test-web test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
+# What CI and the clean-container check run: build all, then all tests with the devnet required
+ci:
+    @just build
+    @CARDANO_INIT_REQUIRE_DEVNET=1 just test
+
 clean:
+    just -f web/Justfile clean
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean
     just -f devnet/Justfile clean
