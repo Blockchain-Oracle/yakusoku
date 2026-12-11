@@ -1,15 +1,16 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ProjectMark } from "@/components/app/shell";
+import { ProjectColour, ProjectTabs } from "@/components/app/shell";
 import { ReadBack } from "@/components/app/pay/read-back";
 import { Receipt } from "@/components/app/pay/receipt";
 import { SignPanel } from "@/components/app/pay/sign-panel";
 import { ActionBox } from "@/components/yk/action";
+import { SignatureDots } from "@/components/yk/decision";
 import { ChevronDown } from "lucide-react";
 import { Chip, Label } from "@/components/yk/bits";
 import { SignInButton } from "@/components/app/ctas";
 import type { Network } from "@/lib/networks";
-import { paymentView, refreshPayment } from "@/lib/server/payments";
+import { accountTabs } from "@/lib/account-tabs";
+import { landedFirstOf, listPayments, paymentView, refreshPayment } from "@/lib/server/payments";
 import { adaPrice } from "@/lib/server/prices";
 import { projectContext } from "@/lib/server/project";
 
@@ -27,36 +28,56 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   const { view, role, viewer } = ctx;
   const p = paymentView(row);
   const onAccount = role === "signer" || role === "overseer";
-  const price = await adaPrice(network).catch(() => null);
+  const [price, rows] = await Promise.all([adaPrice(network).catch(() => null), p.state === "stale" ? listPayments(network, row.project) : Promise.resolve([])]);
   const base = `/${network}/${row.project}`;
+  const landedFirst = p.state === "stale" ? landedFirstOf(rows, p.createdAt) : null;
+  // One word per state, the same as Pay's: "paid" for the end, neutral for what moved no money.
+  const chip: { tone: "kept" | "waiting" | "refused" | "ink"; text: string } =
+    p.state === "confirmed"
+      ? { tone: "kept", text: "paid" }
+      : p.state === "collecting"
+        ? { tone: "waiting", text: `signing · ${p.signed.length} of ${p.signers.length}` }
+        : p.state === "ready" || p.state === "sending"
+          ? { tone: "waiting", text: p.state === "sending" ? "sent" : "ready" }
+          : p.state === "failed" || p.state === "refused"
+            ? { tone: "refused", text: p.state }
+            : { tone: "ink", text: p.state === "stale" ? "out of date" : p.state };
 
   return (
-    <main className="mx-auto w-full max-w-[1100px] flex-1 px-4 pb-24 pt-8 sm:px-8 md:pt-12">
-      <Link href={`${base}/pay`} className="inline-flex items-center gap-2.5 text-[13px] text-ink-2 hover:text-ink">
-        <ProjectMark name={view.name} color={view.color} size={18} /> {view.name} · Pay
-      </Link>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+    <ProjectColour color={view.color} slug={row.project}>
+      <ProjectTabs operator={false} settingsHref={`${base}/settings`} tabs={accountTabs(base, ctx.needsMe)} active="pay" />
+      <main className="mx-auto w-full max-w-[1100px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
+      <div className="flex flex-wrap items-center gap-2">
         <Label>Payment {p.number}</Label>
-        <Chip tone={p.state === "confirmed" ? "kept" : ["collecting", "ready", "sending"].includes(p.state) ? "waiting" : "refused"}>
-          {p.state === "collecting" ? `signing · ${p.signed.length} of ${p.signers.length}` : p.state}
-        </Chip>
+        <Chip tone={chip.tone}>{chip.text}</Chip>
       </div>
       {!onAccount && p.state === "confirmed" ? (
         <div className="mt-6 max-w-[560px]">
-          <h1 className="t-display-sm text-balance">
-            {view.name} paid this. <span className="text-ink-2">The chain checked it against every rule on the account&apos;s Proof page.</span>
-          </h1>
+          <h1 className="t-display-sm text-balance">{view.name} paid this.</h1>
+          <p className="mt-2 text-[15px] leading-[22px] text-ink-2">The chain checked it against every rule on the account&apos;s Proof page.</p>
           <div className="mt-8">
             <Receipt p={p} view={view} network={network} />
           </div>
         </div>
       ) : !onAccount ? (
-        <div className="mt-6 max-w-[560px]">
-          <h1 className="t-display-sm text-balance">
-            A payment from {view.name}. <span className="text-ink-2">Its signers read it back and sign here; who and how much show on the account once it is sent.</span>
-          </h1>
-          {!viewer && <SignInButton className="mt-6" label="Sign in to sign it" />}
-          {viewer && <p className="mt-6 text-[14px] text-ink-2">The wallet you signed in with isn&apos;t one of {view.name}&apos;s signers or overseers.</p>}
+        <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
+          <div>
+            <h1 className="t-display-sm text-balance">A payment from {view.name}.</h1>
+            <p className="mt-2 text-[15px] leading-[22px] text-ink-2">
+              {p.signed.length} of {p.signers.length} signed. Signers connect to read it back.
+            </p>
+          </div>
+          <ActionBox>
+            <div className="space-y-4">
+              <SignatureDots have={p.signed.length} need={p.signers.length} of={p.signers.length} words />
+              {viewer ? (
+                <p className="text-[14px] leading-5 text-ink-2">The wallet you signed in with isn&apos;t one of {view.name}&apos;s signers or overseers.</p>
+              ) : (
+                <SignInButton />
+              )}
+              <p className="text-[12px] leading-[17px] text-ink-3">Who it pays and how much stay with its signers until it is sent.</p>
+            </div>
+          </ActionBox>
         </div>
       ) : (
         <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
@@ -68,7 +89,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
               </div>
               <details className="group rounded-[22px] bg-raised p-5 sm:p-7">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[14px] text-ink">
-                  What everyone read back and signed
+                  What was signed
                   <ChevronDown className="size-4 text-ink-3 transition-transform group-open:rotate-180" />
                 </summary>
                 <div className="mt-5">
@@ -77,17 +98,18 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
               </details>
             </div>
           ) : (
-            <div className="min-w-0 rounded-[22px] bg-raised p-5 sm:p-7">
+            <div className="min-w-0 rounded-[22px] bg-raised p-2 min-[400px]:p-5 sm:p-7">
               <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} />
             </div>
           )}
           <div className="lg:sticky lg:top-[88px] lg:self-start">
             <ActionBox>
-              <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} />
+              <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} landedFirst={landedFirst} />
             </ActionBox>
           </div>
         </div>
       )}
-    </main>
+      </main>
+    </ProjectColour>
   );
 }

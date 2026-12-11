@@ -54,7 +54,8 @@ export function SignatureDots({
   have: number;
   need: number;
   of: number;
-  names?: { short: string; signed: boolean; you?: boolean }[];
+  /** seed: what the person's identicon is drawn from everywhere else (their address), so it matches. */
+  names?: { short: string; signed: boolean; you?: boolean; seed?: string }[];
   /** Say it beside the dots: "1 of 2 signed". */
   words?: boolean;
 }) {
@@ -74,8 +75,8 @@ export function SignatureDots({
       {names && (
         <span className="flex -space-x-1">
           {names.map((n) => (
-            <span key={n.short} className={cn("rounded-[6px] ring-2 ring-raised", !n.signed && "opacity-45")}>
-              <Identicon seed={n.short} size={10} you={n.you} />
+            <span key={n.short} title={`${n.short}${n.you ? " (you)" : ""} · ${n.signed ? "signed" : "not yet"}`} className={cn("rounded-[6px] ring-2 ring-raised", !n.signed && "opacity-45")}>
+              <Identicon seed={n.seed ?? n.short} size={10} you={n.you} />
             </span>
           ))}
         </span>

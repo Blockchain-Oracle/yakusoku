@@ -28,10 +28,8 @@ export default async function ActivityPage({ params }: PageProps<"/[network]/[pr
         }
       />
       <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pt-8 sm:px-8 lg:pt-10">
-        <div className="max-w-[830px]">
-          <ActivityList items={history} network={network} view={ctx.view} />
-          {history.length >= 50 && <p className="mt-4 text-[12.5px] text-ink-3">The latest 50 transactions. The CSV has the same; the explorer has everything.</p>}
-        </div>
+        <ActivityList items={history} network={network} view={ctx.view} />
+        {history.length >= 50 && <p className="mt-4 text-[12.5px] text-ink-3">The latest 50 transactions. The CSV has the same; the explorer has everything.</p>}
       </main>
     </>
   );

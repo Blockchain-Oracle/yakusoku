@@ -296,6 +296,15 @@ export async function listPayments(network: Network, slug: string): Promise<Paym
   return db.select().from(payments).where(and(eq(payments.network, network), eq(payments.project, slug))).orderBy(desc(payments.number));
 }
 
+/** For a stale payment: the first of the account's own that landed after it was built, which changed what it spends. */
+export function landedFirstOf(rows: PaymentRow[], createdAt: string | Date): { number: number; id: string } | null {
+  const built = new Date(createdAt).getTime();
+  const x = rows
+    .filter((c) => c.state === "confirmed" && c.confirmedAt && c.confirmedAt.getTime() > built)
+    .sort((a, b) => a.confirmedAt!.getTime() - b.confirmedAt!.getTime())[0];
+  return x ? { number: x.number, id: x.id } : null;
+}
+
 export async function getPayment(network: Network, id: string): Promise<PaymentRow | null> {
   const { db } = await getDb();
   const [row] = await db.select().from(payments).where(and(eq(payments.network, network), eq(payments.id, id)));

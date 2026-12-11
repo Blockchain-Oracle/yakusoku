@@ -1,26 +1,31 @@
 import Link from "next/link";
 import { ArrowUpRight, Download } from "lucide-react";
 import { ShareButton } from "@/components/app/account/share";
-import { VerifyAll, VerifyScript } from "@/components/app/account/verify";
+import { MovementRow, type Check } from "@/components/app/account/activity-list";
+import { VerifyAll, VerifyScript, VerifyStatus } from "@/components/app/account/verify";
+import { ProjectMark } from "@/components/app/shell";
 import { CopyText } from "@/components/app/copy-text";
-import { Amount, Chip, Identicon, Label, Tick } from "@/components/yk/bits";
+import { Amount, Chip, Identicon, Tick } from "@/components/yk/bits";
 import { PromiseRow } from "@/components/yk/promise-row";
 import { Named, peopleOf } from "@/components/yk/named";
 import { shortAddress } from "@/lib/address";
-import { money, relative, shortHash, usd } from "@/lib/format";
+import { duration, money, relative, shortHash, usd } from "@/lib/format";
 import { explorerAddress, explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
-import { checksOf } from "@/lib/server/checks";
+import { getChain } from "@/lib/server/chain";
+import type { HistoryItem } from "@/lib/server/history";
 import { adaPrice } from "@/lib/server/prices";
 import { projectContext, projectHistory, refusalsOf, slotsFor } from "@/lib/server/project";
 
 export const metadata = { title: "Proof" };
 
+// What each script is for, in words. The first group runs on this account's payments and changes;
+// the rest are installed with every account and do nothing until one of its other places is used.
 const SCRIPT_WORDS: Record<string, string> = {
-  accountRules: "caps, tiers, totals, signers, end date",
+  accountRules: "limits, tiers, payee totals, signers, end date",
   allowList: "the payee list",
-  feeCap: "the fee cap",
-  depositList: "what it takes",
+  feeCap: "the fee limit",
+  depositList: "what it takes in",
   applyNoClose: "the notice and the overseers",
   teamAuth: "who may propose a change",
   account: "the account's identity",
@@ -29,7 +34,22 @@ const SCRIPT_WORDS: Record<string, string> = {
   signers: "the signers record",
   terms: "the terms record",
   store: "the reference scripts",
+  stakeGuard: "the stake part of every address it owns",
 };
+const OTHER_WORDS: Record<string, string> = {
+  stream: "a pay stream that can be stopped",
+  milestone: "a grant paid by milestones",
+  airdrop: "an airdrop paid out in parts",
+  points: "points for purchases",
+  claims: "season rewards and revenue shares",
+  revenueIn: "takes in revenue for a season",
+  home: "brings vested and locked money home",
+  homebound: "money that can only go home",
+  allowanceAdmin: "issues and revokes cards",
+  bondAdmin: "a bond's issuer",
+  vesting: "the library's vesting",
+};
+const WORST = { before: 0, empty: 1, success: 2, degraded: 3, error: 4 } as const;
 
 /** The account's proof (PROOF-01): every rule in words, each checked against the chain and verifiable here. */
 export default async function ProofPage({ params }: PageProps<"/[network]/[project]/proof">) {
@@ -39,25 +59,62 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
   if (ctx.kind !== "open") return null;
   const { view } = ctx;
   const people = peopleOf(view, `/${network}/${project}`);
-  const [history, refusals, price] = await Promise.all([projectHistory(view), refusalsOf(network, project), adaPrice(network).catch(() => null)]);
-  const checks = await checksOf(network, view, history);
+  const [history, refusals, price, tip] = await Promise.all([
+    projectHistory(view),
+    refusalsOf(network, project),
+    adaPrice(network).catch(() => null),
+    getChain(network)
+      .then((c) => c.provider.get("blocks/latest") as Promise<{ height: number }>)
+      .catch(() => null),
+  ]);
   const rules = rulesOf(view);
+  const base = `/${network}/${project}`;
   const opened = ctx.row.openedAt?.getTime() ?? ctx.row.createdAt.getTime();
   const hashOf = (name: string) => view.scripts.find((s) => s.name === name)?.hash ?? null;
   const paidCount = history.filter((h) => h.kind === "payment").length;
   const lastRefused = refusals.sort((a, b) => b.at - a.at)[0];
   const ADDR: Record<string, string> = { wallet: "The money", signers: "Signers record", terms: "Terms record", control: "Control", store: "Reference scripts" };
+  // Every promise's days. While no rule has refused anything, they all say the same: one bar says it once.
+  const perRule = rules.map((r) => slotsFor(r.kind, opened, history, refusals));
+  const shared = perRule[0]?.map((_, i) => perRule.map((x) => x[i]!).reduce((a, b) => (WORST[b.status as keyof typeof WORST] > WORST[a.status as keyof typeof WORST] ? b : a))) ?? [];
+  const rowsDiffer = perRule.some((x) => x.some((d) => d.status === "error"));
+  const days = Math.max(1, Math.ceil((Date.now() - opened) / 86_400_000));
+  // The rules the chain ran on a movement, each linking to its promise.
+  const checksFor = (h: HistoryItem): Check[] => {
+    if (h.kind === "deposit") return [{ word: "deposit list", anchor: "deposits" }];
+    if (h.kind !== "payment") return [];
+    const units = [...new Set(h.paid.map((p) => p.unit))];
+    const out: Check[] = [{ word: "payee list", anchor: "payees" }];
+    for (const u of units) {
+      const l = view.limits.find((x) => x.unit === u);
+      if (l?.cap) out.push({ word: "period limit", anchor: `cap-${u}` });
+      const t = l?.tiers.find((x) => x.needs === "overseers");
+      if (t) out.push({ word: "approval tier", anchor: `tier-${u}-${t.over}` });
+    }
+    for (const p of h.paid) {
+      const payee = view.payees.find((x) => x.address === p.address);
+      const t = payee?.totals.find((x) => x.unit === p.unit);
+      if (payee && t) out.push({ word: `${payee.label}'s total`, anchor: `total-${payee.key}-${p.unit}` });
+    }
+    out.push({ word: "signers", anchor: "signers" }, { word: "fee limit", anchor: "fee" });
+    return out.filter((c, i, all) => all.findIndex((x) => x.anchor === c.anchor) === i);
+  };
+  const moves = history.filter((h) => h.kind !== "change");
+  const used = view.scripts.filter((x) => SCRIPT_WORDS[x.name]);
+  const others = view.scripts.filter((x) => !SCRIPT_WORDS[x.name]);
 
   return (
-    <main className="mx-auto w-full max-w-[830px] flex-1 px-4 pt-10 sm:px-8 sm:pt-14">
-      <Label>Proof · {view.name}</Label>
+    <main className="mx-auto w-full max-w-[766px] flex-1 px-4 pt-10 sm:px-8 sm:pt-14">
+      <div className="flex items-center gap-2.5 text-[13px] text-ink-2">
+        <ProjectMark name={view.name} color={view.color} size={18} /> {view.name}
+      </div>
       <h1 className="t-display-sm mt-3 text-balance">
         {rules.length} promises. <span className="text-ink-2">{refusals.length ? `All held; ${refusals.length === 1 ? "one attempt" : `${refusals.length} attempts`} to break one refused.` : "All kept."}</span>
       </h1>
 
       <div
         role="status"
-        className={`mt-8 flex items-start gap-3 rounded-lg p-4 sm:items-center sm:p-5 ${lastRefused ? "bg-[color-mix(in_oklab,var(--refused)_12%,var(--raised))]" : "bg-[color-mix(in_oklab,var(--kept)_14%,var(--raised))]"}`}
+        className={`mt-8 flex flex-wrap items-start gap-3 rounded-lg p-4 sm:flex-nowrap sm:items-center sm:p-5 ${lastRefused ? "bg-[color-mix(in_oklab,var(--refused)_12%,var(--raised))]" : "bg-[color-mix(in_oklab,var(--kept)_14%,var(--raised))]"}`}
       >
         <Tick tone={lastRefused ? "refused" : "kept"} className="mt-0.5 sm:mt-0" />
         <div className="min-w-0 flex-1">
@@ -68,8 +125,11 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
                 ? paidCount === 1 ? "Its one payment matched every rule." : `All ${paidCount} of its payments matched every rule.`
                 : "Nothing has left yet. Every payment will be checked against these rules by the chain itself."}
           </p>
-          <p className="mt-0.5 font-mono text-[11.5px] text-ink-3">Read from {NETWORK[network].label} for this page · verify any rule below in your own browser</p>
+          <p className="mt-0.5 text-[12.5px] leading-[18px] text-ink-2">
+            <VerifyStatus read={`Read from ${NETWORK[network].label}${tip ? ` at block ${tip.height.toLocaleString("en-US")}` : ""} as this page loaded`} />
+          </p>
         </div>
+        <VerifyAll network={network} slug={project} hashes={view.scripts.map((x) => x.hash)} className="max-sm:ml-[34px]" />
       </div>
 
       <section className="mt-12" aria-labelledby="rules">
@@ -77,10 +137,20 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
           <h2 id="rules" className="text-[21px] tracking-[-0.02em]">
             The promises
           </h2>
-          <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">Last 90 days</span>
+          <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">{rowsDiffer ? "Last 90 days" : `Open ${days === 1 ? "1 day" : `${days} days`}`}</span>
         </div>
+        {!rowsDiffer && (
+          <div className="border-b border-hairline">
+            <PromiseRow
+              id="every-day"
+              text={`Every promise, every day since it opened (${duration(Date.now() - opened)}).`}
+              now={paidCount ? `${paidCount} ${paidCount === 1 ? "payment" : "payments"} checked, none refused` : "Nothing has left yet"}
+              slots={shared}
+            />
+          </div>
+        )}
         <div className="divide-y divide-hairline">
-          {rules.map((r) => {
+          {rules.map((r, i) => {
             const h = hashOf(r.script);
             return (
               <div key={r.id}>
@@ -88,7 +158,8 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
                   id={r.id}
                   text={<Named text={r.text} people={people} />}
                   now={r.now}
-                  slots={slotsFor(r.kind, opened, history, refusals)}
+                  slots={rowsDiffer ? perRule[i]! : []}
+                  bar={rowsDiffer}
                   verify={h ? <VerifyScript network={network} slug={project} hash={h} /> : undefined}
                 />
                 {h && (
@@ -110,14 +181,15 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
           </p>
           <ul className="mt-4 space-y-2.5">
             {view.members.map((m) => (
-              <li key={m.key} className="flex items-center gap-2.5 text-[14px] text-ink">
+              <li key={m.key} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[14px] text-ink">
                 <Identicon seed={m.address ?? m.key} size={16} /> {m.label}
-                {m.address && <span className="font-mono text-[11px] text-ink-3">{shortAddress(m.address)}</span>}
+                {m.address && <CopyText text={m.address} label={shortAddress(m.address)} className="font-mono text-[11px] text-ink-3" />}
               </li>
             ))}
             {view.overseers.map((m) => (
-              <li key={m.key} className="flex items-center gap-2.5 text-[14px] text-ink">
+              <li key={m.key} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[14px] text-ink">
                 <Identicon seed={m.address ?? m.key} size={16} /> {m.label} <Chip>overseer</Chip>
+                {m.address && <CopyText text={m.address} label={shortAddress(m.address)} className="font-mono text-[11px] text-ink-3" />}
               </li>
             ))}
           </ul>
@@ -181,42 +253,32 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
           <h2 id="checked" className="text-[21px] tracking-[-0.02em]">
             Every movement, checked
           </h2>
-          <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">{checks.length}</span>
+          <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">{moves.length + refusals.length}</span>
         </div>
-        {checks.length === 0 ? (
+        {moves.length + refusals.length === 0 ? (
           <p className="py-6 text-[14px] text-ink-3">Nothing has moved yet.</p>
         ) : (
           <ol className="divide-y divide-hairline">
-            {checks.map((c, i) => {
-              const href = c.hash ? explorerTx(network, c.hash) : null;
-              return (
-                <li key={(c.hash ?? "r") + i} className="flex items-start gap-3 py-3.5">
-                  <Tick tone={c.result === "kept" ? "kept" : "refused"} className="mt-[1px] size-4 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <p className={c.result === "refused" ? "text-[14px] leading-5 text-refused-text" : "text-[14px] leading-5 text-ink"}>{c.text}</p>
-                    <p className="mt-0.5 font-mono text-[11px] text-ink-3">
-                      {c.result === "kept" ? `passed: ${c.rules}` : `held by: ${c.rules}`}
-                      {c.hash && (
-                        <>
-                          {" · "}
-                          {href ? (
-                            <a href={href} target="_blank" rel="noreferrer" className="text-blue hover:underline">
-                              {shortHash(c.hash)}
-                            </a>
-                          ) : (
-                            shortHash(c.hash)
-                          )}
-                        </>
-                      )}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    {c.amount && <div className="t-amount text-[13.5px] text-ink">{c.amount}</div>}
-                    <div className="text-[12px] text-ink-3">{relative(c.at)}</div>
-                  </div>
-                </li>
-              );
-            })}
+            {[
+              ...moves.map((h) => ({ at: h.time, h, r: null as null | (typeof refusals)[number] })),
+              ...refusals.map((r) => ({ at: r.at, h: null as HistoryItem | null, r })),
+            ]
+              .sort((a, b) => b.at - a.at)
+              .map(({ h, r }, i) =>
+                h ? (
+                  <MovementRow key={h.hash} h={h} view={view} network={network} checks={checksFor(h)} />
+                ) : (
+                  <li key={`r${i}`} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 py-3.5">
+                    <Tick tone="refused" className="mt-[1px] size-4" />
+                    <div className="min-w-0">
+                      <p className="text-[14px] leading-5 text-refused-text">Refused before anyone signed · {r!.message}</p>
+                      <p className="mt-0.5 text-[12px] text-ink-3" suppressHydrationWarning>
+                        {relative(r!.at)} · held by {r!.label} · nothing left
+                      </p>
+                    </div>
+                  </li>
+                ),
+              )}
           </ol>
         )}
       </section>
@@ -226,26 +288,22 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
           <h2 id="scripts" className="text-[21px] tracking-[-0.02em]">
             The scripts
           </h2>
-          <VerifyAll network={network} slug={project} hashes={view.scripts.map((s) => s.hash)} />
+          <VerifyAll network={network} slug={project} hashes={view.scripts.map((x) => x.hash)} />
         </div>
         <p className="mt-3 max-w-[40em] text-[13.5px] leading-5 text-ink-2">
           Each rule is a script; the chain runs it on every transaction that touches the account. Verify fetches a script&apos;s code and hashes it in your browser: if the hash matches,
           that code is what the account runs.
         </p>
-        <ul className="mt-3 divide-y divide-hairline">
-          {view.scripts.map((s) => (
-            <li key={s.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5">
-              <span className="min-w-0">
-                <span className="text-[13.5px] text-ink">{s.name}</span>
-                {SCRIPT_WORDS[s.name] && <span className="text-[12.5px] text-ink-3"> · {SCRIPT_WORDS[s.name]}</span>}
-                <span className="block">
-                  <CopyText text={s.hash} label={s.hash} className="font-mono text-[11px] text-ink-3" />
-                </span>
-              </span>
-              <VerifyScript network={network} slug={project} hash={s.hash} />
-            </li>
-          ))}
-        </ul>
+        <ScriptList scripts={used} words={SCRIPT_WORDS} network={network} slug={project} />
+        {others.length > 0 && (
+          <details className="group mt-2 border-t border-hairline">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 text-[13.5px] text-ink-2 hover:text-ink">
+              {others.length} more installed with every account, unused until one of its other places is switched on
+              <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-blue group-open:hidden">Show</span>
+            </summary>
+            <ScriptList scripts={others} words={OTHER_WORDS} network={network} slug={project} />
+          </details>
+        )}
       </section>
 
       <div className="mt-14 flex flex-wrap gap-2 border-t border-hairline pt-6">
@@ -255,5 +313,24 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
         <ShareButton title={`${view.name}: proof`} />
       </div>
     </main>
+  );
+}
+
+function ScriptList({ scripts, words, network, slug }: { scripts: { name: string; hash: string }[]; words: Record<string, string>; network: Network; slug: string }) {
+  return (
+    <ul className="mt-3 divide-y divide-hairline">
+      {scripts.map((x) => (
+        <li key={x.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2.5 max-[519px]:grid-cols-1">
+          <span className="min-w-0">
+            <span className="text-[13.5px] text-ink">{x.name}</span>
+            {words[x.name] && <span className="text-[12.5px] text-ink-2"> · {words[x.name]}</span>}
+            <span className="block">
+              <CopyText text={x.hash} label={x.hash} className="font-mono text-[11px] text-ink-3" />
+            </span>
+          </span>
+          <VerifyScript network={network} slug={slug} hash={x.hash} />
+        </li>
+      ))}
+    </ul>
   );
 }

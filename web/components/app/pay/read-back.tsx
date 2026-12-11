@@ -10,6 +10,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { useMemo } from "react";
 import { Identicon } from "@/components/yk/bits";
 import { shortAddress } from "@/lib/address";
+import { CopyText } from "../copy-text";
 import { day, duration, moment, money, shortHash, tokenOf, usd } from "@/lib/format";
 import { rulesOf } from "@/lib/rules";
 import type { AccountView } from "@/lib/server/accounts";
@@ -69,6 +70,16 @@ export function ReadBack({
   const units = [...new Set(["lovelace", ...view.balances.map((b) => b.unit), ...out.keys()])];
   const fee = d?.tx?.fee ?? BigInt(p.fee);
   const left = p.validUntil - Date.now();
+  // Today's balance is "before" only while the payment can still go: once it is sent, landed or
+  // dead, the account has moved on, so both sides come from the bytes (what it spent, what it
+  // returns), and a dead one says what the account holds now beside them.
+  const pending = !p.state || ["collecting", "ready", "sending"].includes(p.state);
+  const dead = !!p.state && ["stale", "expired", "failed", "discarded"].includes(p.state);
+  const paidOut = (u: string) =>
+    (d?.tx?.outputs ?? [])
+      .filter((o) => p.payouts.some((x) => x.address === o.address))
+      .reduce((sum, o) => sum + (u === "lovelace" ? o.value.lovelace : (o.value.assets.find((a) => a.unit === u)?.quantity ?? 0n)), 0n);
+  const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) + (u === "lovelace" ? fee : 0n);
 
   return (
     // A payslip: typeset on sheet paper, no radius, a ruled top edge (DESIGN, Place objects: Pay).
@@ -77,7 +88,12 @@ export function ReadBack({
         <span className="min-w-0 truncate">
           Payslip<span className="max-[399px]:hidden"> · {view.name}</span>
         </span>
-        {p.number !== undefined && <span className="shrink-0">Payment {p.number}</span>}
+        {p.number !== undefined && (
+          <span className="shrink-0">
+            Payment {p.number}
+            {dead && <span className="ml-2 rounded-[3px] border border-ink-3/60 px-1.5 py-px text-ink-2">not sent</span>}
+          </span>
+        )}
       </header>
       <div className="space-y-5 px-4 py-4 sm:px-5 sm:py-5">
         <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
@@ -90,6 +106,15 @@ export function ReadBack({
           from {view.name}.
           {p.reason && <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">“{p.reason}”</span>}
         </p>
+        <ul className="-mt-2 space-y-1">
+          {p.payouts.map((x, i) => (
+            <li key={i} className="flex min-w-0 items-center gap-2 text-[12.5px] text-ink-2">
+              <Identicon seed={x.address} size={16} />
+              <span className="shrink-0 text-ink">{x.label}</span>
+              <CopyText text={x.address} label={shortAddress(x.address)} className="min-w-0 font-mono text-[11.5px]" />
+            </li>
+          ))}
+        </ul>
 
         {d?.mismatch && (
           <div role="alert" className="rounded-[12px] bg-refused/10 p-3.5 text-[13.5px] leading-5 text-refused-text">
@@ -103,15 +128,24 @@ export function ReadBack({
           </div>
         )}
 
-        <Section title="Before and after">
+        <Section title={pending ? "Before and after" : dead ? "As built, never sent" : "Before and after, as signed"}>
           {units.map((u) => {
-            const before = BigInt(view.balances.find((b) => b.unit === u)?.quantity ?? "0");
+            const now = BigInt(view.balances.find((b) => b.unit === u)?.quantity ?? "0");
+            const before = pending || !d?.tx ? now : builtBefore(u);
             const after = d?.after.get(u) ?? before - (out.get(u) ?? 0n);
             if (before === 0n && after === 0n) return null;
-            return <Row key={u} label={tokenOf(u).name.charAt(0).toUpperCase() + tokenOf(u).name.slice(1)} before={money(u, before).text} after={money(u, after).text} note={usd(u, after, adaUsd)} />;
+            return (
+              <Row
+                key={u}
+                label={tokenOf(u).name.charAt(0).toUpperCase() + tokenOf(u).name.slice(1)}
+                before={money(u, before).text}
+                after={money(u, after).text}
+                note={dead ? `${view.name} holds ${money(u, now).text} now` : usd(u, after, adaUsd)}
+              />
+            );
           })}
           {view.limits
-            .filter((l) => l.cap !== null && out.has(l.unit))
+            .filter((l) => pending && l.cap !== null && out.has(l.unit))
             .map((l) => {
               const spent = BigInt(l.spent);
               // The fee counts against the ada limit like the payment itself (the chain's rule counts it).
@@ -122,27 +156,27 @@ export function ReadBack({
                   label="This period"
                   before={`${money(l.unit, spent).text} used`}
                   after={`${money(l.unit, next).text} of ${money(l.unit, l.cap!).text}`}
-                  note={`${l.unit === "lovelace" ? "fee included · " : ""}resets ${day(l.resetsAt)}`}
+                  note={`${l.unit === "lovelace" ? "fee included · " : ""}resets in ${duration(Math.max(0, l.resetsAt - Date.now()))} (${day(l.resetsAt)})`}
                 />
               );
             })}
-          <Row label="Network fee" after={money("lovelace", fee).text} note={`paid by ${view.name} · cap ${money("lovelace", view.maxFee).text}`} />
+          <Row label="Network fee" after={money("lovelace", fee).text} note={`paid by ${view.name} · at most ${money("lovelace", view.maxFee).text}`} />
         </Section>
 
-        <Section title={`All ${rules.length} rules pass`} tone="kept">
+        <Section title={dead ? `It passed all ${rules.length} rules when it was built` : `All ${rules.length} rules pass`} tone={dead ? undefined : "kept"}>
           <ul className="space-y-1.5">
             {rules.map((r) => (
               <li key={r.id} className="flex items-start gap-2 text-[13px] leading-[18px] text-ink-2">
                 {/* A statement, not a control: a plain tick, no box. */}
-                <Check className="mt-[2px] size-3.5 shrink-0 text-kept-text" strokeWidth={2.25} aria-hidden />
+                <Check className={cn("mt-[2px] size-3.5 shrink-0", dead ? "text-ink-3" : "text-kept-text")} strokeWidth={2.25} aria-hidden />
                 {r.text}
               </li>
             ))}
           </ul>
-          <p className="mt-2.5 text-[12px] leading-[17px] text-ink-3">The network ran the account&apos;s scripts on these exact bytes when they were built. It will run them again when it is sent.</p>
+          {pending && <p className="mt-2.5 text-[12px] leading-[17px] text-ink-3">Checked on these exact bytes when built, and again when sent.</p>}
         </Section>
 
-        <Section title={`Who signs · ${p.signed.length} of ${p.signers.length}`}>
+        <Section title={`Who signs · ${p.signed.length} of ${p.signers.length} signed`}>
           <ul className="space-y-2">
             {p.signers.map((k) => {
               const done = p.signed.includes(k);
@@ -155,9 +189,10 @@ export function ReadBack({
                     {k === you && " (you)"}
                   </span>
                   {view.overseers.some((o) => o.key === k) && <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3">overseer</span>}
-                  <span className={cn("ml-auto flex items-center gap-1 font-mono text-[11.5px]", done ? "text-kept-text" : "text-waiting-text")}>
-                    {done ? <Check className="size-3.5" /> : <span className="size-1.5 rounded-[1px] bg-waiting" />}
-                    {done ? "signed" : "waiting"}
+                  {/* A dead payment's signatures count for nothing: no colours, and nobody is waited on. */}
+                  <span className={cn("ml-auto flex items-center gap-1 font-mono text-[11.5px]", dead ? "text-ink-3" : done ? "text-kept-text" : "text-waiting-text")}>
+                    {done ? <Check className="size-3.5" /> : !dead && <span className="size-1.5 rounded-[1px] bg-waiting" />}
+                    {done ? "signed" : dead ? "not needed" : "waiting"}
                   </span>
                 </li>
               );
@@ -170,7 +205,7 @@ export function ReadBack({
 
         <details className="group border border-hairline">
           <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[13px] text-ink-2 hover:text-ink">
-            Details: what the wallet will sign
+            What the wallet signs
             <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
           </summary>
           <div className="space-y-4 border-t border-hairline px-4 py-3.5 text-[12.5px]">
@@ -210,8 +245,8 @@ export function ReadBack({
           </div>
         </details>
       </div>
-      <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t border-dashed border-hairline px-4 py-2.5 font-mono text-[10.5px] text-ink-3 sm:px-5">
-        <span title={p.txHash}>tx {shortHash(p.txHash)}</span>
+      <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t border-dashed border-hairline px-4 py-2.5 font-mono text-[11px] text-ink-2 sm:px-5">
+        <CopyText text={p.txHash} label={`tx ${shortHash(p.txHash)}`} />
         <span>{p.signed.length} of {p.signers.length} signed</span>
       </footer>
     </article>
@@ -241,7 +276,16 @@ function Row({ label, before, after, note }: { label: string; before?: string; a
           )}
           <span className="whitespace-nowrap">{after}</span>
         </span>
-        {note && <span className="t-amount block text-[11.5px] text-ink-3">{note}</span>}
+        {note && (
+          <span className="t-amount block text-[11.5px] text-ink-3">
+            {note.split(" · ").map((seg, i) => (
+              <span key={i}>
+                {i > 0 && " · "}
+                <span className="whitespace-nowrap">{seg}</span>
+              </span>
+            ))}
+          </span>
+        )}
       </span>
     </div>
   );

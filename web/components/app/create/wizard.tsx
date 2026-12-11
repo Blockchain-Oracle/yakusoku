@@ -1159,7 +1159,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
 
   // The network refused a step built on outputs that are gone: signing it again would be refused too.
   const mustRebuild = !!error && /spent first|signing window had closed/.test(error);
-  const notSent = !!error && /No money moved|didn't sign|expired/.test(error);
+  const notSent = !!error && /No money moved|didn't sign|declined|expired/.test(error);
   // A seed coin was spent elsewhere: the account's scripts are fixed to it, so only a fresh start works.
   const seedGone = !!error && /seed this opening needs was spent/.test(error);
   const restart = async () => {
@@ -1437,8 +1437,8 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
             )}
             {declined && (
               <div className="mt-4">
-                <Problem title={`You didn't sign step\u00a0${nextIndex + 1}`} tone="waiting">
-                  Nothing was sent. Sign when you&apos;re ready{nextIndex > 0 ? `; steps 1 to ${nextIndex} stay on chain` : ""}.
+                <Problem title={`You declined step\u00a0${nextIndex + 1}. Nothing was signed.`} tone="waiting">
+                  Sign when you&apos;re ready{nextIndex > 0 ? `; steps 1 to ${nextIndex} stay on chain` : ""}.
                 </Problem>
               </div>
             )}
@@ -1513,7 +1513,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                 ) : error && notSent ? (
                   <>Step&nbsp;{nextIndex + 1} wasn&apos;t sent · no money moved</>
                 ) : declined ? (
-                  <>You didn&apos;t sign step&nbsp;{nextIndex + 1}</>
+                  <>You declined step&nbsp;{nextIndex + 1}</>
                 ) : (
                   <>
                     Step&nbsp;{Math.min(nextIndex + 1, steps.length)} of&nbsp;{steps.length}

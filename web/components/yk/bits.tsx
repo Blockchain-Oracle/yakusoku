@@ -189,9 +189,12 @@ const GLYPHS: Record<PlaceKey, string> = {
   wallet: "#####" + "....." + "#####" + "....." + "####@",
 };
 
-export function Glyph({ place, size = 20, className, mono }: { place: PlaceKey; size?: number; className?: string; mono?: boolean }) {
+/* Marks that aren't places: money coming in, the mirror of Pay's arrow. */
+const MARKS = { in: "..#.." + ".#..." + "@####" + ".#..." + "..#.." } as const;
+
+export function Glyph({ place, size = 20, className, mono }: { place: PlaceKey | keyof typeof MARKS; size?: number; className?: string; mono?: boolean }) {
   // Whole-pixel grid so the dots stay crisp at small sizes: cell = dot + 1 px gap.
-  const g = GLYPHS[place];
+  const g = place in MARKS ? MARKS[place as keyof typeof MARKS] : GLYPHS[place as PlaceKey];
   const cell = Math.max(3, Math.round(size / 5));
   const gap = cell >= 4 ? Math.round(cell * 0.25) : 1;
   const d = cell - gap;

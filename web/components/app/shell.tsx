@@ -15,6 +15,7 @@ import { relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { projectVars } from "@/lib/look/palette";
 import { setPageProject } from "@/lib/look/theme";
+import { setPageAccount, usePageAccount } from "@/lib/page-account";
 import { Chip, Glyph } from "@/components/yk/bits";
 import { YakusokuMark } from "@/components/mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -25,11 +26,17 @@ export type SwitcherProject = { slug: string; name: string; color: string | null
 export type NetworkChoice = { network: Network; open: boolean; reason: string | null };
 
 /** An account's pages in its own colour: the cover band, the tabs and the grain behind them. */
-export function ProjectColour({ color, children }: { color: string | null; children: React.ReactNode }) {
+export function ProjectColour({ color, slug, children }: { color: string | null; slug?: string; children: React.ReactNode }) {
   useLayoutEffect(() => {
     setPageProject(color);
     return () => setPageProject(null);
   }, [color]);
+  // A page whose route doesn't name its account (a payment's signing page) names it here, for the top bar.
+  useLayoutEffect(() => {
+    if (!slug) return;
+    setPageAccount(slug);
+    return () => setPageAccount(null);
+  }, [slug]);
   return (
     <div data-project style={projectVars(color)} className="flex flex-1 flex-col">
       {children}
@@ -61,7 +68,8 @@ export function TopBar({ projects, networks, closed = false }: { projects: Switc
   const w = useWallet();
   const params = useParams<{ project?: string }>();
   const pathname = usePathname();
-  const slug = params.project;
+  const pageAccount = usePageAccount();
+  const slug = params.project ?? pageAccount ?? undefined;
   const current = slug ? projects.find((p) => p.slug === slug) : undefined;
   const homeHref = `/${w.network}/home`;
   return (
@@ -274,9 +282,9 @@ function BellButton() {
 
 export type TabDef = { key: string; label: string; href: string; place?: Parameters<typeof Glyph>[0]["place"]; count?: number };
 
-export function ProjectTabs({ tabs, operator, settingsHref }: { tabs: TabDef[]; operator: boolean; settingsHref: string }) {
+export function ProjectTabs({ tabs, operator, settingsHref, active: forced }: { tabs: TabDef[]; operator: boolean; settingsHref: string; active?: string }) {
   const pathname = usePathname();
-  const active = [...tabs].sort((a, b) => b.href.length - a.href.length).find((t) => pathname === t.href || pathname.startsWith(`${t.href}/`))?.key;
+  const active = forced ?? [...tabs].sort((a, b) => b.href.length - a.href.length).find((t) => pathname === t.href || pathname.startsWith(`${t.href}/`))?.key;
   const row = useRef<HTMLElement>(null);
   const [more, setMore] = useState<"left" | "right" | "both" | undefined>();
   const measure = () => {

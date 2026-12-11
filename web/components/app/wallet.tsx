@@ -231,7 +231,7 @@ export function WalletProvider({ network, session, devnet, children }: { network
       router.refresh();
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: isRefusal(e) ? `${connected.name} didn't sign. Nothing happened.` : e instanceof Error ? e.message : String(e) };
+      return { ok: false, error: isRefusal(e) ? `You declined in ${connected.name}. Nothing was signed.` : e instanceof Error ? e.message : String(e) };
     }
   }, [connected, network, router]);
 
@@ -341,7 +341,7 @@ function DevnetAsk({ name, what, answer }: { name: string; what?: string; answer
   return (
     <Dialog.Root open onOpenChange={(o) => !o && answer(false)}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[70] bg-ink/25 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-[70] bg-black/30 dark:bg-black/60 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <Dialog.Content
           aria-describedby={undefined}
           onPointerDownOutside={(e) => e.preventDefault()}
@@ -393,7 +393,7 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
   return (
     <Dialog.Root open={w.connectOpen} onOpenChange={(o) => (o ? w.openConnect() : w.closeConnect())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(17,17,17,0.28)] backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30 dark:bg-black/60 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <Dialog.Content
           className="rise fixed inset-x-0 bottom-0 z-50 max-h-[88dvh] overflow-y-auto rounded-t-xl bg-sheet p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] focus:outline-none sm:inset-x-auto sm:right-6 sm:top-[72px] sm:bottom-auto sm:w-[400px] sm:rounded-xl sm:p-6"
           aria-describedby={undefined}

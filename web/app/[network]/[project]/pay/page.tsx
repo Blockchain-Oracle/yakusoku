@@ -13,7 +13,7 @@ import { listWords, money, relative, shortHash } from "@/lib/format";
 import { explorerTx, type Network } from "@/lib/networks";
 import { DEAD } from "@/lib/payment-states";
 import { refusalTitle } from "@/lib/rules";
-import { listPayments, paymentView } from "@/lib/server/payments";
+import { landedFirstOf, listPayments, paymentView } from "@/lib/server/payments";
 import { adaPrice } from "@/lib/server/prices";
 import { freshPayments, projectContext, projectHistory } from "@/lib/server/project";
 
@@ -40,12 +40,8 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
   const live = open.filter((p) => !DEAD.includes(p.state)).sort((a, b) => Number(needsYou(b)) - Number(needsYou(a)) || b.number - a.number);
   const dead = open.filter((p) => DEAD.includes(p.state));
   const closed = rows.filter((p) => !OPEN.includes(p.state));
-  const landed = closed.filter((p) => p.state === "confirmed" && p.confirmedAt).sort((a, b) => a.confirmedAt!.getTime() - b.confirmedAt!.getTime());
   // For a stale payment, the first of ours that landed after it was built: what changed under it.
-  const landedFirst = (p: (typeof open)[number]) => {
-    const x = landed.find((c) => c.confirmedAt!.getTime() > Date.parse(p.createdAt));
-    return x ? { number: x.number, id: x.id } : null;
-  };
+  const landedFirst = (p: (typeof open)[number]) => landedFirstOf(rows, p.createdAt);
   const known = new Set(rows.map((p) => p.txHash).filter(Boolean));
   const outside = history.filter((h) => h.kind === "payment" && !known.has(h.hash));
   const people = peopleOf(view, base);

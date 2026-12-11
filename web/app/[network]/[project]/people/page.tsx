@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { TabHead } from "@/components/app/account/header";
-import { InviteControl } from "@/components/app/account/invite";
+import { InviteControl, JoinNudge } from "@/components/app/account/invite";
+import { ActionBox } from "@/components/yk/action";
 import { CopyText } from "@/components/app/copy-text";
 import { Chip, Identicon, Label } from "@/components/yk/bits";
 import { shortAddress } from "@/lib/address";
@@ -32,8 +33,18 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
   const canInvite = role === "signer";
   const tier = view.limits.flatMap((l) => l.tiers.filter((t) => t.needs === "overseers").map((t) => money(l.unit, t.over).text))[0];
 
-  const Person = ({ k, label, address, chips, r }: { k: string; label: string; address: string | null; chips: React.ReactNode; r: "signer" | "overseer" }) => {
+  // A row's end (joined, invite, paid): beside the name on wide screens; under 400 px on its own
+  // line under the address, so the short address is never cut a second time.
+  const end = "shrink-0 text-right text-[13px] max-[399px]:basis-full max-[399px]:pl-[34px] max-[399px]:text-left";
+  const inviteOf = (k: string) => {
     const inv = invites.find((i) => i.keyHash === k && !i.acceptedAt);
+    return inv ? { id: inv.id, email: inv.email, sentAt: inv.sentAt?.getTime() ?? null } : null;
+  };
+  // For a signer, the one thing left here: getting everyone in.
+  const notJoined = canInvite ? [...view.members, ...view.overseers].filter((m, i, all) => !joined.has(m.key) && m.key !== viewer?.keyHash && all.findIndex((x) => x.key === m.key) === i) : [];
+
+  const Person = ({ k, label, address, chips, r }: { k: string; label: string; address: string | null; chips: React.ReactNode; r: "signer" | "overseer" }) => {
+    const inv = inviteOf(k);
     const isYou = viewer?.keyHash === k;
     return (
       <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3.5">
@@ -48,15 +59,17 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
           </div>
           {address ? <CopyText text={address} label={shortAddress(address)} className="font-mono text-[11.5px] text-ink-3" /> : <span className="font-mono text-[11.5px] text-ink-3">key {k.slice(0, 10)}…</span>}
         </div>
-        <div className="shrink-0 text-right text-[13px]">
-          {joined.has(k) ? (
+        {joined.has(k) ? (
+          <div className={end}>
             <span className="text-kept-text">Joined</span>
-          ) : canInvite && !isYou ? (
-            <InviteControl network={network} slug={project} name={view.name} person={{ key: k, label, role: r }} invite={inv ? { id: inv.id, email: inv.email, sentAt: inv.sentAt?.getTime() ?? null } : null} />
-          ) : (
+          </div>
+        ) : canInvite && !isYou ? (
+          <InviteControl network={network} slug={project} name={view.name} person={{ key: k, label, role: r }} invite={inv} endClassName={end} />
+        ) : (
+          <div className={end}>
             <span className="text-ink-3">{inv ? "Invited" : "Not joined yet"}</span>
-          )}
-        </div>
+          </div>
+        )}
       </li>
     );
   };
@@ -68,11 +81,9 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
         <div className="min-w-0 space-y-12">
           <section aria-labelledby="signers">
             <Label>
-              <span id="signers">
-                Signers · {view.threshold} of {view.members.length}
-              </span>
+              <span id="signers">Signers · {view.members.length}</span>
             </Label>
-            <p className="mt-2 max-w-[40em] text-[14px] leading-5 text-ink-2">Any signer drafts a payment; {view.threshold} of them sign it before it can leave.</p>
+            <p className="mt-2 max-w-[40em] text-[14px] leading-5 text-ink-2">Any signer drafts a payment; it leaves once enough of them have signed.</p>
             <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
               {view.members.map((m) => (
                 <Person key={m.key} k={m.key} label={m.label} address={m.address} r="signer" chips={payeeKeys.has(m.key) ? <Chip>also a payee</Chip> : null} />
@@ -96,7 +107,7 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
                     label={m.label}
                     address={m.address}
                     r="overseer"
-                    chips={!memberKeys.has(m.key) && !payeeKeys.has(m.key) ? <Chip tone="kept">independent</Chip> : <Chip tone="waiting">also on the account</Chip>}
+                    chips={!memberKeys.has(m.key) && !payeeKeys.has(m.key) ? <Chip>independent</Chip> : <Chip>also on the account</Chip>}
                   />
                 ))}
               </ul>
@@ -125,7 +136,7 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
                         </div>
                         <CopyText text={p.address} label={shortAddress(p.address)} className="font-mono text-[11.5px] text-ink-3" />
                       </div>
-                      <div className="shrink-0 text-right font-mono text-[12.5px] text-ink-2">
+                      <div className={`${end} font-mono text-[12.5px] text-ink-2`}>
                         {units.size === 0 && <span>{money("lovelace", 0).text} paid</span>}
                         {[...units].map((u) => {
                           const t = p.totals.find((x) => x.unit === u);
@@ -142,20 +153,28 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
               </ul>
             )}
           </section>
-        </div>
 
-        <aside className="lg:sticky lg:top-[128px] lg:self-start">
-          <div className="rounded-lg bg-raised p-5 sm:p-6">
-            <Label>Changing who&apos;s on it</Label>
-            <p className="mt-3 text-[14px] leading-5 text-ink-2">
-              Adding or removing a signer, overseer or payee is a change: it waits {view.noticeMs < 86_400_000 ? `${Math.round(view.noticeMs / 60_000)} minutes` : `${Math.round(view.noticeMs / 86_400_000)} days`} in public before it applies, and
-              {view.overseers.length ? " the overseers must approve it." : " the signers sign it like a payment."}
-            </p>
-            <Link href={`/${network}/${project}/proof#people`} className="mt-4 inline-flex text-[13.5px] text-blue hover:underline">
+          <p className="max-w-[40em] text-[13.5px] leading-5 text-ink-2">
+            Adding or removing anyone waits {view.noticeMs < 86_400_000 ? `${Math.round(view.noticeMs / 60_000)} minutes` : `${Math.round(view.noticeMs / 86_400_000)} days`} in public{view.overseers.length ? ", and the overseers approve it" : ""}.{" "}
+            <Link href={`/${network}/${project}/proof#people`} className="whitespace-nowrap text-blue underline-offset-[3px] hover:underline">
               See it in the proof
             </Link>
-          </div>
-        </aside>
+          </p>
+        </div>
+
+        {notJoined.length > 0 && (
+          <aside className="order-first lg:order-none lg:sticky lg:top-[128px] lg:self-start">
+            <ActionBox>
+              <Label>{notJoined.length === 1 ? `${notJoined[0]!.label} hasn't joined yet` : `${notJoined.length} haven't joined yet`}</Label>
+              <p className="mt-2 text-[13.5px] leading-5 text-ink-2">Each joins by opening their invite link and connecting the wallet the account names.</p>
+              <ul className="mt-2 divide-y divide-hairline">
+                {notJoined.map((m) => (
+                  <JoinNudge key={m.key} network={network} person={{ key: m.key, label: m.label, address: m.address }} invite={inviteOf(m.key)} />
+                ))}
+              </ul>
+            </ActionBox>
+          </aside>
+        )}
       </main>
     </>
   );

@@ -2,49 +2,65 @@
 
 // The signing route's action box: one of the signers the payment names reads it back and signs in
 // their wallet; the last signature sends it. Every other state says what happened and what's next.
+// Below 1024 px the box's one line and one button also pin to the bottom of the screen, so a signer
+// who opens the link on a phone can act without scrolling past the payslip.
 
-import { Check, ExternalLink } from "lucide-react";
+import { Check, ExternalLink, Link2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { draftPaymentAction, sendPaymentAction, signPaymentAction } from "@/lib/actions";
 import { decodeAddress } from "@/lib/address";
-import { duration, moment, moneyShort } from "@/lib/format";
+import { duration, listWords, moment, money } from "@/lib/format";
 import { condition } from "@/lib/graph/conditions";
 import { explorerTx, type Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView } from "@/lib/server/payments";
+import { cn } from "@/lib/utils";
 import { isRefusal } from "@/lib/wallet/cip30";
+import { PinnedAction } from "@/components/yk/pinned-action";
+import { SignatureDots } from "@/components/yk/decision";
+import { CopyText } from "../copy-text";
 import { Btn, Problem } from "../form";
 import { useWallet } from "../wallet";
 
-export function SignPanel({ p, view, network, you }: { p: PaymentView; view: AccountView; network: Network; you: string | null }) {
+type Landed = { number: number; id: string } | null;
+
+export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentView; view: AccountView; network: Network; you: string | null; landedFirst: Landed }) {
   const w = useWallet();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<{ title: string; message: string } | null>(null);
+  const [problem, setProblem] = useState<{ title: string; message: string; tone?: "waiting" } | null>(null);
   const [sending, setSending] = useState(false);
-  const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? "a signer";
+  const member = (k: string) => view.members.find((m) => m.key === k) ?? view.overseers.find((m) => m.key === k);
+  const nameOf = (k: string) => member(k)?.label ?? "a signer";
   const waiting = p.signers.filter((k) => !p.signed.includes(k));
+  const waitingNames = listWords(waiting.map(nameOf), "and");
   const picked = !!you && p.signers.includes(you);
   const signed = !!you && p.signed.includes(you);
   const walletKey = w.connected ? decodeAddress(w.connected.address)?.paymentHash : null;
   const wrongWallet = !!w.connected && !!you && walletKey !== you;
   const tx = explorerTx(network, p.txHash);
+  const pay = `/${network}/${view.slug}/pay`;
+  // What is signed stays exact (decimals rule): the amount and the fee as the bytes carry them.
+  const what = p.payouts.map((x) => `${money(x.unit, x.amount).text} to ${x.label}`).join(", ");
+  const fee = money("lovelace", p.fee).text;
+  const left = p.validUntil - Date.now();
+  const isSigner = !!you && view.members.some((m) => m.key === you);
 
   const sign = async () => {
     setProblem(null);
     if (!w.connected) return w.openConnect("Connect the wallet you signed in with. It signs this payment.");
     setBusy(true);
     try {
-      const total = p.payouts.map((x) => `${moneyShort(x.unit, x.amount).text} to ${x.label}`).join(", ");
-      const witnesses = await w.signTx(p.tx, `Payment ${p.number} · ${total} · fee ${moneyShort("lovelace", p.fee).text}`);
+      const witnesses = await w.signTx(p.tx, `Payment ${p.number} · ${what} · fee ${fee}`);
       const r = await signPaymentAction(network, p.id, witnesses);
       if (!r.ok) setProblem({ title: "Your signature wasn't added", message: r.error });
       router.refresh();
     } catch (e) {
       setProblem(
         isRefusal(e)
-          ? { title: "You didn't sign", message: "Nothing changed. It waits for you here until the window closes." }
+          ? { title: "You declined. Nothing was signed.", message: `It waits for you here until ${moment(p.validUntil)}.`, tone: "waiting" }
           : { title: "Your wallet couldn't sign", message: e instanceof Error ? e.message : String(e) },
       );
     } finally {
@@ -72,13 +88,32 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
     setSending(true);
     const r = await sendPaymentAction(network, p.id);
     setSending(false);
-    if (!r.ok) setProblem({ title: "Not sent, no money moved", message: r.error });
+    if (!r.ok) setProblem({ title: "Not sent. No money moved.", message: r.error });
     router.refresh();
   };
 
-  if (p.state === "confirmed")
+  const signLabel = busy ? `Confirm in ${w.walletName ?? "your wallet"}` : !w.connected ? "Connect your wallet" : `Sign with ${w.connected.name}`;
+  const problemBox = problem && (
+    <Problem title={problem.title} tone={problem.tone}>
+      {problem.message}
+    </Problem>
+  );
+  // The signing link is this page: the same for every signer the payment names.
+  const shareLink = waiting.length > 0 && (
+    <ShareLink path={`/${network}/sign/${p.id}`} label={waiting.length === 1 ? `Copy ${nameOf(waiting[0]!)}'s signing link` : "Copy the signing link"} />
+  );
+  const openPay = (
+    <Link href={pay} className="inline-flex h-10 shrink-0 items-center justify-center rounded-md border border-hairline bg-raised px-3.5 text-[14px] text-ink hover:bg-sheet">
+      Open Pay
+    </Link>
+  );
+
+  /* ---- what has happened ---------------------------------------------------------------------- */
+
+  if (p.state === "confirmed") {
+    const at = p.confirmedAt ? Date.parse(p.confirmedAt) : null;
     return (
-      <State tone="kept" title={`Paid. It landed ${p.confirmedAt ? moment(Date.parse(p.confirmedAt)) : ""}.`}>
+      <State tone="kept" title={<span suppressHydrationWarning>{at ? `Paid ${duration(Date.now() - at)} ago (${moment(at)}).` : "Paid."}</span>}>
         {tx && (
           <a href={tx} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
             View the transaction <ExternalLink className="size-3" />
@@ -86,8 +121,19 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
         )}
       </State>
     );
+  }
   if (p.state === "sending")
-    return <State tone="waiting" title="Every signature is in. Sent, waiting for the network.">It lands with the next block or two; this page updates when it does.</State>;
+    return (
+      <>
+        <State tone="waiting" title="Sent. Waiting for the network…">
+          <span className="block">It lands with the next block or two; this page updates when it does.</span>
+          <CopyText text={p.txHash} label={`tx ${p.txHash.slice(0, 10)}…${p.txHash.slice(-6)}`} className="mt-2 font-mono text-[12px] text-ink-2" />
+        </State>
+        <PinnedAction until="lg">
+          <BarText tone="waiting" top="Sent" sub="Waiting for the network…" />
+        </PinnedAction>
+      </>
+    );
   if (p.state === "ready")
     return (
       <div className="space-y-3">
@@ -97,77 +143,195 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
         <Btn full busy={sending} onClick={send}>
           {sending ? "Sending…" : "Send it"}
         </Btn>
-        {problem && <Problem title={problem.title}>{problem.message}</Problem>}
+        {problemBox}
+        <PinnedAction until="lg">
+          <BarText top="Every signature is in" sub={problem?.title ?? "Not sent yet"} tone={problem ? "refused" : undefined} />
+          <Btn busy={sending} onClick={send}>
+            {sending ? "Sending…" : "Send it"}
+          </Btn>
+        </PinnedAction>
       </div>
     );
   if (p.state === "stale" || p.state === "expired" || p.state === "failed") {
-    const isSigner = !!you && view.members.some((m) => m.key === you);
+    const title =
+      p.state === "expired" ? (
+        <span suppressHydrationWarning>{`The signing window closed ${duration(Date.now() - p.validUntil)} ago (${moment(p.validUntil)}). Nothing was sent.`}</span>
+      ) : p.state === "stale" ? (
+        landedFirst ? (
+          <>
+            <Link href={`/${network}/sign/${landedFirst.id}`} className="text-blue underline-offset-[3px] hover:underline">
+              Payment {landedFirst.number}
+            </Link>{" "}
+            landed first and spent what this one spends. Nothing was sent.
+          </>
+        ) : (
+          "Another transaction spent what this one spends first. Nothing was sent."
+        )
+      ) : (
+        "The network refused it. Nothing was sent."
+      );
     return (
       <div className="space-y-3">
-        <State
-          tone={p.state === "failed" ? "refused" : "ink"}
-          title={p.state === "expired" ? `The signing window closed ${duration(Date.now() - p.validUntil)} ago (${moment(p.validUntil)}). Nothing was sent.` : p.state === "stale" ? "Something it spends changed first. Nothing was sent." : "The network refused it."}
-        >
-          {p.state === "failed" ? (p.error ?? "Nothing was sent.") : ""} {isSigner ? "Build it again with the same payees, amounts and reason; everyone signs again." : "A signer can build it again with the same payees and amounts."}
+        <State tone={p.state === "failed" ? "refused" : "ink"} title={title}>
+          {p.state === "failed" && p.error ? <span className="block">{p.error}</span> : null}
+          {isSigner ? "Build it again with the same payees, amounts and reason; everyone signs again." : "A signer can build it again with the same payees and amounts."}
         </State>
         {isSigner && (
           <Btn full busy={busy} onClick={rebuild}>
             {busy ? `Confirm in ${w.walletName ?? "your wallet"}` : "Build it again"}
           </Btn>
         )}
-        {problem && <Problem title={problem.title}>{problem.message}</Problem>}
+        {problemBox}
+        <PinnedAction until="lg">
+          <BarText top={p.state === "expired" ? "Expired" : p.state === "stale" ? "Out of date" : "Refused by the network"} sub={problem?.title ?? "Nothing was sent"} tone={problem ? "refused" : undefined} />
+          {isSigner ? (
+            <Btn busy={busy} onClick={rebuild}>
+              {busy ? "Confirm in wallet" : "Build it again"}
+            </Btn>
+          ) : (
+            openPay
+          )}
+        </PinnedAction>
       </div>
     );
   }
   if (p.state === "discarded") return <State tone="ink" title="Discarded. Nothing was sent." />;
   if (p.state === "refused") return <State tone="refused" title="Refused before anyone signed." />;
 
-  // collecting
-  return (
-    <div className="space-y-3">
-      {!you ? (
-        <>
-          <p className="text-[14px] leading-5 text-ink-2">Sign in with the wallet the account knows you by to sign this payment.</p>
-          <Btn full onClick={() => w.openConnect("Sign in to sign this payment.")}>
-            Connect and sign in
-          </Btn>
-        </>
-      ) : signed ? (
+  /* ---- collecting ----------------------------------------------------------------------------- */
+
+  const summary = (
+    <div className="space-y-3 border-b border-hairline pb-4">
+      <div>
+        <div className="t-amount text-[20px] leading-7 text-ink">{what}</div>
+        <div className="t-amount mt-0.5 text-[12.5px] text-ink-3">
+          fee {fee} · from {view.name}
+        </div>
+      </div>
+      <SignatureDots
+        have={p.signed.length}
+        need={p.signers.length}
+        of={p.signers.length}
+        words
+        names={p.signers.map((k) => ({ short: nameOf(k), signed: p.signed.includes(k), you: k === you, seed: member(k)?.address ?? k }))}
+      />
+      <p suppressHydrationWarning className="text-[12.5px] leading-[18px] text-ink-2">
+        {left > 0 ? `Sign by ${moment(p.validUntil)} · ${duration(left)} left` : `The signing window closed ${duration(-left)} ago. Nothing was sent.`}
+      </p>
+    </div>
+  );
+
+  if (signed)
+    return (
+      <div className="space-y-4">
+        {summary}
         <State tone="kept" title="You signed.">
-          Waiting for {waiting.map(nameOf).join(" and ")}. The last signature sends it.
+          Waiting for {waitingNames}. The last signature sends it.
         </State>
-      ) : !picked ? (
+        <div className="flex flex-wrap gap-2">
+          {shareLink}
+          {openPay}
+        </div>
+        <PinnedAction until="lg">
+          <BarText tone="kept" top="You signed" sub={`Waiting for ${waitingNames}`} />
+          {shareLink && <ShareLink path={`/${network}/sign/${p.id}`} label="Copy link" />}
+        </PinnedAction>
+      </div>
+    );
+  if (!picked) {
+    const names = listWords(p.signers.map(nameOf), "and");
+    return (
+      <div className="space-y-4">
+        {summary}
         <State tone="ink" title="You're not one of the signers it names.">
-          {condition("not-picked", { names: p.signers.map(nameOf).join(", ") }).copy}.
+          {condition("not-picked", { names }).copy}.
         </State>
-      ) : (
-        <>
-          {wrongWallet && (
-            <Problem title="This wallet isn't the one you signed in with" tone="waiting">
-              Switch to it in your wallet, or sign in again with this one.
-            </Problem>
-          )}
-          <Btn full busy={busy} disabled={wrongWallet} onClick={sign}>
-            {busy ? `Confirm in ${w.walletName ?? "your wallet"}` : !w.connected ? "Connect your wallet" : `Sign with ${w.connected.name}`}
-          </Btn>
-          <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? "Yours is the last signature: it sends the payment." : `${waiting.length - 1} more after you.`}</p>
-        </>
+        <div className="flex flex-wrap gap-2">
+          {shareLink}
+          {openPay}
+        </div>
+        <PinnedAction until="lg">
+          <BarText top="Not yours to sign" sub={`${names} ${p.signers.length === 1 ? "was" : "were"} picked`} />
+          {openPay}
+        </PinnedAction>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      {summary}
+      {wrongWallet && (
+        <Problem title="This wallet isn't the one you signed in with" tone="waiting">
+          Switch to it in your wallet, or sign in again with this one.
+        </Problem>
       )}
-      {problem && <Problem title={problem.title}>{problem.message}</Problem>}
+      <div className="space-y-2">
+        <Btn full busy={busy} disabled={wrongWallet} onClick={sign}>
+          {signLabel}
+        </Btn>
+        <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? "Yours is the last signature: it sends the payment." : `${waiting.length - 1} more after you.`}</p>
+      </div>
+      {problemBox}
+      <PinnedAction until="lg">
+        <BarText
+          amount
+          top={what}
+          sub={problem?.title ?? `${p.signed.length} of ${p.signers.length} signed${left > 0 ? ` · ${duration(left)} left` : ""}`}
+          tone={problem ? (problem.tone ?? "refused") : undefined}
+        />
+        <Btn busy={busy} disabled={wrongWallet} onClick={sign}>
+          {busy ? "Confirm in wallet" : !w.connected ? "Connect" : "Sign"}
+        </Btn>
+      </PinnedAction>
     </div>
   );
 }
 
-function State({ tone, title, children }: { tone: "kept" | "waiting" | "refused" | "ink"; title: string; children?: React.ReactNode }) {
+/** The phone bar's words: what, then where it stands. */
+function BarText({ top, sub, tone, amount }: { top: string; sub: string; tone?: "kept" | "waiting" | "refused"; amount?: boolean }) {
+  return (
+    <div className="min-w-0 flex-1">
+      <div className={cn("truncate text-[14px] leading-5 text-ink", amount && "t-amount")}>{top}</div>
+      <div
+        suppressHydrationWarning
+        className={cn("truncate text-[12px] leading-4", tone === "kept" ? "text-kept-text" : tone === "waiting" ? "text-waiting-text" : tone === "refused" ? "text-refused-text" : "text-ink-2")}
+      >
+        {sub}
+      </div>
+    </div>
+  );
+}
+
+/** Copies this page's full address: the link a signer sends the others. */
+function ShareLink({ path, label }: { path: string; label: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        await navigator.clipboard.writeText(`${window.location.origin}${path}`);
+        setDone(true);
+        setTimeout(() => setDone(false), 1400);
+      }}
+      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border border-hairline bg-raised px-3.5 text-[14px] text-ink hover:bg-sheet"
+    >
+      {done ? <Check className="size-3.5 text-kept-text" /> : <Link2 className="size-3.5 text-ink-3" />}
+      {done ? "Copied" : label}
+    </button>
+  );
+}
+
+function State({ tone, title, children }: { tone: "kept" | "waiting" | "refused" | "ink"; title: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="rounded-[14px] bg-sunken p-4">
       <div
-        className={
-          tone === "kept" ? "flex items-center gap-2 text-[15px] text-kept-text" : tone === "refused" ? "text-[15px] text-refused-text" : tone === "waiting" ? "text-[15px] text-waiting-text" : "text-[15px] text-ink"
-        }
+        className={cn(
+          "flex items-start gap-2 text-[15px] leading-[21px]",
+          tone === "kept" ? "text-kept-text" : tone === "refused" ? "text-refused-text" : tone === "waiting" ? "text-waiting-text" : "text-ink",
+        )}
       >
-        {tone === "kept" && <Check className="size-4" />}
-        {title}
+        {tone === "kept" && <Check className="mt-[3px] size-4 shrink-0" />}
+        <span>{title}</span>
       </div>
       {children && <div className="mt-1.5 text-[13.5px] leading-5 text-ink-2">{children}</div>}
     </div>

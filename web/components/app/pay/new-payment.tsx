@@ -56,7 +56,7 @@ export function NewPaymentButton({ variant, ...props }: { network: Network; view
       </Btn>
       <Dialog.Root open={open} onOpenChange={close}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(17,17,17,0.28)] backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30 dark:bg-black/60 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
           <Dialog.Content
             aria-describedby={undefined}
             className="rise fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-xl bg-sheet shadow-[var(--shadow-float)] focus:outline-none sm:inset-y-3 sm:right-3 sm:left-auto sm:max-h-none sm:w-[520px] sm:rounded-xl sm:has-[[data-compact]]:bottom-auto"
@@ -181,7 +181,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
       setPhase({ p: "review", pay });
       setProblem(
         isRefusal(e)
-          ? { title: "You didn't sign", message: "Nothing changed. The draft waits for you here and on its signing page.", fix: null }
+          ? { title: "You declined. Nothing was signed.", message: "The draft waits for you here and on its signing page.", fix: null }
           : { title: "Your wallet couldn't sign", message: e instanceof Error ? e.message : String(e), fix: null },
       );
     }

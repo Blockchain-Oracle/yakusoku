@@ -36,6 +36,7 @@ export function PromiseRow({
   verify,
   compact,
   id,
+  bar = true,
 }: {
   text: React.ReactNode;
   now?: string;
@@ -47,6 +48,8 @@ export function PromiseRow({
   verify?: React.ReactNode;
   compact?: boolean;
   id?: string;
+  /** Off when one shared bar above the list already says what this row's would. */
+  bar?: boolean;
 }) {
   return (
     <div id={id} className={cn("group scroll-mt-32 py-5", compact && "py-4")}>
@@ -56,11 +59,12 @@ export function PromiseRow({
           <p className="text-[15px] leading-[21px] text-ink">{text}</p>
           {now && <p className="mt-1 font-mono text-[11.5px] text-ink-3">{now}</p>}
           {note && <p className={cn("mt-1 text-[13px]", note.tone === "refused" ? "text-refused-text" : "text-waiting-text")}>{note.text}</p>}
+          {!bar && verify && <div className="mt-1.5 sm:hidden">{verify}</div>}
         </div>
         {verify ? <div className="mt-[3px] hidden shrink-0 sm:block">{verify}</div> : verifyHref && <VerifyLink href={verifyHref} className="mt-[3px] hidden sm:inline-flex" />}
       </div>
       {/* 90 days at 1024 px and up, 60 from 640, 30 on phones: a slot stays wide enough to read. */}
-      {STRIPS.filter((v, i) => i === 0 || slots.length > STRIPS[i - 1]!.days).map((v, i, shown) => {
+      {bar && STRIPS.filter((v, i) => i === 0 || slots.length > STRIPS[i - 1]!.days).map((v, i, shown) => {
         const last = i === shown.length - 1;
         const part = slots.slice(-v.days);
         // The widest strip this row has shows from its breakpoint up; each narrower one only below the next.

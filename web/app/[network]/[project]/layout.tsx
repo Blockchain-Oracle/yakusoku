@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { PausedStrip, resumersOf } from "@/components/app/account/paused-strip";
 import { ProjectColour, ProjectTabs } from "@/components/app/shell";
+import { accountTabs } from "@/lib/account-tabs";
 import { projectContext } from "@/lib/server/project";
 
 export async function generateMetadata({ params }: LayoutProps<"/[network]/[project]">) {
@@ -21,13 +22,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
       <ProjectTabs
         operator={false}
         settingsHref={`${base}/settings`}
-        tabs={[
-          { key: "overview", label: "Overview", href: base },
-          { key: "pay", label: "Pay", href: `${base}/pay`, place: "pay", count: needsMe },
-          { key: "people", label: "People", href: `${base}/people` },
-          { key: "proof", label: "Proof", href: `${base}/proof`, place: "proof" },
-          { key: "activity", label: "Activity", href: `${base}/activity` },
-        ]}
+        tabs={accountTabs(base, needsMe)}
       />
       {ctx.kind === "open" && ctx.view.paused && <PausedStrip name={ctx.view.name} resumers={resumersOf(ctx.view)} />}
       <div className="flex flex-1 flex-col">{children}</div>

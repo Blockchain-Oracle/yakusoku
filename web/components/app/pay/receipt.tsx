@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
+import { shortAddress } from "@/lib/address";
 import { listWords, money, moment } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
@@ -39,12 +40,15 @@ export function Receipt({ p, view, network }: { p: PaymentView; view: AccountVie
         <Row l="Network" r={NETWORK[network].label} />
         <Rule />
         {p.payouts.map((x) => (
-          <Row key={`${x.address}-${x.unit}`} l={x.label} r={money(x.unit, x.amount).text} />
+          <div key={`${x.address}-${x.unit}`}>
+            <Row l={x.label} r={money(x.unit, x.amount).text} />
+            <div className="-mt-0.5 text-[10.5px] text-ink-2">{shortAddress(x.address)}</div>
+          </div>
         ))}
         <Row l="Network fee" r={money("lovelace", p.fee).text} />
         <div className="h-1.5" />
         {[...totals].map(([unit, q], i) => (
-          <Row key={unit} l={i === 0 ? `Out of ${view.name}` : ""} r={money(unit, q).text} strong />
+          <Row key={unit} l={i === 0 ? "Total" : ""} r={money(unit, q).text} strong />
         ))}
         <Rule />
         {p.reason && <p className="text-ink-2">For “{p.reason}”</p>}
@@ -55,16 +59,16 @@ export function Receipt({ p, view, network }: { p: PaymentView; view: AccountVie
       </div>
         </div>
       </div>
-      <figcaption className="-mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[13px]">
+      <figcaption className="-mt-2 text-balance text-center text-[13px] leading-5">
         {tx ? (
           <a href={tx} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue hover:underline">
             See it on the explorer <ArrowUpRight className="size-3.5" />
           </a>
         ) : (
-          <span className="text-ink-3">{NETWORK[network].label} has no public explorer; the hash above is its id.</span>
-        )}
-        <Link href={`/${network}/${view.slug}/activity`} className="text-blue hover:underline">
-          In Activity
+          <span className="text-ink-2">{NETWORK[network].label} has no public explorer; the hash above is its id.</span>
+        )}{" "}
+        <Link href={`/${network}/${view.slug}/activity`} className="whitespace-nowrap text-blue hover:underline">
+          See it in Activity →
         </Link>
       </figcaption>
     </figure>

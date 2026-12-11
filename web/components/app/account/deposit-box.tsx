@@ -137,7 +137,7 @@ export function DepositBox({
       setPhase({ p: "idle" });
       setRefusal(
         isRefusal(e)
-          ? { title: `${w.connected?.name ?? "Your wallet"} didn't sign`, message: "Nothing was sent. Try again when you're ready.", fix: null }
+          ? { title: "You declined. Nothing was signed.", message: "Nothing was sent. Add it again when you're ready.", fix: null }
           : { title: "Not sent, no money moved", message: e instanceof Error ? e.message : String(e), fix: null },
       );
     }

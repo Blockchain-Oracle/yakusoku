@@ -40,7 +40,7 @@ export function CopyText({ text, label, className }: { text: string; label: stri
       className={cn("group inline-flex max-w-full items-center gap-1.5 hover:text-ink", className)}
     >
       <span className="truncate">{label}</span>
-      {done ? <Check className="size-3 shrink-0 text-kept-text" /> : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />}
+      {done ? <Check className="size-3 shrink-0 text-kept-text" /> : <Copy className="size-3 shrink-0 opacity-50 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />}
     </button>
   );
 }

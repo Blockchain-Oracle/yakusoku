@@ -1,6 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import { Glyph, Identicon, Tick } from "@/components/yk/bits";
+import { Glyph, Identicon } from "@/components/yk/bits";
+import { CopyText } from "../copy-text";
 import { decodeAddress, shortAddress } from "@/lib/address";
 import { money, relative, shortHash } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
@@ -54,13 +55,13 @@ function Person({ who }: { who: Who }) {
   );
 }
 
-function Line({ h, view, network }: { h: HistoryItem; view: AccountView; network: Network }) {
+/** What happened, as a sentence that leads with who: names link to People, a payment to its page. Amounts sit in their own column. */
+function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; network: Network }) {
   const base = `/${network}/${view.slug}`;
-  const into = h.delta.filter((d) => BigInt(d.quantity) > 0n);
   if (h.kind === "deposit")
     return (
       <>
-        {into.map((d) => money(d.unit, d.quantity).text).join(" and ")} added
+        Added
         {h.from && (
           <>
             {" by "}
@@ -76,8 +77,8 @@ function Line({ h, view, network }: { h: HistoryItem; view: AccountView; network
         Paid{" "}
         {h.paid.map((p, i) => (
           <span key={`${p.address}-${p.unit}`}>
-            {i > 0 && ", "}
-            <Person who={whoIs(p.address, view, base)} /> {money(p.unit, p.quantity).text}
+            {i > 0 && (i === h.paid.length - 1 ? " and " : ", ")}
+            <Person who={whoIs(p.address, view, base)} />
           </span>
         ))}
         {h.payment && (
@@ -95,36 +96,87 @@ function Line({ h, view, network }: { h: HistoryItem; view: AccountView; network
   return <>{describe(h, view)}</>;
 }
 
+/** The money a movement moved: in with +, out with −; exact, in mono, right-aligned. */
+function amountOf(h: HistoryItem): string {
+  if (h.kind === "payment") {
+    const out = new Map<string, bigint>();
+    for (const p of h.paid) out.set(p.unit, (out.get(p.unit) ?? 0n) + BigInt(p.quantity));
+    return [...out].map(([u, q]) => `−${money(u, q).text}`).join(" ");
+  }
+  const into = h.delta.filter((d) => BigInt(d.quantity) > 0n);
+  return into.map((d) => `+${money(d.unit, d.quantity).text}`).join(" ");
+}
+
+/** The transaction's id: an explorer link where there is a public explorer, else the hash to copy. */
+export function TxRef({ hash, network }: { hash: string; network: Network }) {
+  const href = explorerTx(network, hash);
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 whitespace-nowrap font-mono text-[11.5px] text-blue hover:underline">
+      {shortHash(hash)}
+      <ArrowUpRight className="size-3" />
+    </a>
+  ) : (
+    <span className="whitespace-nowrap" title={`${NETWORK[network].label} has no public explorer; the hash is the transaction's id.`}>
+      <CopyText text={hash} label={shortHash(hash)} className="font-mono text-[11.5px] text-ink-3" />
+    </span>
+  );
+}
+
+export type Check = { word: string; anchor: string };
+
+/**
+ * One movement of money, the same on Activity and on Proof: its mark, the sentence, the amount in
+ * its own column, then when and the transaction. Proof adds the rules the chain ran on it, each
+ * linking to its promise.
+ */
+export function MovementRow({ h, view, network, checks }: { h: HistoryItem; view: AccountView; network: Network; checks?: Check[] }) {
+  return (
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 py-3.5">
+      {h.kind === "payment" ? (
+        <Glyph place="pay" size={15} className="mt-[3px]" mono />
+      ) : h.kind === "deposit" ? (
+        <Glyph place="in" size={15} className="mt-[3px]" mono />
+      ) : (
+        <Glyph place="proof" size={15} className="mt-[3px]" mono />
+      )}
+      <div className="min-w-0">
+        <p className="text-[14px] leading-5 text-ink">
+          <Sentence h={h} view={view} network={network} />
+        </p>
+        {checks && checks.length > 0 && (
+          <p className="mt-1 font-mono text-[11px] leading-[17px] text-ink-3">
+            <span className="text-kept-text">✓</span> passed{" "}
+            {checks.map((c, i) => (
+              <span key={c.anchor}>
+                {i > 0 && " · "}
+                <a href={`#${c.anchor}`} className="whitespace-nowrap underline-offset-[3px] hover:text-ink hover:underline">
+                  {c.word}
+                </a>
+              </span>
+            ))}
+          </p>
+        )}
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-ink-3">
+          <span suppressHydrationWarning className="whitespace-nowrap">
+            {relative(h.time)}
+          </span>
+          <span aria-hidden>·</span>
+          <TxRef hash={h.hash} network={network} />
+        </p>
+      </div>
+      <span className="t-amount whitespace-nowrap pt-px text-right text-[13.5px] text-ink">{amountOf(h)}</span>
+    </li>
+  );
+}
+
 export function ActivityList({ items, network, view }: { items: HistoryItem[]; network: Network; view: AccountView }) {
   if (!items.length)
     return <p className="border-y border-hairline py-6 text-[14px] text-ink-3">Nothing yet. Deposits and payments appear here as the chain records them.</p>;
   return (
     <ol className="divide-y divide-hairline border-y border-hairline">
-      {items.map((a) => {
-        const href = explorerTx(network, a.hash);
-        return (
-          <li key={a.hash} className="flex items-start gap-3 py-3.5">
-            {a.kind === "payment" ? <Glyph place="pay" size={15} className="mt-[3px]" mono /> : a.kind === "deposit" ? <Tick className="mt-[1px] size-4" /> : <Glyph place="proof" size={15} className="mt-[3px]" mono />}
-            <div className="min-w-0 flex-1">
-              <p className="text-[14px] leading-5 text-ink">
-                <Line h={a} view={view} network={network} />
-              </p>
-              <span className="mt-0.5 block text-[12px] text-ink-3 sm:hidden">{relative(a.time)}</span>
-            </div>
-            {href ? (
-              <a href={href} target="_blank" rel="noreferrer" className="hidden shrink-0 items-center gap-0.5 font-mono text-[11.5px] text-blue hover:underline sm:inline-flex">
-                {shortHash(a.hash)}
-                <ArrowUpRight className="size-3" />
-              </a>
-            ) : (
-              <span className="hidden shrink-0 font-mono text-[11.5px] text-ink-3 sm:block" title={`${NETWORK[network].label} has no public explorer; the hash is the transaction's id.`}>
-                {shortHash(a.hash)}
-              </span>
-            )}
-            <span className="hidden shrink-0 whitespace-nowrap text-right text-[12.5px] text-ink-3 sm:block">{relative(a.time)}</span>
-          </li>
-        );
-      })}
+      {items.map((a) => (
+        <MovementRow key={a.hash} h={a} view={view} network={network} />
+      ))}
     </ol>
   );
 }

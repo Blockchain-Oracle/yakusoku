@@ -35,7 +35,7 @@ export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
         kind: "cap",
         script: "accountRules",
         text: `At most ${money(l.unit, l.cap).text} every ${PERIOD(l.interval)}.`,
-        now: `${moneyShort(l.unit, l.spent).text} used, ${moneyShort(l.unit, left > 0n ? left : 0n).text} left · resets ${l.resetsAt > now ? `in ${duration(l.resetsAt - now)} (${day(l.resetsAt).replace(/ /g, "\u00a0")})` : "now"}`,
+        now: `${moneyShort(l.unit, l.spent).text} used${l.unit === "lovelace" ? " (fees included)" : ""}, ${moneyShort(l.unit, left > 0n ? left : 0n).text} left · resets ${l.resetsAt > now ? `in ${duration(l.resetsAt - now)} (${day(l.resetsAt).replace(/ /g, "\u00a0")})` : "now"}`,
       });
     }
     for (const t of l.tiers)

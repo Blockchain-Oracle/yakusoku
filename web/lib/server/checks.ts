@@ -3,7 +3,7 @@
 // never reached the chain and moved nothing.
 
 import "server-only";
-import { shortAddress } from "../address";
+import { decodeAddress, shortAddress } from "../address";
 import { money } from "../format";
 import type { Network } from "../networks";
 import type { AccountView } from "./accounts";
@@ -20,10 +20,16 @@ export type CheckLine = {
   rules: string;
 };
 
-const PAY_RULES = "payee list, period limit, approval tier, payee total, signers, fee cap";
+const PAY_RULES = "payee list, period limit, approval tier, payee total, signers, fee limit";
 
 export async function checksOf(network: Network, view: AccountView, history: HistoryItem[]): Promise<CheckLine[]> {
-  const label = (a: string) => view.payees.find((p) => p.address === a)?.label ?? shortAddress(a);
+  // Who an address is to the account: a payee by address, a signer or overseer by its payment key.
+  const label = (a: string) => {
+    const payee = view.payees.find((p) => p.address === a);
+    if (payee) return payee.label;
+    const key = decodeAddress(a)?.paymentHash;
+    return (key && (view.members.find((m) => m.key === key) ?? view.overseers.find((m) => m.key === key))?.label) || shortAddress(a);
+  };
   const refused = await refusalsOf(network, view.slug);
   const lines: CheckLine[] = [
     ...history
@@ -43,7 +49,7 @@ export async function checksOf(network: Network, view: AccountView, history: His
             : {
                 at: h.time,
                 kind: "deposit",
-                text: `Deposit${h.from ? ` from ${shortAddress(h.from)}` : ""}`,
+                text: `Added${h.from ? ` by ${label(h.from)}` : ""}`,
                 amount: h.delta.filter((d) => BigInt(d.quantity) > 0n).map((d) => money(d.unit, d.quantity).text).join(" + "),
                 hash: h.hash,
                 result: "kept",
