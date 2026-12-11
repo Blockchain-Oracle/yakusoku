@@ -13,6 +13,7 @@ import { ActionBox } from "@/components/yk/action";
 import { Address, Amount, Chip, Glyph, Identicon, Numerals, Tick } from "@/components/yk/bits";
 import { SignatureDots } from "@/components/yk/decision";
 import { DotField, DotMeter } from "@/components/yk/dots";
+import { PausedStrip } from "@/components/app/account/paused-strip";
 import { PromiseRow, type Slot } from "@/components/yk/promise-row";
 import { condition, type ConditionId } from "@/lib/graph/conditions";
 import type { PlaceKey } from "@/lib/places";
@@ -54,6 +55,20 @@ export default function Gallery() {
           with a real account is on each account&apos;s Overview.
         </p>
       </header>
+
+      <Section title="Whole pages">
+        <div className="flex flex-wrap gap-2">
+          {[
+            ["/devnet/nothing-here-at-all", "Not found"],
+            ["/dev/crash", "The error page (breaks on purpose)"],
+            ["/status", "Status"],
+          ].map(([href, label]) => (
+            <a key={href} href={href} className="inline-flex h-10 items-center rounded-[10px] border border-hairline bg-raised px-4 text-[14px] text-ink hover:bg-sheet">
+              {label}
+            </a>
+          ))}
+        </div>
+      </Section>
 
       <Section title="Buttons">
         <div className="flex flex-wrap gap-2">
@@ -219,6 +234,14 @@ export default function Gallery() {
           />
           <PromiseRow text="A change waits 7 days, in public." tone="waiting" slots={slots(() => "success")} note={{ tone: "waiting", text: "A change can apply in 3 days." }} verifyHref="#" compact />
         </div>
+      </Section>
+
+      <Section title="Paused strip">
+        <Sample caption="Under the tabs of a paused account, on every tab">
+          <div className="overflow-hidden rounded-lg border border-hairline">
+            <PausedStrip name="Glacier core team" resumers="2 of its 2 overseers" />
+          </div>
+        </Sample>
       </Section>
 
       <Section title="Dot field">

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { PausedStrip, resumersOf } from "@/components/app/account/paused-strip";
 import { ProjectTabs } from "@/components/app/shell";
 import { projectContext } from "@/lib/server/project";
 
@@ -27,6 +28,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
           { key: "activity", label: "Activity", href: `${base}/activity` },
         ]}
       />
+      {ctx.kind === "open" && ctx.view.paused && <PausedStrip name={ctx.view.name} resumers={resumersOf(ctx.view)} />}
       <div className="flex flex-1 flex-col">{children}</div>
     </>
   );

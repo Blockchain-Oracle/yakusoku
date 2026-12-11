@@ -6,7 +6,7 @@
 import { Check, ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { draftPaymentAction, signPaymentAction } from "@/lib/actions";
+import { draftPaymentAction, sendPaymentAction, signPaymentAction } from "@/lib/actions";
 import { decodeAddress } from "@/lib/address";
 import { moment } from "@/lib/format";
 import { condition } from "@/lib/graph/conditions";
@@ -22,6 +22,7 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ title: string; message: string } | null>(null);
+  const [sending, setSending] = useState(false);
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? "a signer";
   const waiting = p.signers.filter((k) => !p.signed.includes(k));
   const picked = !!you && p.signers.includes(you);
@@ -65,6 +66,15 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
     }
   };
 
+  const send = async () => {
+    setProblem(null);
+    setSending(true);
+    const r = await sendPaymentAction(network, p.id);
+    setSending(false);
+    if (!r.ok) setProblem({ title: "Not sent, no money moved", message: r.error });
+    router.refresh();
+  };
+
   if (p.state === "confirmed")
     return (
       <State tone="kept" title={`Paid. It landed ${p.confirmedAt ? moment(Date.parse(p.confirmedAt)) : ""}.`}>
@@ -75,8 +85,20 @@ export function SignPanel({ p, view, network, you }: { p: PaymentView; view: Acc
         )}
       </State>
     );
-  if (p.state === "sending" || p.state === "ready")
+  if (p.state === "sending")
     return <State tone="waiting" title="Every signature is in. Sent, waiting for the network.">It lands with the next block or two; this page updates when it does.</State>;
+  if (p.state === "ready")
+    return (
+      <div className="space-y-3">
+        <State tone="waiting" title="Every signature is in. It hasn't gone to the network yet.">
+          Sending it needs no signature: anyone can, and it&apos;s checked against the chain again first.
+        </State>
+        <Btn full busy={sending} onClick={send}>
+          {sending ? "Sending…" : "Send it"}
+        </Btn>
+        {problem && <Problem title={problem.title}>{problem.message}</Problem>}
+      </div>
+    );
   if (p.state === "stale" || p.state === "expired" || p.state === "failed") {
     const isSigner = !!you && view.members.some((m) => m.key === you);
     return (

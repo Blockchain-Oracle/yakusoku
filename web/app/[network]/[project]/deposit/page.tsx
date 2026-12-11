@@ -2,6 +2,7 @@ import { DepositBox } from "@/components/app/account/deposit-box";
 import { Money } from "@/components/app/account/money";
 import { ActionBox } from "@/components/yk/action";
 import { Label } from "@/components/yk/bits";
+import { clean, tokenOf } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
 import { adaPrice } from "@/lib/server/prices";
@@ -10,8 +11,10 @@ import { projectContext } from "@/lib/server/project";
 export const metadata = { title: "Add money" };
 
 /** The deposit link's page (ACC-05, ACC-06): anyone adds money from any wallet, no sign-in. */
-export default async function DepositPage({ params }: PageProps<"/[network]/[project]/deposit">) {
+export default async function DepositPage({ params, searchParams }: PageProps<"/[network]/[project]/deposit">) {
   const { network: n, project } = await params;
+  const sp = await searchParams;
+  const asked = typeof sp.token === "string" ? sp.token.trim().slice(0, 130) : null;
   const network = n as Network;
   const ctx = await projectContext(network, project);
   if (ctx.kind !== "open") {
@@ -27,6 +30,14 @@ export default async function DepositPage({ params }: PageProps<"/[network]/[pro
   const { view } = ctx;
   const price = await adaPrice().catch(() => null);
   const units = ["lovelace", ...view.deposits.flatMap((d) => d.names.map((nm) => d.policy + nm))];
+  // A link may name its token, by ticker or by unit: a listed one is picked; any other is refused here, with why.
+  let initialUnit: string | undefined;
+  let refusedToken: string | null = null;
+  if (asked) {
+    const hit = units.find((u) => u === asked || tokenOf(u).ticker.toLowerCase() === asked.toLowerCase() || (u === "lovelace" && /^(ada|tada|lovelace)$/i.test(asked)));
+    if (hit) initialUnit = hit;
+    else refusedToken = /^[0-9a-f]{56,}$/i.test(asked) ? tokenOf(asked).ticker : clean(asked, 24);
+  }
   const rules = rulesOf(view).filter((r) => ["payees", "cap", "signers", "end"].includes(r.kind));
   return (
     <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pb-10 pt-10 sm:px-8 md:pt-14 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-14">
@@ -48,7 +59,16 @@ export default async function DepositPage({ params }: PageProps<"/[network]/[pro
       </div>
       <div className="lg:pt-2">
         <ActionBox>
-          <DepositBox network={network} slug={project} name={view.name} units={units} adaUsd={price?.adaUsd ?? null} heading={false} />
+          <DepositBox
+            network={network}
+            slug={project}
+            name={view.name}
+            units={units}
+            adaUsd={price?.adaUsd ?? null}
+            heading={false}
+            initialUnit={initialUnit}
+            refusedToken={refusedToken}
+          />
         </ActionBox>
       </div>
     </main>

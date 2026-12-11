@@ -29,6 +29,8 @@ export function DepositBox({
   adaUsd,
   heading = true,
   qr = true,
+  initialUnit,
+  refusedToken = null,
 }: {
   network: Network;
   slug: string;
@@ -38,9 +40,15 @@ export function DepositBox({
   adaUsd: number | null;
   heading?: boolean;
   qr?: boolean;
+  /** The token a deposit link named, when the account takes it. */
+  initialUnit?: string;
+  /** The token a deposit link named, when the account doesn't take it. */
+  refusedToken?: string | null;
 }) {
   const w = useWallet();
-  const [unit, setUnit] = useState(units[0] ?? "lovelace");
+  const [unit, setUnit] = useState(initialUnit && units.includes(initialUnit) ? initialUnit : (units[0] ?? "lovelace"));
+  const tickers = units.map((u) => (u === "lovelace" ? "ada" : tokenOf(u).ticker));
+  const takes = { and: listWords(tickers, "and"), or: listWords(tickers, "or") };
   const [amount, setAmount] = useState("");
   const [phase, setPhase] = useState<Phase>({ p: "idle" });
   const [refusal, setRefusal] = useState<{ title: string; message: string; fix: string | null } | null>(null);
@@ -120,6 +128,12 @@ export function DepositBox({
         </div>
       ) : (
         <div className="mt-5 space-y-4">
+          {refusedToken && (
+            <Problem title={`${name} doesn't take ${refusedToken}`}>
+              It isn&apos;t on the account&apos;s list, and its rules refuse any other token, so a deposit of {refusedToken} can&apos;t land. Add {takes.or} instead, or ask
+              its signers to add {refusedToken}: a terms change, which applies after the public notice period.
+            </Problem>
+          )}
           {units.length > 1 && (
             <Segmented label="Asset" value={unit} options={units.map((u) => ({ value: u, label: tokenOf(u).ticker }))} onChange={(u) => setUnit(u)} />
           )}
@@ -133,6 +147,9 @@ export function DepositBox({
             placeholder="0"
             hint={q !== null && q > 0n ? (usd(unit, q, adaUsd) ?? undefined) : undefined}
           />
+          <p className="text-[12.5px] leading-[18px] text-ink-3">
+            {name} takes {takes.and}; its rules refuse any other token.
+          </p>
           <div className="flex gap-1.5">
             {presets.map((p) => (
               <button key={p} onClick={() => setAmount(p)} className="rounded-md border border-hairline px-2.5 py-1 font-mono text-[12px] text-ink-2 hover:bg-sunken hover:text-ink">
@@ -197,28 +214,31 @@ export function DepositBox({
           )}
         </div>
       )}
-      {qr && <DepositLink network={network} slug={slug} />}
+      {qr && <DepositLink network={network} slug={slug} token={unit === "lovelace" ? null : tokenOf(unit).ticker} />}
     </div>
   );
 }
 
 /** The deposit link and its QR: they open this box, never a bare address. */
-export function DepositLink({ network, slug, className }: { network: Network; slug: string; className?: string }) {
+export function DepositLink({ network, slug, token = null, className }: { network: Network; slug: string; token?: string | null; className?: string }) {
   const [url, setUrl] = useState("");
   const [svg, setSvg] = useState("");
   const [copied, setCopied] = useState(false);
   useEffect(() => {
-    const u = `${window.location.origin}/${network}/${slug}/deposit`;
+    // A token other than ada goes in the link, so it opens with that token picked.
+    const u = `${window.location.origin}/${network}/${slug}/deposit${token ? `?token=${encodeURIComponent(token)}` : ""}`;
     setUrl(u);
     void QRCode.toString(u, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#111111", light: "#ffffff" } }).then(setSvg);
-  }, [network, slug]);
+  }, [network, slug, token]);
   return (
     <div className={cn("mt-6 border-t border-hairline pt-5", className)}>
       <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-4">
         <div className="size-[88px] rounded-[10px] border border-hairline bg-white p-2" aria-label="QR code of the deposit link" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
         <div className="min-w-0">
           <div className="text-[13px] text-ink">Deposit link</div>
-          <p className="mt-0.5 text-[12.5px] leading-[17px] text-ink-2">Share it, or scan it from a phone wallet. It opens this box.</p>
+          <p className="mt-0.5 text-[12.5px] leading-[17px] text-ink-2">
+            Share it, or scan it from a phone wallet. It opens this box{token ? ` with ${token} picked` : ""}.
+          </p>
           <button
             onClick={async () => {
               await navigator.clipboard.writeText(url);
@@ -234,4 +254,9 @@ export function DepositLink({ network, slug, className }: { network: Network; sl
       </div>
     </div>
   );
+}
+
+/** "ada", "ada and tUSDM", "ada, tUSDM and DJED". */
+function listWords(xs: string[], join: "and" | "or"): string {
+  return xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} ${join} ${xs[xs.length - 1]}`;
 }

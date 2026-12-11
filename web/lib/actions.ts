@@ -260,14 +260,17 @@ export async function saveProfileAction(input: { name: string; notifyEmail: stri
   return run(async () => {
     const v = await signedIn();
     const { clean } = await import("./format");
-    const name = clean(input.name, 40);
+    const { placeholderName } = await import("./server/auth");
+    const { EMAIL, EMAIL_HINT } = await import("./profile");
+    // A cleared name goes back to the wallet's short address: the one shown before a name was chosen.
+    const name = clean(input.name, 40) || placeholderName(v.address);
     const email = input.notifyEmail.trim();
-    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("That email doesn't look right.");
+    if (email && !EMAIL.test(email)) throw new Error(EMAIL_HINT);
     const { getDb } = await import("./db");
     const { user, profiles } = await import("./db/schema");
     const { eq } = await import("drizzle-orm");
     const { db } = await getDb();
-    if (name) await db.update(user).set({ name, updatedAt: new Date() }).where(eq(user.id, v.userId));
+    await db.update(user).set({ name, updatedAt: new Date() }).where(eq(user.id, v.userId));
     await db.update(profiles).set({ notifyEmail: email || null, updatedAt: new Date() }).where(eq(profiles.userId, v.userId));
     return true;
   });
