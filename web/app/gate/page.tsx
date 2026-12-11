@@ -1,0 +1,43 @@
+import type { Metadata } from "next";
+import { YakusokuMark } from "@/components/mark";
+import { safeNext } from "@/lib/server/gate";
+
+export const metadata: Metadata = { title: "Passphrase" };
+
+export default async function Gate({ searchParams }: PageProps<"/gate">) {
+  const q = await searchParams;
+  const wrong = q.wrong === "1";
+  const next = safeNext(typeof q.next === "string" ? q.next : "/");
+  return (
+    <main className="grid min-h-dvh place-items-center px-5">
+      <form method="post" action="/api/gate" className="w-full max-w-sm rounded-xl border border-hairline bg-raised p-7">
+        <YakusokuMark />
+        <h1 className="t-title mt-6 text-ink">This preview asks for a passphrase</h1>
+        <p className="t-ui mt-2 text-ink-2">The team shares it with the people it invites.</p>
+        <input type="hidden" name="next" value={next} />
+        <label className="t-label mt-6 block text-ink-3" htmlFor="passphrase">
+          Passphrase
+        </label>
+        <input
+          id="passphrase"
+          name="passphrase"
+          type="password"
+          autoComplete="current-password"
+          required
+          autoFocus
+          aria-invalid={wrong}
+          aria-describedby={wrong ? "wrong" : undefined}
+          className="t-body mt-2 h-11 w-full rounded-md border border-hairline bg-sheet px-3 text-ink outline-none focus-visible:border-accent"
+        />
+        {wrong ? (
+          <p id="wrong" className="t-ui mt-2 text-refused-text">
+            That isn&apos;t it. Check with whoever sent you the link.
+          </p>
+        ) : null}
+        <button type="submit" className="t-ui mt-5 h-11 w-full rounded-md bg-accent font-normal text-on-primary hover:opacity-90">
+          Continue
+        </button>
+      </form>
+    </main>
+  );
+}

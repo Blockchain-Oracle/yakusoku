@@ -1,0 +1,324 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Tokens from context/design/DESIGN.md ("Kept in the open"). Names match the token names. */
+:root {
+  --paper: #edecea;
+  --raised: #f8f7f5;
+  --sheet: #ffffff;
+  --sunken: #e4e2de;
+  --hairline: #d2d1cd;
+  --ink: #111111;
+  --ink-2: #5f5e5b;
+  --ink-3: #6b6a66;
+  --ink-faint: #8a8984;
+  --dot: #4a4945;
+  --dot-empty: #d2d1cd;
+  --accent: #0033ad;
+  --accent-tint: #e3e8f6;
+  --kept: #24c19a;
+  --kept-text: #0b6e52;
+  --waiting: #fbbf24;
+  --waiting-text: #8a5a00;
+  --refused: #f5785c;
+  --refused-text: #b42318;
+  --on-primary: #f8f7f5;
+  --project: #0033ad;
+  --project-tint: #e3e8f6;
+  --project-ink: #0033ad;
+  --shadow-float: 0 1px 0 rgba(17, 17, 17, 0.04), 0 12px 32px -12px rgba(17, 17, 17, 0.18);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* shadcn and installed-component variables, mapped onto the tokens */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--raised);
+  --card-foreground: var(--ink);
+  --popover: var(--sheet);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--on-primary);
+  --secondary: var(--raised);
+  --secondary-foreground: var(--ink);
+  --muted: var(--dot-empty);
+  --muted-foreground: var(--ink-3);
+  --accent-shadcn: var(--sunken);
+  --destructive: var(--refused);
+  --border: var(--hairline);
+  --input: var(--hairline);
+  --ring: var(--accent);
+  --success: var(--kept);
+  --warning: var(--waiting);
+  --info: var(--accent);
+  --ns-muted: var(--ink-3);
+  --ns-accent: var(--accent);
+  --radius: 10px;
+}
+
+.dark {
+  --paper: #121211;
+  --raised: #1b1b1a;
+  --sheet: #222220;
+  --sunken: #0b0b0a;
+  --hairline: #2e2d2b;
+  --ink: #edecea;
+  --ink-2: #a6a49f;
+  --ink-3: #8e8c87;
+  --ink-faint: #6b6a66;
+  --dot: #bdbbb5;
+  --dot-empty: #2e2d2b;
+  --accent: #6e8bff;
+  --accent-tint: #1a2140;
+  --kept: #3dd9ae;
+  --kept-text: #3dd9ae;
+  --waiting: #f5b83d;
+  --waiting-text: #f5b83d;
+  --refused: #ff7a6b;
+  --refused-text: #ff7a6b;
+  --on-primary: #121211;
+  --project: #6e8bff;
+  --shadow-float: 0 0 0 1px var(--hairline);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent-shadcn);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-ns-muted: var(--ns-muted);
+  --color-ns-accent: var(--ns-accent);
+
+  --color-paper: var(--paper);
+  --color-raised: var(--raised);
+  --color-sheet: var(--sheet);
+  --color-sunken: var(--sunken);
+  --color-hairline: var(--hairline);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-faint: var(--ink-faint);
+  --color-dot: var(--dot);
+  --color-dot-empty: var(--dot-empty);
+  --color-blue: var(--accent);
+  --color-blue-tint: var(--accent-tint);
+  --color-kept: var(--kept);
+  --color-kept-text: var(--kept-text);
+  --color-waiting: var(--waiting);
+  --color-waiting-text: var(--waiting-text);
+  --color-refused: var(--refused);
+  --color-refused-text: var(--refused-text);
+  --color-project: var(--project);
+  --color-project-tint: var(--project-tint);
+  --color-project-ink: var(--project-ink);
+  --color-on-primary: var(--on-primary);
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-dots: var(--font-doto);
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+}
+
+@layer base {
+  * {
+    @apply border-hairline outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    background: var(--paper);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 300;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Type roles (DESIGN.md → Typography) */
+.t-display {
+  font-size: clamp(40px, 6.2vw, 76px);
+  line-height: 1;
+  font-weight: 300;
+  letter-spacing: -0.045em;
+}
+.t-display-md {
+  font-size: clamp(36px, 4.6vw, 60px);
+  line-height: 1.02;
+  font-weight: 300;
+  letter-spacing: -0.042em;
+}
+.t-display-sm {
+  font-size: clamp(32px, 4vw, 48px);
+  line-height: 1.04;
+  font-weight: 300;
+  letter-spacing: -0.038em;
+}
+.t-headline {
+  font-size: clamp(28px, 3.4vw, 40px);
+  line-height: 1.05;
+  font-weight: 300;
+  letter-spacing: -0.035em;
+}
+.t-title {
+  font-size: 21px;
+  line-height: 1.25;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+.t-body {
+  font-size: 16px;
+  line-height: 1.55;
+  font-weight: 300;
+  color: var(--ink-2);
+}
+.t-ui {
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 400;
+}
+.t-label {
+  font-family: var(--font-geist-mono);
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.t-amount {
+  font-family: var(--font-geist-mono);
+  font-feature-settings: "tnum" 1;
+  font-weight: 400;
+}
+.t-numerals {
+  font-family: var(--font-doto);
+  font-weight: 700;
+  font-size: clamp(36px, 5vw, 56px);
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+/* Dots fill in order (DESIGN.md → Motion) */
+@keyframes dot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.dot-in {
+  animation: dot-in 220ms var(--ease-out) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 420ms var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot-in,
+  .rise {
+    animation: none;
+  }
+}
+
+/* Tab row scrolls sideways on small screens with a fade at its edge */
+.tab-scroll {
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+}
+.tab-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Perforation for tickets and the torn edge of a receipt */
+.perforation {
+  background-image: radial-gradient(circle, var(--paper) 4px, transparent 4.5px);
+  background-size: 14px 14px;
+  background-repeat: repeat-y;
+}
+
+/* The project's own colour (set by its operator; here the demo project). Only the cover band and its mark use it. */
+[data-project="moraine"] {
+  --project: #1f4e5f;
+  --project-tint: #dde6e7;
+  --project-ink: #123440;
+}
+.dark [data-project="moraine"] {
+  --project: #2f7088;
+  --project-tint: #15242a;
+  --project-ink: #a9d3e0;
+}
+
+/* Promise slot bars (openstatus status-bar), re-proportioned to the measured status-page slots */
+.yk-slots [data-slot="status-bar"] {
+  height: 22px;
+  gap: 2px;
+}
+.yk-slots [data-slot="status-bar-item"],
+.yk-slots [data-slot="status-bar-item"] > div {
+  border-radius: 1.5px;
+}
+[data-slot="status-bar-card"] {
+  font-family: var(--font-geist-sans);
+}
+
+/* Backgrounds from the Tune panel: let the shader show through the cover band and the bars */
+html.has-bg body {
+  background: var(--paper);
+}
+html.has-bg .bg-project-tint {
+  background-color: color-mix(in oklab, var(--project-tint) 55%, transparent);
+}
+html.has-bg .duo-dark.bg-paper\/90,
+html.has-bg header.bg-paper\/90 {
+  background-color: color-mix(in oklab, var(--paper) 72%, transparent);
+}
+/* Duo keeps its dark top solid: a light-mode shader behind a see-through dark band would wash its light text out */
+html.has-bg.duo:not(.dark) .duo-dark.bg-project-tint {
+  background-color: var(--project-tint);
+}
+html.has-bg.duo:not(.dark) header.duo-dark,
+html.has-bg.duo:not(.dark) .duo-dark.bg-paper\/90 {
+  background-color: color-mix(in oklab, var(--paper) 96%, transparent);
+}
