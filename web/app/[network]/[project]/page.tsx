@@ -8,11 +8,11 @@ import { ActivityList } from "@/components/app/account/activity-list";
 import { LinkButton } from "@/components/app/ctas";
 import { ProjectMark } from "@/components/app/shell";
 import { ActionBox } from "@/components/yk/action";
-import { Chip, Glyph, Label } from "@/components/yk/bits";
+import { Chip, Label } from "@/components/yk/bits";
 import { SignatureDots } from "@/components/yk/decision";
 import { PromiseRow } from "@/components/yk/promise-row";
 import { balanceSeries } from "@/lib/balance";
-import { day, duration, money } from "@/lib/format";
+import { day, duration, money, moneyShort } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import { headline, rulesOf } from "@/lib/rules";
 import { needsYou } from "@/lib/server/home";
@@ -52,7 +52,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
   }
 
   const { view, role, viewer } = ctx;
-  const [price, history, refusals] = await Promise.all([adaPrice().catch(() => null), projectHistory(view), refusalsOf(network, project)]);
+  const [price, history, refusals] = await Promise.all([adaPrice(network).catch(() => null), projectHistory(view), refusalsOf(network, project)]);
   const adaUsd = price?.adaUsd ?? null;
   const rules = rulesOf(view);
   const words = headline(view);
@@ -177,16 +177,23 @@ function NeedsYouBox({
       </div>
       {needs.slice(0, 2).map((n) => (
         <Link key={n.id} href={`/${network}/sign/${n.id}`} className="group mt-4 block rounded-[14px] bg-raised p-4 transition-colors hover:bg-paper">
-          <div className="flex items-center gap-2 text-[12.5px] text-ink-2">
-            <Glyph place="pay" size={12} /> Payment {n.number}
+          <div className="flex items-center gap-2">
+            <Chip tone="waiting">{n.validUntil > Date.now() ? `Closes in ${duration(n.validUntil - Date.now())}` : "Closing"}</Chip>
             <ArrowRight className="ml-auto size-3.5 text-ink-3 transition-transform group-hover:translate-x-0.5" />
           </div>
-          <div className="mt-1.5 text-[16px] leading-[22px] tracking-[-0.01em] text-ink">
-            Pay {n.payouts.map((p) => `${p.label} ${money(p.unit, p.amount).text}`).join(", ")}
+          <div className="mt-2 text-[16px] leading-[22px] tracking-[-0.01em] text-ink">
+            Pay {n.payouts.map((p) => `${p.label}\u00a0${money(p.unit, p.amount).text}`).join(", ")}
           </div>
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <SignatureDots have={n.signed} need={n.needed} of={n.needed} words />
-            <span className="font-mono text-[11px] text-ink-3">closes in {duration(n.validUntil - Date.now())}</span>
+          {(n.reason || n.caps.length > 0) && (
+            <p className="mt-1 text-[13px] leading-[19px] text-ink-2">
+              {[n.reason, ...n.caps.map((c) => `${moneyShort(c.unit, c.leftAfter).text} of the cap left after this.`)].filter(Boolean).join(" · ")}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <SignatureDots have={n.signed} need={n.needed} of={n.needed} />
+            <span className="font-mono text-[11px] text-ink-3">
+              {n.signed} of {n.needed} signed{n.signedBy.length ? ` · ${n.signedBy.map((x) => x.label).join(", ")}` : ""}
+            </span>
           </div>
         </Link>
       ))}

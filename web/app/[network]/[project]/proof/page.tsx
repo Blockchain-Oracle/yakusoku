@@ -37,7 +37,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
   const ctx = await projectContext(network, project);
   if (ctx.kind !== "open") return null;
   const { view } = ctx;
-  const [history, refusals, price] = await Promise.all([projectHistory(view), refusalsOf(network, project), adaPrice().catch(() => null)]);
+  const [history, refusals, price] = await Promise.all([projectHistory(view), refusalsOf(network, project), adaPrice(network).catch(() => null)]);
   const checks = await checksOf(network, view, history);
   const rules = rulesOf(view);
   const opened = ctx.row.openedAt?.getTime() ?? ctx.row.createdAt.getTime();

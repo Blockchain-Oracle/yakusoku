@@ -25,7 +25,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   const { view, role, viewer } = ctx;
   const p = paymentView(row);
   const onAccount = role === "signer" || role === "overseer";
-  const price = await adaPrice().catch(() => null);
+  const price = await adaPrice(network).catch(() => null);
   const base = `/${network}/${row.project}`;
 
   return (

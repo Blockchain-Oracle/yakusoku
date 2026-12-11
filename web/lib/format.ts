@@ -90,12 +90,6 @@ export function usd(unit: string, q: bigint | string | number, adaUsd: number | 
   return `≈\u00a0$${(n * adaUsd).toLocaleString("en", { maximumFractionDigits: n * adaUsd < 10 ? 2 : 0 })}`;
 }
 
-/** addr_test1qp3v…k7f9 */
-export function short(address: string, head = 12, tail = 4): string {
-  if (address.length <= head + tail + 1) return address;
-  return `${address.slice(0, head)}…${address.slice(-tail)}`;
-}
-
 export const shortHash = (h: string) => (h.length > 16 ? `${h.slice(0, 8)}…${h.slice(-6)}` : h);
 
 const DAY = 86_400_000;

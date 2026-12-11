@@ -28,7 +28,7 @@ export default async function DepositPage({ params, searchParams }: PageProps<"/
     );
   }
   const { view } = ctx;
-  const price = await adaPrice().catch(() => null);
+  const price = await adaPrice(network).catch(() => null);
   const units = ["lovelace", ...view.deposits.flatMap((d) => d.names.map((nm) => d.policy + nm))];
   // A link may name its token, by ticker or by unit: a listed one is picked; any other is refused here, with why.
   let initialUnit: string | undefined;

@@ -2,6 +2,7 @@
 // first, Coinbase's spot price if it fails; cached a minute; its age and source shown with it.
 
 import "server-only";
+import { NETWORK, type Network } from "../networks";
 
 export type Price = { adaUsd: number; source: "CoinGecko" | "Coinbase"; at: number };
 
@@ -26,7 +27,9 @@ async function read(): Promise<Price | null> {
   return null;
 }
 
-export async function adaPrice(): Promise<Price | null> {
+/** The ada price for amounts on `network`: none on test networks, whose money has no price (DESIGN, Amount). */
+export async function adaPrice(network: Network): Promise<Price | null> {
+  if (NETWORK[network].test) return null;
   const c = (g.__ykPrice ??= { value: null, at: 0 });
   if (c.value && Date.now() - c.at < 60_000) return c.value;
   c.pending ??= read().then((v) => {

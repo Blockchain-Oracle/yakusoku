@@ -18,6 +18,7 @@ import { setPageProject } from "@/lib/look/theme";
 import { Chip, Glyph } from "@/components/yk/bits";
 import { YakusokuMark } from "@/components/mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { useOnline } from "@/lib/use-online";
 import { useWallet, WalletButton } from "./wallet";
 
 export type SwitcherProject = { slug: string; name: string; color: string | null; role: string | null };
@@ -49,6 +50,12 @@ export function ProjectMark({ name, color, size = 28 }: { name: string; color?: 
     </span>
   );
 }
+
+/** How long the follower needs for `blocks`: it reads about 60 headers a second at Demeter's free rate. */
+const catchUp = (blocks: number) => {
+  const min = Math.ceil(blocks / 60 / 60);
+  return min <= 1 ? "a minute" : `${min} minutes`;
+};
 
 export function TopBar({ projects, networks, closed = false }: { projects: SwitcherProject[]; networks: NetworkChoice[]; closed?: boolean }) {
   const w = useWallet();
@@ -109,7 +116,7 @@ function ProjectSwitcher({ current, projects }: { current: SwitcherProject; proj
         aria-haspopup="menu"
       >
         <ProjectMark name={current.name} color={current.color} size={22} />
-        <span className="min-w-0 max-w-[16ch] truncate text-[14px] text-ink max-[379px]:sr-only sm:max-w-[28ch]">{current.name}</span>
+        <span className="min-w-0 max-w-[16ch] truncate text-[14px] text-ink max-[479px]:sr-only sm:max-w-[28ch]">{current.name}</span>
         {current.role && <Chip className="hidden h-[18px] px-1.5 text-[10px] sm:inline-flex">{current.role}</Chip>}
         <ChevronDown className="size-3.5 shrink-0 text-ink-3" strokeWidth={1.8} />
       </button>
@@ -270,9 +277,34 @@ export type TabDef = { key: string; label: string; href: string; place?: Paramet
 export function ProjectTabs({ tabs, operator, settingsHref }: { tabs: TabDef[]; operator: boolean; settingsHref: string }) {
   const pathname = usePathname();
   const active = [...tabs].sort((a, b) => b.href.length - a.href.length).find((t) => pathname === t.href || pathname.startsWith(`${t.href}/`))?.key;
+  const row = useRef<HTMLElement>(null);
+  const [more, setMore] = useState<"left" | "right" | "both" | undefined>();
+  const measure = () => {
+    const n = row.current;
+    if (!n) return;
+    const left = n.scrollLeft > 2;
+    const right = n.scrollLeft + n.clientWidth < n.scrollWidth - 2;
+    setMore(left && right ? "both" : left ? "left" : right ? "right" : undefined);
+  };
+  useEffect(() => {
+    const n = row.current;
+    if (!n) return;
+    // On a phone the selected tab may sit past the edge: bring it in, then measure.
+    const on = n.querySelector<HTMLElement>("[aria-current=page]");
+    if (on && (on.offsetLeft + on.offsetWidth > n.scrollLeft + n.clientWidth || on.offsetLeft < n.scrollLeft)) n.scrollLeft = on.offsetLeft - 16;
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [active]);
   return (
     <div className="sticky top-14 z-30 border-b border-hairline bg-paper/72 backdrop-blur-md">
-      <nav className="tab-scroll mx-auto flex h-11 w-full max-w-[1264px] items-stretch gap-1 overflow-x-auto px-4 sm:px-8" aria-label="Account">
+      <nav
+        ref={row}
+        onScroll={measure}
+        data-more={more}
+        className="tab-scroll mx-auto flex h-11 w-full max-w-[1264px] items-stretch gap-1 overflow-x-auto px-4 sm:px-8"
+        aria-label="Account"
+      >
         {tabs.map((t) => {
           const on = t.key === active;
           return (
@@ -364,17 +396,7 @@ export function LiveRefresh({ network }: { network: Network }) {
     };
   }, [network, router]);
 
-  const [online, setOnline] = useState(true);
-  useEffect(() => {
-    const on = () => setOnline(navigator.onLine);
-    on();
-    window.addEventListener("online", on);
-    window.addEventListener("offline", on);
-    return () => {
-      window.removeEventListener("online", on);
-      window.removeEventListener("offline", on);
-    };
-  }, []);
+  const online = useOnline();
 
   if (!online || conn === "lost")
     return (
@@ -396,7 +418,7 @@ export function LiveRefresh({ network }: { network: Network }) {
   if (behind)
     return (
       <Banner tone="waiting">
-        Catching up with {NETWORK[network].label}: {behind.toLocaleString("en")} blocks behind. Balances may lag until it's level.
+        Yakusoku is catching up with {NETWORK[network].label}: {behind.toLocaleString("en")} blocks behind, about {catchUp(behind)} to go. Balances and history may be out of date until then.
       </Banner>
     );
   return null;

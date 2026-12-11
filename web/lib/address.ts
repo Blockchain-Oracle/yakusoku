@@ -58,4 +58,13 @@ export function addressProblem(input: string, network: Network, opts: { key?: bo
   return null;
 }
 
-export const shortAddress = (a: string) => (a.length > 24 ? `${a.slice(0, 12)}…${a.slice(-6)}` : a);
+/**
+ * The one short form (DESIGN, Address): the network prefix up to bech32's separator, then the last six,
+ * as `addr_test1…74t9rr`. The bech32 alphabet has no "1", so the last one is the separator.
+ */
+export const shortAddress = (a: string) => {
+  if (a.length <= 24) return a;
+  const sep = a.lastIndexOf("1");
+  const head = sep > 0 && sep < 16 ? a.slice(0, sep + 1) : a.slice(0, 8);
+  return `${head}…${a.slice(-6)}`;
+};

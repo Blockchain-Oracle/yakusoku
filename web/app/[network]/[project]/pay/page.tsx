@@ -24,7 +24,7 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
   const ctx = await projectContext(network, project);
   if (ctx.kind !== "open") return null;
   const { view, role, viewer } = ctx;
-  const [rows, price, history] = await Promise.all([listPayments(network, project), adaPrice().catch(() => null), projectHistory(view)]);
+  const [rows, price, history] = await Promise.all([listPayments(network, project), adaPrice(network).catch(() => null), projectHistory(view)]);
   const adaUsd = price?.adaUsd ?? null;
   const onAccount = role === "signer" || role === "overseer";
   const open = rows.filter((p) => OPEN.includes(p.state)).map(paymentView);

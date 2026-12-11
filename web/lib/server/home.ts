@@ -26,7 +26,23 @@ export async function switcherProjects(network: Network, keyHash: string | null)
     .filter((p) => p.state === "open" || p.role);
 }
 
-export type NeedsYou = { id: string; project: string; projectName: string; projectColor: string | null; number: number; reason: string; payouts: { label: string; unit: string; amount: string }[]; signed: number; needed: number; validUntil: number; state: string };
+export type NeedsYou = {
+  id: string;
+  project: string;
+  projectName: string;
+  projectColor: string | null;
+  number: number;
+  reason: string;
+  payouts: { label: string; unit: string; amount: string }[];
+  signed: number;
+  needed: number;
+  validUntil: number;
+  state: string;
+  /** Who has signed already, for their identicons and names. */
+  signedBy: { label: string; seed: string }[];
+  /** Per capped unit: the cap and what is left of it once this payment lands. */
+  caps: { unit: string; cap: string; leftAfter: string }[];
+};
 
 export async function needsYou(network: Network, keyHash: string): Promise<NeedsYou[]> {
   const { db } = await getDb();
@@ -34,7 +50,25 @@ export async function needsYou(network: Network, keyHash: string): Promise<Needs
   const mine = open.filter((p) => (p.signers as string[]).includes(keyHash) && !(p.signed as string[]).includes(keyHash));
   if (!mine.length) return [];
   const rows = new Map((await db.select({ slug: projects.slug, name: projects.name, color: projects.color }).from(projects).where(eq(projects.network, network))).map((r) => [r.slug, r]));
-  return mine.map((p) => ({
+  const views = new Map<string, Awaited<ReturnType<typeof loadProject>>["view"] | null>();
+  await Promise.all(
+    [...new Set(mine.map((p) => p.project))].map(async (slug) => {
+      const row = await projectRow(network, slug).catch(() => null);
+      views.set(slug, row ? await loadProject(row).then((r) => r.view).catch(() => null) : null);
+    }),
+  );
+  return mine.map((p) => {
+    const view = views.get(p.project) ?? null;
+    const people = new Map((view?.members ?? []).concat(view?.overseers ?? []).map((m) => [m.key, m]));
+    const outs = p.payouts as NeedsYou["payouts"];
+    const caps = (view?.limits ?? [])
+      .filter((l) => l.cap !== null && outs.some((o) => o.unit === l.unit))
+      .map((l) => {
+        const amount = outs.filter((o) => o.unit === l.unit).reduce((a, o) => a + BigInt(o.amount), 0n);
+        const left = BigInt(l.cap!) - BigInt(l.spent) - amount;
+        return { unit: l.unit, cap: l.cap!, leftAfter: (left > 0n ? left : 0n).toString() };
+      });
+    return {
     id: p.id,
     project: p.project,
     projectName: rows.get(p.project)?.name ?? p.project,
@@ -46,7 +80,10 @@ export async function needsYou(network: Network, keyHash: string): Promise<Needs
     needed: (p.signers as string[]).length,
     validUntil: p.validUntil,
     state: p.state,
-  }));
+    signedBy: (p.signed as string[]).map((k) => ({ label: people.get(k)?.label ?? `${k.slice(0, 8)}…`, seed: people.get(k)?.address ?? k })),
+    caps,
+    };
+  });
 }
 
 /** What a Home card shows of an account: its money, this period's spend against the cap, what waits. */
@@ -60,6 +97,8 @@ export type AccountCard = MyProject & {
   paused: boolean;
   /** Payments waiting for this person's signature here. */
   toSign: number;
+  /** Payments open here that wait on someone else (this person signed, or isn't asked). */
+  waiting: number;
 };
 
 export async function accountCards(network: Network, mine: MyProject[], keyHash: string): Promise<AccountCard[]> {
@@ -70,8 +109,10 @@ export async function accountCards(network: Network, mine: MyProject[], keyHash:
     .where(and(eq(payments.network, network), inArray(payments.state, ["collecting", "ready"])));
   return Promise.all(
     mine.map(async (p): Promise<AccountCard> => {
-      const toSign = open.filter((x) => x.project === p.slug && (x.signers as string[]).includes(keyHash) && !(x.signed as string[]).includes(keyHash)).length;
-      const empty = { ...p, lovelace: null, spent: null, cap: null, resetsAt: null, threshold: null, members: null, paused: false, toSign };
+      const here = open.filter((x) => x.project === p.slug);
+      const toSign = here.filter((x) => (x.signers as string[]).includes(keyHash) && !(x.signed as string[]).includes(keyHash)).length;
+      const waiting = here.length - toSign;
+      const empty = { ...p, lovelace: null, spent: null, cap: null, resetsAt: null, threshold: null, members: null, paused: false, toSign, waiting };
       if (p.state !== "open") return empty;
       try {
         const row = await projectRow(network, p.slug);
@@ -88,6 +129,7 @@ export async function accountCards(network: Network, mine: MyProject[], keyHash:
           members: view.members.length,
           paused: view.paused,
           toSign,
+          waiting,
         };
       } catch {
         // The chain didn't answer: the card still names the account and links to it.

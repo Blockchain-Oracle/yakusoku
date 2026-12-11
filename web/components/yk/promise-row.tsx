@@ -15,6 +15,12 @@ const toData = (slots: Slot[]): StatusBarData[] =>
     events: [],
   }));
 
+const STRIPS = [
+  { days: 30, from: "", below: "" },
+  { days: 60, from: "hidden sm:block", below: "sm:hidden" },
+  { days: 90, from: "hidden lg:block", below: "lg:hidden" },
+] as const;
+
 /**
  * One promise: a tick, the sentence, where it stands now, "verify", and a slot per day the account
  * has been open (up to 90), each day's payments checked against it.
@@ -41,7 +47,6 @@ export function PromiseRow({
   compact?: boolean;
   id?: string;
 }) {
-  const data = toData(slots);
   return (
     <div id={id} className={cn("group scroll-mt-32 py-5", compact && "py-4")}>
       <div className="flex items-start gap-3">
@@ -53,27 +58,36 @@ export function PromiseRow({
         </div>
         {verify ? <div className="mt-[3px] hidden shrink-0 sm:block">{verify}</div> : verifyHref && <VerifyLink href={verifyHref} className="mt-[3px] hidden sm:inline-flex" />}
       </div>
-      <div className="yk-slots mt-3 pl-[30px]">
-        <StatusBar
-          data={data}
-          renderCard={(c) => (
-            <div className="flex items-center gap-2 text-[13px]">
-              <span
-                className={cn(
-                  "size-2 rounded-[2px]",
-                  c.status === "error" ? "bg-refused" : c.status === "degraded" ? "bg-waiting" : c.status === "empty" ? "bg-dot-empty" : "bg-kept",
-                )}
-              />
-              <span className="text-ink">{c.value}</span>
+      {/* 90 days at 1024 px and up, 60 from 640, 30 on phones: a slot stays wide enough to read. */}
+      {STRIPS.filter((v, i) => i === 0 || slots.length > STRIPS[i - 1]!.days).map((v, i, shown) => {
+        const last = i === shown.length - 1;
+        const part = slots.slice(-v.days);
+        // The widest strip this row has shows from its breakpoint up; each narrower one only below the next.
+        const cls = cn(i > 0 && v.from, !last && shown[i + 1]!.below);
+        return (
+          <div key={v.days} className={cn("yk-slots mt-3 pl-[30px]", cls)}>
+            <StatusBar
+              data={toData(part)}
+              renderCard={(c) => (
+                <div className="flex items-center gap-2 text-[13px]">
+                  <span
+                    className={cn(
+                      "size-2 rounded-[2px]",
+                      c.status === "error" ? "bg-refused" : c.status === "degraded" ? "bg-waiting" : c.status === "empty" ? "bg-dot-empty" : "bg-kept",
+                    )}
+                  />
+                  <span className="text-ink">{c.value}</span>
+                </div>
+              )}
+            />
+            <div className="mt-1.5 flex justify-between font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3">
+              <span>{part.length} days ago</span>
+              {(verify || verifyHref) && <span className="sm:hidden">{verify ?? <VerifyLink href={verifyHref!} />}</span>}
+              <span className="hidden sm:inline">Today</span>
             </div>
-          )}
-        />
-        <div className="mt-1.5 flex justify-between font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3">
-          <span>{slots.length} days ago</span>
-          {(verify || verifyHref) && <span className="sm:hidden">{verify ?? <VerifyLink href={verifyHref!} />}</span>}
-          <span className="hidden sm:inline">Today</span>
-        </div>
-      </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

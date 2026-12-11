@@ -1,5 +1,6 @@
 "use client";
 
+import { useOnline } from "@/lib/use-online";
 import { ArrowRight, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -11,7 +12,9 @@ export function SignInButton({ className, label = "Connect and sign in" }: { cla
   const w = useWallet();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (w.signedIn) return null;
+  const online = useOnline();
+  // Signed in, or blocked on the wrong network (the banner above carries that fix): nothing to offer here.
+  if (w.signedIn || w.status.s === "wrong-network") return null;
   return (
     <div className={className}>
       <button
@@ -22,7 +25,8 @@ export function SignInButton({ className, label = "Connect and sign in" }: { cla
           setBusy(false);
           if (!r.ok) setError(r.error ?? "Sign-in failed.");
         }}
-        disabled={busy}
+        disabled={busy || !online}
+        title={online ? undefined : "You're offline. Sign in when you're back."}
         className="inline-flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-[14px] text-on-primary transition-opacity hover:opacity-85 disabled:opacity-60"
       >
         {busy && <Loader2 className="size-4 animate-spin" />}

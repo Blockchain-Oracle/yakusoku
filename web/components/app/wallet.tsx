@@ -14,6 +14,7 @@ import { decodeAddress, shortAddress } from "@/lib/address";
 import { devnetSignDataAction, devnetSignTxAction, devnetWalletsAction } from "@/lib/actions";
 import { moneyShort } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
+import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
 import {
   type Cip30Api,
@@ -395,7 +396,10 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
               <p className="mt-1 text-[13.5px] leading-5 text-ink-2">
                 {needsSignIn
                   ? "Sign a short message to show this wallet is yours. It costs nothing and moves no money."
-                  : (w.reason ?? `On ${NETWORK[w.network].label}. Yakusoku never holds your keys; your wallet signs every transaction.`)}
+                  : (w.reason ??
+                    (devnet
+                      ? "On Devnet. A browser wallet signs for itself; the test wallets below sign on this machine."
+                      : `On ${NETWORK[w.network].label}. Yakusoku never holds your keys; your wallet signs every transaction.`))}
               </p>
             </div>
             <Dialog.Close className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink" aria-label="Close">
@@ -405,10 +409,10 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
 
           {w.connected && (
             <div className="mt-5 flex items-center gap-3 rounded-lg bg-raised p-3">
-              <WalletIcon icon={w.connected.icon} name={w.connected.name} seed={w.connected.address} />
+              <WalletIcon icon={w.connected.icon} name={w.connected.name} seed={w.connected.address} you />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[14px] text-ink">{w.connected.name}</div>
-                <div className="truncate font-mono text-[12px] text-ink-3">{shortAddress(w.connected.address)}</div>
+                <div className="whitespace-nowrap font-mono text-[12px] text-ink-3">{shortAddress(w.connected.address)}</div>
               </div>
               <button onClick={w.disconnect} className="rounded-md px-2 py-1 text-[12.5px] text-ink-2 hover:bg-sunken hover:text-ink">
                 Change
@@ -469,7 +473,7 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
                     />
                   ))}
                   <p className="mt-2 text-[12px] leading-[17px] text-ink-3">
-                    Keys kept on this machine; they sign on the server. Only on the local devnet. Kojo starts empty, like a new wallet.
+                    Test wallets on this machine only, never on Preprod or Mainnet. Kojo starts empty, like a new wallet.
                   </p>
                   <AskToggle />
                 </div>
@@ -524,7 +528,7 @@ function WalletRow({
       <WalletIcon icon={icon} name={name} seed={seed} />
       <span className="min-w-0 flex-1">
         <span className="block text-[14px] text-ink">{name}</span>
-        {sub && <span className="block truncate font-mono text-[11.5px] text-ink-3">{sub}</span>}
+        {sub && <span className="block whitespace-nowrap font-mono text-[11.5px] text-ink-3">{sub}</span>}
         {busy && (
           <span className="block text-[12.5px] leading-[18px] text-ink-2">
             Approve in {name}… <span className="text-ink-3">Nothing showing? Open {name} from the browser&apos;s toolbar.</span>
@@ -538,9 +542,9 @@ function WalletRow({
 }
 
 /** A browser wallet's own icon; a test wallet (no icon) shows its address's identicon. */
-export function WalletIcon({ icon, name, seed, size = 28 }: { icon: string; name: string; seed?: string; size?: number }) {
+export function WalletIcon({ icon, name, seed, size = 28, you }: { icon: string; name: string; seed?: string; size?: number; you?: boolean }) {
   if (icon) return <img src={icon} alt="" width={size} height={size} className="shrink-0 rounded-[6px]" />;
-  if (seed) return <Identicon seed={seed} size={size} />;
+  if (seed) return <Identicon seed={seed} size={size} you={you} />;
   return (
     <span className="grid shrink-0 place-items-center rounded-[6px] bg-sunken text-ink-2" style={{ width: size, height: size }} aria-hidden>
       <Wallet className="size-[15px]" strokeWidth={1.6} />
@@ -580,22 +584,36 @@ function NoWallets() {
 
 export function WalletButton() {
   const w = useWallet();
+  const online = useOnline();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   if (!w.connected) {
+    // On the wrong network the wallet is let go, but the bar still says whose it is and why it's blocked.
+    const wrong = w.status.s === "wrong-network" ? w.status : null;
     return (
       <button
         onClick={() => w.openConnect()}
-        className="ml-1 h-9 shrink-0 rounded-md border border-hairline bg-raised px-3.5 text-[13.5px] text-ink transition-colors duration-200 hover:bg-sheet"
+        disabled={!online}
+        title={online ? undefined : "You're offline. Connect when you're back."}
+        className="ml-1 flex h-9 shrink-0 items-center gap-2 rounded-md border border-hairline bg-raised px-3.5 text-[13.5px] text-ink transition-colors duration-200 hover:bg-sheet disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {w.session ? "Reconnect" : "Connect"}
+        {wrong ? (
+          <>
+            <span className="size-[6px] rounded-[1.5px] bg-waiting" aria-hidden />
+            <span className="hidden sm:inline">{wrong.name} ·</span> Wrong network
+          </>
+        ) : w.session ? (
+          "Reconnect"
+        ) : (
+          "Connect"
+        )}
       </button>
     );
   }
   const c = w.connected;
   // Who it is before what it is: the name they chose, a test wallet's own name, else the short address.
   const chosen = w.session && w.session.name !== `${w.session.address.slice(0, 12)}…${w.session.address.slice(-6)}` ? w.session.name : null;
-  const label = w.signedIn ? (chosen ?? (c.kind === "devnet" ? c.name : null)) : null;
+  const label = (w.signedIn ? chosen : null) ?? (c.kind === "devnet" ? c.name : null);
   return (
     <div className="relative ml-1">
       <button
@@ -606,9 +624,11 @@ export function WalletButton() {
         aria-label={w.signedIn ? "Wallet menu" : "Sign in"}
       >
         <Identicon seed={c.address} size={14} you />
-        <span className="hidden max-w-[14ch] truncate text-[13px] text-ink sm:inline">
-          {label ?? <span className="font-mono text-[12px] text-ink-2">{`${c.address.slice(0, 9)}…${c.address.slice(-4)}`}</span>}
-        </span>
+        {label ? (
+          <span className="hidden max-w-[14ch] truncate text-[13px] text-ink sm:inline">{label}</span>
+        ) : (
+          <span className="hidden whitespace-nowrap font-mono text-[12px] text-ink-2 sm:inline">{shortAddress(c.address)}</span>
+        )}
         {!w.signedIn && (
           <span className="flex items-center gap-1.5 text-[12.5px] text-ink-2">
             <span className="size-[6px] rounded-[1.5px] bg-waiting" aria-hidden />
@@ -625,8 +645,7 @@ export function WalletButton() {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[14px] text-ink">{label ?? shortAddress(c.address)}</div>
                 <div className="truncate text-[12px] text-ink-3">
-                  {c.name}
-                  {c.kind === "devnet" ? " · test wallet" : ""} · {NETWORK[w.network].label}
+                  {c.kind === "devnet" ? "Test wallet" : c.name} · {NETWORK[w.network].label}
                 </div>
               </div>
             </div>
@@ -639,7 +658,9 @@ export function WalletButton() {
               }}
               className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left hover:bg-sunken"
             >
-              <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-2">{c.address}</span>
+              <span className="min-w-0 flex-1 whitespace-nowrap font-mono text-[12px] text-ink-2" title={c.address}>
+                {copied ? "Address copied" : `Copy ${shortAddress(c.address)}`}
+              </span>
               {copied ? <Check className="size-3.5 text-kept-text" /> : <Copy className="size-3.5 text-ink-3" />}
             </button>
             {/* On phones the bar has no room for Home and New account: they live here. */}

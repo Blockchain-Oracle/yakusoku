@@ -30,6 +30,6 @@ export default async function NewAccount({ params, searchParams }: PageProps<"/[
       if (r.ok) initial = r.value;
     }
   }
-  const adaUsd = await adaPrice().catch(() => null);
+  const adaUsd = await adaPrice(network).catch(() => null);
   return <CreateWizard network={network} lead={{ address: v.address, label: chosenName(v) ?? "" }} initial={initial} adaUsd={adaUsd?.adaUsd ?? null} />;
 }

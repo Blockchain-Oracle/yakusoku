@@ -263,9 +263,18 @@
 }
 
 /* Tab row scrolls sideways on small screens with a fade at its edge */
+/* A scrolling row fades only on the side that has more to see (set by the row's own scroll handler). */
 .tab-scroll {
   scrollbar-width: none;
-  mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+}
+.tab-scroll[data-more="right"] {
+  mask-image: linear-gradient(to right, black calc(100% - 48px), transparent);
+}
+.tab-scroll[data-more="left"] {
+  mask-image: linear-gradient(to left, black calc(100% - 48px), transparent);
+}
+.tab-scroll[data-more="both"] {
+  mask-image: linear-gradient(to right, transparent, black 48px, black calc(100% - 48px), transparent);
 }
 .tab-scroll::-webkit-scrollbar {
   display: none;

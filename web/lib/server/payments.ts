@@ -13,8 +13,8 @@ import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { Loaded } from "yakusoku-off-chain";
 import { getDb } from "../db";
 import { payments } from "../db/schema";
-import { decodeAddress } from "../address";
-import { day, duration, money, short } from "../format";
+import { decodeAddress, shortAddress } from "../address";
+import { day, duration, money } from "../format";
 import { condition, LABEL_CONDITION, type Condition } from "../graph/conditions";
 import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
@@ -124,7 +124,7 @@ function refusal(e: unknown, view: AccountView, unit?: string, payouts: PayoutIn
     }
     case "payee-not-listed": {
       const p = payouts.find((x) => !view.payees.some((y) => y.address === x.address));
-      r.condition = condition(id, { address: p ? `${p.address.slice(0, 14)}…` : "This address" });
+      r.condition = condition(id, { address: p ? shortAddress(p.address) : "This address" });
       break;
     }
     case "ended":
@@ -462,7 +462,7 @@ export async function discardPayment(network: Network, id: string, by: string): 
 async function notifyLanded(p: PaymentRow) {
   // What happened, where and to whom: "Glacier core team paid Abena ₳ 25".
   const row = await projectRow(p.network as Network, p.project).catch(() => null);
-  const paid = (p.payouts as (PayoutInput & { label?: string })[]).map((x) => `${x.label || short(x.address)} ${money(x.unit, x.amount).text}`).join(", ");
+  const paid = (p.payouts as (PayoutInput & { label?: string })[]).map((x) => `${x.label || shortAddress(x.address)} ${money(x.unit, x.amount).text}`).join(", ");
   for (const k of new Set([p.drafterKey, ...(p.signers as string[])])) {
     await notify({
       network: p.network as Network,

@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { LinkButton, SignInButton } from "@/components/app/ctas";
 import { ProjectMark } from "@/components/app/shell";
-import { Chip, Label } from "@/components/yk/bits";
+import { Chip, Identicon, Label } from "@/components/yk/bits";
 import { SignatureDots } from "@/components/yk/decision";
 import { DotMeter } from "@/components/yk/dots";
 import { PromiseRow } from "@/components/yk/promise-row";
@@ -46,7 +46,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
         <div className="mt-10 flex flex-wrap items-center gap-3">
           <SignInButton label="Connect a wallet" />
           {shown && (
-            <LinkButton href={base} variant="quiet">
+            <LinkButton href="#example" variant="quiet">
               See a live account
             </LinkButton>
           )}
@@ -55,7 +55,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
           On {NETWORK[network].label}: {NETWORK[network].test ? "test money, real rules." : "real money, beta and unaudited: use small amounts."}
         </p>
         {shown && (
-          <section className="mt-20" aria-labelledby="live">
+          <section id="example" className="mt-20 scroll-mt-24" aria-labelledby="live">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
               <div className="min-w-0">
                 <Label>A live account on {NETWORK[network].label}</Label>
@@ -89,9 +89,18 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
   const resumable = drafts.filter((d) => d.state === "deploying" || d.state === "lapsed");
   const draftSlugs = new Set(drafts.map((d) => (d.draft as Draft).slug));
   const listed = mine.filter((p) => !(p.state === "opening" && draftSlugs.has(p.slug)));
-  const [cards, price] = await Promise.all([accountCards(network, listed, v.keyHash).catch(() => listed.map(blankCard)), adaPrice().catch(() => null)]);
+  const [cards, price] = await Promise.all([accountCards(network, listed, v.keyHash).catch(() => listed.map(blankCard)), adaPrice(network).catch(() => null)]);
   const adaUsd = price?.adaUsd ?? null;
   const waiting = needs.length + resumable.length;
+  const openCount = mine.filter((p) => p.state === "open").length;
+  const leadIsOpenings = !needs.length && resumable.length > 0;
+  const openingCount = mine.length - openCount;
+  const unfinished = drafts.filter((d) => d.state === "draft").length;
+  const second = mine.length
+    ? `${openCount ? `${openCount}\u00a0${openCount === 1 ? "account" : "accounts"} on ${NETWORK[network].label}` : `None open on ${NETWORK[network].label} yet`}${openingCount && !leadIsOpenings ? `, ${openingCount}\u00a0opening` : ""}.`
+    : unfinished
+      ? `${unfinished === 1 ? "A draft waits" : `${unfinished}\u00a0drafts wait`} below.`
+      : "Open one for your team.";
   const lead =
     needs.length && resumable.length
       ? `${waiting}\u00a0things need you.`
@@ -110,7 +119,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
       <h1 className="t-display max-w-[14em] text-balance">
         {lead}{" "}
         <span className="text-ink-2">
-          {mine.length ? `${mine.length}\u00a0${mine.length === 1 ? "account" : "accounts"} on ${NETWORK[network].label}.` : "Open one for your team: it pays only under rules no one can break."}
+          {second}
         </span>
       </h1>
 
@@ -120,27 +129,47 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
           <h2 id="needs" className="sr-only">
             Needs you
           </h2>
-          <ul className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {needs.map((n) => (
-              <li key={n.id}>
-                <Link href={`/${network}/sign/${n.id}`} className="group block rounded-xl bg-sheet p-5 shadow-[var(--shadow-float)] transition-colors hover:bg-raised">
-                  <div className="flex items-center gap-2 text-[12.5px] text-ink-2">
-                    <ProjectMark name={n.projectName} color={n.projectColor} size={16} /> {n.projectName} · payment {n.number}
-                    <ArrowRight className="ml-auto size-3.5 text-ink-3 transition-transform group-hover:translate-x-0.5" />
+          <ul className="mt-3 space-y-3">
+            {needs.map((n) => {
+              const left = n.validUntil - Date.now();
+              const href = `/${network}/sign/${n.id}`;
+              return (
+                <li key={n.id} className="flex flex-col gap-4 rounded-xl bg-sheet p-5 shadow-[var(--shadow-float)] sm:flex-row sm:items-center sm:gap-6 sm:p-6">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px] text-ink-2">
+                      <ProjectMark name={n.projectName} color={n.projectColor} size={16} />
+                      <Link href={`/${network}/${n.project}/pay`} className="hover:text-ink hover:underline">
+                        {n.projectName} · Pay
+                      </Link>
+                      <Chip tone="waiting">{left > 0 ? `Closes in ${duration(left)}` : "Closing"}</Chip>
+                    </div>
+                    <Link href={href} className="mt-2.5 block text-[18px] leading-6 tracking-[-0.015em] text-ink hover:underline">
+                      Pay {n.payouts.map((p) => `${p.label}\u00a0${money(p.unit, p.amount).text}`).join(", ")}
+                    </Link>
+                    <p className="mt-1 text-[13.5px] leading-5 text-ink-2">
+                      {[n.reason, ...n.caps.map((c) => `Inside the ${moneyShort(c.unit, c.cap).text} cap, ${moneyShort(c.unit, c.leftAfter).text} left after this.`)].filter(Boolean).join(" · ")}
+                    </p>
+                    <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <SignatureDots have={n.signed} need={n.needed} of={n.needed} />
+                      {n.signedBy.length > 0 && (
+                        <span className="flex -space-x-1" aria-hidden>
+                          {n.signedBy.map((s) => (
+                            <Identicon key={s.seed} seed={s.seed} size={16} />
+                          ))}
+                        </span>
+                      )}
+                      <span className="font-mono text-[11.5px] text-ink-3">
+                        {n.signed} of {n.needed}
+                        {n.signedBy.length ? ` · ${n.signedBy.map((s) => s.label).join(", ")} signed` : " signed"}
+                      </span>
+                    </div>
                   </div>
-                  <div className="mt-2 text-[18px] leading-6 tracking-[-0.015em] text-ink">
-                    Pay {n.payouts.map((p) => `${p.label} ${money(p.unit, p.amount).text}`).join(", ")}
-                  </div>
-                  {n.reason && <p className="mt-1 truncate text-[13.5px] text-ink-2">{n.reason}</p>}
-                  <div className="mt-4 flex items-center justify-between gap-3">
-                    <SignatureDots have={n.signed} need={n.needed} of={n.needed} />
-                    <span className="font-mono text-[11.5px] text-ink-3">
-                      {n.signed} of {n.needed} · closes in {duration(n.validUntil - Date.now())}
-                    </span>
-                  </div>
-                </Link>
-              </li>
-            ))}
+                  <LinkButton href={href} className="shrink-0 max-sm:w-full">
+                    Review and sign
+                  </LinkButton>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -162,7 +191,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
                     <ProjectMark name={draft.name || "?"} color={draft.color} size={22} />
                     <span className="min-w-0 truncate text-[14px] text-ink">{draft.name || "Untitled account"}</span>
                   </span>
-                  <span className="flex items-center gap-3 max-sm:pl-[34px]">
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 max-sm:pl-[34px]">
                     <Chip tone={d.state === "lapsed" ? "refused" : "waiting"}>
                       {d.state === "draft" ? "Draft" : d.state === "lapsed" ? "Expired" : `${landed} of ${steps.length} on chain`}
                     </Chip>
@@ -182,9 +211,11 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
           <h2 id="accounts" className="t-headline">
             Your accounts.
           </h2>
-          <Link href={`/${network}/new`} className="mb-1 text-[13.5px] text-blue hover:underline">
-            New account
-          </Link>
+          {mine.length > 0 && (
+            <Link href={`/${network}/new`} className="mb-1 text-[13.5px] text-blue hover:underline">
+              New account
+            </Link>
+          )}
         </div>
         {mine.length === 0 ? (
           <div className="rounded-lg bg-raised p-6">
@@ -225,7 +256,7 @@ const TEMPLATE: Record<string, string> = { team: "Team payroll", blank: "Own rul
 const ROLE: Record<string, string> = { signer: "Signer", overseer: "Overseer", payee: "Payee" };
 
 function blankCard(p: AccountCard | Parameters<typeof accountCards>[1][number]): AccountCard {
-  return { lovelace: null, spent: null, cap: null, resetsAt: null, threshold: null, members: null, paused: false, toSign: 0, ...p };
+  return { lovelace: null, spent: null, cap: null, resetsAt: null, threshold: null, members: null, paused: false, toSign: 0, waiting: 0, ...p };
 }
 
 function AccountCardView({ c, network, adaUsd }: { c: AccountCard; network: Network; adaUsd: number | null }) {
@@ -241,7 +272,9 @@ function AccountCardView({ c, network, adaUsd }: { c: AccountCard; network: Netw
           ? { tone: "refused", text: "Paused" }
           : c.lovelace === null
             ? { tone: undefined, text: "Couldn't read it" }
-            : { tone: "kept", text: "All clear" };
+            : c.waiting
+              ? { tone: undefined, text: `${c.waiting} waiting on others` }
+              : { tone: "kept", text: "All clear" };
   return (
     <Link href={`/${network}/${c.slug}`} className="group flex h-full flex-col rounded-lg bg-raised p-5 transition-colors duration-200 hover:bg-sheet">
       <div className="flex items-center gap-3">
