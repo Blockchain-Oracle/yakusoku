@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { PausedStrip, resumersOf } from "@/components/app/account/paused-strip";
-import { ProjectTabs } from "@/components/app/shell";
+import { ProjectColour, ProjectTabs } from "@/components/app/shell";
 import { projectContext } from "@/lib/server/project";
 
 export async function generateMetadata({ params }: LayoutProps<"/[network]/[project]">) {
@@ -16,7 +16,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
   const base = `/${network}/${project}`;
   const open = ctx.kind === "open" ? ctx.openPayments : 0;
   return (
-    <>
+    <ProjectColour color={ctx.row.color}>
       <ProjectTabs
         operator={false}
         settingsHref={`${base}/settings`}
@@ -30,6 +30,6 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
       />
       {ctx.kind === "open" && ctx.view.paused && <PausedStrip name={ctx.view.name} resumers={resumersOf(ctx.view)} />}
       <div className="flex flex-1 flex-col">{children}</div>
-    </>
+    </ProjectColour>
   );
 }

@@ -249,7 +249,7 @@ export function Kept({ network }: { network?: string }) {
           Status
         </a>
         <a href="/dev" className="text-ink-2 underline-offset-4 hover:text-ink hover:underline">
-          Components
+          Component gallery
         </a>
         {network && <Chip pill>{network}</Chip>}
       </div>

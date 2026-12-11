@@ -34,6 +34,8 @@ import { Glyph, Identicon, Tick } from "@/components/yk/bits";
 import { Btn, Problem, Segmented, TextArea, TextField, Why } from "../form";
 import { useWallet } from "../wallet";
 import { useOrigin } from "@/lib/use-origin";
+import { ProjectMark } from "@/components/app/shell";
+import { ACCOUNT_COLOURS } from "@/lib/look/palette";
 
 const STEP_TITLE: Record<Step, string> = {
   start: "Start",
@@ -441,6 +443,31 @@ function NameStep({ draft, update, p, network, free }: StepProps & { network: Ne
           placeholder="Pays the core team's monthly contributors for the 2027 roadmap."
           onChange={(v) => update((d) => ({ ...d, purpose: v.slice(0, 200) }))}
         />
+        <div>
+          <div id="colour-label" className="mb-1.5 text-[13px] text-ink-2">
+            Colour
+          </div>
+          <div role="radiogroup" aria-labelledby="colour-label" className="flex flex-wrap items-center gap-2">
+            {ACCOUNT_COLOURS.map((c) => {
+              const on = (draft.color ?? "cobalt") === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-label={c.name}
+                  title={c.name}
+                  onClick={() => update((d) => ({ ...d, color: c.id === "cobalt" ? undefined : c.id }))}
+                  className={cn("grid size-10 place-items-center rounded-[10px] border transition-colors", on ? "border-ink" : "border-hairline hover:border-ink-3")}
+                >
+                  <ProjectMark name={draft.name || "A"} color={c.id} size={26} />
+                </button>
+              );
+            })}
+            <span className="ml-1 text-[12.5px] text-ink-3">{ACCOUNT_COLOURS.find((c) => c.id === (draft.color ?? "cobalt"))?.name}: its mark and the top of its pages.</span>
+          </div>
+        </div>
         <div>
           <div className="mb-1.5 text-[13px] text-ink-2">End date</div>
           <div className="flex flex-wrap items-center gap-2">

@@ -128,7 +128,8 @@ export function DotMeter({
   label: string;
   className?: string;
 }) {
-  const on = Math.round((value / total) * segments);
+  // Any spend shows: a small amount still lights one dot, so "used a little" never reads as "unused".
+  const on = value > 0 ? Math.max(1, Math.round((value / total) * segments)) : 0;
   const markAt = mark !== undefined ? Math.round((mark / total) * segments) : undefined;
   const fill = tone === "kept" ? "bg-kept" : tone === "accent" ? "bg-blue" : "bg-dot";
   return (

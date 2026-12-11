@@ -8,11 +8,13 @@
 import { Bell, Check, ChevronDown, Plus, Settings } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { bellAction, markReadAction } from "@/lib/actions";
 import { NETWORK, type Network } from "@/lib/networks";
 import { relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { projectVars } from "@/lib/look/palette";
+import { setPageProject } from "@/lib/look/theme";
 import { Chip, Glyph } from "@/components/yk/bits";
 import { YakusokuMark } from "@/components/mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -21,11 +23,26 @@ import { useWallet, WalletButton } from "./wallet";
 export type SwitcherProject = { slug: string; name: string; color: string | null; role: string | null };
 export type NetworkChoice = { network: Network; open: boolean; reason: string | null };
 
+/** An account's pages in its own colour: the cover band, the tabs and the grain behind them. */
+export function ProjectColour({ color, children }: { color: string | null; children: React.ReactNode }) {
+  useLayoutEffect(() => {
+    setPageProject(color);
+    return () => setPageProject(null);
+  }, [color]);
+  return (
+    <div data-project style={projectVars(color)} className="flex flex-1 flex-col">
+      {children}
+    </div>
+  );
+}
+
+/** An account's mark: its initial in a tile of its own colour (Cardano blue when it set none). */
 export function ProjectMark({ name, color, size = 28 }: { name: string; color?: string | null; size?: number }) {
   return (
     <span
+      data-project
       className="inline-grid shrink-0 place-items-center font-medium text-white"
-      style={{ width: size, height: size, borderRadius: Math.round(size * 0.24), background: color || "var(--project)", fontSize: size * 0.46, letterSpacing: "-0.04em" }}
+      style={{ ...projectVars(color), width: size, height: size, borderRadius: Math.round(size * 0.24), background: "var(--project)", fontSize: size * 0.46, letterSpacing: "-0.04em" }}
       aria-hidden
     >
       {(name.trim()[0] ?? "·").toUpperCase()}
@@ -33,7 +50,7 @@ export function ProjectMark({ name, color, size = 28 }: { name: string; color?: 
   );
 }
 
-export function TopBar({ projects, networks }: { projects: SwitcherProject[]; networks: NetworkChoice[] }) {
+export function TopBar({ projects, networks, closed = false }: { projects: SwitcherProject[]; networks: NetworkChoice[]; closed?: boolean }) {
   const w = useWallet();
   const params = useParams<{ project?: string }>();
   const pathname = usePathname();
@@ -51,7 +68,7 @@ export function TopBar({ projects, networks }: { projects: SwitcherProject[]; ne
             </span>
             <ProjectSwitcher current={current} projects={projects} />
           </>
-        ) : (
+        ) : closed ? null : (
           <nav className="ml-3 hidden items-center gap-1 md:flex" aria-label="Your places">
             <Link
               href={homeHref}
@@ -71,8 +88,8 @@ export function TopBar({ projects, networks }: { projects: SwitcherProject[]; ne
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <NetworkPill networks={networks} />
           <ThemeToggle />
-          {w.session && <BellButton />}
-          <WalletButton />
+          {!closed && w.session && <BellButton />}
+          {!closed && <WalletButton />}
         </div>
       </div>
     </header>
@@ -137,14 +154,15 @@ function NetworkPill({ networks }: { networks: NetworkChoice[] }) {
   return (
     <div className="relative">
       <button onClick={() => setOpen((o) => !o)} className="mr-1 rounded-full" aria-label={`Network: ${meta.label}. Change`} aria-expanded={open}>
-        <Chip pill className="cursor-pointer hover:bg-hairline">
+        <Chip pill className="cursor-pointer bg-sheet text-ink-2 ring-1 ring-inset ring-hairline hover:bg-sunken">
           {meta.label}
+          <ChevronDown className="-mr-0.5 size-3" aria-hidden />
         </Chip>
       </button>
       {open && (
         <>
           <button className="fixed inset-0 z-40 cursor-default" aria-hidden tabIndex={-1} onClick={() => setOpen(false)} />
-          <div role="menu" className="rise absolute right-0 top-10 z-50 w-[300px] rounded-xl bg-sheet p-2 shadow-[var(--shadow-float)]">
+          <div role="menu" className="rise fixed inset-x-3 top-16 z-50 rounded-xl bg-sheet p-2 shadow-[var(--shadow-float)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:w-[300px]">
             <div className="t-label px-2.5 pb-1 pt-1.5">Network</div>
             {networks.map((n) => (
               <button
@@ -161,7 +179,7 @@ function NetworkPill({ networks }: { networks: NetworkChoice[] }) {
                 <span className="min-w-0">
                   <span className={cn("block text-[13.5px]", n.open ? "text-ink" : "text-ink-3")}>{NETWORK[n.network].label}</span>
                   <span className="block text-[12px] leading-[17px] text-ink-3">
-                    {n.open ? (NETWORK[n.network].test ? "Test money, real rules." : "Real money.") : n.reason}
+                    {n.open ? (n.network === "devnet" ? "This machine only: a restart starts a new chain." : NETWORK[n.network].test ? "Test money, real rules." : "Real money.") : n.reason}
                   </span>
                 </span>
               </button>
@@ -294,6 +312,7 @@ export function ProjectTabs({ tabs, operator, settingsHref }: { tabs: TabDef[]; 
  */
 export function LiveRefresh({ network }: { network: Network }) {
   const router = useRouter();
+  const w = useWallet();
   const [conn, setConn] = useState<"open" | "lost" | "connecting">("connecting");
   const [behind, setBehind] = useState<number | null>(null);
   const last = useRef(0);
@@ -350,6 +369,17 @@ export function LiveRefresh({ network }: { network: Network }) {
     return (
       <Banner tone="waiting">
         {online ? "Reconnecting to live updates… what you see may be a block or two old." : "You're offline. What you see is as it was; signing waits until you're back."}
+      </Banner>
+    );
+  if (w.status.s === "wrong-network" && !w.connectOpen)
+    return (
+      <Banner tone="waiting">
+        <span className="min-w-0 flex-1">
+          {w.status.name} is on {w.status.on}. Switch it to {NETWORK[network].label} in {w.status.name}&apos;s settings; this page reconnects when you do.
+        </span>
+        <button onClick={() => w.openConnect()} className="shrink-0 whitespace-nowrap text-[13px] text-blue hover:underline">
+          Use another wallet
+        </button>
       </Banner>
     );
   if (behind)

@@ -22,6 +22,7 @@ import { getChain } from "./chain";
 import { devnetWallet, isDevnetWallet } from "./devnet-wallets";
 import type { Viewer } from "./auth";
 import { publishApp } from "./app-events";
+import { ACCOUNT_COLOURS } from "../look/palette";
 
 export type PayerInput = { kind: "browser"; address: string; utxos: string[] } | { kind: "devnet"; name: string };
 
@@ -124,6 +125,7 @@ function sanitize(d: Draft): Draft {
     ...d,
     name: clean(d.name, 60),
     purpose: clean(d.purpose, 160),
+    color: ACCOUNT_COLOURS.some((c) => c.id === d.color) ? d.color : undefined,
     signers: d.signers.map(person),
     overseers: d.overseers.map(person),
     payees: d.payees.map(person),
@@ -205,6 +207,7 @@ export async function buildOpening(viewer: Viewer, id: string, payerInput: Payer
       network,
       slug: draft.slug,
       name: draft.name,
+      color: draft.color ?? null,
       template: draft.template,
       ref: refJson,
       people,
@@ -215,7 +218,7 @@ export async function buildOpening(viewer: Viewer, id: string, payerInput: Payer
     })
     .onConflictDoUpdate({
       target: [projects.network, projects.slug],
-      set: { name: draft.name, template: draft.template, ref: refJson, people, setup: { ...draft, addresses }, keys, leadKey, state: "opening" },
+      set: { name: draft.name, color: draft.color ?? null, template: draft.template, ref: refJson, people, setup: { ...draft, addresses }, keys, leadKey, state: "opening" },
     });
 
   const [updated] = await db

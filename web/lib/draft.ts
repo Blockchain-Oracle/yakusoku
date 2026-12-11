@@ -42,6 +42,8 @@ export type Draft = {
   openingAda: string;
   /** Take the network's dollar stablecoin as deposits too (ACC-22). */
   stable: boolean;
+  /** The account's colour, an ACCOUNT_COLOURS id; none means Cardano blue. */
+  color?: string;
 };
 
 export const STEPS = ["start", "name", "people", "payees", "limits", "rest", "review"] as const;

@@ -4,7 +4,7 @@
 // Light or dark follows the system setting unless the person picks one (stored as "yk-theme").
 
 import { useSyncExternalStore } from "react";
-import { DEFAULT_TUNER, type Mode, type Tuner } from "./palette";
+import { PRODUCT_LOOK, type Mode, type Tuner } from "./palette";
 
 export type LookState = Tuner & { mode: Mode };
 
@@ -16,12 +16,22 @@ function mode(): Mode {
 }
 
 let snapshot: LookState | null = null;
+/** The colour of the account whose page is open (a palette id or #hex), for the grain. */
+let pageProject: string | null = null;
 function get(): LookState {
   const m = mode();
-  if (!snapshot || snapshot.mode !== m) snapshot = { ...DEFAULT_TUNER, mode: m };
+  const project = pageProject ?? PRODUCT_LOOK.project;
+  if (!snapshot || snapshot.mode !== m || snapshot.project !== project) snapshot = { ...PRODUCT_LOOK, project, mode: m };
   return snapshot;
 }
-const SERVER: LookState = { ...DEFAULT_TUNER, mode: "light" };
+const SERVER: LookState = { ...PRODUCT_LOOK, mode: "light" };
+
+/** An account's page sets its colour while it is open; null puts the default back. */
+export function setPageProject(color: string | null) {
+  if (pageProject === color) return;
+  pageProject = color;
+  listeners.forEach((f) => f());
+}
 
 function subscribe(l: () => void) {
   listeners.add(l);

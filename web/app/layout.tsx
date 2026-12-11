@@ -3,7 +3,7 @@ import { Doto, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Backdrop } from "@/components/backdrop";
 import { ThemeSync } from "@/components/theme-sync";
-import { DEFAULT_TUNER, tunerCss } from "@/lib/look/palette";
+import { PRODUCT_LOOK, tunerCss } from "@/lib/look/palette";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -12,7 +12,7 @@ const doto = Doto({ variable: "--font-doto", subsets: ["latin"], weight: ["700",
 export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { default: "Yakusoku", template: "%s · Yakusoku" },
-    description: "One account for a Cardano team, where every way money leaves it runs under rules the chain enforces.",
+    description: "One shared account for a Cardano team, DAO or token project, where every way money leaves it runs under rules the signers set and cannot break, with public proof for everyone else.",
     robots: process.env.NOINDEX === "1" ? { index: false, follow: false } : undefined,
   };
 }
@@ -30,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         {/* The approved look's colours (DESIGN.md front matter), from the same source as the preview. */}
-        <style id="yk-look" dangerouslySetInnerHTML={{ __html: tunerCss(DEFAULT_TUNER) }} />
+        <style id="yk-look" dangerouslySetInnerHTML={{ __html: tunerCss(PRODUCT_LOOK) }} />
       </head>
       <body className="relative min-h-full">
         <ThemeSync />

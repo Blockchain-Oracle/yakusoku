@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { decodeAddress, shortAddress } from "@/lib/address";
 import { devnetSignDataAction, devnetSignTxAction, devnetWalletsAction } from "@/lib/actions";
-import { money } from "@/lib/format";
+import { moneyShort } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import { cn } from "@/lib/utils";
 import {
@@ -28,6 +28,7 @@ import {
   type InjectedWallet,
 } from "@/lib/wallet/cip30";
 import { Identicon } from "@/components/yk/bits";
+import { CopyButton } from "@/components/app/copy-text";
 import { Btn } from "./form";
 
 export type Session = { keyHash: string; address: string; name: string; wallet: string | null } | null;
@@ -150,18 +151,45 @@ export function WalletProvider({ network, session, devnet, children }: { network
     return () => clearTimeout(t);
   }, [connect, devnet, network]);
 
-  // A wallet may switch accounts while the tab is open: read the address again on focus.
+  // A wallet may switch accounts or networks while the tab is open: read both again on focus.
   useEffect(() => {
     if (connected?.kind !== "cip30") return;
     const onFocus = async () => {
+      if (document.visibilityState !== "visible") return;
       try {
+        const read = await readNetwork(connected.api);
+        if (!fitsNetwork(read, network)) {
+          setConnected(null);
+          setStatus({ s: "wrong-network", name: connected.name, on: read.label });
+          return;
+        }
         const addr = await walletAddress(connected.api);
         if (addr.bech32 !== connected.address) void connect(connected.id, true);
       } catch {}
     };
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [connected, connect]);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [connected, connect, network]);
+
+  // Switched to the wrong network: try again each time the page comes back, so switching back is enough.
+  useEffect(() => {
+    if (status.s !== "wrong-network") return;
+    const last = localStorage.getItem(STORE(network));
+    if (!last || last.startsWith("devnet:")) return;
+    const retry = () => {
+      if (document.visibilityState === "visible") void connect(last, true);
+    };
+    window.addEventListener("focus", retry);
+    document.addEventListener("visibilitychange", retry);
+    return () => {
+      window.removeEventListener("focus", retry);
+      document.removeEventListener("visibilitychange", retry);
+    };
+  }, [status.s, connect, network]);
 
   const disconnect = useCallback(() => {
     localStorage.removeItem(STORE(network));
@@ -224,9 +252,16 @@ export function WalletProvider({ network, session, devnet, children }: { network
         if (!r.ok) throw new Error(r.error);
         return r.value;
       }
+      // Checked again right before signing: a wallet switched to another network would sign for that one.
+      const read = await readNetwork(connected.api);
+      if (!fitsNetwork(read, network)) {
+        setConnected(null);
+        setStatus({ s: "wrong-network", name: connected.name, on: read.label });
+        throw new Error(`${connected.name} is on ${read.label} now. Switch it to ${NETWORK[network].label}, then sign again.`);
+      }
       return connected.api.signTx(tx, true);
     },
-    [connected],
+    [connected, network],
   );
 
   const payer = useCallback(async (): Promise<PayerInput> => {
@@ -370,7 +405,7 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
 
           {w.connected && (
             <div className="mt-5 flex items-center gap-3 rounded-lg bg-raised p-3">
-              <WalletIcon icon={w.connected.icon} name={w.connected.name} />
+              <WalletIcon icon={w.connected.icon} name={w.connected.name} seed={w.connected.address} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[14px] text-ink">{w.connected.name}</div>
                 <div className="truncate font-mono text-[12px] text-ink-3">{shortAddress(w.connected.address)}</div>
@@ -419,14 +454,16 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
                 ))
               )}
               {devnet && tests && tests.length > 0 && (
-                <div className="pt-3">
+                <div className="space-y-2 pt-3">
                   <div className="t-label mb-2">Devnet test wallets</div>
                   {tests.map((t) => (
                     <WalletRow
                       key={t.name}
                       name={t.name}
                       icon=""
-                      sub={`${shortAddress(t.address)} · ${money("lovelace", t.lovelace).text}`}
+                      seed={t.address}
+                      sub={shortAddress(t.address)}
+                      amount={moneyShort("lovelace", t.lovelace).text}
                       busy={w.status.s === "enabling" && w.status.name.startsWith(t.name)}
                       onClick={() => void w.connect(`devnet:${t.name}`)}
                     />
@@ -461,26 +498,49 @@ function StatusLine({ status, network }: { status: Status; network: Network }) {
   return <p className={cn("mb-2 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5", status.s === "wrong-network" ? "text-waiting-text" : "text-refused-text")}>{text}</p>;
 }
 
-function WalletRow({ name, icon, sub, busy, onClick }: { name: string; icon: string; sub?: string; busy?: boolean; onClick: () => void }) {
+function WalletRow({
+  name,
+  icon,
+  seed,
+  sub,
+  amount,
+  busy,
+  onClick,
+}: {
+  name: string;
+  icon: string;
+  seed?: string;
+  sub?: string;
+  amount?: string;
+  busy?: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       onClick={onClick}
       disabled={busy}
-      className="flex w-full items-center gap-3 rounded-lg border border-hairline bg-raised px-3 py-2.5 text-left transition-colors duration-200 hover:bg-sheet focus-visible:outline-2 focus-visible:outline-blue disabled:opacity-70"
+      className="flex w-full items-center gap-3 rounded-lg border border-hairline bg-raised px-3 py-2.5 text-left transition-colors duration-200 hover:bg-sheet focus-visible:outline-2 focus-visible:outline-blue disabled:cursor-progress"
     >
-      <WalletIcon icon={icon} name={name} />
+      <WalletIcon icon={icon} name={name} seed={seed} />
       <span className="min-w-0 flex-1">
         <span className="block text-[14px] text-ink">{name}</span>
         {sub && <span className="block truncate font-mono text-[11.5px] text-ink-3">{sub}</span>}
-        {busy && <span className="block text-[12px] text-ink-3">Approve in {name}…</span>}
+        {busy && (
+          <span className="block text-[12.5px] leading-[18px] text-ink-2">
+            Approve in {name}… <span className="text-ink-3">Nothing showing? Open {name} from the browser&apos;s toolbar.</span>
+          </span>
+        )}
       </span>
-      {busy ? <Loader2 className="size-4 animate-spin text-ink-3" /> : <ChevronRight className="size-4 text-ink-3" />}
+      {amount && !busy && <span className="t-amount shrink-0 whitespace-nowrap text-[12.5px] text-ink-2">{amount}</span>}
+      {busy ? <Loader2 className="size-4 shrink-0 animate-spin text-ink-3" /> : <ChevronRight className="size-4 shrink-0 text-ink-3" />}
     </button>
   );
 }
 
-export function WalletIcon({ icon, name, size = 28 }: { icon: string; name: string; size?: number }) {
+/** A browser wallet's own icon; a test wallet (no icon) shows its address's identicon. */
+export function WalletIcon({ icon, name, seed, size = 28 }: { icon: string; name: string; seed?: string; size?: number }) {
   if (icon) return <img src={icon} alt="" width={size} height={size} className="shrink-0 rounded-[6px]" />;
+  if (seed) return <Identicon seed={seed} size={size} />;
   return (
     <span className="grid shrink-0 place-items-center rounded-[6px] bg-sunken text-ink-2" style={{ width: size, height: size }} aria-hidden>
       <Wallet className="size-[15px]" strokeWidth={1.6} />
@@ -499,13 +559,19 @@ function NoWallets() {
             href={k.url}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center justify-center gap-1 rounded-md border border-hairline bg-sheet px-2 py-2 text-[13px] text-ink hover:bg-paper"
+            className="flex flex-col items-center gap-1.5 rounded-md border border-hairline bg-sheet px-2 py-3 text-[13px] text-ink hover:bg-paper"
           >
-            {k.name} <ExternalLink className="size-3 text-ink-3" />
+            <img src={`/wallets/${k.id}.png`} alt="" width={28} height={28} className="rounded-[7px]" />
+            <span className="flex items-center gap-1">
+              {k.name} <ExternalLink className="size-3 text-ink-3" />
+            </span>
           </a>
         ))}
       </div>
-      <p className="mt-3 text-[12px] leading-[17px] text-ink-3">On a phone, open this page inside your wallet app's browser.</p>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <p className="text-[12px] leading-[17px] text-ink-3">On a phone, open this page in your wallet app&apos;s browser.</p>
+        <CopyButton text={typeof window === "undefined" ? "" : window.location.href} what="this page's link" label="Copy link" />
+      </div>
     </div>
   );
 }
@@ -543,16 +609,21 @@ export function WalletButton() {
         <span className="hidden max-w-[14ch] truncate text-[13px] text-ink sm:inline">
           {label ?? <span className="font-mono text-[12px] text-ink-2">{`${c.address.slice(0, 9)}…${c.address.slice(-4)}`}</span>}
         </span>
-        {!w.signedIn && <span className="rounded-[4px] bg-blue px-1.5 text-[11px] leading-[18px] text-white dark:text-[#0b1020]">Sign in</span>}
+        {!w.signedIn && (
+          <span className="flex items-center gap-1.5 text-[12.5px] text-ink-2">
+            <span className="size-[6px] rounded-[1.5px] bg-waiting" aria-hidden />
+            Sign in
+          </span>
+        )}
       </button>
       {open && (
         <>
           <button className="fixed inset-0 z-40 cursor-default" aria-hidden tabIndex={-1} onClick={() => setOpen(false)} />
           <div role="menu" className="rise absolute right-0 top-11 z-50 w-[300px] rounded-xl bg-sheet p-2 shadow-[var(--shadow-float)]">
             <div className="flex items-center gap-3 rounded-lg p-2.5">
-              <WalletIcon icon={c.icon} name={c.name} />
+              <Identicon seed={c.address} size={28} you />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[14px] text-ink">{w.session?.name ?? c.name}</div>
+                <div className="truncate text-[14px] text-ink">{label ?? shortAddress(c.address)}</div>
                 <div className="truncate text-[12px] text-ink-3">
                   {c.name}
                   {c.kind === "devnet" ? " · test wallet" : ""} · {NETWORK[w.network].label}

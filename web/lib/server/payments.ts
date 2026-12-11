@@ -14,7 +14,7 @@ import type { Loaded } from "yakusoku-off-chain";
 import { getDb } from "../db";
 import { payments } from "../db/schema";
 import { decodeAddress } from "../address";
-import { day, duration, money } from "../format";
+import { day, duration, money, short } from "../format";
 import { condition, LABEL_CONDITION, type Condition } from "../graph/conditions";
 import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
@@ -460,7 +460,9 @@ export async function discardPayment(network: Network, id: string, by: string): 
 }
 
 async function notifyLanded(p: PaymentRow) {
-  const total = (p.payouts as PayoutInput[]).map((x) => money(x.unit, x.amount).text).join(" + ");
+  // What happened, where and to whom: "Glacier core team paid Abena ₳ 25".
+  const row = await projectRow(p.network as Network, p.project).catch(() => null);
+  const paid = (p.payouts as (PayoutInput & { label?: string })[]).map((x) => `${x.label || short(x.address)} ${money(x.unit, x.amount).text}`).join(", ");
   for (const k of new Set([p.drafterKey, ...(p.signers as string[])])) {
     await notify({
       network: p.network as Network,
@@ -468,9 +470,9 @@ async function notifyLanded(p: PaymentRow) {
       kind: "paid",
       project: p.project,
       item: p.id,
-      title: `Payment ${p.number} landed: ${total}`,
+      title: `${row?.name ?? p.project} paid ${paid}`,
       body: p.reason,
-      href: `/${p.network}/${p.project}/pay#p${p.number}`,
+      href: `/${p.network}/sign/${p.id}`,
     });
   }
 }

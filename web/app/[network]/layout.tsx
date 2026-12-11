@@ -17,7 +17,7 @@ export default async function NetworkLayout({ children, params }: LayoutProps<"/
   const networks: NetworkChoice[] = NETWORKS.map((n) => availability(n)).filter((a) => a.network !== "devnet" || a.open);
   return (
     <WalletProvider network={network} session={session} devnet={network === "devnet" && here.open}>
-      <TopBar projects={projects} networks={networks} />
+      <TopBar projects={projects} networks={networks} closed={!here.open} />
       {here.open ? (
         <>
           <LiveRefresh network={network} />
@@ -25,14 +25,18 @@ export default async function NetworkLayout({ children, params }: LayoutProps<"/
           <Kept network={NETWORK[network].label} />
         </>
       ) : (
-        <main className="mx-auto w-full max-w-[702px] flex-1 px-4 pb-24 pt-20 sm:px-8">
-          <h1 className="t-display-sm">
-            {NETWORK[network].label} isn't open here yet. <span className="text-ink-2">{here.reason}</span>
-          </h1>
-          <a href="/preprod/home" className="mt-8 inline-flex h-10 items-center rounded-md bg-ink px-4 text-[14px] text-on-primary hover:opacity-85">
-            Go to Preprod
-          </a>
-        </main>
+        <>
+          <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-24 pt-14 sm:px-8 md:pt-24">
+            <h1 className="t-display-md max-w-[14em] text-balance">
+              {NETWORK[network].label} isn&apos;t open here yet.
+            </h1>
+            <p className="t-body mt-5 max-w-[34em] text-ink-2">{here.reason}</p>
+            <a href="/preprod/home" className="mt-8 inline-flex h-10 items-center rounded-md bg-ink px-4 text-[14px] text-on-primary hover:opacity-85">
+              Go to Preprod
+            </a>
+          </main>
+          <Kept network={NETWORK[network].label} />
+        </>
       )}
     </WalletProvider>
   );

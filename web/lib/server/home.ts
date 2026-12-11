@@ -6,6 +6,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db";
 import { payments, projects } from "../db/schema";
 import type { Network } from "../networks";
+import { loadProject, projectRow } from "./accounts";
 
 export type MyProject = { slug: string; name: string; color: string | null; role: "signer" | "overseer" | "payee" | null; state: string; template: string; purpose: string };
 
@@ -45,4 +46,63 @@ export async function needsYou(network: Network, keyHash: string): Promise<Needs
     validUntil: p.validUntil,
     state: p.state,
   }));
+}
+
+/** What a Home card shows of an account: its money, this period's spend against the cap, what waits. */
+export type AccountCard = MyProject & {
+  lovelace: string | null;
+  spent: string | null;
+  cap: string | null;
+  resetsAt: number | null;
+  threshold: number | null;
+  members: number | null;
+  paused: boolean;
+  /** Payments waiting for this person's signature here. */
+  toSign: number;
+};
+
+export async function accountCards(network: Network, mine: MyProject[], keyHash: string): Promise<AccountCard[]> {
+  const { db } = await getDb();
+  const open = await db
+    .select({ project: payments.project, signers: payments.signers, signed: payments.signed })
+    .from(payments)
+    .where(and(eq(payments.network, network), inArray(payments.state, ["collecting", "ready"])));
+  return Promise.all(
+    mine.map(async (p): Promise<AccountCard> => {
+      const toSign = open.filter((x) => x.project === p.slug && (x.signers as string[]).includes(keyHash) && !(x.signed as string[]).includes(keyHash)).length;
+      const empty = { ...p, lovelace: null, spent: null, cap: null, resetsAt: null, threshold: null, members: null, paused: false, toSign };
+      if (p.state !== "open") return empty;
+      try {
+        const row = await projectRow(network, p.slug);
+        if (!row) return empty;
+        const { view } = await loadProject(row);
+        const limit = view.limits.find((l) => l.unit === "lovelace");
+        return {
+          ...p,
+          lovelace: view.balances.find((b) => b.unit === "lovelace")?.quantity ?? "0",
+          spent: limit?.spent ?? null,
+          cap: limit?.cap ?? null,
+          resetsAt: limit?.resetsAt ?? null,
+          threshold: view.threshold,
+          members: view.members.length,
+          paused: view.paused,
+          toSign,
+        };
+      } catch {
+        // The chain didn't answer: the card still names the account and links to it.
+        return empty;
+      }
+    }),
+  );
+}
+
+/** The open account a visitor is shown: the one with the most payments made, else the first open one. */
+export async function liveExample(network: Network): Promise<string | null> {
+  const { db } = await getDb();
+  const open = await db.select({ slug: projects.slug }).from(projects).where(and(eq(projects.network, network), eq(projects.state, "open")));
+  if (!open.length) return null;
+  const paid = await db.select({ project: payments.project }).from(payments).where(and(eq(payments.network, network), eq(payments.state, "paid")));
+  const count = new Map<string, number>();
+  for (const p of paid) count.set(p.project, (count.get(p.project) ?? 0) + 1);
+  return [...open].sort((a, b) => (count.get(b.slug) ?? 0) - (count.get(a.slug) ?? 0))[0]!.slug;
 }

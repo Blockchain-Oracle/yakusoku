@@ -5,7 +5,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 /** A visible copy button for a value shown whole beside it. */
-export function CopyButton({ text, what }: { text: string; what: string }) {
+export function CopyButton({ text, what, label = "Copy" }: { text: string; what: string; label?: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -19,7 +19,7 @@ export function CopyButton({ text, what }: { text: string; what: string }) {
       className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-hairline bg-raised px-2.5 text-[12.5px] text-ink transition-colors hover:bg-sheet"
     >
       {done ? <Check className="size-3.5 text-kept-text" /> : <Copy className="size-3.5 text-ink-3" />}
-      {done ? "Copied" : "Copy"}
+      {done ? "Copied" : label}
     </button>
   );
 }

@@ -58,6 +58,20 @@ export function money(unit: string, q: bigint | string | number, extra?: Partial
   return { unit: t.ticker, value, text: unit === "lovelace" ? `₳\u00a0${value}` : `${t.ticker}\u00a0${value}` };
 }
 
+/**
+ * For summaries (balances on cards, lists, meters): rounded to two places, so ₳ 344.144159 reads
+ * ₳ 344.14. What gets signed, proved or exported stays exact (money).
+ */
+export function moneyShort(unit: string, q: bigint | string | number, extra?: Partial<Token>): { unit: string; value: string; text: string } {
+  const t = tokenOf(unit, extra);
+  if (t.decimals <= 2) return money(unit, q, extra);
+  const step = 10n ** BigInt(t.decimals - 2);
+  const v = toBig(q);
+  const rounded = ((v < 0n ? v - step / 2n : v + step / 2n) / step) * step;
+  const value = quantity(rounded, t.decimals, 2);
+  return { unit: t.ticker, value, text: unit === "lovelace" ? `₳\u00a0${value}` : `${t.ticker}\u00a0${value}` };
+}
+
 /** Whole units typed by a person ("1,200.5") into base units; null when it isn't a number of that precision. */
 export function parseAmount(text: string, decimals: number): bigint | null {
   const s = text.replace(/[,\s_]/g, "");

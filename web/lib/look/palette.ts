@@ -156,7 +156,7 @@ export function contrast(a: string, b: string) {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 }
-function mix(a: string, b: string, t: number) {
+export function mix(a: string, b: string, t: number) {
   const A = hexToRgb(a);
   const B = hexToRgb(b);
   return rgbToHex(A.map((v, i) => v + (B[i] - v) * t));
@@ -227,9 +227,9 @@ export function tunerCss(t: Tuner) {
   const pD = projectFor(t, "dark");
   return [
     `html:root{${block(L, aL, "light")}${projectBlock(pL, "light")}}`,
-    `html:root [data-project]{${projectBlock(pL, "light")}}`,
+    `html:root [data-project]{${projectBlock(`var(--project-l, ${pL})`, "light")}}`,
     `html.dark{${block(D, aD, "dark")}${projectBlock(pD, "dark")}}`,
-    `html.dark [data-project]{${projectBlock(pD, "dark")}}`,
+    `html.dark [data-project]{${projectBlock(`var(--project-d, ${pD})`, "dark")}}`,
     // Duo: the top bar, tabs and cover band take the dark surface on a light page
     `html.duo:not(.dark) .duo-dark{${block(D, aD, "dark")}${projectBlock(pD, "dark")}color:var(--ink);}`,
   ].join("\n");
@@ -242,4 +242,35 @@ export function describe(t: Tuner, mode: Mode) {
   const p = t.project.startsWith("#") ? `custom ${t.project}` : PROJECTS.find((x) => x.id === t.project)?.name;
   const b = BACKGROUNDS.find((x) => x.id === t.bg)?.name;
   return `Yakusoku look · showing ${mode} · light: ${L} · dark: ${D} · accent: ${a} · project colour: ${p} · background: ${b}${t.bg === "none" ? "" : ` (${t.place === "top" ? "top of page" : "whole page"}, ${t.strength}%, ${t.motion ? "moving" : "still"})`}`;
+}
+
+/**
+ * The product's look: Abu's pick (DEFAULT_TUNER) with Cardano blue as the colour of an account that
+ * sets none (DESIGN.md, "The project's own colour"). Glacier teal was his pick for the demo account,
+ * which stores it as its own colour.
+ */
+export const PRODUCT_LOOK: Tuner = { ...DEFAULT_TUNER, project: "cobalt" };
+
+/** The colours a creator picks from, Cardano blue first (the default). */
+export const ACCOUNT_COLOURS = [
+  { id: "cobalt", name: "Cardano blue" },
+  { id: "glacier", name: "Glacier teal" },
+  { id: "plum", name: "Plum" },
+  { id: "olive", name: "Olive" },
+  { id: "slate", name: "Slate" },
+] as const;
+
+/** An account's colour (a palette id or #hex) as the variables `[data-project]` reads, light and dark. */
+export function projectVars(color: string | null | undefined): Record<string, string> | undefined {
+  if (!color) return undefined;
+  const p = PROJECTS.find((x) => x.id === color);
+  if (p) return { "--project-l": p.light, "--project-d": p.dark };
+  if (/^#[0-9a-f]{6}$/i.test(color)) return { "--project-l": color, "--project-d": mix(color, "#FFFFFF", 0.12) };
+  return undefined;
+}
+
+/** An account's colour as one hex for a mode (for shaders, which can't read CSS variables). */
+export function projectHex(color: string | null | undefined, mode: Mode): string | null {
+  const v = projectVars(color);
+  return v ? v[mode === "light" ? "--project-l" : "--project-d"]! : null;
 }
