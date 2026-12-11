@@ -117,7 +117,9 @@ record and checks, for every payment out of the wallet:
 6. each payee's paid total stays within its lifetime total. Money into a
    stream counts for its recipient, into a vesting for its beneficiary.
 
-Its state advances exactly: the period's spend (reset when a new period
+A payee's total counts each output's whole value to them, so an output that
+continues something they already hold (a card topped up) counts that balance
+again: conservative, never in the payee's favour. Its state advances exactly: the period's spend (reset when a new period
 starts) and each payee's total. Library rules run beside it, unmodified: the
 recipient allow list, the fee cap, and the deposit allow list.
 
@@ -200,6 +202,27 @@ with the metadata, which the team can update. Holders may burn their own.
 | Pause, resume | control | – | – | one signer or overseer / overseers' threshold |
 | Propose a change | the record | – | `team_auth` | threshold |
 | Apply a change | the record | – | `apply_no_close` | anyone (overseers if set) |
+| Swap rules | wallet | – | `account_admin`, old and new rules (published) | anyone, once the terms changed |
+| Stream claim | stream | – | – | anyone (pays the recipient) |
+| Stream stop | stream, wallet | – | `team_auth`, depositor rules | threshold |
+| Vesting claim, recover | lock | – | `return_to_account` (recover) | beneficiary / anyone after recovery |
+| Card issue, 1 seeds; 2 records; 3 wallet | seeds | card signers NFT; card wallet NFT | `apply_no_close`; `allowance_admin` | payer; the team's threshold |
+| Card top-up | wallet, card | – | account rules, the card's depositor rule | the signers the tiers need |
+| Card pay | card | – | `card_rules`, limit, fee cap | holder |
+| Card freeze, unfreeze | control | – | – | one signer / threshold |
+| Card revoke | card, card signers | burns both NFTs | `allowance_admin` | any one signer |
+| Close | control, wallet, records | burns every NFT | `account_admin`, unpublishes every rule | threshold (anyone after the end date) |
+
+Opening registers the stake credential of every withdraw-0 authoriser the
+account has (`team_auth`, `apply_no_close`, `account_admin`, `stake_guard`,
+`return_to_account`, `allowance_admin`, `bond_admin`), the feature ones
+included, so a later flow never has to guess whether one is registered. Each
+deposit is kept for good: an authoriser refuses deregistration, so no one can
+unregister it and break its account. The rules' deposits come back at close.
+
+The account's own script, its wallet, `account_rules` and each card's wallet
+script are kept as reference scripts at the store, so control changes, the
+close and card payments carry none of them inline.
 
 The payment's fee is paid from the wallet: there is no change output, so the
 allow list sees only payees and the wallet. Collateral is a signer's pure-ada

@@ -15,6 +15,7 @@ import {
 } from "@meshsdk/core";
 
 import { type Control, ControlSpend, controlToData } from "./data.js";
+import { fromStore } from "./create.js";
 import type { Loaded } from "./state.js";
 
 export type ControlChange =
@@ -73,7 +74,7 @@ export async function buildControlChange(
       referenceInput({ utxo: loaded.terms.utxo }),
       spend.plutus({
         utxo: loaded.control.utxo,
-        script: { code: account.code, version: account.version },
+        script: loaded.stored.account ? fromStore(account, loaded.stored.account) : { code: account.code, version: account.version },
         redeemer: { data: redeemer },
       }),
       output({ address: loaded.control.utxo.output.address, value, datum: { type: "inline", data: controlToData(next) } }),

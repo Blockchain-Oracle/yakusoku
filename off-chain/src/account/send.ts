@@ -4,7 +4,7 @@
 // each once the one before it is on chain. Steps already on chain are skipped,
 // so a crash halfway resumes by calling it again with the same plan.
 
-import type { IFetcher, ISubmitter, Signer, TxPlan } from "@meshsdk/core";
+import { CachedFetcher, type IFetcher, type ISubmitter, type Signer, type TxPlan } from "@meshsdk/core";
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -18,7 +18,7 @@ async function onChain(fetcher: IFetcher, txHash: string): Promise<boolean> {
 
 export async function sendInOrder(
   plan: TxPlan,
-  signer: Signer,
+  signer: Signer | Signer[],
   chain: IFetcher & ISubmitter,
   options: { timeoutMs?: number; onStep?: (name: string, txHash: string) => void } = {},
 ): Promise<string[]> {
@@ -28,6 +28,9 @@ export async function sendInOrder(
     if (!(await onChain(chain, step.txHash))) {
       if (!step.signedTx) throw new Error(`Step ${step.name} still needs a signature`);
       await chain.submitTx(step.signedTx);
+      // A submit through the provider leaves Mesh's shared read cache as it
+      // was; clear it, or the next build may pick the inputs this one spent.
+      CachedFetcher.wrap(chain).clearVolatile();
       const deadline = Date.now() + (options.timeoutMs ?? 180_000);
       while (!(await onChain(chain, step.txHash))) {
         if (Date.now() > deadline) throw new Error(`Step ${step.name} (${step.txHash}) did not land in time`);

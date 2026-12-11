@@ -66,14 +66,14 @@ function compiled(title: string): string {
 }
 
 const outRef = (r: OutRef): Data => mConStr0([r.txHash, r.outputIndex]);
-const scriptCredential = (hash: string): Data => mConStr1([hash]);
+export const scriptCredential = (hash: string): Data => mConStr1([hash]);
 
-function ours(title: string, params: Data[]): Script {
+export function ours(title: string, params: Data[]): Script {
   const code = applyParamsToScript(compiled(title), params, "Mesh");
   return { code, version: VERSION, hash: resolveScriptHash(code, VERSION), name: title };
 }
 
-function named(script: PlutusScript, name: string): Script {
+export function named(script: PlutusScript, name: string): Script {
   return { ...script, hash: resolveScriptHash(script.code, script.version), name };
 }
 

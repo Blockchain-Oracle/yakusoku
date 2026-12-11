@@ -44,7 +44,7 @@ export type Loaded = {
 export const clean = (u: UTxO): UTxO =>
   u.output.plutusData ? { ...u, output: { ...u.output, dataHash: undefined } } : u;
 
-const utxosAt = async (fetcher: IFetcher, address: string) => (await fetcher.fetchAddressUTxOs(address)).map(clean);
+export const utxosAt = async (fetcher: IFetcher, address: string) => (await fetcher.fetchAddressUTxOs(address)).map(clean);
 
 const holding = (u: UTxO, unit: string) => u.output.amount.some((a) => a.unit === unit && a.quantity === "1");
 
@@ -111,8 +111,8 @@ export async function loadAccount(fetcher: IFetcher, ref: AccountRef): Promise<L
     },
     terms: {
       utxo: termsUtxo,
-      record: termsOf(t.current),
-      pending: t.next ? termsOf(t.next) : null,
+      record: termsOf(t.current, scripts.settings.networkId),
+      pending: t.next ? termsOf(t.next, scripts.settings.networkId) : null,
       applyAfter: t.nextApply,
     },
     wallet,

@@ -56,6 +56,12 @@ pause name *signers: _install
 resume name *signers: _install
     npx tsx src/cli.ts resume {{name}} {{signers}}
 
+# Open the deployment's account on <network> (preprod or mainnet) and write
+# every script it owns to ../deployments/<network>.json and the README's
+# address table. Signs with MNEMONIC through Demeter; safe to run again.
+deploy network: _install
+    npx tsx scripts/deploy.ts {{network}}
+
 # Add this wallet's signature to a transaction file; submit it when complete.
 sign file: _install
     npx tsx src/cli.ts sign {{file}}

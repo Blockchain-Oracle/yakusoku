@@ -22,12 +22,14 @@ import {
   validity,
   withdrawal,
   type BuiltTx,
+  type PartEntry,
   type TxWallet,
 } from "@meshsdk/core";
 import { walletDatumToData, walletSpendRedeemer } from "@contracts-library/meshjs";
 import type { Credential } from "@contracts-library/meshjs";
 
 import { type AssetClass, rulesStateToData, type RulesState, type Need, unitOf } from "./data.js";
+import { pickCollateral } from "./collateral.js";
 import { fromStore } from "./create.js";
 import type { Loaded } from "./state.js";
 import { valueOf } from "./state.js";
@@ -42,6 +44,10 @@ export type Payout = {
   /** Who the payee totals count it for, when not the address itself (a stream, a vesting). */
   payee?: Credential;
   datum?: Parameters<typeof output>[0]["datum"];
+  /** Value already in an input this output continues (a card's own balance): it leaves nothing. */
+  keeps?: Record<string, bigint>;
+  /** A label, for a redeemer that points at this output. */
+  label?: string;
 };
 
 /** Why the account's rules would refuse a payment, in words a person reads. */
@@ -173,6 +179,8 @@ export type PayInput = {
   from: number;
   /** How long the payment stays valid (ms); cut to the period's end. */
   ttlMs?: number;
+  /** More of the same transaction: the spend of an output a payout continues, and its rules. */
+  parts?: PartEntry[];
 };
 
 export type PayPlan = { tx: BuiltTx; next: RulesState; fee: bigint; from: number; until: number };
@@ -190,12 +198,17 @@ export async function buildPayment(p: PayInput): Promise<PayPlan> {
   const params = chain.params;
 
   // Each payout's full value, its lovelace at least the output's minimum.
+  // Each payout's full value (what it keeps included), its lovelace at least
+  // the output's minimum; `leaves` is what of it comes out of the wallet.
   const outs = p.payouts.map((po) => {
-    const value: Record<string, bigint> = { ...po.assets };
+    const keeps = po.keeps ?? {};
+    const value: Record<string, bigint> = { ...keeps };
+    for (const [unit, q] of Object.entries(po.assets)) value[unit] = (value[unit] ?? 0n) + q;
     const part = output({ address: po.address, value, datum: po.datum });
     const min = minCoin(part, params);
     if ((value.lovelace ?? 0n) < min) value.lovelace = min;
-    return { ...po, value };
+    const leaves = Object.fromEntries(Object.entries(value).map(([unit, q]) => [unit, q - (keeps[unit] ?? 0n)]).filter(([, q]) => (q as bigint) > 0n));
+    return { ...po, value, leaves: leaves as Record<string, bigint> };
   });
 
   const terms = loaded.terms.record;
@@ -205,6 +218,8 @@ export async function buildPayment(p: PayInput): Promise<PayPlan> {
   const upper = builder.timeAt(builder.slotAt(cap));
 
   const balance = valueOf(wallet.utxo);
+  // Payee totals count each output's whole value, as the chain does (a card
+  // under a total counts its balance again at each top-up: conservative).
   const paid = outs.flatMap((o) =>
     Object.entries(o.value).map(([unit, amount]) => ({
       payee: o.payee ?? credentialOfAddress(o.address),
@@ -217,7 +232,7 @@ export async function buildPayment(p: PayInput): Promise<PayPlan> {
   let fee = 600_000n;
   for (let attempt = 0; attempt < 4; attempt++) {
     const outflow = new Map<string, bigint>();
-    for (const o of outs) for (const [unit, q] of Object.entries(o.value)) outflow.set(unit, (outflow.get(unit) ?? 0n) + q);
+    for (const o of outs) for (const [unit, q] of Object.entries(o.leaves)) outflow.set(unit, (outflow.get(unit) ?? 0n) + q);
     outflow.set("lovelace", (outflow.get("lovelace") ?? 0n) + fee);
 
     const remaining: Record<string, bigint> = {};
@@ -256,7 +271,8 @@ export async function buildPayment(p: PayInput): Promise<PayPlan> {
           amount: 0n,
         }),
       ),
-      outs.map((o) => output({ address: o.address, value: o.value, datum: o.datum })),
+      outs.map((o) => output({ label: o.label, address: o.address, value: o.value, datum: o.datum })),
+      p.parts ?? [],
       output({
         label: "wallet",
         address: wallet.utxo.output.address,
@@ -280,15 +296,4 @@ export async function buildPayment(p: PayInput): Promise<PayPlan> {
     }
   }
   throw new Error("The payment's fee would not settle");
-}
-
-/** A pure-ada UTxO of the signer's, big enough to stand as collateral. */
-async function pickCollateral(payer: TxWallet): Promise<UTxO> {
-  const utxos = (await (payer as unknown as { getUtxos(): Promise<UTxO[]> }).getUtxos()) ?? [];
-  const pure = utxos
-    .filter((u) => u.output.amount.length === 1 && u.output.amount[0]!.unit === "lovelace" && !u.output.scriptRef)
-    .sort((a, b) => Number(BigInt(b.output.amount[0]!.quantity) - BigInt(a.output.amount[0]!.quantity)));
-  const pick = pure.find((u) => BigInt(u.output.amount[0]!.quantity) >= 5_000_000n);
-  if (!pick) throw new Error("The signer needs a UTxO of at least 5 ada, holding only ada, for collateral");
-  return pick;
 }

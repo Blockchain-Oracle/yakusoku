@@ -25,6 +25,32 @@ export const ScriptDeploymentSchema = z.object({
   sizeBytes: z.number().int().positive().nullable(),
 });
 
+const OutRefSchema = z.object({ txHash: hex(32), outputIndex: z.number().int().nonnegative() });
+
+/** One measured transaction: its size, fee and execution budget. */
+export const MeasurementSchema = z.object({
+  bytes: z.number().int().positive(),
+  fee: z.string().regex(/^\d+$/),
+  mem: z.string().regex(/^\d+$/),
+  cpu: z.string().regex(/^\d+$/),
+});
+
+/** An account opened by the deploy command: what re-derives every script it owns. */
+export const AccountDeploymentSchema = z.object({
+  /** The account's control policy, `A`. */
+  a: hex(28),
+  seeds: z.object({ control: OutRefSchema, signers: OutRefSchema, terms: OutRefSchema, wallet: OutRefSchema }),
+  settings: z.object({
+    noticeMs: z.number().int().nonnegative(),
+    payees: z.array(z.string()),
+    maxFee: z.number().int().positive(),
+    deposits: z.array(z.tuple([z.string(), z.array(z.string())])),
+    networkId: z.union([z.literal(0), z.literal(1)]),
+  }),
+  /** The transactions that opened it, in order. */
+  opened: z.array(hex(32)),
+});
+
 export const DeploymentSchema = z.object({
   $schema: z.string().optional(),
   network: z.enum(["preprod", "mainnet"]),
@@ -38,6 +64,10 @@ export const DeploymentSchema = z.object({
   scripts: z.record(z.string(), ScriptDeploymentSchema),
   /** IDs of things we build on but don't deploy (e.g. the Cardano Foundation's CIP-113 core). */
   external: z.record(z.string(), z.record(z.string(), z.string())).default({}),
+  /** Accounts the deploy command opened (the demo account), by name. */
+  accounts: z.record(z.string(), AccountDeploymentSchema).default({}),
+  /** Measured transactions (devnet run; fees and limits are the same on preprod and mainnet). */
+  measurements: z.record(z.string(), MeasurementSchema).default({}),
 });
 
 export type ScriptDeployment = z.infer<typeof ScriptDeploymentSchema>;
@@ -56,6 +86,8 @@ export function emptyDeployment(network: Deployment["network"]): Deployment {
     referenceScriptAddress: null,
     scripts: {},
     external: {},
+    accounts: {},
+    measurements: {},
   };
 }
 

@@ -11,6 +11,7 @@ import {
   mConStr1,
   mConStr2,
   stringToHex,
+  serializeAddressObj,
 } from "@meshsdk/core";
 import { addressToData, type Credential, credentialToData } from "@contracts-library/meshjs";
 
@@ -315,7 +316,8 @@ export function needFrom(j: PlutusJson): Need {
 }
 
 /** Terms as stored (the return address stays in Plutus form: compare, don't print). */
-export function termsOf(j: PlutusJson): Omit<Terms, "returnAddress"> & { returnAddressData: PlutusJson } {
+/** Terms read from the chain: the return address both as bech32 (for `networkId`) and as stored. */
+export function termsOf(j: PlutusJson, networkId: 0 | 1 = 0): Terms & { returnAddressData: PlutusJson } {
   const f = constr(j, "terms").fields;
   const mode = constr(f[5]!);
   return {
@@ -323,6 +325,7 @@ export function termsOf(j: PlutusJson): Omit<Terms, "returnAddress"> & { returnA
     depositors: list(f[1]!).map(bytes),
     endDate: optionOf(f[2]!, (x) => Number(int(x))),
     returnAddressData: f[3]!,
+    returnAddress: serializeAddressObj(f[3]! as Parameters<typeof serializeAddressObj>[0], networkId),
     treasuryFunded: boolOf(f[4]!),
     mode:
       mode.index === 0

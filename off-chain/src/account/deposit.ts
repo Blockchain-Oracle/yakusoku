@@ -12,7 +12,7 @@ import {
 } from "@meshsdk/core";
 import { walletDatumToData, walletDepositRedeemer } from "@contracts-library/meshjs";
 
-import { fromStore } from "./create.js";
+import { fromStore, ruleScript } from "./create.js";
 import { rulesStateToData } from "./data.js";
 import type { Loaded } from "./state.js";
 import { valueOf } from "./state.js";
@@ -43,9 +43,7 @@ export async function buildDeposit(
 
   return builder.build(
     [
-      scripts.depositors.map((rule) =>
-        withdrawal.plutus({ script: { code: rule.code, version: rule.version }, redeemer: { data: UNIT }, amount: 0n }),
-      ),
+      scripts.depositors.map((rule) => withdrawal.plutus({ script: ruleScript(loaded, rule), redeemer: { data: UNIT }, amount: 0n })),
       spend.plutus({
         utxo: loaded.wallet.utxo,
         script: fromStore(scripts.scripts.wallet, loaded.stored.wallet),

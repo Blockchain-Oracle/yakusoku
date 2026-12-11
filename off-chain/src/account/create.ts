@@ -78,7 +78,14 @@ export type AccountSetup = {
 export type AccountRef = { seeds: AccountSeeds; settings: ScriptSettings };
 
 /** The account's scripts that sit in reference outputs at its store. */
-export const STORED: readonly (keyof AccountScripts["scripts"])[] = ["wallet", "accountRules"];
+export const STORED: readonly (keyof AccountScripts["scripts"])[] = ["wallet", "accountRules", "account", "depositList"];
+
+/**
+ * The step whose transaction puts each stored script on chain: the store, or
+ * the control step, which has room (the account script runs there anyway; the
+ * deposit rule runs in every deposit, stop, recovery and card top-up or revoke).
+ */
+const STORED_IN: Record<string, string> = { wallet: "store", accountRules: "store", account: "control", depositList: "control" };
 
 const UNIT: Data = mConStr0([]);
 const SEED_LOVELACE = 2_000_000n;
@@ -88,10 +95,17 @@ const SEEDS = ["control", "signers", "terms", "wallet"] as const;
 const registerQuietly = (hash: string) =>
   certificate.legacyStakeRegistration({ stake: { type: "SCRIPT", value: hash } });
 
-/** The stake credentials the account's withdraw-0 authorisers need before their first use. */
+/**
+ * The stake credentials the account's withdraw-0 authorisers need before their
+ * first use, the feature ones (cards, bonds) included: no provider reliably
+ * says whether a credential is registered (a local devnet's indexer answers
+ * the same either way), so the account registers them all when it opens rather
+ * than guess at first use. Each keeps its deposit for good: the authorisers
+ * refuse deregistration, so no one can unregister one and break its account.
+ */
 export function authoriserHashes(s: AccountScripts): string[] {
-  const { teamAuth, applyNoClose, accountAdmin, stakeGuard, home } = s.scripts;
-  return [teamAuth, applyNoClose, accountAdmin, stakeGuard, home].map((x) => x.hash);
+  const { teamAuth, applyNoClose, accountAdmin, stakeGuard, home, allowanceAdmin, bondAdmin } = s.scripts;
+  return [teamAuth, applyNoClose, accountAdmin, stakeGuard, home, allowanceAdmin, bondAdmin].map((x) => x.hash);
 }
 
 function plutus(s: Script): PlutusScript {
@@ -148,6 +162,10 @@ function recordSteps(s: AccountScripts, seeds: Record<(typeof SEEDS)[number], Ut
         datum: { type: "inline", data: controlToData(initialControl(s, setup)) },
       }),
       authoriserHashes(s).map(registerQuietly),
+      // The account script runs here inline anyway; its reference output rides
+      // along, so later control changes (pause above all) stay small.
+      output({ label: "store:account", address: s.addresses.store, value: {}, scriptRef: plutus(account) }),
+      output({ label: "store:depositList", address: s.addresses.store, value: {}, scriptRef: plutus(s.scripts.depositList) }),
     ],
     records: [
       referenceInput({ utxo: { step: "control", output: "control" } }),
@@ -180,7 +198,7 @@ function recordSteps(s: AccountScripts, seeds: Record<(typeof SEEDS)[number], Ut
         datum: { type: "inline", data: settingsRecord(termsToData(initialTerms(s, setup))) },
       }),
     ],
-    store: STORED.map((name) =>
+    store: STORED.filter((name) => STORED_IN[name] === "store").map((name) =>
       output({ label: `store:${name}`, address: s.addresses.store, value: {}, scriptRef: plutus(s.scripts[name]) }),
     ),
   };
@@ -189,6 +207,13 @@ function recordSteps(s: AccountScripts, seeds: Record<(typeof SEEDS)[number], Ut
 /** A script taken from the account's store, by the out ref of its reference output. */
 export function fromStore(s: Script, ref: OutRef) {
   return { reference: ref, scriptHash: s.hash, version: s.version };
+}
+
+/** A rule's script as a witness: from the account's store when it sits there (matched by hash), else inline. */
+export function ruleScript(loaded: { scripts: AccountScripts; stored: Partial<Record<(typeof STORED)[number], OutRef>> }, rule: Script) {
+  const key = STORED.find((k) => loaded.scripts.scripts[k].hash === rule.hash);
+  const ref = key ? loaded.stored[key] : undefined;
+  return ref ? fromStore(rule, ref) : { code: rule.code, version: rule.version };
 }
 
 type Stored = Partial<Record<keyof AccountScripts["scripts"], OutRef>>;
@@ -290,7 +315,7 @@ export async function planAccount(
     if (!out) throw new Error(`The ${step} step has no ${label} output`);
     return { txHash: out.txHash, outputIndex: out.outputIndex };
   };
-  const stored: Stored = Object.fromEntries(STORED.map((name) => [name, at("store", `store:${name}`)]));
+  const stored: Stored = Object.fromEntries(STORED.map((name) => [name, at(STORED_IN[name]!, `store:${name}`)]));
   await plan.add({
     wallet: walletStep(account, seedUtxos.wallet, setup, {
       control: at("control", "control"),
