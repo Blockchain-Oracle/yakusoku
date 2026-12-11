@@ -5,6 +5,7 @@ import { VerifyAll, VerifyScript } from "@/components/app/account/verify";
 import { CopyText } from "@/components/app/copy-text";
 import { Amount, Chip, Identicon, Label, Tick } from "@/components/yk/bits";
 import { PromiseRow } from "@/components/yk/promise-row";
+import { Named, peopleOf } from "@/components/yk/named";
 import { shortAddress } from "@/lib/address";
 import { money, relative, shortHash, usd } from "@/lib/format";
 import { explorerAddress, explorerTx, NETWORK, type Network } from "@/lib/networks";
@@ -37,6 +38,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
   const ctx = await projectContext(network, project);
   if (ctx.kind !== "open") return null;
   const { view } = ctx;
+  const people = peopleOf(view, `/${network}/${project}`);
   const [history, refusals, price] = await Promise.all([projectHistory(view), refusalsOf(network, project), adaPrice(network).catch(() => null)]);
   const checks = await checksOf(network, view, history);
   const rules = rulesOf(view);
@@ -84,7 +86,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
               <div key={r.id}>
                 <PromiseRow
                   id={r.id}
-                  text={r.text}
+                  text={<Named text={r.text} people={people} />}
                   now={r.now}
                   slots={slotsFor(r.kind, opened, history, refusals)}
                   verify={h ? <VerifyScript network={network} slug={project} hash={h} /> : undefined}

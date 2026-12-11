@@ -78,7 +78,7 @@ export function Money({
                   <span className="text-ink">{moneyShort(l.unit, spent).text}</span> used
                 </span>
                 <span className="ml-auto whitespace-nowrap">
-                  {moneyShort(l.unit, left).text} left of {moneyShort(l.unit, cap).text}
+                  {moneyShort(l.unit, left).text} of the {moneyShort(l.unit, cap).text} limit left
                 </span>
               </div>
             </div>
@@ -87,7 +87,9 @@ export function Money({
       <div className="mt-6 border-t border-hairline pt-5">
         <span className="text-[13.5px] text-ink">Set aside, can&apos;t be spent</span>
         {aside.length === 0 ? (
-          <p className="mt-2 text-[12.5px] leading-[18px] text-ink-3">Nothing yet. Schedules, airdrops and campaigns hold their money apart here, so payments can&apos;t touch it.</p>
+          <p className="mt-1 text-[12.5px] leading-[18px] text-ink-3" title="Schedules, airdrops and campaigns hold their money apart here, so payments can't touch it.">
+            Nothing set aside yet.
+          </p>
         ) : (
           <ul className="mt-3 space-y-3">
             {aside.map((s) => (

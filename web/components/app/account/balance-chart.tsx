@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Segmented } from "@/components/app/form";
 import { balanceAt, type BalanceSeries } from "@/lib/balance";
-import { day, moneyShort as money, usd } from "@/lib/format";
+import { day, moneyShort as money, tokenOf, usd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /*
@@ -118,7 +118,8 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
   const n = bars.length;
   const gap = n > 20 ? 2 : 4;
   const barW = n ? Math.max(DOT, Math.floor((width - (n - 1) * gap) / n)) : 0;
-  const across = Math.max(1, Math.floor((barW + (STEP - DOT)) / STEP));
+  // One dot per column at every width, so "One dot is …" holds wherever the field is drawn.
+  const across = 1;
   const drawn = across * STEP - (STEP - DOT);
   const shown = sel ?? n - 1;
   const cur = bars[shown];
@@ -133,7 +134,10 @@ export function BalanceChart({ series, opened, adaUsd, className }: { series: Ba
     startQ === null || endQ === null ? null : endQ === startQ ? "no change" : `${endQ > startQ ? "up" : "down"} ${money(unit, endQ > startQ ? endQ - startQ : startQ - endQ).text}`;
   // What a dot stands for: the tallest bar is ROWS dots.
   // What a dot stands for: a round step (1, 2 or 5 × 10ⁿ), the smallest that fits the tallest bar in ROWS dots.
-  const step = niceStep((top + BigInt(ROWS) - 1n) / BigInt(ROWS));
+  // A floor of 10 whole units a dot, so a just-opened account's ₳ 20 doesn't fill the field.
+  const floor = 10n * 10n ** BigInt(tokenOf(unit).decimals);
+  const fit = niceStep((top + BigInt(ROWS) - 1n) / BigInt(ROWS));
+  const step = fit > floor ? fit : floor;
   const perDot = top > 0n ? money(unit, step) : null;
 
   const rects: React.ReactNode[] = [];

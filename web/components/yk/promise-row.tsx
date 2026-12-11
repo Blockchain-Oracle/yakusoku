@@ -5,15 +5,15 @@ import type { StatusBarData } from "@/components/ui/status-bar-utils/status.type
 import { cn } from "@/lib/utils";
 import { Tick, VerifyLink } from "./bits";
 
-export type Slot = { day: string; status: "success" | "error" | "degraded" | "empty"; value: string };
+/** A day's slot. "before" is a day before the account opened: drawn fainter than a day with no payments. */
+export type Slot = { day: string; status: "success" | "error" | "degraded" | "empty" | "before"; value: string };
 
 const toData = (slots: Slot[]): StatusBarData[] =>
-  slots.map((x) => ({
-    day: x.day,
-    bar: [{ status: x.status, height: 100 }],
-    card: [{ status: x.status, value: x.value }],
-    events: [],
-  }));
+  slots.map((x) => {
+    // The status bar has no "before" status; `info` is drawn with the strip's own faint colour (globals.css, .yk-slots).
+    const status = x.status === "before" ? "info" : x.status;
+    return { day: x.day, bar: [{ status, height: 100 }], card: [{ status, value: x.value }], events: [] };
+  });
 
 const STRIPS = [
   { days: 30, from: "", below: "" },
@@ -36,7 +36,7 @@ export function PromiseRow({
   compact,
   id,
 }: {
-  text: string;
+  text: React.ReactNode;
   now?: string;
   slots: Slot[];
   note?: { tone: "refused" | "waiting"; text: string };
@@ -73,7 +73,15 @@ export function PromiseRow({
                   <span
                     className={cn(
                       "size-2 rounded-[2px]",
-                      c.status === "error" ? "bg-refused" : c.status === "degraded" ? "bg-waiting" : c.status === "empty" ? "bg-dot-empty" : "bg-kept",
+                      c.status === "error"
+                    ? "bg-refused"
+                    : c.status === "degraded"
+                      ? "bg-waiting"
+                      : c.status === "empty"
+                        ? "bg-dot-empty"
+                        : c.status === "info"
+                          ? "border border-hairline"
+                          : "bg-kept",
                     )}
                   />
                   <span className="text-ink">{c.value}</span>

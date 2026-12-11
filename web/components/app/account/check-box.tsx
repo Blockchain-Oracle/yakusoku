@@ -3,6 +3,7 @@
 // "Is anything here yours?" (the visitor's action box): an address checked against the account's
 // payees, in the browser, without connecting. Connecting is only for signing.
 
+import Link from "next/link";
 import { useState } from "react";
 import { decodeAddress } from "@/lib/address";
 import { money } from "@/lib/format";
@@ -11,7 +12,18 @@ import { Btn, TextField } from "../form";
 
 type Payee = { address: string; label: string; key: string; totals: { unit: string; total: string; paid: string }[] };
 
-export function CheckBox({ name, payees, paidTo }: { name: string; payees: Payee[]; paidTo: Record<string, { unit: string; quantity: string }[]> }) {
+export function CheckBox({
+  name,
+  payees,
+  paidTo,
+  depositHref,
+}: {
+  name: string;
+  payees: Payee[];
+  paidTo: Record<string, { unit: string; quantity: string }[]>;
+  /** Where anyone adds money to the account. */
+  depositHref: string;
+}) {
   const [address, setAddress] = useState("");
   const [result, setResult] = useState<null | { found: false } | { found: true; payee: Payee }>(null);
   const check = () => {
@@ -23,7 +35,7 @@ export function CheckBox({ name, payees, paidTo }: { name: string; payees: Payee
   return (
     <>
       <Label>Is anything here yours?</Label>
-      <h2 className="mt-2 text-[21px] leading-[26px] tracking-[-0.02em]">See what {name} pays you</h2>
+      <h2 className="mt-2 text-balance text-[21px] leading-[26px] tracking-[-0.02em]">See what {name} pays you</h2>
       <p className="mt-1.5 text-[14px] leading-5 text-ink-2">Paste your address. You don&apos;t need to connect to look.</p>
       <div className="mt-5 space-y-3">
         <TextField label="Wallet address" value={address} onChange={(v) => (setAddress(v), setResult(null))} mono placeholder="addr_test1…" />
@@ -53,7 +65,13 @@ export function CheckBox({ name, payees, paidTo }: { name: string; payees: Payee
           )}
         </div>
       )}
-      <p className="mt-4 text-center text-[12.5px] text-ink-3">Connecting is only for signing and adding money.</p>
+      <p className="mt-4 border-t border-hairline pt-4 text-center text-[13px] text-ink-2">
+        Or{" "}
+        <Link href={depositHref} className="text-blue hover:underline">
+          add money to {name}
+        </Link>
+        , from any wallet.
+      </p>
     </>
   );
 }

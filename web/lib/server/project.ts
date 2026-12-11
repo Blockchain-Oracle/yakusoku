@@ -89,7 +89,7 @@ export function slotsFor(kind: string, opened: number, history: HistoryItem[], r
   const out: Slot[] = [];
   for (let d = start; d <= end; d++) {
     if (d < first) {
-      out.push({ day: new Date(d * DAY).toISOString(), status: "empty", value: `${day(d * DAY)} · before it opened` });
+      out.push({ day: new Date(d * DAY).toISOString(), status: "before", value: `${day(d * DAY)} · before it opened` });
       continue;
     }
     const paid = history.filter((h) => h.kind === "payment" && Math.floor(h.time / DAY) === d).length;

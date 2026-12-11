@@ -304,6 +304,10 @@
   height: 22px;
   gap: 2px;
 }
+/* Days before the account opened (the bar's "info" status here): fainter than a day without payments. */
+.yk-slots {
+  --info: color-mix(in oklab, var(--dot-empty) 35%, transparent);
+}
 .yk-slots [data-slot="status-bar-item"],
 .yk-slots [data-slot="status-bar-item"] > div {
   border-radius: 1.5px;

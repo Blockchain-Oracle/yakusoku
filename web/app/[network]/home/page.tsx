@@ -12,6 +12,7 @@ import { adaPrice } from "@/lib/server/prices";
 import { projectContext, projectHistory, refusalsOf, slotsFor } from "@/lib/server/project";
 import { NETWORK, type Network } from "@/lib/networks";
 import { TestFunds } from "@/components/app/test-funds";
+import { Named, peopleOf } from "@/components/yk/named";
 import { viewer } from "@/lib/server/auth";
 import { dripState } from "@/lib/server/drip";
 import { accountCards, liveExample, needsYou, switcherProjects, type AccountCard } from "@/lib/server/home";
@@ -37,6 +38,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
     const rules = shown ? rulesOf(shown.view) : [];
     const opened = shown ? (shown.row.openedAt?.getTime() ?? shown.row.createdAt.getTime()) : 0;
     const base = shown ? `/${network}/${shown.row.slug}` : "";
+    const people = shown ? peopleOf(shown.view, base) : [];
     return (
       <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-24 pt-14 sm:px-8 md:pt-24">
         <h1 className="t-display max-w-[13em] text-balance">
@@ -72,7 +74,14 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
             </div>
             <div className="divide-y divide-hairline rounded-lg bg-raised px-5 sm:px-6">
               {rules.slice(0, 4).map((r) => (
-                <PromiseRow key={r.id} text={r.text} now={r.now} slots={slotsFor(r.kind, opened, history, refusals)} verifyHref={`${base}/proof#${r.id}`} compact />
+                <PromiseRow
+                  key={r.id}
+                  text={<Named text={r.text} people={people} />}
+                  now={r.now}
+                  slots={slotsFor(r.kind, opened, history, refusals)}
+                  verifyHref={`${base}/proof#${r.id}`}
+                  compact
+                />
               ))}
             </div>
             {rules.length > 4 && (

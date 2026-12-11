@@ -8,10 +8,12 @@
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { RetryNote } from "../refusal";
 import QRCode from "qrcode";
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { buildDepositAction, submitDepositAction, txOnChainAction } from "@/lib/actions";
 import { shortAddress } from "@/lib/address";
-import { money, parseAmount, tokenOf, usd } from "@/lib/format";
+import { money, moneyShort, parseAmount, shortHash, tokenOf, usd } from "@/lib/format";
 import { explorerTx, FAUCETS, NETWORK, type Network } from "@/lib/networks";
 import { cn } from "@/lib/utils";
 import { isRefusal } from "@/lib/wallet/cip30";
@@ -19,7 +21,10 @@ import { Identicon, Label } from "@/components/yk/bits";
 import { Btn, Problem, Segmented, TextField } from "../form";
 import { useWallet } from "../wallet";
 
-type Phase = { p: "idle" } | { p: "building" } | { p: "signing" } | { p: "sending" } | { p: "sent"; txHash: string; landed: boolean };
+type Sent = { txHash: string; landed: boolean; amount: { unit: string; q: string }; from: { name: string; address: string }; at: number };
+type Phase = { p: "idle" } | { p: "building" } | { p: "signing" } | { p: "sending" } | ({ p: "sent" } & Sent);
+
+const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 export function DepositBox({
   network,
@@ -28,6 +33,8 @@ export function DepositBox({
   units,
   adaUsd,
   heading = true,
+  kicker,
+  lead,
   qr = true,
   initialUnit,
   refusedToken = null,
@@ -39,6 +46,9 @@ export function DepositBox({
   units: string[];
   adaUsd: number | null;
   heading?: boolean;
+  /** The heading's label and lead line, where the page gives the box a purpose ("Step 1 of 2 · Add money"). */
+  kicker?: string;
+  lead?: string;
   qr?: boolean;
   /** The token a deposit link named, when the account takes it. */
   initialUnit?: string;
@@ -46,29 +56,59 @@ export function DepositBox({
   refusedToken?: string | null;
 }) {
   const w = useWallet();
+  const router = useRouter();
+  const base = `/${network}/${slug}`;
   const [unit, setUnit] = useState(initialUnit && units.includes(initialUnit) ? initialUnit : (units[0] ?? "lovelace"));
   const tickers = units.map((u) => (u === "lovelace" ? "ada" : tokenOf(u).ticker));
   const takes = { and: listWords(tickers, "and"), or: listWords(tickers, "or") };
   const [amount, setAmount] = useState("");
   const [phase, setPhase] = useState<Phase>({ p: "idle" });
   const [refusal, setRefusal] = useState<{ title: string; message: string; fix: string | null } | null>(null);
+  const [fee, setFee] = useState<{ key: string; fee: string | null } | null>(null);
+  const amountBox = useRef<HTMLDivElement>(null);
   const t = tokenOf(unit);
   const q = parseAmount(amount, t.decimals);
 
-  // Follow a sent deposit until the chain has it.
+  // Follow a sent deposit until the chain has it, then refresh the page so its balance shows it too.
   useEffect(() => {
     if (phase.p !== "sent" || phase.landed) return;
     const id = setInterval(async () => {
       const r = await txOnChainAction(network, phase.txHash);
-      if (r.ok && r.value) setPhase({ ...phase, landed: true });
+      if (r.ok && r.value) {
+        setPhase({ ...phase, landed: true });
+        router.refresh();
+      }
     }, network === "devnet" ? 1_500 : 5_000);
     return () => clearInterval(id);
-  }, [phase, network]);
+  }, [phase, network, router]);
+
+  // The network fee before the button: the deposit is built (not signed) once the amount settles.
+  const feeKey = w.connected && q !== null && q > 0n ? `${w.connected.address}|${unit}|${q}` : null;
+  useEffect(() => {
+    if (!feeKey || phase.p !== "idle") return;
+    let live = true;
+    const id = setTimeout(async () => {
+      try {
+        const r = await buildDepositAction(network, slug, [{ unit, amount: q!.toString() }], await w.payer());
+        if (live) setFee({ key: feeKey, fee: r.ok ? r.value.fee : null });
+      } catch {
+        if (live) setFee({ key: feeKey, fee: null });
+      }
+    }, 700);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+    // w.payer reads the wallet as it is when the timer fires.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [feeKey, network, slug]);
+  const feeNow = fee && fee.key === feeKey ? fee.fee : undefined;
 
   const add = async () => {
     setRefusal(null);
     if (!w.connected) return w.openConnect(`Connect the wallet you're adding money from. ${name} takes it under its own rules.`);
     if (q === null || q <= 0n) return setRefusal({ title: "Enter an amount", message: `How much ${t.ticker} to add.`, fix: null });
+    const from = { name: w.connected.name, address: w.connected.address };
     setPhase({ p: "building" });
     try {
       const r = await buildDepositAction(network, slug, [{ unit, amount: q.toString() }], await w.payer());
@@ -84,7 +124,7 @@ export function DepositBox({
         setPhase({ p: "idle" });
         return setRefusal({ title: "Not sent, no money moved", message: s.error, fix: null });
       }
-      setPhase({ p: "sent", txHash: r.value.txHash, landed: false });
+      setPhase({ p: "sent", txHash: r.value.txHash, landed: false, amount: { unit, q: q.toString() }, from, at: Date.now() });
       setAmount("");
     } catch (e) {
       setPhase({ p: "idle" });
@@ -98,64 +138,86 @@ export function DepositBox({
 
   const presets = unit === "lovelace" ? ["50", "100", "500"] : ["25", "100", "500"];
   const busy = phase.p === "building" || phase.p === "signing" || phase.p === "sending";
+  const firstTicker = tickers[0] ?? "ada";
 
   return (
     <div>
       {heading && (
         <>
-          <Label>Add money · {NETWORK[network].label}</Label>
-          <h2 className="mt-2 text-[21px] leading-[26px] tracking-[-0.02em]">Add money to {name}</h2>
-          <p className="mt-1.5 text-[14px] leading-5 text-ink-2">From any wallet. It can only leave under the rules on this page.</p>
+          <Label>{kicker ?? `Add money · ${NETWORK[network].label}`}</Label>
+          <h2 className="mt-2 text-[21px] leading-[26px] tracking-[-0.02em] text-balance">Add money to {name}</h2>
+          <p className="mt-1.5 text-[14px] leading-5 text-ink-2">{lead ?? "From any wallet. It can only leave under the rules on this page."}</p>
         </>
       )}
 
       {phase.p === "sent" ? (
-        <div className="rise mt-5 rounded-[14px] bg-sunken p-4">
-          <div className="flex items-center gap-2 text-[14px] text-ink">
-            {phase.landed ? <Check className="size-4 text-kept-text" /> : <span className="size-2 animate-pulse rounded-[2px] bg-waiting" />}
-            {phase.landed ? "Landed. It's in the account." : "Sent. Waiting for the network…"}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-3 text-[13px]">
-            {explorerTx(network, phase.txHash) && (
-              <a href={explorerTx(network, phase.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue hover:underline">
-                View the transaction <ExternalLink className="size-3" />
-              </a>
-            )}
-            <button className="text-ink-2 hover:text-ink" onClick={() => setPhase({ p: "idle" })}>
-              Add more
-            </button>
-          </div>
-        </div>
+        <SentNote phase={phase} network={network} base={base} name={name} onMore={() => setPhase({ p: "idle" })} />
       ) : (
         <div className="mt-5 space-y-4">
           {refusedToken && (
-            <Problem title={`${name} doesn't take ${refusedToken}`}>
-              It isn&apos;t on the account&apos;s list, and its rules refuse any other token, so a deposit of {refusedToken} can&apos;t land. Add {takes.or} instead, or ask
-              its signers to add {refusedToken}: a terms change, which applies after the public notice period.
-            </Problem>
+            <Problem
+              title={`${name} takes only ${takes.or}, so ${refusedToken} can't land.`}
+              fix={
+                <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+                  <button
+                    className="text-blue hover:underline"
+                    onClick={() => {
+                      setUnit(units[0] ?? "lovelace");
+                      amountBox.current?.querySelector("input")?.focus();
+                    }}
+                  >
+                    Add {firstTicker} instead
+                  </button>
+                  <Link href={`${base}/people#signers`} className="text-blue hover:underline">
+                    Ask the signers
+                  </Link>
+                  <details className="group basis-full text-ink-2">
+                    <summary className="cursor-pointer list-none text-ink-3 hover:text-ink">Why</summary>
+                    <p className="mt-1 leading-[18px]">
+                      Its rules refuse any token not on its list. Adding {refusedToken} is a terms change, which applies after the public notice period.
+                    </p>
+                  </details>
+                </span>
+              }
+            />
           )}
           {units.length > 1 && (
             <Segmented label="Asset" value={unit} options={units.map((u) => ({ value: u, label: tokenOf(u).ticker }))} onChange={(u) => setUnit(u)} />
           )}
-          <TextField
-            label="Amount"
-            value={amount}
-            onChange={setAmount}
-            mono
-            prefix={t.ticker}
-            inputMode="decimal"
-            placeholder="0"
-            hint={q !== null && q > 0n ? (usd(unit, q, adaUsd) ?? undefined) : undefined}
-          />
-          <p className="text-[12.5px] leading-[18px] text-ink-3">
-            {name} takes {takes.and}; its rules refuse any other token.
-          </p>
+          <div ref={amountBox}>
+            <TextField
+              label="Amount"
+              value={amount}
+              onChange={setAmount}
+              mono
+              prefix={t.ticker}
+              inputMode="decimal"
+              placeholder="0"
+              hint={q !== null && q > 0n ? (usd(unit, q, adaUsd) ?? undefined) : undefined}
+            />
+          </div>
+          {!refusedToken && (
+            <p className="text-[12.5px] leading-[18px] text-ink-3">
+              {name} takes {takes.and}; its rules refuse any other token.
+            </p>
+          )}
           <div className="flex gap-1.5">
-            {presets.map((p) => (
-              <button key={p} onClick={() => setAmount(p)} className="rounded-md border border-hairline px-2.5 py-1 font-mono text-[12px] text-ink-2 hover:bg-sunken hover:text-ink">
-                {t.ticker === "₳" ? "₳" : t.ticker} {p}
-              </button>
-            ))}
+            {presets.map((p) => {
+              const on = amount === p;
+              return (
+                <button
+                  key={p}
+                  onClick={() => setAmount(p)}
+                  aria-pressed={on}
+                  className={cn(
+                    "rounded-md border px-2.5 py-1 font-mono text-[12px] transition-colors",
+                    on ? "border-ink bg-ink text-on-primary" : "border-hairline text-ink-2 hover:bg-sunken hover:text-ink",
+                  )}
+                >
+                  {t.ticker} {p}
+                </button>
+              );
+            })}
           </div>
           {refusal && (
             <Problem
@@ -178,6 +240,17 @@ export function DepositBox({
               {refusal.message}
             </Problem>
           )}
+          {w.connected && (
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12.5px] text-ink-2">
+              <Identicon seed={w.connected.address} size={13} you /> From {w.connected.name}
+              <span className="whitespace-nowrap font-mono text-[11.5px] text-ink-3">{shortAddress(w.connected.address)}</span>
+              {feeKey && (
+                <span className="whitespace-nowrap text-ink-3">
+                  · {feeNow ? `network fee ${moneyShort("lovelace", feeNow).text}` : feeNow === null ? "fee shown when you sign" : "working out the fee…"}
+                </span>
+              )}
+            </p>
+          )}
           <Btn full busy={busy} onClick={add}>
             {phase.p === "building"
               ? "Building…"
@@ -191,11 +264,6 @@ export function DepositBox({
                       ? `Add ${money(unit, q).text}`
                       : "Add money"}
           </Btn>
-          {w.connected && (
-            <p className="flex items-center justify-center gap-1.5 text-[12px] text-ink-3">
-              <Identicon seed={w.connected.address} size={12} you /> from {w.connected.name} · {shortAddress(w.connected.address)}
-            </p>
-          )}
           {network === "preprod" && (
             <p className="text-center text-[12px] text-ink-3">
               Test money:{" "}
@@ -215,6 +283,54 @@ export function DepositBox({
         </div>
       )}
       {qr && <DepositLink network={network} slug={slug} token={unit === "lovelace" ? null : tokenOf(unit).ticker} />}
+    </div>
+  );
+}
+
+/** A deposit after sending: its progress until the chain has it, then what landed, from whom, and where to see it. */
+function SentNote({ phase, network, base, name, onMore }: { phase: Sent; network: Network; base: string; name: string; onMore: () => void }) {
+  const what = money(phase.amount.unit, phase.amount.q).text;
+  const tx = explorerTx(network, phase.txHash);
+  const steps = ["Built", "Signed", "Sent", phase.landed ? "On chain" : "Waiting for a block"];
+  return (
+    <div className="rise mt-5 rounded-[14px] bg-sunken p-4" aria-live="polite">
+      <div className="flex items-start gap-2.5">
+        {phase.landed ? <Check className="mt-[2px] size-4 shrink-0 text-kept-text" /> : <span className="mt-[6px] size-2 shrink-0 animate-pulse rounded-[2px] bg-waiting" />}
+        <div className="min-w-0">
+          <div className="text-[15px] leading-[21px] text-ink">
+            {phase.landed ? `${what} landed from ${phase.from.name}` : `${what} sent from ${phase.from.name}`}
+            <span className="text-ink-3"> · {clock(phase.at)}</span>
+          </div>
+          <p className="mt-0.5 text-[13px] leading-[19px] text-ink-2">
+            {phase.landed ? `It's in ${name}, and its balance on this page includes it.` : "Waiting for the network to put it in a block. This page updates when it does."}
+          </p>
+        </div>
+      </div>
+      <ol className="mt-3 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.06em]">
+        {steps.map((s, i) => (
+          <li key={s} className={cn("flex items-center gap-1.5", i < 3 || phase.landed ? "text-ink-2" : "text-waiting-text")}>
+            <span className={cn("size-1.5 rounded-[1px]", i < 3 || phase.landed ? "bg-kept" : "animate-pulse bg-waiting")} aria-hidden />
+            {s}
+          </li>
+        ))}
+      </ol>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline pt-3 text-[13px]">
+        <Link href={`${base}/activity`} className="inline-flex items-center gap-1 text-blue hover:underline">
+          See it in Activity
+        </Link>
+        {tx ? (
+          <a href={tx} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue hover:underline">
+            The transaction <ExternalLink className="size-3" />
+          </a>
+        ) : (
+          <span className="font-mono text-[11.5px] text-ink-3" title={phase.txHash}>
+            tx {shortHash(phase.txHash)}
+          </span>
+        )}
+        <Btn variant="quiet" className="ml-auto" onClick={onMore}>
+          Add more
+        </Btn>
+      </div>
     </div>
   );
 }
@@ -245,9 +361,10 @@ export function DepositLink({ network, slug, token = null, className }: { networ
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
             }}
-            className="mt-1.5 inline-flex max-w-full items-center gap-1.5 text-[12.5px] text-blue hover:underline"
+            className="mt-1 flex min-h-[28px] w-full max-w-full items-center gap-1.5 text-left text-[12.5px] text-blue hover:underline"
+            aria-label="Copy the deposit link"
           >
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+            {copied ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0" />}
             <span className="truncate font-mono">{url.replace(/^https?:\/\//, "")}</span>
           </button>
         </div>

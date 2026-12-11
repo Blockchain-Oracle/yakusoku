@@ -1,7 +1,12 @@
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { BackdropCover } from "@/components/backdrop";
 import { DepositBox } from "@/components/app/account/deposit-box";
 import { Money } from "@/components/app/account/money";
 import { ActionBox } from "@/components/yk/action";
-import { Label } from "@/components/yk/bits";
+import { ProjectMark } from "@/components/app/shell";
+import { Chip, Label, VerifyLink } from "@/components/yk/bits";
+import { Named, peopleOf } from "@/components/yk/named";
 import { clean, tokenOf } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
@@ -38,39 +43,67 @@ export default async function DepositPage({ params, searchParams }: PageProps<"/
     if (hit) initialUnit = hit;
     else refusedToken = /^[0-9a-f]{56,}$/i.test(asked) ? tokenOf(asked).ticker : clean(asked, 24);
   }
-  const rules = rulesOf(view).filter((r) => ["payees", "cap", "signers", "end"].includes(r.kind));
+  const base = `/${network}/${project}`;
+  const people = peopleOf(view, base);
+  const all = rulesOf(view);
+  const rules = all.filter((r) => ["payees", "cap", "tier", "signers", "end"].includes(r.kind));
   return (
-    <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pb-10 pt-10 sm:px-8 md:pt-14 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-14">
-      <div className="min-w-0">
-        <Label>Add money · {NETWORK[network].label}</Label>
-        <h1 className="t-display-md mt-3 max-w-[14em] text-balance">
-          Add money to {view.name}. <span className="text-ink-2">Once it&apos;s in, it leaves only under these rules.</span>
-        </h1>
-        <ul className="mt-8 max-w-[34em] divide-y divide-hairline border-y border-hairline">
-          {rules.map((r) => (
-            <li key={r.id} className="py-3.5 text-[15px] leading-[21px] text-ink">
-              {r.text}
-            </li>
-          ))}
-        </ul>
-        <div className="mt-8 max-w-[440px]">
-          <Money view={view} adaUsd={price?.adaUsd ?? null} base={`/${network}/${project}`} />
+    <>
+      {/* Whose account it is, first: strangers arrive here from a shared link or a QR. */}
+      <BackdropCover className="border-b border-hairline bg-project-tint">
+        <div className="mx-auto w-full max-w-[1264px] px-4 pb-9 pt-9 sm:px-8 sm:pt-12 lg:pb-12">
+          <div className="flex flex-wrap items-center gap-3">
+            <ProjectMark name={view.name} color={view.color} size={40} />
+            <div className="min-w-0 text-[18px] leading-6 tracking-[-0.02em] text-ink">{view.name}</div>
+            <Chip pill className="sm:ml-3">
+              {NETWORK[network].label}
+            </Chip>
+          </div>
+          <h1 className="t-display-md mt-7 max-w-[15em] text-balance sm:mt-9">
+            Add money to {view.name}. <span className="text-ink-2">Once it&apos;s in, it leaves only under its rules.</span>
+          </h1>
         </div>
-      </div>
-      <div className="lg:pt-2">
-        <ActionBox>
-          <DepositBox
-            network={network}
-            slug={project}
-            name={view.name}
-            units={units}
-            adaUsd={price?.adaUsd ?? null}
-            heading={false}
-            initialUnit={initialUnit}
-            refusedToken={refusedToken}
-          />
-        </ActionBox>
-      </div>
-    </main>
+      </BackdropCover>
+      <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pb-10 pt-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-14 lg:pt-12">
+        {/* The page's one action: first on narrow screens, the right column on wide ones. */}
+        <div className="lg:sticky lg:top-[128px] lg:order-last lg:self-start">
+          <ActionBox>
+            <DepositBox
+              network={network}
+              slug={project}
+              name={view.name}
+              units={units}
+              adaUsd={price?.adaUsd ?? null}
+              heading={false}
+              initialUnit={initialUnit}
+              refusedToken={refusedToken}
+            />
+          </ActionBox>
+        </div>
+        <div className="min-w-0 space-y-10">
+          <section aria-labelledby="rules">
+            <Label>
+              <span id="rules">Its rules</span>
+            </Label>
+            <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
+              {rules.map((r) => (
+                <li key={r.id} className="flex items-baseline justify-between gap-4 py-3.5 text-[15px] leading-[21px] text-ink">
+                  <span className="min-w-0">
+                    <Named text={r.text} people={people} />
+                  </span>
+                  <VerifyLink href={`${base}/proof#${r.id}`} className="shrink-0" />
+                </li>
+              ))}
+            </ul>
+            {all.length > rules.length && (
+              <Link href={`${base}/proof`} className="mt-3 inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
+                And {all.length - rules.length} more on Proof <ArrowRight className="size-3.5" />
+              </Link>
+            )}
+          </section>
+          <Money view={view} adaUsd={price?.adaUsd ?? null} base={base} />
+        </div>
+      </main>
+    </>
   );
 }

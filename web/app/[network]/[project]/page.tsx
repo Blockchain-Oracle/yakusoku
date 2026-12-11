@@ -10,6 +10,7 @@ import { ProjectMark } from "@/components/app/shell";
 import { ActionBox } from "@/components/yk/action";
 import { Chip, Label } from "@/components/yk/bits";
 import { SignatureDots } from "@/components/yk/decision";
+import { Named, peopleOf } from "@/components/yk/named";
 import { PromiseRow } from "@/components/yk/promise-row";
 import { balanceSeries } from "@/lib/balance";
 import { day, duration, money, moneyShort } from "@/lib/format";
@@ -62,6 +63,8 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
   // The wallet's opening deposit is all it holds until someone adds money.
   const empty = !history.some((h) => h.kind === "deposit" || h.kind === "payment") && view.balances.every((b) => b.unit === "lovelace") && ada <= 25_000_000n;
   const mine = viewer && (role === "signer" || role === "overseer") ? (await needsYou(network, viewer.keyHash)).filter((x) => x.project === project) : [];
+  const people = peopleOf(view, base);
+  const purpose = (ctx.row.setup as { purpose?: string } | null)?.purpose;
   const paidTo: Record<string, { unit: string; quantity: string }[]> = {};
   for (const h of history) for (const p of h.paid) (paidTo[p.address] ??= []).push({ unit: p.unit, quantity: p.quantity });
 
@@ -72,10 +75,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <ProjectMark name={view.name} color={view.color} size={44} />
-              <div className="min-w-0">
-                <div className="text-[19px] leading-6 tracking-[-0.02em] text-ink">{view.name}</div>
-                <div className="font-mono text-[11.5px] text-project-ink">/{view.slug}</div>
-              </div>
+              <div className="min-w-0 text-[19px] leading-6 tracking-[-0.02em] text-ink">{view.name}</div>
               <div className="flex flex-wrap gap-1.5 sm:ml-4">
                 <Chip pill>
                   {NETWORK[network].label}
@@ -88,21 +88,37 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
               </div>
             </div>
             <h1 className="t-display-md mt-8 max-w-[15em] text-balance sm:mt-12">
-              {empty ? `${view.name} has only its opening deposit.` : words.sentence}{" "}
-              <span className="text-ink-2">{empty ? "Add money, then pay the people it lists." : words.consequence}</span>
+              {empty ? `${view.name} has only its opening deposit.` : <Named text={words.sentence} people={people} />}{" "}
+              <span className="text-ink-2">{empty ? "Add money, then pay the people it lists." : <Named text={words.consequence} people={people} />}</span>
             </h1>
-            {(ctx.row.setup as { purpose?: string } | null)?.purpose && (
-              <p className="mt-5 max-w-[36em] text-[15px] leading-[22px] text-ink-2">{(ctx.row.setup as { purpose: string }).purpose}</p>
-            )}
           </div>
           <div className="lg:self-end">
             <ActionBox>
-              {role === "signer" || role === "overseer" ? (
-                <NeedsYouBox base={base} network={network} role={role} needs={mine} empty={empty} name={view.name} />
-              ) : empty ? (
-                <DepositBox network={network} slug={project} name={view.name} units={units} adaUsd={adaUsd} />
+              {empty ? (
+                <>
+                  <DepositBox
+                    network={network}
+                    slug={project}
+                    name={view.name}
+                    units={units}
+                    adaUsd={adaUsd}
+                    kicker="Step 1 of 2 · Add money"
+                    lead={`It holds only its ${moneyShort("lovelace", ada).text} opening deposit. Waiting for the first deposit.`}
+                  />
+                  {role === "signer" && (
+                    <p className="mt-5 border-t border-hairline pt-4 text-[13px] leading-[19px] text-ink-2">
+                      Step 2:{" "}
+                      <Link href={`${base}/pay?new=1`} className="text-blue hover:underline">
+                        draft its first payment
+                      </Link>{" "}
+                      once money is in.
+                    </p>
+                  )}
+                </>
+              ) : role === "signer" || role === "overseer" ? (
+                <NeedsYouBox base={base} network={network} role={role} needs={mine} />
               ) : (
-                <CheckBox name={view.name} payees={view.payees} paidTo={paidTo} />
+                <CheckBox name={view.name} payees={view.payees} paidTo={paidTo} depositHref={`${base}/deposit`} />
               )}
             </ActionBox>
           </div>
@@ -115,21 +131,32 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
         </aside>
 
         <div className="min-w-0 space-y-14">
+          {purpose && <p className="max-w-[36em] text-[15px] leading-[22px] text-ink-2">{purpose}</p>}
           <section aria-labelledby="promises">
             <div className="mb-3 flex items-end justify-between gap-4">
               <div>
                 <Label>Promises</Label>
                 <h2 id="promises" className="t-headline mt-2">
-                  {rules.length} promises. <span className="text-ink-2">{refusals.length ? `All held; ${refusals.length} ${refusals.length === 1 ? "attempt" : "attempts"} refused.` : "All kept."}</span>
+                  {rules.length} promises.{" "}
+                  <span className="whitespace-nowrap text-ink-2">
+                    {refusals.length ? `All held; ${refusals.length} ${refusals.length === 1 ? "attempt" : "attempts"} refused.` : "All kept."}
+                  </span>
                 </h2>
               </div>
               <Link href={`${base}/proof`} className="mb-1 flex shrink-0 items-center gap-1 text-[13.5px] text-blue hover:underline">
-                All proof <ArrowRight className="size-3.5" />
+                {rules.length > 4 ? `All ${rules.length} on Proof` : "All proof"} <ArrowRight className="size-3.5" />
               </Link>
             </div>
             <div className="divide-y divide-hairline rounded-lg bg-raised px-5 sm:px-6">
               {rules.slice(0, 4).map((r) => (
-                <PromiseRow key={r.id} text={r.text} now={r.now} slots={slotsFor(r.kind, opened, history, refusals)} verifyHref={`${base}/proof#${r.id}`} compact />
+                <PromiseRow
+                  key={r.id}
+                  text={<Named text={r.text} people={people} />}
+                  now={r.now}
+                  slots={slotsFor(r.kind, opened, history, refusals)}
+                  verifyHref={`${base}/proof#${r.id}`}
+                  compact
+                />
               ))}
             </div>
           </section>
@@ -159,15 +186,11 @@ function NeedsYouBox({
   network,
   role,
   needs,
-  empty,
-  name,
 }: {
   base: string;
   network: Network;
   role: "signer" | "overseer";
   needs: Awaited<ReturnType<typeof needsYou>>;
-  empty: boolean;
-  name: string;
 }) {
   return (
     <>
@@ -199,7 +222,7 @@ function NeedsYouBox({
       ))}
       {!needs.length && (
         <p className="mt-3 text-[14px] leading-5 text-ink-2">
-          {empty ? `${name} holds only its opening deposit. Add money first, then draft its first payment.` : "No payment is waiting for your signature."}
+          No payment is waiting for your signature.
         </p>
       )}
       <div className="mt-5 flex gap-2 border-t border-hairline pt-4">
