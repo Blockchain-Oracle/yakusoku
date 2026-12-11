@@ -33,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="relative min-h-full">
         <Backdrop />
-        <div className="relative z-[1] flex min-h-full flex-col">{children}</div>
+        <div className="relative z-[1] flex min-h-dvh flex-col">{children}</div>
       </body>
     </html>
   );
