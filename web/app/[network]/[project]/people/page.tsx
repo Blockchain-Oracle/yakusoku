@@ -35,7 +35,7 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
 
   // A row's end (joined, invite, paid): beside the name on wide screens; under 400 px on its own
   // line under the address, so the short address is never cut a second time.
-  const end = "shrink-0 text-right text-[13px] max-[399px]:basis-full max-[399px]:pl-[34px] max-[399px]:text-left";
+  const end = "shrink-0 text-right text-[13px] max-[399px]:basis-full max-[399px]:pl-[42px] max-[399px]:text-left";
   const inviteOf = (k: string) => {
     const inv = invites.find((i) => i.keyHash === k && !i.acceptedAt);
     return inv ? { id: inv.id, email: inv.email, sentAt: inv.sentAt?.getTime() ?? null } : null;
@@ -166,7 +166,10 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
           <aside className="order-first lg:order-none lg:sticky lg:top-[128px] lg:self-start">
             <ActionBox>
               <Label>{notJoined.length === 1 ? `${notJoined[0]!.label} hasn't joined yet` : `${notJoined.length} haven't joined yet`}</Label>
-              <p className="mt-2 text-[13.5px] leading-5 text-ink-2">Each joins by opening their invite link and connecting the wallet the account names.</p>
+              <p className="mt-2 text-[13.5px] leading-5 text-ink-2">
+                {notJoined.length === 1 ? `${notJoined[0]!.label} joins by opening the invite link` : "Each joins by opening their invite link"} and connecting the wallet {view.name}{" "}
+                names.
+              </p>
               <ul className="mt-2 divide-y divide-hairline">
                 {notJoined.map((m) => (
                   <JoinNudge key={m.key} network={network} person={{ key: m.key, label: m.label, address: m.address }} invite={inviteOf(m.key)} />

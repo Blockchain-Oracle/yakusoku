@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { draftPaymentAction, sendPaymentAction, signPaymentAction } from "@/lib/actions";
 import { decodeAddress } from "@/lib/address";
-import { duration, listWords, moment, money } from "@/lib/format";
+import { duration, listWords, moment, money, shortHash } from "@/lib/format";
 import { condition } from "@/lib/graph/conditions";
 import { explorerTx, type Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
@@ -53,7 +53,7 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
     if (!w.connected) return w.openConnect("Connect the wallet you signed in with. It signs this payment.");
     setBusy(true);
     try {
-      const witnesses = await w.signTx(p.tx, `Payment ${p.number} · ${what} · fee ${fee}`);
+      const witnesses = await w.signTx(p.tx, `Payment ${p.number} · ${what} · fee ${fee}`);
       const r = await signPaymentAction(network, p.id, witnesses);
       if (!r.ok) setProblem({ title: "Your signature wasn't added", message: r.error });
       router.refresh();
@@ -108,31 +108,77 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
     </Link>
   );
 
+  // Every state keeps the box's head: what it pays, then where the signatures stand.
+  const headParts = (
+    <>
+      <div>
+        <div className="t-amount text-[20px] leading-7 text-ink">{what}</div>
+        <div className="t-amount mt-0.5 text-[12.5px] text-ink-3">
+          fee {fee} ·{"\u00a0"}from {view.name}
+        </div>
+      </div>
+      <SignatureDots
+        have={p.signed.length}
+        need={p.signers.length}
+        of={p.signers.length}
+        words
+        names={p.signers.map((k) => ({ short: nameOf(k), signed: p.signed.includes(k), you: k === you, seed: member(k)?.address ?? k }))}
+      />
+    </>
+  );
+  const head = <div className="space-y-3 border-b border-hairline pb-4">{headParts}</div>;
+  const summary = (
+    <div className="space-y-3 border-b border-hairline pb-4">
+      {headParts}
+      <p suppressHydrationWarning className="text-[12.5px] leading-[18px] text-ink-2">
+        {left > 0 ? `Sign by ${moment(p.validUntil)} · ${duration(left)} left` : `The signing window closed ${duration(-left)} ago. Nothing was sent.`}
+      </p>
+    </div>
+  );
+
   /* ---- what has happened ---------------------------------------------------------------------- */
 
   if (p.state === "confirmed") {
     const at = p.confirmedAt ? Date.parse(p.confirmedAt) : null;
     return (
-      <State tone="kept" title={<span suppressHydrationWarning>{at ? `Paid ${duration(Date.now() - at)} ago (${moment(at)}).` : "Paid."}</span>}>
-        {tx && (
-          <a href={tx} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
-            View the transaction <ExternalLink className="size-3" />
-          </a>
-        )}
-      </State>
+      <div className="space-y-4">
+        {head}
+        <State
+          tone="kept"
+          title={
+            <span suppressHydrationWarning>
+              {at ? (
+                <>
+                  Paid {duration(Date.now() - at)} ago <span className="whitespace-nowrap">({moment(at)}).</span>
+                </>
+              ) : (
+                "Paid."
+              )}
+            </span>
+          }
+        >
+          {tx && (
+            <a href={tx} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
+              View the transaction <ExternalLink className="size-3" />
+            </a>
+          )}
+        </State>
+        {openPay}
+      </div>
     );
   }
   if (p.state === "sending")
     return (
-      <>
+      <div className="space-y-4">
+        {head}
         <State tone="waiting" title="Sent. Waiting for the network…">
           <span className="block">It lands with the next block or two; this page updates when it does.</span>
-          <CopyText text={p.txHash} label={`tx ${p.txHash.slice(0, 10)}…${p.txHash.slice(-6)}`} className="mt-2 font-mono text-[12px] text-ink-2" />
+          <CopyText text={p.txHash} label={`tx ${shortHash(p.txHash)}`} className="mt-2 font-mono text-[12px] text-ink-2" />
         </State>
         <PinnedAction until="lg">
           <BarText tone="waiting" top="Sent" sub="Waiting for the network…" />
         </PinnedAction>
-      </>
+      </div>
     );
   if (p.state === "ready")
     return (
@@ -168,13 +214,14 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
           "Another transaction spent what this one spends first. Nothing was sent."
         )
       ) : (
-        "The network refused it. Nothing was sent."
+        OUTCOME.failed
       );
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
+        {head}
         <State tone={p.state === "failed" ? "refused" : "ink"} title={title}>
           {p.state === "failed" && p.error ? <span className="block">{p.error}</span> : null}
-          {isSigner ? "Build it again with the same payees, amounts and reason; everyone signs again." : "A signer can build it again with the same payees and amounts."}
+          {isSigner ? OUTCOME.rebuildSigner : OUTCOME.rebuildOther}
         </State>
         {isSigner && (
           <Btn full busy={busy} onClick={rebuild}>
@@ -199,27 +246,6 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
   if (p.state === "refused") return <State tone="refused" title="Refused before anyone signed." />;
 
   /* ---- collecting ----------------------------------------------------------------------------- */
-
-  const summary = (
-    <div className="space-y-3 border-b border-hairline pb-4">
-      <div>
-        <div className="t-amount text-[20px] leading-7 text-ink">{what}</div>
-        <div className="t-amount mt-0.5 text-[12.5px] text-ink-3">
-          fee {fee} · from {view.name}
-        </div>
-      </div>
-      <SignatureDots
-        have={p.signed.length}
-        need={p.signers.length}
-        of={p.signers.length}
-        words
-        names={p.signers.map((k) => ({ short: nameOf(k), signed: p.signed.includes(k), you: k === you, seed: member(k)?.address ?? k }))}
-      />
-      <p suppressHydrationWarning className="text-[12.5px] leading-[18px] text-ink-2">
-        {left > 0 ? `Sign by ${moment(p.validUntil)} · ${duration(left)} left` : `The signing window closed ${duration(-left)} ago. Nothing was sent.`}
-      </p>
-    </div>
-  );
 
   if (signed)
     return (
@@ -280,7 +306,7 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
           tone={problem ? (problem.tone ?? "refused") : undefined}
         />
         <Btn busy={busy} disabled={wrongWallet} onClick={sign}>
-          {busy ? "Confirm in wallet" : !w.connected ? "Connect" : "Sign"}
+          {signLabel}
         </Btn>
       </PinnedAction>
     </div>
@@ -321,7 +347,14 @@ function ShareLink({ path, label }: { path: string; label: string }) {
   );
 }
 
-function State({ tone, title, children }: { tone: "kept" | "waiting" | "refused" | "ink"; title: React.ReactNode; children?: React.ReactNode }) {
+/** The words for what happened to a payment that didn't go: the panel and the /dev gallery both use them. */
+export const OUTCOME = {
+  failed: "The network refused it. Nothing was sent.",
+  rebuildSigner: "Build it again with the same payees, amounts and reason; everyone signs again.",
+  rebuildOther: "A signer can build it again with the same payees and amounts.",
+};
+
+export function State({ tone, title, children }: { tone: "kept" | "waiting" | "refused" | "ink"; title: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="rounded-[14px] bg-sunken p-4">
       <div

@@ -11,6 +11,7 @@ import { BalanceChart } from "@/components/app/account/balance-chart";
 import { TestFunds } from "@/components/app/test-funds";
 import { Banner, ProjectMark } from "@/components/app/shell";
 import { ActionBox } from "@/components/yk/action";
+import { OUTCOME, State as OutcomeState } from "@/components/app/pay/sign-panel";
 import { Address, Amount, Chip, Glyph, Identicon, Numerals, Tick } from "@/components/yk/bits";
 import { DecisionRow, Phases, SignatureDots } from "@/components/yk/decision";
 import { DotField, DotMeter } from "@/components/yk/dots";
@@ -302,6 +303,21 @@ export default function Gallery() {
             <Btn>New payment</Btn>
             <Btn variant="quiet">Add money</Btn>
           </div>
+        </ActionBox>
+      </Section>
+
+      {/* A test chain never refuses a well-built payment, so this one is shown here, in the panel's own words. */}
+      <Section title="A payment the network refused (signing page)">
+        <ActionBox className="max-w-[420px] space-y-4">
+          <div className="space-y-3 border-b border-hairline pb-4">
+            <div className="t-amount text-[20px] leading-7 text-ink">₳ 25 to Abena</div>
+            <SignatureDots have={2} need={2} of={2} words names={[{ short: "Kofi", signed: true }, { short: "Ama", signed: true, you: true }]} />
+          </div>
+          <OutcomeState tone="refused" title={OUTCOME.failed}>
+            <span className="block">The node gave its reason here, word for word.</span>
+            {OUTCOME.rebuildSigner}
+          </OutcomeState>
+          <Btn full>Build it again</Btn>
         </ActionBox>
       </Section>
 

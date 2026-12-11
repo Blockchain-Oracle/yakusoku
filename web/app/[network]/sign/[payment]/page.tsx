@@ -54,7 +54,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       {!onAccount && p.state === "confirmed" ? (
         <div className="mt-6 max-w-[560px]">
           <h1 className="t-display-sm text-balance">{view.name} paid this.</h1>
-          <p className="mt-2 text-[15px] leading-[22px] text-ink-2">The chain checked it against every rule on the account&apos;s Proof page.</p>
+          <p className="mt-2 text-pretty text-[15px] leading-[22px] text-ink-2">The chain checked it against every rule on the account&apos;s Proof page.</p>
           <div className="mt-8">
             <Receipt p={p} view={view} network={network} />
           </div>
@@ -63,7 +63,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
           <div>
             <h1 className="t-display-sm text-balance">A payment from {view.name}.</h1>
-            <p className="mt-2 text-[15px] leading-[22px] text-ink-2">
+            <p className="mt-2 text-pretty text-[15px] leading-[22px] text-ink-2">
               {p.signed.length} of {p.signers.length} signed. Signers connect to read it back.
             </p>
           </div>
@@ -75,7 +75,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
               ) : (
                 <SignInButton />
               )}
-              <p className="text-[12px] leading-[17px] text-ink-3">Who it pays and how much stay with its signers until it is sent.</p>
+              <p className="text-pretty text-[12px] leading-[17px] text-ink-3">Who it pays and how much stay with its signers until it is sent.</p>
             </div>
           </ActionBox>
         </div>
@@ -87,19 +87,19 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
               <div className="rounded-[22px] bg-raised px-4 pb-6 pt-7 sm:px-7">
                 <Receipt p={p} view={view} network={network} />
               </div>
-              <details className="group rounded-[22px] bg-raised p-5 sm:p-7">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[14px] text-ink">
+              <details className="group/signed rounded-[22px] bg-raised p-2 min-[400px]:p-5 sm:p-7">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 text-[14px] text-ink min-[400px]:p-0">
                   What was signed
-                  <ChevronDown className="size-4 text-ink-3 transition-transform group-open:rotate-180" />
+                  <ChevronDown className="size-4 text-ink-3 transition-transform group-open/signed:rotate-180" />
                 </summary>
-                <div className="mt-5">
-                  <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} />
+                <div className="mt-2 min-[400px]:mt-5">
+                  <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} peopleHref={`/${network}/${row.project}/people`} />
                 </div>
               </details>
             </div>
           ) : (
             <div className="min-w-0 rounded-[22px] bg-raised p-2 min-[400px]:p-5 sm:p-7">
-              <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} />
+              <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} peopleHref={`/${network}/${row.project}/people`} />
             </div>
           )}
           <div className="lg:sticky lg:top-[88px] lg:self-start">

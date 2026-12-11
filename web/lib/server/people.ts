@@ -4,7 +4,7 @@
 
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull } from "drizzle-orm";
 import { getDb } from "../db";
 import { invites, profiles } from "../db/schema";
 import type { Network } from "../networks";
@@ -70,6 +70,17 @@ export async function getInvite(network: Network, id: string): Promise<InviteRow
   const { db } = await getDb();
   const [i] = await db.select().from(invites).where(and(eq(invites.id, id), eq(invites.network, network)));
   return i ?? null;
+}
+
+/** Whether a dead invite's person has a newer invite still open: its link was replaced, the invite stands. */
+export async function wasReplaced(i: InviteRow): Promise<boolean> {
+  const { db } = await getDb();
+  const newer = await db
+    .select({ id: invites.id })
+    .from(invites)
+    .where(and(eq(invites.network, i.network), eq(invites.project, i.project), eq(invites.keyHash, i.keyHash), gt(invites.createdAt, i.createdAt), isNull(invites.cancelledAt)))
+    .limit(1);
+  return newer.length > 0;
 }
 
 export async function acceptInvite(network: Network, id: string, keyHash: string): Promise<InviteRow> {

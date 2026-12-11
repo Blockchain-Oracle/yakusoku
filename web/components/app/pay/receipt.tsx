@@ -2,6 +2,7 @@ import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { shortAddress } from "@/lib/address";
 import { listWords, money, moment } from "@/lib/format";
+import { CopyText } from "../copy-text";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
 import type { AccountView } from "@/lib/server/accounts";
@@ -42,7 +43,7 @@ export function Receipt({ p, view, network }: { p: PaymentView; view: AccountVie
         {p.payouts.map((x) => (
           <div key={`${x.address}-${x.unit}`}>
             <Row l={x.label} r={money(x.unit, x.amount).text} />
-            <div className="-mt-0.5 text-[10.5px] text-ink-2">{shortAddress(x.address)}</div>
+            <CopyText text={x.address} label={shortAddress(x.address)} className="-mt-0.5 text-[10.5px] text-ink-3" />
           </div>
         ))}
         <Row l="Network fee" r={money("lovelace", p.fee).text} />

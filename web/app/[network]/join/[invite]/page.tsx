@@ -7,7 +7,7 @@ import { Label, Tick } from "@/components/yk/bits";
 import { day } from "@/lib/format";
 import type { Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
-import { getInvite } from "@/lib/server/people";
+import { getInvite, wasReplaced } from "@/lib/server/people";
 import { projectContext } from "@/lib/server/project";
 
 export const metadata = { title: "You're invited", robots: { index: false } };
@@ -29,29 +29,39 @@ export default async function JoinPage({ params }: PageProps<"/[network]/join/[i
   const invited = person(i.keyHash);
   const r = i.role === "signer" ? "signer" : "overseer";
   const onAccount = role === "signer" || role === "overseer";
+  // A dead link: replaced by a newer one (the invite stands), or the invite itself was cancelled.
+  const replaced = !!i.cancelledAt && (await wasReplaced(i));
 
   return (
     <ProjectColour color={view.color}>
       <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pb-28 pt-10 sm:px-8 md:pt-14 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-14">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-ink-2">
-            <Link href={base} className="inline-flex items-center gap-2.5 text-ink underline-offset-[3px] hover:underline">
-              <ProjectMark name={view.name} color={view.color} size={18} /> {view.name}
+            <Link href={base} className="group inline-flex items-center gap-2.5 text-ink">
+              <ProjectMark name={view.name} color={view.color} size={18} />
+              <span className="underline decoration-ink-3/50 underline-offset-[3px] group-hover:decoration-ink">{view.name}</span>
             </Link>
             <span className="text-ink-3" suppressHydrationWarning>
               · {sender} invited you · {day(i.createdAt.getTime())}
             </span>
           </div>
           <h1 className="t-display-sm mt-4 max-w-[18em] text-balance">
-            {i.cancelledAt ? "This invite was cancelled." : `${i.label}, you're ${r === "signer" ? "a signer" : "an overseer"} on ${view.name}.`}
+            {replaced ? "This link was replaced by a newer one." : i.cancelledAt ? "This invite was cancelled." : `${i.label}, you're ${r === "signer" ? "a signer" : "an overseer"} on ${view.name}.`}
           </h1>
           <p className="mt-2 max-w-[36em] text-[15px] leading-[22px] text-ink-2">
-            {i.cancelledAt
+            {replaced
+              ? `Your invite still stands: ask ${sender} for the latest link. This one no longer opens anything.`
+              : i.cancelledAt
               ? `Ask ${sender} for a new one. Its link no longer opens anything.`
               : r === "signer"
                 ? "You draft and sign its payments, under the rules below."
                 : "You can pause it, approve its changes, and sign large payments."}
           </p>
+          {i.cancelledAt && (
+            <Link href={base} className="mt-5 inline-flex h-10 items-center rounded-[10px] border border-hairline bg-raised px-3.5 text-[14px] text-ink hover:bg-sheet">
+              See {view.name}
+            </Link>
+          )}
           <Label className="mt-10 block">What it promises</Label>
           <ul className="mt-3 max-w-[36em] space-y-2.5">
             {rules.map((x) => (

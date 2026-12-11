@@ -8,7 +8,7 @@
 import { Check, Copy, Link2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { acceptInviteAction, cancelInviteAction, createInviteAction } from "@/lib/actions";
 import { decodeAddress, shortAddress } from "@/lib/address";
 import { relative } from "@/lib/format";
@@ -16,11 +16,30 @@ import type { Network } from "@/lib/networks";
 import { useOrigin } from "@/lib/use-origin";
 import { cn } from "@/lib/utils";
 import { Identicon } from "@/components/yk/bits";
+import { CopyText } from "../copy-text";
 import { PinnedAction } from "@/components/yk/pinned-action";
 import { Btn, Problem, TextField } from "../form";
 import { useWallet } from "../wallet";
 
 type Invite = { id: string; email: string | null; sentAt: number | null };
+
+// Which person's invite panel is open, so the page's action box can say so instead of offering
+// the same button again.
+let openKey: string | null = null;
+const openListeners = new Set<() => void>();
+const setOpenKey = (k: string | null) => {
+  openKey = k;
+  openListeners.forEach((f) => f());
+};
+const useOpenKey = () =>
+  useSyncExternalStore(
+    (f) => {
+      openListeners.add(f);
+      return () => openListeners.delete(f);
+    },
+    () => openKey,
+    () => null,
+  );
 
 export function InviteControl({
   network,
@@ -42,13 +61,19 @@ export function InviteControl({
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState(invite?.email ?? "");
   const [busy, setBusy] = useState<null | "make" | "new" | "cancel">(null);
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  // Cancelling and making a new link both kill the link already sent: each asks first.
+  const [confirm, setConfirm] = useState<null | "cancel" | "new">(null);
+  const [made, setMade] = useState<null | "made" | "new" | "cancelled">(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const origin = useOrigin();
   const link = invite && origin ? `${origin}/${network}/join/${invite.id}` : "";
   const anchor = `invite-${person.key}`;
   const role = person.role === "signer" ? "a signer" : "an overseer";
+  useEffect(() => {
+    if (open) setOpenKey(person.key);
+    else if (openKey === person.key) setOpenKey(null);
+  }, [open, person.key]);
 
   // The page's action box links here (#invite-{key}): open the panel and bring it into view.
   useEffect(() => {
@@ -75,7 +100,9 @@ export function InviteControl({
     }
     const r = await createInviteAction(network, slug, person.key, email);
     setBusy(null);
+    setConfirm(null);
     if (!r.ok) return setError(r.error);
+    setMade(why === "new" ? "new" : "made");
     router.refresh();
   };
   const cancel = async () => {
@@ -83,9 +110,10 @@ export function InviteControl({
     setBusy("cancel");
     const r = await cancelInviteAction(network, invite.id);
     setBusy(null);
-    setConfirmCancel(false);
+    setConfirm(null);
     if (!r.ok) return setError(r.error);
-    setOpen(false);
+    // The panel stays open to say so, with the form to invite again under it.
+    setMade("cancelled");
     router.refresh();
   };
   const copy = async () => {
@@ -95,7 +123,7 @@ export function InviteControl({
   };
   const close = () => {
     setOpen(false);
-    setConfirmCancel(false);
+    setConfirm(null);
     if (window.location.hash === `#${anchor}`) history.replaceState(null, "", window.location.pathname);
   };
 
@@ -107,7 +135,7 @@ export function InviteControl({
           onClick={() => (open ? close() : setOpen(true))}
           aria-expanded={open}
           aria-controls={anchor}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-raised px-2.5 text-[12.5px] text-ink hover:bg-sheet"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-raised px-2.5 text-[12.5px] text-ink hover:bg-sheet aria-expanded:border-ink-3/50 aria-expanded:bg-sunken"
         >
           {invite ? (
             <span suppressHydrationWarning>
@@ -123,8 +151,13 @@ export function InviteControl({
           <div className="rounded-[14px] bg-sunken p-4 text-left">
             {!invite ? (
               <div className="space-y-3">
-                <p className="text-[14px] leading-5 text-ink">Invite {person.label} to join as {role}.</p>
-                <p className="text-[13px] leading-[19px] text-ink-2">They open a link and connect the wallet {name} already names. No money moves.</p>
+                {made === "cancelled" && (
+                  <p className="flex items-start gap-2 border-b border-hairline pb-3 text-[14px] leading-5 text-kept-text">
+                    <Check className="mt-0.5 size-4 shrink-0" /> Invite cancelled. Its link no longer opens anything.
+                  </p>
+                )}
+                <p className="text-[14px] leading-5 text-ink">{made === "cancelled" ? `Invite ${person.label} again` : `Invite ${person.label}`} to join as {role}.</p>
+                <p className="text-[13px] leading-[19px] text-ink-2">They open a link and connect the wallet {name} names. No money moves.</p>
                 <TextField label="Their email (optional)" value={email} onChange={setEmail} placeholder="name@example.com" type="email" />
                 <div className="flex flex-wrap gap-2">
                   <Btn busy={busy === "make"} onClick={() => make("make")}>
@@ -137,16 +170,19 @@ export function InviteControl({
               </div>
             ) : (
               <div className="space-y-3">
-                <p className="flex items-center gap-2 text-[14px] leading-5 text-kept-text">
-                  <Check className="size-4 shrink-0" /> Invite made for {person.label}. Send them this link.
+                <p className="flex items-start gap-2 text-[14px] leading-5 text-kept-text">
+                  <Check className="mt-0.5 size-4 shrink-0" />
+                  {made === "new" ? `New link made for ${person.label}. The old one no longer opens anything.` : `Invite made for ${person.label}. Send them this link.`}
                 </p>
                 <p className="break-all rounded-[10px] border border-hairline bg-paper px-3 py-2 font-mono text-[12px] leading-[18px] text-ink">{link.replace(/^https?:\/\//, "")}</p>
-                <p className="text-[12.5px] leading-[18px] text-ink-2">It works until {person.label} joins or the invite is cancelled.</p>
+                <p className="text-[12.5px] leading-[18px] text-ink-2">It works until {person.label} joins, the invite is cancelled or a new link is made.</p>
                 {invite.email ? (
                   <div className="rounded-[10px] border border-dashed border-hairline bg-paper p-3 text-[12.5px] leading-[18px]">
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3">
                       <span className="min-w-0 break-all">To {invite.email}</span>
-                      <span className="rounded-[3px] border border-ink-3/60 px-1.5 py-px text-ink-2">Not sent: email isn&apos;t switched on</span>
+                      <span className="whitespace-nowrap rounded-[3px] border border-ink-3/60 px-1.5 py-px text-ink-2" title="Email sending isn't switched on yet">
+                        Not sent · email off
+                      </span>
                     </div>
                     <p className="mt-2 text-ink">You&apos;re {role} on {name}</p>
                     <p className="mt-1 text-ink-2">
@@ -157,33 +193,38 @@ export function InviteControl({
                 ) : (
                   <p className="text-[12.5px] leading-[18px] text-ink-2">Email isn&apos;t switched on yet: send the link yourself, however you talk.</p>
                 )}
-                {confirmCancel ? (
+                {confirm ? (
                   <div className="rounded-[10px] bg-raised p-3">
-                    <p className="text-[13.5px] leading-5 text-ink">Cancel {person.label}&apos;s invite? The link stops working.</p>
+                    <p className="text-[13.5px] leading-5 text-ink">
+                      {confirm === "cancel" ? `Cancel ${person.label}'s invite? The link stops working.` : `Make a new link for ${person.label}? The one you sent stops working.`}
+                    </p>
                     <div className="mt-2.5 flex flex-wrap gap-2">
-                      <Btn busy={busy === "cancel"} onClick={cancel}>
-                        Cancel the invite
+                      <Btn busy={busy !== null} onClick={confirm === "cancel" ? cancel : () => make("new")}>
+                        {confirm === "cancel" ? "Cancel the invite" : "Make a new link"}
                       </Btn>
-                      <Btn variant="ghost" onClick={() => setConfirmCancel(false)}>
-                        Keep it
+                      <Btn variant="ghost" onClick={() => setConfirm(null)}>
+                        {confirm === "cancel" ? "Keep it" : "Keep this one"}
                       </Btn>
                     </div>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
+                  // Phones: the two buttons full width, then the two quiet ones side by side.
+                  <div className="grid gap-2 min-[400px]:flex min-[400px]:flex-wrap">
                     <Btn onClick={copy}>
                       {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
                       {copied ? "Copied" : "Copy link"}
                     </Btn>
-                    <Btn variant="quiet" busy={busy === "new"} onClick={() => make("new")}>
+                    <Btn variant="quiet" onClick={() => setConfirm("new")}>
                       Make a new link
                     </Btn>
-                    <Btn variant="ghost" onClick={() => setConfirmCancel(true)}>
-                      Cancel the invite
-                    </Btn>
-                    <Btn variant="ghost" onClick={close}>
-                      Close
-                    </Btn>
+                    <div className="flex gap-2 max-[399px]:*:flex-1">
+                      <Btn variant="ghost" onClick={() => setConfirm("cancel")}>
+                        Cancel the invite
+                      </Btn>
+                      <Btn variant="ghost" onClick={close}>
+                        Close
+                      </Btn>
+                    </div>
                   </div>
                 )}
               </div>
@@ -200,19 +241,30 @@ export function InviteControl({
   );
 }
 
-/** The People page's action box line for someone who hasn't joined: copy their link, or invite them. */
+/**
+ * The People page's action box line for someone who hasn't joined: copy their link, or invite
+ * them. The box's one button stays primary; while that person's invite panel is open below, it
+ * points there instead of offering the same thing twice.
+ */
 export function JoinNudge({ network, person, invite }: { network: Network; person: { key: string; label: string; address: string | null }; invite: Invite | null }) {
   const [done, setDone] = useState(false);
+  const open = useOpenKey() === person.key;
+  const primary = "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-ink px-3 text-[12.5px] text-on-primary hover:opacity-85";
   return (
-    <li className="flex items-center gap-2.5 py-2.5">
+    // Below 360 px the button takes a line of its own, so the status is never cut.
+    <li className="flex flex-wrap items-center gap-x-2.5 gap-y-2 py-2.5">
       <Identicon seed={person.address ?? person.key} size={18} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-[140px]">
         <div className="truncate text-[14px] text-ink">{person.label}</div>
-        <div suppressHydrationWarning className="truncate text-[12px] text-ink-3">
+        <div suppressHydrationWarning className="text-[12px] leading-4 text-ink-3">
           {invite ? `Invited ${relative(invite.sentAt ?? Date.now()).replace(/ \(.*\)$/, "")}` : "Not invited yet"}
         </div>
       </div>
-      {invite ? (
+      {open ? (
+        <a href={`#invite-${person.key}`} className="inline-flex h-8 shrink-0 items-center rounded-md border border-hairline bg-sunken px-2.5 text-[12.5px] text-ink-2 max-[359px]:ml-7">
+          Open below ↓
+        </a>
+      ) : invite ? (
         <button
           type="button"
           onClick={async () => {
@@ -220,13 +272,13 @@ export function JoinNudge({ network, person, invite }: { network: Network; perso
             setDone(true);
             setTimeout(() => setDone(false), 1400);
           }}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-hairline bg-raised px-2.5 text-[12.5px] text-ink hover:bg-sheet"
+          className={cn(primary, "max-[359px]:ml-7")}
         >
-          {done ? <Check className="size-3.5 text-kept-text" /> : <Link2 className="size-3.5 text-ink-3" />}
+          {done ? <Check className="size-3.5" /> : <Link2 className="size-3.5" />}
           {done ? "Copied" : "Copy link"}
         </button>
       ) : (
-        <a href={`#invite-${person.key}`} className="inline-flex h-8 shrink-0 items-center rounded-md bg-ink px-3 text-[12.5px] text-on-primary hover:opacity-85">
+        <a href={`#invite-${person.key}`} className={cn(primary, "max-[359px]:ml-7")}>
           Invite
         </a>
       )}
@@ -277,13 +329,13 @@ export function JoinPanel({
     if (!r.ok) return setError(r.error);
     router.push(accountHref);
   };
-  const connect = () => w.openConnect(`Connect ${label}'s wallet: the one the invite names.`);
+  const connect = () => w.openConnect(`Connect ${label}'s wallet: the one ${name} names.`);
 
   const wallet = (who: string, a: string | null, tone?: "you") => (
     <div className="flex min-w-0 items-center gap-2">
       <Identicon seed={a ?? who} size={16} you={tone === "you"} />
       <span className="shrink-0 text-[13px] text-ink">{who}</span>
-      {a && <span className="min-w-0 truncate font-mono text-[11.5px] text-ink-3">{shortAddress(a)}</span>}
+      {a && <CopyText text={a} label={shortAddress(a)} className="min-w-0 font-mono text-[11.5px] text-ink-3" />}
     </div>
   );
 
@@ -320,7 +372,7 @@ export function JoinPanel({
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
-        <div className="t-label">The wallet the invite names</div>
+        <div className="t-label">The wallet {name} names</div>
         {wallet(label, address)}
       </div>
       {other && viewer && (
@@ -328,7 +380,7 @@ export function JoinPanel({
           <p className="text-[13.5px] leading-5 text-ink">You&apos;re signed in with another wallet:</p>
           {wallet(viewer.label ?? "This wallet", viewer.address, "you")}
           <p className="text-[12.5px] leading-[18px] text-ink-2">
-            {walletKey && walletKey !== w.session?.keyHash ? "Your wallet has switched since you signed in. " : ""}Switch to the wallet the invite names, then sign in again.
+            {walletKey && walletKey !== w.session?.keyHash ? "Your wallet has switched since you signed in. " : ""}Switch to the wallet {name} names, then sign in again.
           </p>
         </div>
       )}
@@ -346,10 +398,10 @@ export function JoinPanel({
           <div className={cn("truncate text-[12px] leading-4", other ? "text-ink-2" : "text-ink-3")}>{other ? "Signed in with another wallet" : `${label}'s wallet`}</div>
         </div>
         {!w.signedIn ? (
-          <Btn onClick={connect}>Connect</Btn>
+          <Btn onClick={connect}>Connect and sign in</Btn>
         ) : mine ? (
           <Btn busy={busy} onClick={join}>
-            Join
+            Join as {label}
           </Btn>
         ) : (
           <Btn onClick={connect}>Switch wallet</Btn>

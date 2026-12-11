@@ -7,6 +7,7 @@
 // says so and nobody should sign.
 
 import { Check, ChevronDown } from "lucide-react";
+import Link from "next/link";
 import { useMemo } from "react";
 import { Identicon } from "@/components/yk/bits";
 import { shortAddress } from "@/lib/address";
@@ -55,13 +56,24 @@ export function ReadBack({
   adaUsd,
   you,
   className,
+  peopleHref,
 }: {
   p: Pick<PaymentView, "tx" | "txHash" | "payouts" | "reason" | "link" | "signers" | "signed" | "validUntil" | "fee"> & { state?: string; number?: number };
   view: AccountView;
   adaUsd: number | null;
   you?: string | null;
   className?: string;
+  /** Where names link: the account's People page. Left out inside the Pay sheet, where a link would leave the draft. */
+  peopleHref?: string;
 }) {
+  const nameLink = (label: React.ReactNode, hash: "payees" | "signers" | "overseers", cls?: string) =>
+    peopleHref ? (
+      <Link href={`${peopleHref}#${hash}`} className={cn("underline-offset-[3px] hover:underline", cls)}>
+        {label}
+      </Link>
+    ) : (
+      <span className={cls}>{label}</span>
+    );
   const d = useDecoded(p, view);
   const rules = rulesOf(view);
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? `${k.slice(0, 8)}…`;
@@ -112,7 +124,7 @@ export function ReadBack({
           {p.payouts.map((x, i) => (
             <li key={i} className="flex min-w-0 items-center gap-2 text-[12.5px] text-ink-2">
               <Identicon seed={x.address} size={16} />
-              <span className="shrink-0 text-ink">{x.label}</span>
+              {nameLink(x.label, "payees", "shrink-0 text-blue")}
               <CopyText text={x.address} label={shortAddress(x.address)} className="min-w-0 font-mono text-[11.5px]" />
             </li>
           ))}
@@ -165,7 +177,7 @@ export function ReadBack({
           <Row label="Network fee" after={money("lovelace", fee).text} note={`paid by ${view.name} · at most ${money("lovelace", view.maxFee).text}`} />
         </Section>
 
-        <Section title={dead ? `It passed all ${rules.length} rules when it was built` : `All ${rules.length} rules pass`} tone={dead ? undefined : "kept"}>
+        <Section title={dead ? `Passed all ${rules.length} rules when built` : `All ${rules.length} rules pass`} tone={dead ? undefined : "kept"}>
           <ul className="space-y-1.5">
             {rules.map((r) => (
               <li key={r.id} className="flex items-start gap-2 text-[13px] leading-[18px] text-ink-2">
@@ -186,10 +198,14 @@ export function ReadBack({
               return (
                 <li key={k} className="flex items-center gap-2.5 text-[13.5px]">
                   <Identicon seed={member?.address ?? k} size={16} you={k === you} />
-                  <span className={cn("text-ink", k === you && "text-blue")}>
-                    {nameOf(k)}
-                    {k === you && " (you)"}
-                  </span>
+                  {nameLink(
+                    <>
+                      {nameOf(k)}
+                      {k === you && " (you)"}
+                    </>,
+                    view.overseers.some((o) => o.key === k) ? "overseers" : "signers",
+                    peopleHref ? "text-blue" : cn("text-ink", k === you && "text-blue"),
+                  )}
                   {view.overseers.some((o) => o.key === k) && <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3">overseer</span>}
                   {/* A dead payment's signatures count for nothing: no colours, and nobody is waited on. */}
                   <span className={cn("ml-auto flex items-center gap-1 font-mono text-[11.5px]", dead ? "text-ink-3" : done ? "text-kept-text" : "text-waiting-text")}>
@@ -205,15 +221,15 @@ export function ReadBack({
           </p>}
         </Section>
 
-        <details className="group border border-hairline">
+        <details className="group/bytes border border-hairline">
           <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[13px] text-ink-2 hover:text-ink">
             What the wallet signs
-            <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+            <ChevronDown className="size-4 transition-transform group-open/bytes:rotate-180" />
           </summary>
           <div className="space-y-4 border-t border-hairline px-4 py-3.5 text-[12.5px]">
             {d?.tx && (
               <div>
-                <div className="t-label mb-1.5">Outputs, decoded from the bytes</div>
+                <div className="t-label mb-1.5">Outputs, from the bytes</div>
                 <ul className="space-y-1.5">
                   {d.tx.outputs.map((o) => {
                     const payee = view.payees.find((x) => x.address === o.address);
@@ -222,7 +238,7 @@ export function ReadBack({
                       <li key={o.index} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
                         <span className="min-w-0">
                           <span className="block text-ink">{payee ? payee.label : own === "wallet" ? `Back to ${view.name}` : own ? `${view.name} · ${own}` : "Change"}</span>
-                          <span className="block break-all font-mono text-[11px] text-ink-3">{o.address}</span>
+                          <CopyText text={o.address} label={o.address} className="block whitespace-normal break-all text-left font-mono text-[11px] text-ink-3 [&>span]:whitespace-normal" />
                         </span>
                         <span className="t-amount text-right text-ink">
                           {money("lovelace", o.value.lovelace).text}
@@ -240,9 +256,35 @@ export function ReadBack({
                 </ul>
               </div>
             )}
-            <KV k="Transaction" v={p.txHash} />
-            {d?.tx && <KV k="Required signers (from the bytes)" v={d.tx.requiredSigners.map(nameOf).join(", ") || "none"} plain />}
-            <KV k="Scripts it runs" v={view.scripts.map((s) => `${s.name} ${s.hash.slice(0, 10)}…`).join(" · ")} />
+            {d?.tx && (
+              <>
+                <KV k="Fee" v={money("lovelace", d.tx.fee).text} plain />
+                {d.tx.validUntil !== null && (
+                  <div>
+                    <div className="t-label mb-1">Valid until</div>
+                    <div suppressHydrationWarning className="text-ink">
+                      slot {d.tx.validUntil.toLocaleString("en-US")} <span className="text-ink-3">· {moment(p.validUntil)}</span>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+            <div>
+              <div className="t-label mb-1">Transaction</div>
+              <CopyText text={p.txHash} label={p.txHash} className="block whitespace-normal break-all text-left font-mono text-[11.5px] text-ink [&>span]:whitespace-normal" />
+            </div>
+            {d?.tx && <KV k="Required signers" v={d.tx.requiredSigners.map(nameOf).join(", ") || "none"} plain />}
+            <div>
+              <div className="t-label mb-1">Scripts it runs</div>
+              <ul className="divide-y divide-hairline">
+                {view.scripts.map((s) => (
+                  <li key={s.name} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1">
+                    <span className="text-ink">{s.name}</span>
+                    <CopyText text={s.hash} label={shortHash(s.hash)} className="font-mono text-[11px] text-ink-3" />
+                  </li>
+                ))}
+              </ul>
+            </div>
             {p.link && <KV k="Link" v={p.link} />}
           </div>
         </details>
@@ -268,22 +310,27 @@ function Row({ label, before, after, note }: { label: string; before?: string; a
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-hairline py-2 last:border-b-0">
       <span className="text-[13px] text-ink-2">{label}</span>
-      <span className="ml-auto text-right">
+      <span className="ml-auto min-w-0 text-right">
         <span className="t-amount block text-[13px] text-ink sm:inline">
           {before && (
             <>
-              <span className="whitespace-nowrap text-ink-3">{before}</span>
-              <span className="text-ink-3"> → </span>
+              <span className="whitespace-nowrap text-ink-3">{before}</span>{" "}
             </>
           )}
-          <span className="whitespace-nowrap">{after}</span>
+          <span className="whitespace-nowrap">
+            {before && <span className="text-ink-3">→ </span>}
+            {after}
+          </span>
         </span>
         {note && (
-          <span className="t-amount block text-[11.5px] text-ink-3">
+          <span className="t-amount block text-pretty text-[11.5px] text-ink-3">
             {note.split(" · ").map((seg, i) => (
               <span key={i}>
-                {i > 0 && " · "}
-                <span className="whitespace-nowrap">{seg}</span>
+                {i > 0 && " "}
+                <span className={seg.length <= 30 ? "whitespace-nowrap" : undefined}>
+                  {i > 0 && "· "}
+                  {seg}
+                </span>
               </span>
             ))}
           </span>
