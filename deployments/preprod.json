@@ -1,0 +1,10 @@
+{
+  "$schema": "./deployment.schema.json",
+  "network": "preprod",
+  "networkMagic": 1,
+  "updatedAt": null,
+  "commit": null,
+  "referenceScriptAddress": null,
+  "scripts": {},
+  "external": {}
+}

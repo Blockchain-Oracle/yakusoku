@@ -1,0 +1,10 @@
+{
+  "$schema": "./deployment.schema.json",
+  "network": "mainnet",
+  "networkMagic": 764824073,
+  "updatedAt": null,
+  "commit": null,
+  "referenceScriptAddress": null,
+  "scripts": {},
+  "external": {}
+}
