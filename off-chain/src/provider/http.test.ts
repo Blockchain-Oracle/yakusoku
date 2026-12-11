@@ -80,7 +80,7 @@ describe("ChainHttp", () => {
       sleep: c.sleep,
       fetchImpl: async () => respond(400, `bad request for ${KEY}`),
     });
-    const err = await http.get("/blocks/nope").catch((e) => e);
+    const err = (await http.get("/blocks/nope").catch((e: unknown) => e)) as ChainError;
     expect(err).toBeInstanceOf(ChainError);
     expect(err.status).toBe(400);
     expect(err.message).not.toContain(KEY);
@@ -98,7 +98,7 @@ describe("ChainHttp", () => {
         throw new Error(`getaddrinfo ENOTFOUND ${KEY}.cardano-preprod.blockfrost-m1.demeter.run`);
       },
     });
-    const err = await http.get("/blocks/latest").catch((e) => e);
+    const err = (await http.get("/blocks/latest").catch((e: unknown) => e)) as Error;
     expect(err.message).not.toContain(KEY);
     expect(err.message).toContain("•••");
   });

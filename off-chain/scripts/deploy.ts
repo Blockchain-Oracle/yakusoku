@@ -15,6 +15,7 @@ import { join } from "node:path";
 
 import { deserializeAddress, TxBuilder, TxPlanError, TxBuildError } from "@meshsdk/core";
 
+import { officialCoreScripts, OFFICIAL_CORES } from "../src/account/core.js";
 import { type AccountRef, type AccountSetup, planAccount, STORED } from "../src/account/create.js";
 import { ADA } from "../src/account/data.js";
 import { sendInOrder } from "../src/account/send.js";
@@ -79,6 +80,7 @@ async function main() {
         payees: [],
         scheduleTo: [],
         revenue: null,
+        points: null,
       },
     };
     const held = (await wallet.getUtxos()).reduce((s, u) => s + BigInt(u.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? 0), 0n);
@@ -88,7 +90,7 @@ async function main() {
     } catch (e) {
       if ((e instanceof TxBuildError || e instanceof TxPlanError) && /insufficient|not enough|INSUFFICIENT/i.test(`${e.code} ${e.message}`)) {
         throw new Error(
-          `The deploy wallet holds ${ada(held)}, not enough to open the account (about ₳120: reference scripts, records, stake deposits and fees). Fund ${address} and run again.`,
+          `The deploy wallet holds ${ada(held)}, not enough to open the account: about ₳151 (₳114 of reference scripts, ₳8 of rule deposits and the ₳5 opening come back after a close; ₳14 of authoriser deposits, the records' ₳6 and ₳3.6 of fees stay). Fund ${address} and run again.`,
         );
       }
       throw e;
@@ -117,6 +119,7 @@ async function main() {
   const minting = new Set(["account", "signers", "terms", "wallet", "claims"]);
   const scripts: Record<string, ScriptDeployment> = {};
   for (const [name, script] of Object.entries(s.scripts)) {
+    if (!script) continue; // a Community account has no payee list
     const stored = (STORED as readonly string[]).includes(name) ? loaded.stored[name as (typeof STORED)[number]] : undefined;
     scripts[name] = {
       hash: script.hash,
@@ -140,6 +143,7 @@ async function main() {
     scripts,
     accounts: { ...deployment.accounts, [ACCOUNT]: recorded! },
     measurements,
+    external: { ...deployment.external, ...cip113(network) },
   };
   writeFileSync(file, JSON.stringify(parseDeployment(next, file), null, 2) + "\n");
   console.log(`Wrote ${file}`);
@@ -177,3 +181,22 @@ main().catch((e: unknown) => {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);
 });
+
+/** The foundation's CIP-113 core a bond registers in, as core.ts applies and checks it. */
+function cip113(network: string): Deployment["external"] {
+  if (!OFFICIAL_CORES[network as "preprod" | "mainnet"]) return {};
+  const { official, core } = officialCoreScripts(network);
+  return {
+    cip113: {
+      what: "The Cardano Foundation's CIP-113 programmable-token core, where a bond's policy registers. Not deployed by Yakusoku: applied and checked in off-chain/src/account/core.ts.",
+      version: "0.0.1",
+      commit: "6b75ba3286b4692ca23059ff51285db357fb09c6",
+      source: "https://github.com/cardano-foundation/cip113-programmable-tokens",
+      bootstrapTx: official.bootstrapTx,
+      registry: core.registryNodeCs,
+      programmableLogicBase: core.programmableLogicBaseCred.hash,
+      programmableLogicGlobal: core.programmableLogicGlobalHash,
+      protocolParams: core.paramsPolicy,
+    },
+  };
+}

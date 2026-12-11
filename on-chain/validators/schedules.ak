@@ -19,14 +19,15 @@ use cardano/certificate.{Certificate}
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Spend, Transaction,
 }
-use yakusoku/records.{Control} as control_records
-use contracts_library/vesting/types.{Cancel, VestingDatum, VestingRedeemer} as vesting_types
+use contracts_library/smart_wallet/types.{WalletConfig} as wallet_types
+use contracts_library/vesting/types.{Cancel,
+  VestingDatum, VestingRedeemer} as vesting_types
 use contracts_library/withdraw_zero.{accept_registration}
 use yakusoku/auth.{team_approves}
 use yakusoku/fixtures.{alice, bob, carol, mallory, now} as fx
 use yakusoku/read.{must}
+use yakusoku/records.{Control} as control_records
 use yakusoku/records.{RulesState, StreamAsset, StreamDatum}
-use contracts_library/smart_wallet/types.{WalletConfig} as wallet_types
 use yakusoku/schedule.{earned}
 
 // ------------------------------------------------------ return_to_account
@@ -43,47 +44,47 @@ pub fn leaving_vestings(
   vesting: ByteArray,
   home: Credential,
 ) -> Assets {
-  let counted =
-    list.filter(
-      self.inputs,
-      fn(input) {
-        if input.output.address.payment_credential == Script(vesting) {
-          expect InlineDatum(raw) = input.output.datum
-          expect datum: VestingDatum = raw
-          let recovered =
-            when redeemer_of(self, input) is {
-              Some(r) -> {
-                expect action: VestingRedeemer = r
-                action == Cancel
-              }
-              None -> False
-            }
-          datum.beneficiary == home || datum.locker == home && recovered
-        } else {
-          False
+  let counted = list.filter(
+    self.inputs,
+    fn(input) {
+      if input.output.address.payment_credential == Script(vesting) {
+        expect InlineDatum(raw) = input.output.datum
+        expect datum: VestingDatum = raw
+        let recovered = when redeemer_of(self, input) is {
+          Some(r) -> {
+            expect action: VestingRedeemer = r
+            action == Cancel
+          }
+          None -> False
         }
-      },
-    )
-  let taken =
-    list.foldl(counted, assets.zero, fn(i, acc) { assets.merge(acc, i.output.value) })
+        datum.beneficiary == home || datum.locker == home && recovered
+      } else {
+        False
+      }
+    },
+  )
+  let taken = list.foldl(
+    counted,
+    assets.zero,
+    fn(i, acc) { assets.merge(acc, i.output.value) },
+  )
   // Continuations of the counted vestings stay where they are.
-  let kept =
-    list.foldl(
-      self.outputs,
-      assets.zero,
-      fn(output, acc) {
-        if list.any(
-          counted,
-          fn(i) {
-            i.output.address == output.address && i.output.datum == output.datum
-          },
-        ) {
-          assets.merge(acc, output.value)
-        } else {
-          acc
-        }
-      },
-    )
+  let kept = list.foldl(
+    self.outputs,
+    assets.zero,
+    fn(output, acc) {
+      if list.any(
+        counted,
+        fn(i) {
+          i.output.address == output.address && i.output.datum == output.datum
+        },
+      ) {
+        assets.merge(acc, output.value)
+      } else {
+        acc
+      }
+    },
+  )
   assets.merge(taken, assets.negate(kept))
 }
 
@@ -92,7 +93,12 @@ validator return_to_account(a: PolicyId) {
     let control = read.control(self, a)
     let leaving = leaving_vestings(self, control.parts.vesting, account)
     must(
-      read.home_receives(self, control, leaving),
+      read.home_receives(
+        self,
+        control,
+        leaving,
+        [Script(control.parts.vesting)],
+      ),
       @"what leaves a vesting must come home",
     )
   }
@@ -134,7 +140,15 @@ validator homebound(a: PolicyId) {
     let control = read.control(self, a)
     // All of this address's inputs together, so two can't share one deposit.
     let total = spent_at(self, own.output.address.payment_credential)
-    must(read.home_receives(self, control, total), @"it can only go home")
+    must(
+      read.home_receives(
+        self,
+        control,
+        total,
+        [own.output.address.payment_credential],
+      ),
+      @"it can only go home",
+    )
   }
 
   else(_) {
@@ -160,15 +174,13 @@ fn due_at(datum: StreamDatum, value: Assets, time: Int) -> Assets {
     assets.zero,
     fn(item, acc) {
       let held = read.amount(value, item.asset)
-      let remaining =
-        if item.asset.policy == "" {
-          held - datum.reserve
-        } else {
-          held
-        }
+      let remaining = if item.asset.policy == "" {
+        held - datum.reserve
+      } else {
+        held
+      }
       let paid = item.total - remaining
-      let due =
-        earned(item.total, datum.start, datum.end, datum.cliff, time) - paid
+      let due = earned(item.total, datum.start, datum.end, datum.cliff, time) - paid
       if due > 0 {
         assets.add(acc, item.asset.policy, item.asset.name, due)
       } else {
@@ -204,6 +216,21 @@ fn authorized(credential: Credential, self: Transaction) -> Bool {
   }
 }
 
+/// The first input at this stream address. In a stop of several streams it
+/// alone checks the team's approval and that everything the stops don't pay
+/// goes home, once for the whole batch. That is sound because a claim and a
+/// move must each be the only stream in their transaction, so every stream in
+/// a batch, the leader included, is stopping.
+fn leader(self: Transaction, address: Address) -> OutputReference {
+  expect Some(first) = list.find(
+    self.inputs,
+    fn(input) {
+      input.output.address.payment_credential == address.payment_credential
+    },
+  )
+  first.output_reference
+}
+
 /// Inputs at this stream address in the transaction.
 fn stream_inputs(self: Transaction, address: Address) -> List<Input> {
   list.filter(
@@ -227,19 +254,24 @@ validator stream(a: PolicyId) {
     when redeemer is {
       Claim -> {
         let now = read.lower(self)
-        let due = due_at(d, own.output.value, now)
         let finished = now >= d.end
-        let continues =
-          finished || list.any(
-            self.outputs,
-            fn(output) {
-              output.address == address && output.datum == own.output.datum && read.covers(
-                output.value,
-                assets.merge(own.output.value, assets.negate(due)),
-                0,
-              )
-            },
-          )
+        // The last claim pays out everything the stream still holds (its
+        // reserve and anything sent to it), so nothing is left unguarded.
+        let due = if finished {
+          own.output.value
+        } else {
+          due_at(d, own.output.value, now)
+        }
+        let continues = finished || list.any(
+          self.outputs,
+          fn(output) {
+            output.address == address && output.datum == own.output.datum && read.covers(
+              output.value,
+              assets.merge(own.output.value, assets.negate(due)),
+              0,
+            )
+          },
+        )
         and {
           // One stream per claim keeps continuations unshared.
           must(
@@ -252,14 +284,20 @@ validator stream(a: PolicyId) {
         }
       }
       Stop -> {
-        let control = read.control(self, a)
         // Earned pay is judged at the upper bound: the recipient is paid at
         // least up to the moment the stop can land.
         let now = read.upper(self)
         let due = due_at(d, own.output.value, now)
-        // Everything the stops in this transaction don't pay goes home.
-        let home =
-          list.foldl(
+        let pays = must(
+          assets.is_zero(due) || paid_out(self, d, own_ref, due),
+          @"earned pay must reach the recipient",
+        )
+        if leader(self, address) != own_ref {
+          pays
+        } else {
+          let control = read.control(self, a)
+          // Everything the stops in this transaction don't pay goes home.
+          let home = list.foldl(
             stream_inputs(self, address),
             assets.zero,
             fn(input, acc) {
@@ -274,30 +312,39 @@ validator stream(a: PolicyId) {
               )
             },
           )
-        and {
-          must(team_approves(self, a), @"only the team stops a stream"),
-          must(
-            assets.is_zero(due) || paid_out(self, d, own_ref, due),
-            @"earned pay must reach the recipient",
-          ),
-          must(read.home_receives(self, control, home), @"the rest must go home"),
+          and {
+            must(team_approves(self, a), @"only the team stops a stream"),
+            pays,
+            must(
+              read.home_receives(
+                self,
+                control,
+                home,
+                [address.payment_credential],
+              ),
+              @"the rest must go home",
+            ),
+          }
         }
       }
       Move { recipient, recipient_address } -> {
         let moved: Data = StreamDatum { ..d, recipient, recipient_address }
-        let continues =
-          list.any(
-            self.outputs,
-            fn(output) {
-              output.address == address && output.datum == InlineDatum(moved) && assets.match(
-                own.output.value,
-                output.value,
-                <=,
-              )
-            },
-          )
+        let continues = list.any(
+          self.outputs,
+          fn(output) {
+            output.address == address && output.datum == InlineDatum(moved) && assets.match(
+              own.output.value,
+              output.value,
+              <=,
+            )
+          },
+        )
         and {
           must(authorized(d.recipient, self), @"only the recipient moves it"),
+          must(
+            recipient_address.payment_credential == recipient,
+            @"payouts go to the recipient's own address",
+          ),
           must(
             list.length(stream_inputs(self, address)) == 1,
             @"one stream per move",
@@ -366,13 +413,8 @@ fn continuation(lovelace: Int) -> Output {
 
 /// Half way through: ₳600 earned, ₳100 already claimed, ₳500 due.
 fn claim_at_half(outputs: List<Output>, inputs: List<Input>) -> Bool {
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: inputs,
-      outputs: outputs,
-    }
-      |> fx.valid(now + length / 2, now + length / 2 + 1_000)
+  let tx = Transaction { ..transaction.placeholder, inputs, outputs }
+    |> fx.valid(now + length / 2, now + length / 2 + 1_000)
   stream.spend(fx.a, Some(a_stream()), Claim, fx.oref(3), tx)
 }
 
@@ -419,29 +461,62 @@ test two_streams_cannot_share_one_payout() fail {
 
 /// A stop at the half-way mark: ₳500 due to Bob, the rest (₳602) home.
 fn stop(signers: List<ByteArray>, to_bob: Int, home: Int) -> Bool {
+  stop_tx(
+    signers,
+    [stream_input(3, 100 * ada)],
+    [tagged(fx.person(bob), to_bob, 3)],
+    home,
+  )
+    |> stream.spend(fx.a, Some(a_stream()), Stop, fx.oref(3), _)
+}
+
+fn stop_tx(
+  signers: List<ByteArray>,
+  streams: List<Input>,
+  payouts: List<Output>,
+  home: Int,
+) -> Transaction {
   let held = fx.wallet_value(1_000 * ada, 0)
   let state = RulesState { periods: [], paid: [] }
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [stream_input(3, 100 * ada), fx.wallet_input(held, state)],
-      reference_inputs: [
-        fx.control_input(fx.control()),
-        fx.settings_input(
-          91,
-          fx.parts().signers,
-          WalletConfig { members: [alice, bob, carol], threshold: 2 },
-        ),
-        fx.terms_input(fx.terms()),
-      ],
-      outputs: [
-        tagged(fx.person(bob), to_bob, 3),
-        fx.wallet_output(fx.wallet_value(1_000 * ada + home, 0), state),
-      ],
-      extra_signatories: signers,
-    }
-      |> fx.valid(now + length / 2 - 1_000, now + length / 2)
-  stream.spend(fx.a, Some(a_stream()), Stop, fx.oref(3), tx)
+  Transaction {
+    ..transaction.placeholder,
+    inputs: list.concat(streams, [fx.wallet_input(held, state)]),
+    reference_inputs: [
+      fx.control_input(fx.control()),
+      fx.settings_input(
+        91,
+        fx.parts().signers,
+        WalletConfig { members: [alice, bob, carol], threshold: 2 },
+      ),
+      fx.terms_input(fx.terms()),
+    ],
+    outputs: list.concat(
+      payouts,
+      [fx.wallet_output(fx.wallet_value(1_000 * ada + home, 0), state)],
+    ),
+    extra_signatories: signers,
+  }
+    |> fx.valid(now + length / 2 - 1_000, now + length / 2)
+}
+
+/// Two streams stopped together: each pays Bob ₳500, ₳1,204 goes home.
+fn stop_two(home: Int, which: Int) -> Bool {
+  stop_tx(
+    [alice, carol],
+    [stream_input(3, 100 * ada), stream_input(4, 100 * ada)],
+    [tagged(fx.person(bob), 500 * ada, 3), tagged(fx.person(bob), 500 * ada, 4)],
+    home,
+  )
+    |> stream.spend(fx.a, Some(a_stream()), Stop, fx.oref(which), _)
+}
+
+test the_team_stops_two_streams_in_one_transaction() {
+  stop_two(1_204 * ada, 3) && stop_two(1_204 * ada, 4)
+}
+
+test the_first_stream_sends_the_whole_batch_home() fail {
+  // The second stream's rest kept back: the leader refuses the batch.
+  stop_two(602 * ada, 3)
 }
 
 test the_team_stops_a_stream_paying_what_was_earned() {
@@ -461,29 +536,78 @@ test a_stop_cannot_keep_the_rest_from_home() fail {
 }
 
 fn move_tx(signers: List<ByteArray>) -> Bool {
-  let moved: Data =
-    StreamDatum {
-      ..a_stream(),
-      recipient: fx.credential(carol),
-      recipient_address: fx.person(carol),
-    }
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [stream_input(3, 0)],
-      outputs: [
-        Output { ..continuation(1_202 * ada), datum: InlineDatum(moved) },
-      ],
-      extra_signatories: signers,
-    }
-      |> fx.valid(now, now + 1_000)
+  let moved: Data = StreamDatum {
+    ..a_stream(),
+    recipient: fx.credential(carol),
+    recipient_address: fx.person(carol),
+  }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [stream_input(3, 0)],
+    outputs: [Output { ..continuation(1_202 * ada), datum: InlineDatum(moved) }],
+    extra_signatories: signers,
+  }
+    |> fx.valid(now, now + 1_000)
   stream.spend(
     fx.a,
     Some(a_stream()),
-    Move { recipient: fx.credential(carol), recipient_address: fx.person(carol) },
+    Move {
+      recipient: fx.credential(carol),
+      recipient_address: fx.person(carol),
+    },
     fx.oref(3),
     tx,
   )
+}
+
+test a_move_pays_only_the_recipients_own_address() fail {
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [stream_input(3, 0)],
+    outputs: [
+      Output {
+        ..continuation(1_202 * ada),
+        datum: InlineDatum(
+          StreamDatum {
+            ..a_stream(),
+            recipient: fx.credential(carol),
+            recipient_address: fx.person(mallory),
+          },
+        ),
+      },
+    ],
+    extra_signatories: [bob],
+  }
+    |> fx.valid(now, now + 1_000)
+  stream.spend(
+    fx.a,
+    Some(a_stream()),
+    Move {
+      recipient: fx.credential(carol),
+      recipient_address: fx.person(mallory),
+    },
+    fx.oref(3),
+    tx,
+  )
+}
+
+/// After the end: ₳1,200 earned, ₳100 claimed, ₳1,102 held with the reserve.
+fn last_claim(to_bob: Int) -> Bool {
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [stream_input(3, 100 * ada)],
+    outputs: [tagged(fx.person(bob), to_bob, 3)],
+  }
+    |> fx.valid(now + length, now + length + 1_000)
+  stream.spend(fx.a, Some(a_stream()), Claim, fx.oref(3), tx)
+}
+
+test the_last_claim_pays_out_the_reserve_too() {
+  last_claim(1_102 * ada)
+}
+
+test the_last_claim_cannot_leave_the_reserve_to_the_submitter() fail {
+  last_claim(1_100 * ada)
 }
 
 test the_recipient_moves_their_stream() {
@@ -517,17 +641,16 @@ fn own_lock(beneficiary: Credential) -> Input {
 fn unlock(lock: Input, home_gets: Int) -> Bool {
   let held = fx.wallet_value(1_000 * ada, 0)
   let state = RulesState { periods: [], paid: [] }
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [lock, fx.wallet_input(held, state)],
-      reference_inputs: fx.references(fx.control(), fx.terms()),
-      outputs: [
-        fx.wallet_output(fx.wallet_value(1_000 * ada + home_gets, 0), state),
-      ],
-      fee: 300_000,
-    }
-      |> fx.valid(now, now + 1_000)
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [lock, fx.wallet_input(held, state)],
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: [
+      fx.wallet_output(fx.wallet_value(1_000 * ada + home_gets, 0), state),
+    ],
+    fee: 300_000,
+  }
+    |> fx.valid(now, now + 1_000)
   return_to_account.withdraw(fx.a, Void, Script(home), tx)
 }
 
@@ -542,34 +665,49 @@ test an_unlocked_lock_cannot_go_elsewhere() fail {
 test home_goes_to_the_return_address_once_closed() {
   let lock = own_lock(Script(home))
   let closed = Control { ..fx.control(), closed: True }
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [lock],
-      reference_inputs: fx.references(closed, fx.terms()),
-      outputs: [fx.pay(fx.person(alice), assets.from_lovelace(300 * ada - 300_000))],
-      fee: 300_000,
-    }
-      |> fx.valid(now, now + 1_000)
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [lock],
+    reference_inputs: fx.references(closed, fx.terms()),
+    outputs: [
+      fx.pay(fx.person(alice), assets.from_lovelace(300 * ada - 300_000)),
+    ],
+    fee: 300_000,
+  }
+    |> fx.valid(now, now + 1_000)
   return_to_account.withdraw(fx.a, Void, Script(home), tx)
 }
 
 fn redeem_escrow(deposit: Int, fee: Int) -> Bool {
+  redeem_escrow_with(deposit, fee, [], [])
+}
+
+/// The escrow's two outputs going home, with `beside` spent too and
+/// `rewards` withdrawn from the account's stake credential.
+fn redeem_escrow_with(
+  deposit: Int,
+  fee: Int,
+  beside: List<Input>,
+  rewards: Pairs<Credential, Int>,
+) -> Bool {
   let escrow = #"4b000000000000000000000000000000000000000000000000000001"
   let state = RulesState { periods: [], paid: [] }
   let held = fx.wallet_value(1_000 * ada, 0)
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [
-        fx.record(8, fx.at_script(escrow), assets.from_lovelace(40 * ada), Void),
-        fx.record(9, fx.at_script(escrow), assets.from_lovelace(60 * ada), Void),
-        fx.wallet_input(held, state),
-      ],
-      reference_inputs: fx.references(fx.control(), fx.terms()),
-      outputs: [fx.wallet_output(fx.wallet_value(1_000 * ada + deposit, 0), state)],
-      fee,
-    }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      fx.record(8, fx.at_script(escrow), assets.from_lovelace(40 * ada), Void),
+      fx.record(9, fx.at_script(escrow), assets.from_lovelace(60 * ada), Void),
+      fx.wallet_input(held, state),
+      ..beside
+    ],
+    withdrawals: rewards,
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: [
+      fx.wallet_output(fx.wallet_value(1_000 * ada + deposit, 0), state),
+    ],
+    fee,
+  }
   homebound.spend(fx.a, None, Void, fx.oref(8), tx)
 }
 
@@ -580,6 +718,20 @@ test the_escrow_empties_into_the_wallet() {
 test two_escrow_outputs_cannot_share_one_deposit() fail {
   // Only the first output's ₳40 arrives; the second's ₳60 would leak.
   redeem_escrow(40 * ada, 200_000)
+}
+
+test a_return_home_spends_no_other_scripts_input() fail {
+  // A stream spent beside the escrow could count the same deposit twice.
+  redeem_escrow_with(100 * ada - 200_000, 200_000, [stream_input(3, 0)], [])
+}
+
+test rewards_withdrawn_beside_a_return_come_home_too() fail {
+  redeem_escrow_with(
+    100 * ada - 200_000,
+    200_000,
+    [],
+    [Pair(Script(fx.parts().stake), 5 * ada)],
+  )
 }
 
 test a_submitter_cannot_eat_what_goes_home_in_fees() fail {

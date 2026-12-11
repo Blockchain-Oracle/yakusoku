@@ -1,16 +1,22 @@
-// Opening an account: five transactions built as one Mesh plan, so every fee
+// Opening an account: six transactions (seven for a treasury-funded one)
+// built as one Mesh plan, so every fee
 // is known before anyone signs and a crash halfway resumes from the record.
 //
 //   seeds    four small outputs to the payer; each later step spends one, and
 //            the account's scripts are fixed by them
+//   refs     puts the account and wallet scripts in reference outputs (no
+//            script runs): the control step mints by reference, and later
+//            control changes stay small
 //   control  mints the control NFT with its record and registers the stake
-//            credentials of the account's authorisers (no script runs)
+//            credentials of the account's authorisers
 //   records  launches the signers and terms records together, authorised by
 //            apply_no_close, which reads the control record
-//   store    puts the wallet and account_rules scripts in reference outputs:
-//            together they are too big to ride inline in a payment
+//   store    puts the account_rules and deposit-list scripts in reference
+//            outputs: a payment or deposit runs them by reference
 //   wallet   mints the wallet NFT into the account's address (stake part
 //            included) and publishes every rule the terms name
+//   abstain  a treasury-funded account only: its vote follows Abstain from the
+//            start, with no signatures (`stake_guard` allows nothing else)
 
 import {
   certificate,
@@ -44,9 +50,11 @@ import {
   rulesStateToData,
   SETTINGS_TOKEN,
   type Terms,
+  termsProblem,
   termsToData,
   WALLET_TOKEN,
 } from "./data.js";
+import { Refused } from "./pay.js";
 import {
   type AccountScripts,
   type AccountSeeds,
@@ -78,14 +86,17 @@ export type AccountSetup = {
 export type AccountRef = { seeds: AccountSeeds; settings: ScriptSettings };
 
 /** The account's scripts that sit in reference outputs at its store. */
-export const STORED: readonly (keyof AccountScripts["scripts"])[] = ["wallet", "accountRules", "account", "depositList"];
+export const STORED = ["wallet", "accountRules", "account", "depositList"] as const;
 
 /**
- * The step whose transaction puts each stored script on chain: the store, or
- * the control step, which has room (the account script runs there anyway; the
- * deposit rule runs in every deposit, stop, recovery and card top-up or revoke).
+ * The step whose transaction puts each stored script on chain, two steps of
+ * about 13 KB each. The account script goes first: it carries every refusal's
+ * label, and running it inline beside its own reference output would not fit
+ * one transaction. The deposit rule runs in every deposit, stop, recovery and
+ * card top-up or revoke; the rules in every payment.
  */
-const STORED_IN: Record<string, string> = { wallet: "store", accountRules: "store", account: "control", depositList: "control" };
+const STORED_IN: Record<(typeof STORED)[number], "refs" | "store"> = { account: "refs", wallet: "refs", accountRules: "store", depositList: "store" };
+const storedIn = (step: "refs" | "store") => STORED.filter((name) => STORED_IN[name] === step);
 
 const UNIT: Data = mConStr0([]);
 const SEED_LOVELACE = 2_000_000n;
@@ -124,6 +135,9 @@ export function initialControl(s: AccountScripts, setup: AccountSetup): Control 
 }
 
 export function initialTerms(s: AccountScripts, setup: AccountSetup): Terms {
+  // The wallet's creation refuses terms the account can't keep.
+  const problem = termsProblem(setup.terms);
+  if (problem) throw new Refused("terms the account can keep", problem);
   return {
     ...setup.terms,
     rules: s.spenders.map((x) => x.hash),
@@ -149,12 +163,15 @@ const settingsRecord = (current: Data) =>
  * The steps after `seeds`, given the seed outputs: control, records, store.
  * Labels name the outputs later steps and the wallet step look for.
  */
-function recordSteps(s: AccountScripts, seeds: Record<(typeof SEEDS)[number], Utxo>, setup: AccountSetup) {
+const storeOutputs = (s: AccountScripts, step: "refs" | "store") =>
+  storedIn(step).map((name) => output({ label: `store:${name}`, address: s.addresses.store, value: {}, scriptRef: plutus(s.scripts[name]) }));
+
+function recordSteps(s: AccountScripts, seeds: Record<(typeof SEEDS)[number], Utxo>, setup: AccountSetup, accountRef: OutRef) {
   const { account, applyNoClose, signers, terms } = s.scripts;
   return {
     control: [
       spend.pubKey({ utxo: seeds.control }),
-      mint.plutus({ script: plutus(account), redeemer: { data: UNIT }, assets: { [CONTROL_TOKEN]: 1n } }),
+      mint.plutus({ script: fromStore(account, accountRef), redeemer: { data: UNIT }, assets: { [CONTROL_TOKEN]: 1n } }),
       output({
         label: "control",
         address: s.addresses.control,
@@ -162,10 +179,6 @@ function recordSteps(s: AccountScripts, seeds: Record<(typeof SEEDS)[number], Ut
         datum: { type: "inline", data: controlToData(initialControl(s, setup)) },
       }),
       authoriserHashes(s).map(registerQuietly),
-      // The account script runs here inline anyway; its reference output rides
-      // along, so later control changes (pause above all) stay small.
-      output({ label: "store:account", address: s.addresses.store, value: {}, scriptRef: plutus(account) }),
-      output({ label: "store:depositList", address: s.addresses.store, value: {}, scriptRef: plutus(s.scripts.depositList) }),
     ],
     records: [
       referenceInput({ utxo: { step: "control", output: "control" } }),
@@ -198,9 +211,7 @@ function recordSteps(s: AccountScripts, seeds: Record<(typeof SEEDS)[number], Ut
         datum: { type: "inline", data: settingsRecord(termsToData(initialTerms(s, setup))) },
       }),
     ],
-    store: STORED.filter((name) => STORED_IN[name] === "store").map((name) =>
-      output({ label: `store:${name}`, address: s.addresses.store, value: {}, scriptRef: plutus(s.scripts[name]) }),
-    ),
+    store: storeOutputs(s, "store"),
   };
 }
 
@@ -308,14 +319,14 @@ export async function planAccount(
     (typeof SEEDS)[number],
     Utxo
   >;
-  await plan.add(recordSteps(account, seedUtxos, setup));
-
   const at = (step: string, label: string): OutRef => {
     const out = plan.step(step).outputs.find((o) => o.label === label);
     if (!out) throw new Error(`The ${step} step has no ${label} output`);
     return { txHash: out.txHash, outputIndex: out.outputIndex };
   };
-  const stored: Stored = Object.fromEntries(STORED.map((name) => [name, at(STORED_IN[name]!, `store:${name}`)]));
+  await plan.add({ refs: storeOutputs(account, "refs") });
+  await plan.add(recordSteps(account, seedUtxos, setup, at("refs", "store:account")));
+  const stored: Stored = Object.fromEntries(STORED.map((name) => [name, at(STORED_IN[name], `store:${name}`)]));
   await plan.add({
     wallet: walletStep(account, seedUtxos.wallet, setup, {
       control: at("control", "control"),
@@ -324,6 +335,23 @@ export async function planAccount(
       stored,
     }),
   });
+  // A treasury-funded account's vote follows Abstain from the start (ACC-14),
+  // which `stake_guard` allows with no signatures: its own seventh step.
+  if (setup.terms.treasuryFunded) {
+    const guard = account.scripts.stakeGuard;
+    await plan.add({
+      abstain: [
+        referenceInput({ utxo: at("control", "control") }),
+        referenceInput({ utxo: at("records", "signers") }),
+        referenceInput({ utxo: at("records", "terms") }),
+        certificate.voteDelegation({
+          stake: { type: "SCRIPT", value: guard.hash },
+          drep: "alwaysAbstain",
+          witness: { plutus: plutus(guard), redeemer: { data: UNIT } },
+        }),
+      ],
+    });
+  }
 
   return { plan, account, ref: { seeds, settings: full } };
 }

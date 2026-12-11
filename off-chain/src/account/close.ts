@@ -59,14 +59,20 @@ export async function buildClose(
   const held = valueOf(loaded.wallet.utxo);
   held.delete(scripts.scripts.wallet.hash + WALLET_TOKEN);
   const tokens = Object.fromEntries([...held].filter(([unit]) => unit !== "lovelace"));
-  const lovelace = held.get("lovelace") ?? 0n;
+  // Every rule script is unregistered, and each refund of its stake deposit
+  // goes home with the rest (the validator counts each at `key_deposit`).
+  const rules = [...scripts.spenders, ...scripts.depositors];
+  const lovelace = (held.get("lovelace") ?? 0n) + KEY_DEPOSIT * BigInt(rules.length);
 
   // What goes home: everything, or (treasury-funded) the tokens with their minimum ada.
   let home: Record<string, bigint>;
   let donated = 0n;
   if (terms.treasuryFunded) {
     home = { ...tokens };
-    const min = Object.keys(tokens).length > 0 ? minCoin(output({ address: returnAddress, value: home }), params) : 0n;
+    const count = Object.keys(tokens).length;
+    const min = count > 0 ? minCoin(output({ address: returnAddress, value: home }), params) : 0n;
+    if (min > tokenReserve(count))
+      throw new Refused("close must go home", `Its ${count} tokens need ${min} lovelace to go back, more than a treasury-funded close may return; send some out first.`);
     if (min > 0n) home.lovelace = min;
     donated = lovelace - min;
   } else {
@@ -93,7 +99,7 @@ export async function buildClose(
       referenceInput({ utxo: loaded.signers.utxo }),
       referenceInput({ utxo: loaded.terms.utxo }),
       withdrawal.plutus({ script: { code: accountAdmin.code, version: accountAdmin.version }, redeemer: { data: UNIT }, amount: 0n }),
-      [...scripts.spenders, ...scripts.depositors].map(unregister),
+      rules.map(unregister),
       spend.plutus({ utxo: loaded.wallet.utxo, script: fromStore(wallet, walletRef), redeemer: { data: walletCloseRedeemer() } }),
       mint.plutus({ script: fromStore(wallet, walletRef), redeemer: { data: walletBurnRedeemer() }, assets: { [WALLET_TOKEN]: -1n } }),
       spend.plutus({
@@ -109,6 +115,12 @@ export async function buildClose(
     { payer },
   );
 }
+
+/** The stake deposit each account script registered with (`key_deposit` on chain). */
+const KEY_DEPOSIT = 2_000_000n;
+
+/** The most ada a treasury-funded close sends back beside `tokens` tokens (`token_reserve`). */
+export const tokenReserve = (tokens: number): bigint => (tokens === 0 ? 0n : 1_500_000n + 500_000n * BigInt(tokens));
 
 /**
  * After the close, the store's reference scripts go home too: every output at

@@ -35,7 +35,7 @@
     "prebuild": "npm run bundle-blueprint",
     "build": "tsc",
     "pretypecheck": "npm run bundle-blueprint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.check.json",
     "prestart": "npm run bundle-blueprint",
     "start": "tsx src/cli.ts",
     "pretest": "npm run bundle-blueprint",
@@ -46,6 +46,7 @@
     "@aiken-lang/merkle-patricia-forestry": "1.3.1",
     "@contracts-library/meshjs": "0.2.0",
     "@meshsdk/core": "2.0.1",
+    "@meshsdk/core-cst": "2.0.1",
     "dotenv": "^16.4.0",
     "zod": "4.6.7"
   },

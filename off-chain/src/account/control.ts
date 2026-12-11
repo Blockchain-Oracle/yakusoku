@@ -8,6 +8,7 @@ import {
   mConStr0,
   minCoin,
   output,
+  type PartEntry,
   type Payer,
   referenceInput,
   spend,
@@ -16,7 +17,30 @@ import {
 
 import { type Control, ControlSpend, controlToData } from "./data.js";
 import { fromStore } from "./create.js";
+import { Refused } from "./pay.js";
 import type { Loaded } from "./state.js";
+
+/** The account's three records, as reference inputs: what its scripts read. */
+export function accountReads(loaded: Loaded): PartEntry[] {
+  return [
+    referenceInput({ utxo: loaded.control.utxo }),
+    referenceInput({ utxo: loaded.signers.utxo }),
+    referenceInput({ utxo: loaded.terms.utxo }),
+  ];
+}
+
+/**
+ * What `team_approves(A)` reads: the team's signatures (at least the
+ * threshold of its members) and the account's records. `label` is the refusal
+ * the validator gives without them.
+ */
+export function teamParts(loaded: Loaded, signers: string[], label: string): PartEntry[] {
+  const { members, threshold } = loaded.signers;
+  const count = signers.filter((k) => members.includes(k)).length;
+  if (count < threshold)
+    throw new Refused(label, `This needs ${threshold} of the account's ${members.length} signers; ${count} of those named are signers.`);
+  return [signers.map((keyHash) => guard.pubKey({ keyHash })), ...accountReads(loaded)];
+}
 
 export type ControlChange =
   | { kind: "pause" }

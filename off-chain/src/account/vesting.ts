@@ -28,7 +28,7 @@ import type { Credential } from "@contracts-library/meshjs";
 
 import { pickCollateral } from "./collateral.js";
 import { fromStore, ruleScript } from "./create.js";
-import { assetOf, bytes, constr, credentialOf, decode, int, list, unitOf, type AssetClass } from "./data.js";
+import { assetOf, bytes, constr, credentialOf, decode, decodeEach, int, list, unitOf, type AssetClass } from "./data.js";
 import { sameDatum } from "./deposit.js";
 import { type Payout, Refused } from "./pay.js";
 import { type Loaded, utxosAt, valueOf } from "./state.js";
@@ -86,10 +86,9 @@ export function vestingPayout(loaded: Loaded, t: VestingTerms): Payout {
 /** Every vesting the account made that still holds something. */
 export async function loadVestings(fetcher: IFetcher, loaded: Loaded): Promise<Vesting[]> {
   const home = loaded.scripts.scripts.home.hash;
-  return (await utxosAt(fetcher, loaded.scripts.addresses.vesting))
-    .filter((u) => u.output.plutusData)
-    .map((u) => ({ utxo: u, record: vestingOf(u.output.plutusData!) }))
-    .filter((v) => v.record.locker.kind === "script" && v.record.locker.hash === home);
+  return decodeEach(await utxosAt(fetcher, loaded.scripts.addresses.vesting), (u) => ({ utxo: u, record: vestingOf(u.output.plutusData!) })).filter(
+    (v) => v.record.locker.kind === "script" && v.record.locker.hash === home,
+  );
 }
 
 /** The beneficiary takes what has vested; the rest stays locked. */

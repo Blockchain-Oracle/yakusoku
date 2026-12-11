@@ -53,17 +53,20 @@ just test-off-chain
 One account holds a team's money; every payment, stream, vesting, card, season and bond leaves it under rules the chain checks (see [`spec/account.md`](spec/account.md)). It is built on IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): the library's smart wallet holds the money, two of its Settings records hold who signs and the terms, and its vesting, DAO and bond carry the rest. The library's scripts ship precompiled in `@contracts-library/meshjs`, so they are not in `blueprint/plutus.json`; ours are.
 
 ```bash
-just -f off-chain/Justfile open accounts/example.json   # five transactions; writes accounts/<name>.json
+just -f off-chain/Justfile open accounts/example.json   # six transactions (seven if treasury-funded); writes accounts/<name>.json
 just -f off-chain/Justfile show example
-just -f off-chain/Justfile deposit example 50
-just -f off-chain/Justfile pay example <address> 10 <signer> <signer>
-just -f off-chain/Justfile pause example                # one signer stops every payment
-just -f off-chain/Justfile resume example <signer> <signer>
-just -f off-chain/Justfile sign pay-1a2b3c4d.tx.json    # a co-signer adds a signature
-just -f off-chain/Justfile submit pay-1a2b3c4d.tx.json
+just -f off-chain/Justfile yk deposit example 50
+just -f off-chain/Justfile yk pay example <address>=10 <address>=2.5 --sign <signer> <signer>
+just -f off-chain/Justfile yk pause example             # one signer stops every payment
+just -f off-chain/Justfile yk resume example --sign <signer> <signer>
+just -f off-chain/Justfile yk delegate example --pool <pool id> --drep abstain --sign <signer> <signer>
+just -f off-chain/Justfile yk sign pay-1a2b3c4d.tx.json # a co-signer adds a signature
+just -f off-chain/Justfile yk submit pay-1a2b3c4d.tx.json
+just -f off-chain/Justfile yk help                      # streams, vestings, grants, cards, airdrops,
+                                                        # seasons, revenue, points, token, DAO, bond
 ```
 
-A payment the rules refuse is refused before anything is signed, in the validator's own words (for example `over the period's cap`). The library is pre-release and not audited: its behavior and script hashes may change between v0.x versions.
+A payment the rules refuse is refused before anything is signed, in the validator's own words and a plain sentence (for example `over the period's cap`: "This would bring this period's spending to ₳160, past its cap of ₳150."). The validators keep their labels on chain too, so a transaction a node refuses names its rule the same way. The library is pre-release and not audited: its behavior and script hashes may change between v0.x versions.
 
 ## Devnet: Yaci DevKit
 

@@ -66,13 +66,16 @@ fn bond_of(redeemer: BondAction) -> AssetName {
 }
 
 /// The vault this transaction creates fits the record.
-fn vault_ok(self: Transaction, record: BondRecord, seed: OutputReference) -> Bool {
+fn vault_ok(
+  self: Transaction,
+  record: BondRecord,
+  seed: OutputReference,
+) -> Bool {
   let name = seed_name(seed)
-  expect [output] =
-    list.filter(
-      self.outputs,
-      fn(output) { assets.quantity_of(output.value, record.vault_nft, name) == 1 },
-    )
+  expect [output] = list.filter(
+    self.outputs,
+    fn(output) { assets.quantity_of(output.value, record.vault_nft, name) == 1 },
+  )
   expect InlineDatum(raw) = output.datum
   expect vault: VaultDatum = raw
   and {
@@ -110,11 +113,16 @@ fn vault_ok(self: Transaction, record: BondRecord, seed: OutputReference) -> Boo
       assets.lovelace_of(output.value) >= record.reserve,
       @"the vault starts with its reserve",
     ),
-    must(!mints_under(self, record.registry), @"creating a vault registers nothing"),
+    must(
+      !mints_under(self, record.registry),
+      @"creating a vault registers nothing",
+    ),
     must(
       !list.any(
         self.inputs,
-        fn(i) { i.output.address.payment_credential == Script(record.certificates) },
+        fn(i) {
+          i.output.address.payment_credential == Script(record.certificates)
+        },
       ),
       @"creating a vault moves no certificate",
     ),
@@ -126,11 +134,10 @@ validator bond_admin(a: PolicyId) {
     when redeemer is {
       Open { seed } -> {
         let name = seed_name(seed)
-        expect [output] =
-          list.filter(
-            self.outputs,
-            fn(output) { assets.quantity_of(output.value, policy, name) == 1 },
-          )
+        expect [output] = list.filter(
+          self.outputs,
+          fn(output) { assets.quantity_of(output.value, policy, name) == 1 },
+        )
         expect InlineDatum(raw) = output.datum
         expect record: BondRecord = raw
         and {
@@ -151,8 +158,7 @@ validator bond_admin(a: PolicyId) {
           must(team_approves(self, a), @"only the team opens a bond"),
         }
       }
-      Retire ->
-        and {
+      Retire -> and {
           must(
             list.all(
               dict.to_pairs(assets.tokens(self.mint, policy)),
@@ -173,8 +179,9 @@ validator bond_admin(a: PolicyId) {
   ) {
     expect Some(own) = transaction.find_input(self.inputs, own_ref)
     expect Script(policy) = own.output.address.payment_credential
-    expect [Pair(name, 1)] =
-      dict.to_pairs(assets.tokens(own.output.value, policy))
+    expect [Pair(name, 1)] = dict.to_pairs(
+      assets.tokens(own.output.value, policy),
+    )
     // A record leaves only as it burns (the mint checks the team).
     must(
       assets.quantity_of(self.mint, policy, name) == -1,
@@ -184,8 +191,9 @@ validator bond_admin(a: PolicyId) {
 
   withdraw(redeemer: BondAction, own: Credential, self: Transaction) {
     expect Script(own_hash) = own
-    expect record: BondRecord =
-      read.inline(read.record(self, own_hash, bond_of(redeemer)))
+    expect record: BondRecord = read.inline(
+      read.record(self, own_hash, bond_of(redeemer)),
+    )
     and {
       must(team_approves(self, a), @"only the team acts as the issuer"),
       when redeemer is {
@@ -278,16 +286,18 @@ fn as_issuer(
   outputs: List<Output>,
   mint: assets.Assets,
 ) -> Bool {
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [seed_input(52)],
-      reference_inputs: [record_input(), ..fx.references(fx.control(), fx.terms())],
-      outputs: outputs,
-      mint: mint,
-      extra_signatories: signers,
-    }
-      |> fx.valid(now, now + 1_000)
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [seed_input(52)],
+    reference_inputs: [
+      record_input(),
+      ..fx.references(fx.control(), fx.terms())
+    ],
+    outputs,
+    mint,
+    extra_signatories: signers,
+  }
+    |> fx.valid(now, now + 1_000)
   bond_admin.withdraw(fx.a, action, Script(admin), tx)
 }
 
@@ -354,16 +364,15 @@ test a_trigger_registers_nothing() fail {
 }
 
 fn open(signers: List<ByteArray>) -> Bool {
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [seed_input(50)],
-      reference_inputs: fx.references(fx.control(), fx.terms()),
-      outputs: [record_input().output],
-      mint: assets.from_asset(admin, bond(), 1),
-      extra_signatories: signers,
-    }
-      |> fx.valid(now, now + 1_000)
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [seed_input(50)],
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: [record_input().output],
+    mint: assets.from_asset(admin, bond(), 1),
+    extra_signatories: signers,
+  }
+    |> fx.valid(now, now + 1_000)
   bond_admin.mint(fx.a, Open { seed: fx.oref(50) }, admin, tx)
 }
 

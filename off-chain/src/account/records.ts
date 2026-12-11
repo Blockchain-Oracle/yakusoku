@@ -24,7 +24,8 @@ import {
   walletConfigToData,
 } from "@contracts-library/meshjs";
 
-import { settingsOf, type Terms, termsToData, toData } from "./data.js";
+import { settingsOf, type Terms, termsProblem, termsToData, toData } from "./data.js";
+import { Refused } from "./pay.js";
 import type { Loaded } from "./state.js";
 
 export type Which = "signers" | "terms";
@@ -50,6 +51,10 @@ export async function buildProposal(
   from: number,
   ttlMs = 180_000,
 ): Promise<BuiltTx> {
+  if (change.which === "terms") {
+    const problem = termsProblem(change.terms);
+    if (problem) throw new Refused("malformed change", problem);
+  }
   const { utxo, datum, script } = record(loaded, change.which);
   const { teamAuth } = loaded.scripts.scripts;
   const newValue =

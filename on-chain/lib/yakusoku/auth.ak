@@ -9,7 +9,7 @@ use cardano/transaction.{InlineDatum, Transaction}
 use contracts_library/settings/types.{SettingsDatum} as settings_types
 use contracts_library/smart_wallet/types.{WalletConfig} as wallet_types
 use yakusoku/read.{must}
-use yakusoku/records.{Community, Parts, Terms, settings_token}
+use yakusoku/records.{Community, Parts, Terms, settings_token, terms_valid}
 
 /// `dao_execute` ran in this transaction (a vote was won).
 pub fn vote_won(self: Transaction, terms: Terms) -> Bool {
@@ -34,11 +34,7 @@ pub fn team_approves(self: Transaction, a: PolicyId) -> Bool {
 /// Every change proposed in this transaction to the signers or terms record
 /// is one the account can live with: distinct members and a reachable
 /// threshold; terms that parse, and a treasury-funded account stays one.
-fn proposals_well_formed(
-  self: Transaction,
-  parts: Parts,
-  terms: Terms,
-) -> Bool {
+fn proposals_well_formed(self: Transaction, parts: Parts, terms: Terms) -> Bool {
   list.all(
     self.outputs,
     fn(output) {
@@ -59,7 +55,9 @@ fn proposals_well_formed(
         when settings.next is {
           Some(next) -> {
             expect next_terms: Terms = next
-            next_terms.treasury_funded == terms.treasury_funded
+            next_terms.treasury_funded == terms.treasury_funded && terms_valid(
+              next_terms,
+            )
           }
           None -> True
         }
@@ -69,4 +67,3 @@ fn proposals_well_formed(
     },
   )
 }
-

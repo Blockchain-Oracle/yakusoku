@@ -23,51 +23,35 @@ _install:
 build: _install
     @npm run --silent build
 
+# Typechecks everything (the library, its tests, the deploy script, the
+# devnet's core), then runs the tests.
 test: _install
+    @npm run --silent typecheck
     @npm run --silent test
 
 # Status: the bundled blueprint, the connection and the signing wallet.
 dev: _install
     npm run start
 
-# Open an account from a setup file (see accounts/example.json). Five
+# Open an account from a setup file (see accounts/example.json). Six
 # transactions, every fee shown before signing. Writes accounts/<name>.json.
 open setup: _install
     npx tsx src/cli.ts open {{setup}}
 
-# The account's records, balance and this period's spending.
+# The account's records, balance, rules and what is waiting.
 show name: _install
     npx tsx src/cli.ts show {{name}}
 
-# Put <ada> into the account from this wallet.
-deposit name ada: _install
-    npx tsx src/cli.ts deposit {{name}} {{ada}}
-
-# Pay <ada> to <address> from the account. Extra arguments name the signers
-# (addresses or key hashes); a transaction that needs others is written to a
-# file for them to `sign`.
-pay name address ada *signers: _install
-    npx tsx src/cli.ts pay {{name}} {{address}} {{ada}} {{signers}}
-
-# Stop or restart every payment out of the account.
-pause name *signers: _install
-    npx tsx src/cli.ts pause {{name}} {{signers}}
-
-resume name *signers: _install
-    npx tsx src/cli.ts resume {{name}} {{signers}}
+# Any command: `just -f off-chain/Justfile yk help` lists them (pay, pause,
+# propose-terms, stream, card-issue, airdrop-open, launch, dao-…, bond-…).
+yk *args: _install
+    npx tsx src/cli.ts {{args}}
 
 # Open the deployment's account on <network> (preprod or mainnet) and write
 # every script it owns to ../deployments/<network>.json and the README's
 # address table. Signs with MNEMONIC through Demeter; safe to run again.
 deploy network: _install
     npx tsx scripts/deploy.ts {{network}}
-
-# Add this wallet's signature to a transaction file; submit it when complete.
-sign file: _install
-    npx tsx src/cli.ts sign {{file}}
-
-submit file: _install
-    npx tsx src/cli.ts submit {{file}}
 
 clean:
     @rm -rf node_modules dist

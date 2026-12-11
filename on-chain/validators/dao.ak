@@ -85,18 +85,18 @@ pub type PayloadAction {
 
 /// The single proposal input of a transaction and its NFT's name.
 fn the_proposal(self: Transaction, proposals: PolicyId) -> (Input, AssetName) {
-  expect [proposal] =
-    list.filter(
-      self.inputs,
-      fn(input) {
-        input.output.address.payment_credential == Script(proposals) && assets.has_any_nft(
-          input.output.value,
-          proposals,
-        )
-      },
-    )
-  expect [Pair(id, 1)] =
-    dict.to_pairs(assets.tokens(proposal.output.value, proposals))
+  expect [proposal] = list.filter(
+    self.inputs,
+    fn(input) {
+      input.output.address.payment_credential == Script(proposals) && assets.has_any_nft(
+        input.output.value,
+        proposals,
+      )
+    },
+  )
+  expect [Pair(id, 1)] = dict.to_pairs(
+    assets.tokens(proposal.output.value, proposals),
+  )
   (proposal, id)
 }
 
@@ -113,19 +113,19 @@ validator proposal_payload(
         let terms = read.terms(self, control.parts)
         expect Community { dao_execute } = terms.mode
         // The proposal being created in this transaction.
-        expect [Pair(id, 1)] = dict.to_pairs(assets.tokens(self.mint, proposals))
-        expect [proposal_output] =
-          list.filter(
-            self.outputs,
-            fn(output) { assets.quantity_of(output.value, proposals, id) == 1 },
-          )
+        expect [Pair(id, 1)] = dict.to_pairs(
+          assets.tokens(self.mint, proposals),
+        )
+        expect [proposal_output] = list.filter(
+          self.outputs,
+          fn(output) { assets.quantity_of(output.value, proposals, id) == 1 },
+        )
         expect InlineDatum(raw_proposal) = proposal_output.datum
         expect proposal: ProposalDatum = raw_proposal
-        expect [payload_output] =
-          list.filter(
-            self.outputs,
-            fn(output) { assets.quantity_of(output.value, policy, id) == 1 },
-          )
+        expect [payload_output] = list.filter(
+          self.outputs,
+          fn(output) { assets.quantity_of(output.value, policy, id) == 1 },
+        )
         expect InlineDatum(raw_payload) = payload_output.datum
         expect _: Payload = raw_payload
         and {
@@ -154,16 +154,23 @@ validator proposal_payload(
     expect Some(payload) = datum
     expect Some(own) = transaction.find_input(self.inputs, own_ref)
     expect Script(policy) = own.output.address.payment_credential
-    expect [Pair(id, 1)] = dict.to_pairs(assets.tokens(own.output.value, policy))
-    let refunded =
-      list.any(
-        self.outputs,
-        fn(output) {
-          output.address == payload.refund && assets.lovelace_of(output.value) >= assets.lovelace_of(
-            own.output.value,
-          )
-        },
-      )
+    expect [Pair(id, 1)] = dict.to_pairs(
+      assets.tokens(own.output.value, policy),
+    )
+    // The deposit, and anything else it held, back to the proposer in an
+    // output tagged with this payload, so two payloads closing together
+    // can't share one refund.
+    let tag: Data = own_ref
+    let refunded = list.any(
+      self.outputs,
+      fn(output) {
+        output.address == payload.refund && output.datum == InlineDatum(tag) && read.covers(
+          output.value,
+          assets.add(own.output.value, policy, id, -1),
+          0,
+        )
+      },
+    )
     and {
       must(
         assets.quantity_of(self.mint, proposals, id) == -1,
@@ -206,56 +213,54 @@ fn is_pay(output: Output, pay: Pay) -> Bool {
 /// Every payout is its own output in the transaction (two equal payouts need
 /// two outputs), and the wallet loses no more than the payouts and the fee.
 fn pays_exactly(self: Transaction, parts: Parts, payload: Payload) -> Bool {
-  let matched =
-    list.foldl(
-      payload.pays,
-      Some(self.outputs),
-      fn(pay, remaining) {
-        when remaining is {
-          Some(outputs) ->
-            when list.find(outputs, fn(output) { is_pay(output, pay) }) is {
-              Some(output) -> Some(list.delete(outputs, output))
-              None -> None
-            }
-          None -> None
-        }
-      },
-    )
-  let fee =
-    if self.fee < max_home_fee {
-      self.fee
-    } else {
-      max_home_fee
-    }
-  let budget =
-    list.foldl(
-      payload.pays,
-      assets.from_lovelace(fee),
-      fn(pay, acc) {
-        list.foldl(
-          pay.value,
-          acc,
-          fn(amount, acc) {
-            assets.add(acc, amount.policy, amount.name, amount.quantity)
-          },
-        )
-      },
-    )
-  let within_budget =
-    when (read.wallet_input(self, parts), read.wallet_output(self, parts)) is {
-      (Some(before), Some(after)) -> {
-        let lost = assets.merge(before.value, assets.negate(after.value))
-        list.all(
-          assets.flatten(lost),
-          fn(entry) {
-            let (policy, name, quantity) = entry
-            quantity <= 0 || quantity <= assets.quantity_of(budget, policy, name)
-          },
-        )
+  let matched = list.foldl(
+    payload.pays,
+    Some(self.outputs),
+    fn(pay, remaining) {
+      when remaining is {
+        Some(outputs) ->
+          when list.find(outputs, fn(output) { is_pay(output, pay) }) is {
+            Some(output) -> Some(list.delete(outputs, output))
+            None -> None
+          }
+        None -> None
       }
-      (None, None) -> True
-      _ -> False
+    },
+  )
+  let fee = if self.fee < max_home_fee {
+    self.fee
+  } else {
+    max_home_fee
+  }
+  let budget = list.foldl(
+    payload.pays,
+    assets.from_lovelace(fee),
+    fn(pay, acc) {
+      list.foldl(
+        pay.value,
+        acc,
+        fn(amount, acc) {
+          assets.add(acc, amount.policy, amount.name, amount.quantity)
+        },
+      )
+    },
+  )
+  let within_budget = when
+    (read.wallet_input(self, parts), read.wallet_output(self, parts))
+  is {
+    (Some(before), Some(after)) -> {
+      let lost = assets.merge(before.value, assets.negate(after.value))
+      list.all(
+        assets.flatten(lost),
+        fn(entry) {
+          let (policy, name, quantity) = entry
+          quantity <= 0 || quantity <= assets.quantity_of(budget, policy, name)
+        },
+      )
     }
+    (None, None) -> True
+    _ -> False
+  }
   option.is_some(matched) && within_budget
 }
 
@@ -305,11 +310,10 @@ validator dao_execute(a: PolicyId, proposals: PolicyId, payloads: PolicyId) {
     let control = read.control(self, a)
     let parts = control.parts
     let (proposal, id) = the_proposal(self, proposals)
-    expect Some(payload_input) =
-      list.find(
-        self.inputs,
-        fn(input) { assets.quantity_of(input.output.value, payloads, id) == 1 },
-      )
+    expect Some(payload_input) = list.find(
+      self.inputs,
+      fn(input) { assets.quantity_of(input.output.value, payloads, id) == 1 },
+    )
     expect InlineDatum(raw) = payload_input.output.datum
     expect payload: Payload = raw
     let listed = fn(input: Input) {
@@ -330,18 +334,17 @@ validator dao_execute(a: PolicyId, proposals: PolicyId, payloads: PolicyId) {
         ),
       }
     }
-    let mints =
-      list.filter_map(
-        assets.flatten(self.mint),
-        fn(entry) {
-          let (policy, name, quantity) = entry
-          if policy == proposals || policy == payloads {
-            None
-          } else {
-            Some(Amount { policy, name, quantity })
-          }
-        },
-      )
+    let mints = list.filter_map(
+      assets.flatten(self.mint),
+      fn(entry) {
+        let (policy, name, quantity) = entry
+        if policy == proposals || policy == payloads {
+          None
+        } else {
+          Some(Amount { policy, name, quantity })
+        }
+      },
+    )
     and {
       must(
         am_i_the_winner(proposals, own_hash, self),
@@ -418,24 +421,23 @@ fn community() -> Terms {
 }
 
 fn proposal(status: dao_types.ProposalStatus, results: List<ScriptHash>) -> Data {
-  let datum: Data =
-    ProposalDatum {
-      thresholds: ProposalThresholds {
-        create: 1,
-        cosign: 1,
-        accept: 1,
-        vote: 1,
-        execute: 1,
-      },
-      timing_config: ProposalTimingConfig {
-        draft_length: 1,
-        voting_length: 1,
-        tally_length: 1,
-      },
-      start_time: 0,
-      status,
-      results,
-    }
+  let datum: Data = ProposalDatum {
+    thresholds: ProposalThresholds {
+      create: 1,
+      cosign: 1,
+      accept: 1,
+      vote: 1,
+      execute: 1,
+    },
+    timing_config: ProposalTimingConfig {
+      draft_length: 1,
+      voting_length: 1,
+      tally_length: 1,
+    },
+    start_time: 0,
+    status,
+    results,
+  }
   datum
 }
 
@@ -494,24 +496,23 @@ fn execution(
   certificates: List<Certificate>,
 ) -> Bool {
   let state = RulesState { periods: [], paid: [] }
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [
-        fx.wallet_input(fx.wallet_value(1_000 * ada, 0), state),
-        proposal_input(),
-        payload_input(to_ngozi()),
-        ..extra_inputs
-      ],
-      reference_inputs: fx.references(fx.control(), community()),
-      outputs: outputs,
-      mint: mint,
-      redeemers: ended(winner),
-      certificates: certificates,
-      fee: 200_000,
-      withdrawals: [Pair(Script(execute), 0)],
-    }
-      |> fx.valid(now, now + 1_000)
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      fx.wallet_input(fx.wallet_value(1_000 * ada, 0), state),
+      proposal_input(),
+      payload_input(to_ngozi()),
+      ..extra_inputs
+    ],
+    reference_inputs: fx.references(fx.control(), community()),
+    outputs,
+    mint,
+    redeemers: ended(winner),
+    certificates,
+    fee: 200_000,
+    withdrawals: [Pair(Script(execute), 0)],
+  }
+    |> fx.valid(now, now + 1_000)
   dao_execute.withdraw(fx.a, proposals, payloads, Void, Script(execute), tx)
 }
 
@@ -566,13 +567,12 @@ test an_execution_cannot_pay_someone_else() fail {
 }
 
 test an_execution_cannot_stop_a_stream_on_the_side() fail {
-  let stream =
-    fx.record(
-      30,
-      fx.at_script(fx.parts().stream),
-      assets.from_lovelace(100 * ada),
-      Void,
-    )
+  let stream = fx.record(
+    30,
+    fx.at_script(fx.parts().stream),
+    assets.from_lovelace(100 * ada),
+    Void,
+  )
   execution(execute, [stream], usual_outputs(), burns(), [])
 }
 
@@ -614,44 +614,48 @@ test an_execution_cannot_redelegate_on_the_side() fail {
 
 /// A vote to make Carol a signer (2 of 3 becomes 2 of 3 with Carol for Bob).
 fn signers_change(proposed: List<ByteArray>) -> Bool {
-  let voted: Data = WalletConfig { members: [alice, carol, ngozi], threshold: 2 }
+  let voted: Data = WalletConfig {
+    members: [alice, carol, ngozi],
+    threshold: 2,
+  }
   let proposed_config: Data = WalletConfig { members: proposed, threshold: 2 }
-  let payload =
-    Payload {
-      ..to_ngozi(),
-      pays: [],
-      settings: [Pair(fx.parts().signers, voted)],
-    }
-  let current: Data = WalletConfig { members: [alice, bob, carol], threshold: 1 }
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [proposal_input(), payload_input(payload), fx.signers_input()],
-      reference_inputs: fx.references(fx.control(), community()),
-      outputs: [
-        Output {
-          address: Address {
-            payment_credential: Script(fx.parts().signers),
-            stake_credential: None,
-          },
-          value: assets.from_lovelace(2 * ada)
-            |> assets.add(fx.parts().signers, settings_token, 1),
-          datum: InlineDatum(
-            SettingsDatum {
-              current,
-              next: Some(proposed_config),
-              next_apply: Some(now + 7 * 86_400_000),
-            },
-          ),
-          reference_script: None,
+  let payload = Payload {
+    ..to_ngozi(),
+    pays: [],
+    settings: [Pair(fx.parts().signers, voted)],
+  }
+  let current: Data = WalletConfig {
+    members: [alice, bob, carol],
+    threshold: 1,
+  }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [proposal_input(), payload_input(payload), fx.signers_input()],
+    reference_inputs: fx.references(fx.control(), community()),
+    outputs: [
+      Output {
+        address: Address {
+          payment_credential: Script(fx.parts().signers),
+          stake_credential: None,
         },
-        fx.pay(fx.person(bob), assets.from_lovelace(2 * ada)),
-      ],
-      mint: burns(),
-      redeemers: ended(execute),
-      fee: 200_000,
-    }
-      |> fx.valid(now, now + 1_000)
+        value: assets.from_lovelace(2 * ada)
+          |> assets.add(fx.parts().signers, settings_token, 1),
+        datum: InlineDatum(
+          SettingsDatum {
+            current,
+            next: Some(proposed_config),
+            next_apply: Some(now + 7 * 86_400_000),
+          },
+        ),
+        reference_script: None,
+      },
+      fx.pay(fx.person(bob), assets.from_lovelace(2 * ada)),
+    ],
+    mint: burns(),
+    redeemers: ended(execute),
+    fee: 200_000,
+  }
+    |> fx.valid(now, now + 1_000)
   dao_execute.withdraw(fx.a, proposals, payloads, Void, Script(execute), tx)
 }
 
@@ -664,39 +668,37 @@ test a_vote_cannot_change_the_signers_otherwise() fail {
 }
 
 fn attach(results: List<ScriptHash>, minted_proposal: Bool) -> Bool {
-  let mint =
-    if minted_proposal {
-      assets.from_asset(proposals, id, 1) |> assets.add(payloads, id, 1)
-    } else {
-      assets.from_asset(payloads, id, 1)
-    }
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      reference_inputs: fx.references(fx.control(), community()),
-      outputs: [
-        Output {
-          address: Address {
-            payment_credential: Script(proposals),
-            stake_credential: None,
-          },
-          value: assets.from_lovelace(2 * ada) |> assets.add(proposals, id, 1),
-          datum: InlineDatum(proposal(Draft { cosigning_stake: 5 }, results)),
-          reference_script: None,
+  let mint = if minted_proposal {
+    assets.from_asset(proposals, id, 1) |> assets.add(payloads, id, 1)
+  } else {
+    assets.from_asset(payloads, id, 1)
+  }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    reference_inputs: fx.references(fx.control(), community()),
+    outputs: [
+      Output {
+        address: Address {
+          payment_credential: Script(proposals),
+          stake_credential: None,
         },
-        Output {
-          address: Address {
-            payment_credential: Script(payloads),
-            stake_credential: None,
-          },
-          value: assets.from_lovelace(2 * ada) |> assets.add(payloads, id, 1),
-          datum: InlineDatum(to_ngozi()),
-          reference_script: None,
+        value: assets.from_lovelace(2 * ada) |> assets.add(proposals, id, 1),
+        datum: InlineDatum(proposal(Draft { cosigning_stake: 5 }, results)),
+        reference_script: None,
+      },
+      Output {
+        address: Address {
+          payment_credential: Script(payloads),
+          stake_credential: None,
         },
-      ],
-      mint: mint,
-    }
-      |> fx.valid(now, now + 1_000)
+        value: assets.from_lovelace(2 * ada) |> assets.add(payloads, id, 1),
+        datum: InlineDatum(to_ngozi()),
+        reference_script: None,
+      },
+    ],
+    mint,
+  }
+    |> fx.valid(now, now + 1_000)
   proposal_payload.mint(fx.a, proposals, reject, Attach, payloads, tx)
 }
 
@@ -714,13 +716,29 @@ test a_payload_cannot_attach_to_an_old_proposal() fail {
 }
 
 fn leave(mint: Assets) -> Bool {
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [proposal_input(), payload_input(to_ngozi())],
-      outputs: [fx.pay(fx.person(bob), assets.from_lovelace(2 * ada))],
-      mint: mint,
-    }
+  leave_with(mint, refund(True))
+}
+
+/// The proposer's refund of the payload's ₳2, tagged with it or not.
+fn refund(tagged: Bool) -> Output {
+  let tag: Data = fx.oref(21)
+  Output {
+    ..fx.pay(fx.person(bob), assets.from_lovelace(2 * ada)),
+    datum: if tagged {
+      InlineDatum(tag)
+    } else {
+      NoDatum
+    },
+  }
+}
+
+fn leave_with(mint: Assets, back: Output) -> Bool {
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [proposal_input(), payload_input(to_ngozi())],
+    outputs: [back],
+    mint,
+  }
   proposal_payload.spend(
     fx.a,
     proposals,
@@ -736,18 +754,22 @@ test a_payload_refunds_when_its_proposal_ends() {
   leave(burns())
 }
 
+test a_refund_must_name_its_payload() fail {
+  // Untagged, one refund could stand for two payloads closing together.
+  leave_with(burns(), refund(False))
+}
+
 test a_payload_cannot_be_swapped_while_its_proposal_runs() fail {
   leave(assets.from_asset(payloads, id, -1))
 }
 
 fn rejection(winner: ScriptHash) -> Bool {
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [proposal_input(), payload_input(to_ngozi())],
-      redeemers: ended(winner),
-      mint: burns(),
-    }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [proposal_input(), payload_input(to_ngozi())],
+    redeemers: ended(winner),
+    mint: burns(),
+  }
   dao_reject.withdraw(proposals, Void, Script(reject), tx)
 }
 

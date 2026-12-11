@@ -13,11 +13,50 @@ import {
 import { walletDatumToData, walletDepositRedeemer } from "@contracts-library/meshjs";
 
 import { fromStore, ruleScript } from "./create.js";
-import { rulesStateToData } from "./data.js";
+import { rulesStateToData, tokenLabel } from "./data.js";
+import { Refused } from "./pay.js";
 import type { Loaded } from "./state.js";
 import { valueOf } from "./state.js";
 
 const UNIT = mConStr0([]);
+
+/** Whether the deposit list takes `unit` (ada always; a policy with no names: any of its tokens). */
+export function takes(loaded: Loaded, unit: string): boolean {
+  if (unit === "lovelace") return true;
+  const [policy, name] = [unit.slice(0, 56), unit.slice(56)];
+  return loaded.scripts.settings.deposits.some(([p, names]) => p === policy && (names.length === 0 || names.includes(name)));
+}
+
+const depositList = (loaded: Loaded) =>
+  loaded.scripts.settings.deposits.map(([p, names]) => `, ${names.length === 0 ? `any token of policy ${p.slice(0, 8)}…` : names.map((n) => tokenLabel(p + n)).join(", ")}`).join("");
+
+/**
+ * The wallet takes `value` in by `Deposit` (its depositor rules run): the parts
+ * that bring a stream's, a grant's or a shard's leftovers home.
+ */
+export function homeParts(loaded: Loaded, value: Map<string, bigint>) {
+  if (!loaded.wallet) throw new Refused("closed", "The account is closed: it takes nothing in.");
+  if (!loaded.stored.wallet) throw new Error("The account's script store is missing the wallet");
+  const refused = [...value].find(([unit, q]) => q > 0n && !takes(loaded, unit));
+  if (refused) throw new Refused("asset not allowed", `This account doesn't take ${tokenLabel(refused[0])}: its deposit list takes ada${depositList(loaded)}.`);
+  const { scripts } = loaded;
+  const home = valueOf(loaded.wallet.utxo);
+  for (const [unit, q] of value) if (q > 0n) home.set(unit, (home.get(unit) ?? 0n) + q);
+  return [
+    scripts.depositors.map((rule) => withdrawal.plutus({ script: ruleScript(loaded, rule), redeemer: { data: UNIT }, amount: 0n })),
+    spend.plutus({
+      utxo: loaded.wallet.utxo,
+      script: fromStore(scripts.scripts.wallet, loaded.stored.wallet),
+      redeemer: { data: (tx) => walletDepositRedeemer(tx.output("wallet")) },
+    }),
+    output({
+      label: "wallet",
+      address: loaded.wallet.utxo.output.address,
+      value: Object.fromEntries([...home].filter(([, q]) => q > 0n)),
+      datum: { type: "inline", data: sameDatum(loaded) },
+    }),
+  ];
+}
 
 /** The wallet's datum as it stands, re-encoded (the rules' state unchanged). */
 export function sameDatum(loaded: Loaded) {
@@ -35,27 +74,5 @@ export async function buildDeposit(
   deposit: Record<string, bigint>,
   payer: Payer,
 ): Promise<BuiltTx> {
-  if (!loaded.wallet) throw new Error("The account is closed");
-  if (!loaded.stored.wallet) throw new Error("The account's script store is missing the wallet");
-  const value = valueOf(loaded.wallet.utxo);
-  for (const [unit, q] of Object.entries(deposit)) value.set(unit, (value.get(unit) ?? 0n) + q);
-  const { scripts } = loaded;
-
-  return builder.build(
-    [
-      scripts.depositors.map((rule) => withdrawal.plutus({ script: ruleScript(loaded, rule), redeemer: { data: UNIT }, amount: 0n })),
-      spend.plutus({
-        utxo: loaded.wallet.utxo,
-        script: fromStore(scripts.scripts.wallet, loaded.stored.wallet),
-        redeemer: { data: (tx) => walletDepositRedeemer(tx.output("wallet")) },
-      }),
-      output({
-        label: "wallet",
-        address: loaded.wallet.utxo.output.address,
-        value: Object.fromEntries(value),
-        datum: { type: "inline", data: sameDatum(loaded) },
-      }),
-    ],
-    { payer },
-  );
+  return builder.build([homeParts(loaded, new Map(Object.entries(deposit)))], { payer });
 }

@@ -42,7 +42,8 @@ export const AccountDeploymentSchema = z.object({
   seeds: z.object({ control: OutRefSchema, signers: OutRefSchema, terms: OutRefSchema, wallet: OutRefSchema }),
   settings: z.object({
     noticeMs: z.number().int().nonnegative(),
-    payees: z.array(z.string()),
+    /** Null for a Community account: a won vote names every output exactly. */
+    payees: z.array(z.string()).nullable(),
     maxFee: z.number().int().positive(),
     deposits: z.array(z.tuple([z.string(), z.array(z.string())])),
     networkId: z.union([z.literal(0), z.literal(1)]),

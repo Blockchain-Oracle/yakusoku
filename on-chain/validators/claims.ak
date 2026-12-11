@@ -19,19 +19,18 @@
 use aiken/collection/dict
 use aiken/collection/list
 use aiken/merkle_patricia_forestry.{Leaf, Proof} as mpf
-use cardano/address.{Address, Inline, Script, VerificationKey}
+use cardano/address.{Address, Script, VerificationKey}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
 }
 use contracts_library/vesting/types.{VestedAsset, VestingDatum} as vesting_types
 use yakusoku/auth.{team_approves}
+use yakusoku/fixtures.{alice, bob, mallory, now} as fx
 use yakusoku/keys.{address_key, amount_value, seed_name}
 use yakusoku/read.{must}
-use yakusoku/fixtures.{alice, bob, mallory, now} as fx
 use yakusoku/records.{
-  AtOnce, Parts, RevenueTerms, RulesState, Season, Terms, Vested,
-  recovery_after,
+  AtOnce, Parts, RevenueTerms, RulesState, Season, Terms, Vested, recovery_after,
 }
 
 pub type SeasonMint {
@@ -72,23 +71,16 @@ fn continuation(
   policy: PolicyId,
   name: AssetName,
 ) -> (Output, Season) {
-  expect [output] =
-    list.filter(
-      self.outputs,
-      fn(output) { assets.quantity_of(output.value, policy, name) == 1 },
-    )
+  expect [output] = list.filter(
+    self.outputs,
+    fn(output) { assets.quantity_of(output.value, policy, name) == 1 },
+  )
   expect output.address == own.output.address
+  // Its own NFT and no other, so the next spend can find it.
+  expect dict.to_pairs(assets.tokens(output.value, policy)) == [Pair(name, 1)]
   expect InlineDatum(raw) = output.datum
   expect next: Season = raw
   (output, next)
-}
-
-/// The vesting address the account uses (its stake part included).
-fn vesting_address(parts: Parts) -> Address {
-  Address {
-    payment_credential: Script(parts.vesting),
-    stake_credential: Some(Inline(Script(parts.stake))),
-  }
 }
 
 /// `due` of the season's asset reaches the claimant: at their address, or in
@@ -115,25 +107,24 @@ fn delivered(
       )
     }
     Vested { start, end } -> {
-      let schedule: Data =
-        VestingDatum {
-          beneficiary: claimant.payment_credential,
-          locker: Script(parts.home),
-          vesting: [
-            VestedAsset {
-              policy: season.asset.policy,
-              name: season.asset.name,
-              total: due,
-            },
-          ],
-          start_time: start,
-          end_time: end,
-          recovery_time: end + recovery_after,
-        }
+      let schedule: Data = VestingDatum {
+        beneficiary: claimant.payment_credential,
+        locker: Script(parts.home),
+        vesting: [
+          VestedAsset {
+            policy: season.asset.policy,
+            name: season.asset.name,
+            total: due,
+          },
+        ],
+        start_time: start,
+        end_time: end,
+        recovery_time: end + recovery_after,
+      }
       list.any(
         self.outputs,
         fn(output) {
-          output.address == vesting_address(parts) && output.datum == InlineDatum(
+          output.address == read.vesting_address(parts) && output.datum == InlineDatum(
             schedule,
           ) && read.amount(output.value, season.asset) >= due
         },
@@ -151,46 +142,50 @@ pub fn claim_ok(
   own: Input,
   action: SeasonAction,
 ) -> Bool {
-  expect Claim { claimant, entitled, claimed, entitled_proof, claimed_proof } =
-    action
+  expect Claim { claimant, entitled, claimed, entitled_proof, claimed_proof } = action
   let control = read.control(self, a)
   let now = read.lower(self)
   let key = address_key(claimant)
   let due = entitled - claimed
-  let entitled_holds =
-    mpf.has(
-      mpf.from_root(season.entitled),
+  let entitled_holds = mpf.has(
+    mpf.from_root(season.entitled),
+    key,
+    amount_value(entitled),
+    entitled_proof,
+  )
+  let new_claimed = if claimed == 0 {
+    mpf.insert(
+      mpf.from_root(season.claimed),
       key,
       amount_value(entitled),
-      entitled_proof,
+      claimed_proof,
     )
-  let new_claimed =
-    if claimed == 0 {
-      mpf.insert(
-        mpf.from_root(season.claimed),
-        key,
-        amount_value(entitled),
-        claimed_proof,
-      )
-    } else {
-      mpf.update(
-        mpf.from_root(season.claimed),
-        key,
-        claimed_proof,
-        amount_value(claimed),
-        amount_value(entitled),
-      )
-    }
+  } else {
+    mpf.update(
+      mpf.from_root(season.claimed),
+      key,
+      claimed_proof,
+      amount_value(claimed),
+      amount_value(entitled),
+    )
+  }
   let name = season_nft(own.output.value, policy)
   let (next_output, next) = continuation(self, own, policy, name)
-  let stays =
-    read.amount(next_output.value, season.asset) >= read.amount(
-      own.output.value,
-      season.asset,
-    ) - due
+  // Everything stays but what is due: the reserve and any other token too.
+  let stays = read.covers(
+    next_output.value,
+    assets.add(own.output.value, season.asset.policy, season.asset.name, -due),
+    0,
+  )
   and {
     must(now >= season.posted_at + season.window, @"the dispute window is open"),
-    must(now < season.ends, @"the season has ended"),
+    must(read.upper(self) <= season.ends, @"the season has ended"),
+    // A vesting payout is matched by its record, which another script's
+    // spend could carry too: nothing else is spent beside it.
+    must(
+      season.release == AtOnce || read.inputs_only_at(self, [Script(policy)]),
+      @"a vested claim spends nothing else",
+    ),
     must(entitled_holds, @"not in the entitlement tree"),
     must(due > 0, @"nothing more to claim"),
     must(
@@ -199,7 +194,14 @@ pub fn claim_ok(
     ),
     must(stays, @"a claim takes only what is due"),
     must(
-      delivered(self, control.parts, season, claimant, due, own.output_reference),
+      delivered(
+        self,
+        control.parts,
+        season,
+        claimant,
+        due,
+        own.output_reference,
+      ),
       @"the claimant must receive it",
     ),
   }
@@ -210,13 +212,13 @@ validator claims(a: PolicyId) {
     when redeemer is {
       Open { seed } -> {
         let name = season_name(seed)
-        expect [Pair(minted, 1)] =
-          dict.to_pairs(assets.tokens(self.mint, policy))
-        expect [output] =
-          list.filter(
-            self.outputs,
-            fn(output) { assets.quantity_of(output.value, policy, name) == 1 },
-          )
+        expect [Pair(minted, 1)] = dict.to_pairs(
+          assets.tokens(self.mint, policy),
+        )
+        expect [output] = list.filter(
+          self.outputs,
+          fn(output) { assets.quantity_of(output.value, policy, name) == 1 },
+        )
         expect InlineDatum(raw) = output.datum
         expect season: Season = raw
         and {
@@ -225,10 +227,18 @@ validator claims(a: PolicyId) {
             @"the seed must be spent",
           ),
           (minted == name)?,
-          (output.address.payment_credential == Script(policy))?,
+          (output.address == read.owned(read.control(self, a).parts, policy))?,
+          // Release dates the library vesting can keep, a reserve, an end.
+          when season.release is {
+            Vested { start, end } -> start < end
+            AtOnce -> True
+          }?,
+          (season.reserve >= 0)?,
+          (season.ends > season.posted_at + season.window)?,
           // Nothing claimed yet, and a window to dispute every post.
           (season.claimed == mpf.root(mpf.empty))?,
           (season.window > 0)?,
+          must(season.posted_at >= read.upper(self), @"the window starts now"),
           must(team_approves(self, a), @"only the team opens a season"),
         }
       }
@@ -294,6 +304,7 @@ validator claims(a: PolicyId) {
               self,
               control,
               assets.add(own.output.value, policy, name, -1),
+              [Script(policy)],
             ),
             @"what is left goes home",
           ),
@@ -316,48 +327,51 @@ pub fn sweep_ok(self: Transaction, a: PolicyId, own: Input) -> Bool {
   let terms = read.terms(self, parts)
   expect Some(RevenueTerms { share, season: season_name }) = terms.revenue
   // Everything waiting at the splitter, swept together.
-  let swept =
-    list.foldl(
-      self.inputs,
-      assets.zero,
-      fn(input, acc) {
-        if input.output.address.payment_credential == own.output.address.payment_credential {
-          assets.merge(acc, input.output.value)
-        } else {
-          acc
-        }
-      },
-    )
+  let swept = list.foldl(
+    self.inputs,
+    assets.zero,
+    fn(input, acc) {
+      if input.output.address.payment_credential == own.output.address.payment_credential {
+        assets.merge(acc, input.output.value)
+      } else {
+        acc
+      }
+    },
+  )
   // The revenue season's pot, topped up in this transaction.
-  expect Some(pot_in) =
-    list.find(
-      self.inputs,
-      fn(i) { assets.quantity_of(i.output.value, parts.claims, season_name) == 1 },
-    )
+  expect Some(pot_in) = list.find(
+    self.inputs,
+    fn(i) { assets.quantity_of(i.output.value, parts.claims, season_name) == 1 },
+  )
   expect InlineDatum(raw) = pot_in.output.datum
   expect season: Season = raw
-  expect Some(pot_out) =
-    list.find(
-      self.outputs,
-      fn(o) { assets.quantity_of(o.value, parts.claims, season_name) == 1 },
-    )
+  expect Some(pot_out) = list.find(
+    self.outputs,
+    fn(o) { assets.quantity_of(o.value, parts.claims, season_name) == 1 },
+  )
   let incoming = read.amount(swept, season.asset)
   let to_pot = incoming * share / 10_000
-  let pot_gain =
-    read.amount(pot_out.value, season.asset) - read.amount(
-      pot_in.output.value,
-      season.asset,
-    )
-  let rest =
-    assets.add(
-      swept,
-      season.asset.policy,
-      season.asset.name,
-      0 - to_pot,
-    )
+  let pot_gain = read.amount(pot_out.value, season.asset) - read.amount(
+    pot_in.output.value,
+    season.asset,
+  )
+  let rest = assets.add(
+    swept,
+    season.asset.policy,
+    season.asset.name,
+    0 - to_pot,
+  )
   and {
     must(pot_gain >= to_pot, @"the holders' share must reach the pot"),
-    must(read.home_receives(self, control, rest), @"the rest goes home"),
+    must(
+      read.home_receives(
+        self,
+        control,
+        rest,
+        [own.output.address.payment_credential, Script(parts.claims)],
+      ),
+      @"the rest goes home",
+    ),
   }
 }
 
@@ -506,14 +520,13 @@ fn run_claim(
   outputs: List<Output>,
   time: Int,
 ) -> Bool {
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [season_input(5, season, 1_000 * ada)],
-      reference_inputs: fx.references(fx.control(), fx.terms()),
-      outputs: outputs,
-    }
-      |> fx.valid(time, time + 1_000)
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [season_input(5, season, 1_000 * ada)],
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs,
+  }
+    |> fx.valid(time, time + 1_000)
   claims.spend(fx.a, Some(season), action, fx.oref(5), tx)
 }
 
@@ -546,7 +559,10 @@ test a_second_claim_pays_only_the_difference() {
     },
     [
       tagged(fx.person(bob), 300 * ada),
-      season_output(Season { ..season, claimed: after_second_claim_root }, 700 * ada),
+      season_output(
+        Season { ..season, claimed: after_second_claim_root },
+        700 * ada,
+      ),
     ],
     now,
   )
@@ -557,7 +573,10 @@ test nobody_claims_during_the_dispute_window() fail {
   run_claim(
     season,
     first_claim(),
-    [tagged(fx.person(bob), 500 * ada), season_output(after_first(season), 500 * ada)],
+    [
+      tagged(fx.person(bob), 500 * ada),
+      season_output(after_first(season), 500 * ada),
+    ],
     now,
   )
 }
@@ -567,9 +586,61 @@ test nobody_claims_after_the_season_ends() fail {
   run_claim(
     season,
     first_claim(),
-    [tagged(fx.person(bob), 500 * ada), season_output(after_first(season), 500 * ada)],
+    [
+      tagged(fx.person(bob), 500 * ada),
+      season_output(after_first(season), 500 * ada),
+    ],
     now,
   )
+}
+
+test a_claim_that_could_land_after_the_end_is_refused() fail {
+  // Starts before the end, but could be included after it.
+  let season = Season { ..a_season(), ends: now + 500 }
+  run_claim(
+    season,
+    first_claim(),
+    [
+      tagged(fx.person(bob), 500 * ada),
+      season_output(after_first(season), 500 * ada),
+    ],
+    now,
+  )
+}
+
+/// Bob's first claim from a season that also holds 7 USD, `kept` of which
+/// stays in it.
+fn claim_beside_usd(kept: Int) -> Bool {
+  let usd = fx.usd
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      fx.record(
+        5,
+        season_address(),
+        season_value(1_000 * ada) |> assets.add(usd.policy, usd.name, 7),
+        a_season(),
+      ),
+    ],
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: [
+      tagged(fx.person(bob), 500 * ada),
+      Output {
+        ..season_output(after_first(a_season()), 500 * ada),
+        value: season_value(500 * ada) |> assets.add(usd.policy, usd.name, kept),
+      },
+    ],
+  }
+    |> fx.valid(now, now + 1_000)
+  claims.spend(fx.a, Some(a_season()), first_claim(), fx.oref(5), tx)
+}
+
+test a_claim_keeps_everything_else_the_season_holds() {
+  claim_beside_usd(7)
+}
+
+test a_claim_cannot_take_what_the_season_holds_beside_its_asset() fail {
+  claim_beside_usd(0)
 }
 
 test a_claim_cannot_inflate_the_entitlement() fail {
@@ -603,7 +674,10 @@ test a_claim_cannot_pretend_less_was_claimed() fail {
     },
     [
       tagged(fx.person(bob), 400 * ada),
-      season_output(Season { ..season, claimed: after_second_claim_root }, 600 * ada),
+      season_output(
+        Season { ..season, claimed: after_second_claim_root },
+        600 * ada,
+      ),
     ],
     now,
   )
@@ -612,8 +686,11 @@ test a_claim_cannot_pretend_less_was_claimed() fail {
 test a_lowered_root_pays_nothing_more() fail {
   // The team re-posts during a dispute and lowers Bob below what he has
   // already claimed: the claim has nothing to take.
-  let season =
-    Season { ..a_season(), entitled: lowered_root, claimed: claimed_root }
+  let season = Season {
+    ..a_season(),
+    entitled: lowered_root,
+    claimed: claimed_root,
+  }
   run_claim(
     season,
     Claim {
@@ -661,22 +738,25 @@ test a_claim_cannot_pay_someone_else() fail {
   )
 }
 
-test a_vested_claim_locks_for_the_claimant() {
-  let season =
-    Season { ..a_season(), release: Vested { start: now, end: now + 90 * day } }
-  let schedule: Data =
-    VestingDatum {
-      beneficiary: VerificationKey(bob),
-      locker: Script(fx.parts().home),
-      vesting: [VestedAsset { policy: "", name: "", total: 500 * ada }],
-      start_time: now,
-      end_time: now + 90 * day,
-      recovery_time: now + 90 * day + recovery_after,
-    }
-  run_claim(
-    season,
-    first_claim(),
-    [
+/// Bob's claim from a vested season, with `beside` spent too.
+fn vested_claim(beside: List<Input>) -> Bool {
+  let season = Season {
+    ..a_season(),
+    release: Vested { start: now, end: now + 90 * day },
+  }
+  let schedule: Data = VestingDatum {
+    beneficiary: VerificationKey(bob),
+    locker: Script(fx.parts().home),
+    vesting: [VestedAsset { policy: "", name: "", total: 500 * ada }],
+    start_time: now,
+    end_time: now + 90 * day,
+    recovery_time: now + 90 * day + recovery_after,
+  }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [season_input(5, season, 1_000 * ada), ..beside],
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: [
       Output {
         address: fx.at_script(fx.parts().vesting),
         value: assets.from_lovelace(500 * ada),
@@ -685,44 +765,147 @@ test a_vested_claim_locks_for_the_claimant() {
       },
       season_output(after_first(season), 500 * ada),
     ],
-    now,
+  }
+    |> fx.valid(now, now + 1_000)
+  claims.spend(fx.a, Some(season), first_claim(), fx.oref(5), tx)
+}
+
+test a_vested_claim_locks_for_the_claimant() {
+  vested_claim([])
+}
+
+test a_vested_claim_spends_nothing_else() fail {
+  vested_claim(
+    [
+      fx.record(
+        9,
+        fx.at_script(fx.parts().vesting),
+        assets.from_lovelace(600 * ada),
+        Void,
+      ),
+    ],
   )
 }
 
 test two_seasons_cannot_share_a_transaction() fail {
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [
-        season_input(5, a_season(), 1_000 * ada),
-        season_input(6, a_season(), 1_000 * ada),
-      ],
-      reference_inputs: fx.references(fx.control(), fx.terms()),
-      outputs: [
-        tagged(fx.person(bob), 500 * ada),
-        season_output(after_first(a_season()), 500 * ada),
-      ],
-    }
-      |> fx.valid(now, now + 1_000)
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      season_input(5, a_season(), 1_000 * ada),
+      season_input(6, a_season(), 1_000 * ada),
+    ],
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: [
+      tagged(fx.person(bob), 500 * ada),
+      season_output(after_first(a_season()), 500 * ada),
+    ],
+  }
+    |> fx.valid(now, now + 1_000)
   claims.spend(fx.a, Some(a_season()), first_claim(), fx.oref(5), tx)
 }
 
 fn post(signers: List<ByteArray>, next: Season) -> Bool {
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [season_input(5, a_season(), 1_000 * ada)],
-      reference_inputs: fx.references(fx.control(), fx.terms()),
-      outputs: [season_output(next, 1_000 * ada)],
-      extra_signatories: signers,
-    }
-      |> fx.valid(now, now + 1_000)
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [season_input(5, a_season(), 1_000 * ada)],
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: [season_output(next, 1_000 * ada)],
+    extra_signatories: signers,
+  }
+    |> fx.valid(now, now + 1_000)
   claims.spend(
     fx.a,
     Some(a_season()),
     Post { entitled: lowered_root },
     fx.oref(5),
     tx,
+  )
+}
+
+/// The team opens a season from a seed: the NFT, named from the seed, sits
+/// beside the season, whose first root gets a window like any post.
+fn open_season(
+  seed_spent: Bool,
+  signers: List<ByteArray>,
+  season: Season,
+) -> Bool {
+  open_season_at(season_address(), seed_spent, signers, season)
+}
+
+fn open_season_at(
+  at: Address,
+  seed_spent: Bool,
+  signers: List<ByteArray>,
+  season: Season,
+) -> Bool {
+  let seed = fx.oref(9)
+  let name = season_name(seed)
+  let policy = fx.parts().claims
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: if seed_spent {
+      [
+        Input {
+          output_reference: seed,
+          output: fx.pay(fx.person(alice), assets.from_lovelace(5 * ada)),
+        },
+      ]
+    } else {
+      []
+    },
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: [
+      Output {
+        address: at,
+        value: assets.from_lovelace(100 * ada) |> assets.add(policy, name, 1),
+        datum: InlineDatum(season),
+        reference_script: None,
+      },
+    ],
+    mint: assets.from_asset(policy, name, 1),
+    extra_signatories: signers,
+  }
+    |> fx.valid(now, now + 1_000)
+  claims.mint(fx.a, Open { seed }, policy, tx)
+}
+
+fn opened() -> Season {
+  Season { ..a_season(), posted_at: now + 1_000 }
+}
+
+test the_team_opens_a_season() {
+  open_season(True, [alice], opened())
+}
+
+test a_season_needs_its_seed() fail {
+  open_season(False, [alice], opened())
+}
+
+test only_the_team_opens_a_season() fail {
+  open_season(True, [mallory], opened())
+}
+
+test a_season_opens_its_window_now() fail {
+  open_season(True, [alice], a_season())
+}
+
+test a_season_opens_only_where_it_votes_and_earns_as_the_account() fail {
+  open_season_at(
+    Address {
+      payment_credential: Script(fx.parts().claims),
+      stake_credential: None,
+    },
+    True,
+    [alice],
+    opened(),
+  )
+}
+
+test a_vested_season_must_end_after_it_starts() fail {
+  open_season(
+    True,
+    [alice],
+    Season { ..opened(), release: Vested { start: now + day, end: now } },
   )
 }
 
@@ -749,16 +932,20 @@ test a_post_cannot_backdate_its_window() fail {
 fn close(time: Int, home_gets: Int) -> Bool {
   let held = fx.wallet_value(1_000 * ada, 0)
   let state = RulesState { periods: [], paid: [] }
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [season_input(5, a_season(), 400 * ada), fx.wallet_input(held, state)],
-      reference_inputs: fx.references(fx.control(), fx.terms()),
-      outputs: [fx.wallet_output(fx.wallet_value(1_000 * ada + home_gets, 0), state)],
-      mint: assets.from_asset(fx.parts().claims, season_id, -1),
-      fee: 300_000,
-    }
-      |> fx.valid(time, time + 1_000)
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      season_input(5, a_season(), 400 * ada),
+      fx.wallet_input(held, state),
+    ],
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: [
+      fx.wallet_output(fx.wallet_value(1_000 * ada + home_gets, 0), state),
+    ],
+    mint: assets.from_asset(fx.parts().claims, season_id, -1),
+    fee: 300_000,
+  }
+    |> fx.valid(time, time + 1_000)
   claims.spend(fx.a, Some(a_season()), Close, fx.oref(5), tx)
 }
 
@@ -793,29 +980,27 @@ fn revenue(index: Int, lovelace: Int) -> Input {
 
 /// ₳100 of revenue; 20% belongs to the holders' season.
 fn sweep(to_pot: Int, home_gets: Int) -> Bool {
-  let terms =
-    Terms {
-      ..fx.terms(),
-      revenue: Some(RevenueTerms { share: 2_000, season: season_id }),
-    }
+  let terms = Terms {
+    ..fx.terms(),
+    revenue: Some(RevenueTerms { share: 2_000, season: season_id }),
+  }
   let held = fx.wallet_value(1_000 * ada, 0)
   let state = RulesState { periods: [], paid: [] }
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [
-        revenue(7, 60 * ada),
-        revenue(8, 40 * ada),
-        season_input(5, a_season(), 400 * ada),
-        fx.wallet_input(held, state),
-      ],
-      reference_inputs: fx.references(fx.control(), terms),
-      outputs: [
-        season_output(a_season(), 400 * ada + to_pot),
-        fx.wallet_output(fx.wallet_value(1_000 * ada + home_gets, 0), state),
-      ],
-      fee: 300_000,
-    }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      revenue(7, 60 * ada),
+      revenue(8, 40 * ada),
+      season_input(5, a_season(), 400 * ada),
+      fx.wallet_input(held, state),
+    ],
+    reference_inputs: fx.references(fx.control(), terms),
+    outputs: [
+      season_output(a_season(), 400 * ada + to_pot),
+      fx.wallet_output(fx.wallet_value(1_000 * ada + home_gets, 0), state),
+    ],
+    fee: 300_000,
+  }
   revenue_in.spend(fx.a, None, Void, fx.oref(7), tx)
 }
 

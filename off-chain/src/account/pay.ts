@@ -28,7 +28,7 @@ import {
 import { walletDatumToData, walletSpendRedeemer } from "@contracts-library/meshjs";
 import type { Credential } from "@contracts-library/meshjs";
 
-import { type AssetClass, rulesStateToData, type RulesState, type Need, unitOf } from "./data.js";
+import { amountLabel, type AssetClass, rulesStateToData, type RulesState, type Need, tokenLabel, unitOf } from "./data.js";
 import { pickCollateral } from "./collateral.js";
 import { fromStore } from "./create.js";
 import type { Loaded } from "./state.js";
@@ -112,6 +112,7 @@ export function nextState(
   lower: number,
   upper: number,
   signers: string[] = [],
+  voted = false,
 ): RulesState {
   const terms = loaded.terms.record;
   const current = loaded.wallet!.rules;
@@ -125,7 +126,7 @@ export function nextState(
   if (loaded.control.record.paused) throw new Refused("the account is paused", "The account is paused.");
   if (terms.endDate !== null && upper > terms.endDate)
     throw new Refused("after the end date", "The account's end date has passed.");
-  if (terms.mode.kind === "community")
+  if (terms.mode.kind === "community" && !voted)
     throw new Refused("not voted", "This account spends only what its holders vote for.");
 
   const periods = terms.assets.map((at) => {
@@ -134,7 +135,10 @@ export function nextState(
     const spent = carried(current, at.asset, period) + out;
     if (upper > period) throw new Refused("one period per payment", "A payment must fall inside one period.");
     if (at.cap !== null && spent > at.cap)
-      throw new Refused("over the period's cap", `This would pass the period's cap of ${at.cap}.`);
+      throw new Refused(
+        "over the period's cap",
+        `This would bring this period's spending to ${amountLabel(unitOf(at.asset), spent)}, past its cap of ${amountLabel(unitOf(at.asset), at.cap)}.`,
+      );
     if (out > 0n)
       for (const tier of at.tiers) {
         if (spent <= tier.over) continue;
@@ -146,8 +150,8 @@ export function nextState(
           throw new Refused(
             "needs a higher approval tier",
             tier.needs === "overseers"
-              ? `Over ${tier.over} this period, the overseers must approve.`
-              : `Over ${tier.over} this period, ${tier.needs.members} signers must approve.`,
+              ? `Over ${amountLabel(unitOf(at.asset), tier.over)} this period, the overseers must approve.`
+              : `Over ${amountLabel(unitOf(at.asset), tier.over)} this period, ${tier.needs.members} signers must approve.`,
           );
       }
     return { asset: at.asset, period, spent };
@@ -160,7 +164,10 @@ export function nextState(
     const before = current.paid.find((p) => sameCredential(p.payee, pt.payee) && sameAsset(p.asset, pt.asset));
     const total = (before?.paid ?? 0n) + now;
     if (total > pt.total)
-      throw new Refused("over a payee's total", `This would pay them past their total of ${pt.total}.`);
+      throw new Refused(
+        "over a payee's total",
+        `This would pay them ${amountLabel(unitOf(pt.asset), total)} in all, past their total of ${amountLabel(unitOf(pt.asset), pt.total)}.`,
+      );
     return { payee: pt.payee, asset: pt.asset, paid: total };
   });
 
@@ -181,6 +188,13 @@ export type PayInput = {
   ttlMs?: number;
   /** More of the same transaction: the spend of an output a payout continues, and its rules. */
   parts?: PartEntry[];
+  /** The transaction carries a won vote (a DAO execution's parts): a Community account's payments need one. */
+  voted?: boolean;
+  /**
+   * An exact end of validity, at a slot start, for parts that read it (a bond
+   * join's certificate starts there). It must fall inside the payment's period.
+   */
+  until?: number;
 };
 
 export type PayPlan = { tx: BuiltTx; next: RulesState; fee: bigint; from: number; until: number };
@@ -197,7 +211,6 @@ export async function buildPayment(p: PayInput): Promise<PayPlan> {
   const chain = await builder.chain();
   const params = chain.params;
 
-  // Each payout's full value, its lovelace at least the output's minimum.
   // Each payout's full value (what it keeps included), its lovelace at least
   // the output's minimum; `leaves` is what of it comes out of the wallet.
   const outs = p.payouts.map((po) => {
@@ -211,11 +224,27 @@ export async function buildPayment(p: PayInput): Promise<PayPlan> {
     return { ...po, value, leaves: leaves as Record<string, bigint> };
   });
 
+  // The smart wallet itself asks for the signers record's threshold (with no
+  // label when it refuses), whatever the tiers ask on top.
+  const { members, threshold } = loaded.signers;
+  const count = signedCount(members, p.signers);
+  if (count < threshold)
+    throw new Refused("not enough signers", `${threshold} of the account's ${members.length} signers must approve; ${count} of those named are signers.`);
+
+  // The allow list counts every output not back at the wallet, by full address.
+  const allowed = scripts.allowed;
+  if (allowed)
+    for (const o of outs)
+      if (!allowed.includes(o.address) && deserializeAddress(o.address).scriptHash !== scripts.scripts.wallet.hash)
+        throw new Refused("not a payee", `${o.address} isn't one of the account's payees: add it with a terms change first.`);
+
   const terms = loaded.terms.record;
   const lower = builder.timeAt(builder.slotAt(p.from, "up"));
   const periodEnds = terms.assets.map((at) => periodEnd(lower, at.interval));
   const cap = Math.min(lower + (p.ttlMs ?? 10 * 60_000), ...periodEnds, terms.endDate ?? Infinity);
-  const upper = builder.timeAt(builder.slotAt(cap));
+  const upper = p.until ?? builder.timeAt(builder.slotAt(cap));
+  if (p.until !== undefined && (p.until <= lower || p.until > cap || builder.timeAt(builder.slotAt(p.until)) !== p.until))
+    throw new Error(`The payment's end of validity (${p.until}) must be a slot start after ${lower} and by ${cap}`);
 
   const balance = valueOf(wallet.utxo);
   // Payee totals count each output's whole value, as the chain does (a card
@@ -238,11 +267,11 @@ export async function buildPayment(p: PayInput): Promise<PayPlan> {
     const remaining: Record<string, bigint> = {};
     for (const [unit, q] of balance) {
       const left = q - (outflow.get(unit) ?? 0n);
-      if (left < 0n) throw new Refused("not enough", `The account holds too little ${unit === "lovelace" ? "ada" : unit}.`);
+      if (left < 0n) throw new Refused("not enough", `The account holds too little ${tokenLabel(unit)}.`);
       if (left > 0n) remaining[unit] = left;
     }
 
-    const next = nextState(loaded, outflow, paid, lower, upper, p.signers);
+    const next = nextState(loaded, outflow, paid, lower, upper, p.signers, p.voted);
     const datum = {
       spenders: wallet.datum.spenders.map((e) => ({
         scriptHash: e.scriptHash,
@@ -292,8 +321,26 @@ export async function buildPayment(p: PayInput): Promise<PayPlan> {
         fee = d.minFee + 2_000n;
         continue;
       }
-      throw e;
+      throw libraryRefusal(e, loaded) ?? e;
     }
   }
   throw new Error("The payment's fee would not settle");
+}
+
+/**
+ * The library's own spending rules (the payee list, the fee cap) print no
+ * label when they refuse, so a failure in one is named by its script's hash.
+ */
+export function libraryRefusal(e: unknown, loaded: Loaded): Refused | null {
+  const hash = /script: ([0-9a-f]{56})/.exec(e instanceof Error ? e.message : String(e))?.[1];
+  const { scripts, settings } = loaded.scripts;
+  if (!hash) return null;
+  if (hash === scripts.feeCap.hash)
+    return new Refused(
+      "over the fee cap",
+      `Its fee would pass the account's cap on fees, ₳${Number(settings.maxFee) / 1e6}: send it as smaller payments.`,
+    );
+  if (scripts.allowList && hash === scripts.allowList.hash)
+    return new Refused("not a payee", "It pays an address that isn't one of the account's payees: add it with a terms change first.");
+  return null;
 }

@@ -53,7 +53,7 @@ import {
 
 import { pickCollateral } from "./collateral.js";
 import { fromStore, ruleScript } from "./create.js";
-import { constr, decode, int, SETTINGS_TOKEN, toData, WALLET_TOKEN } from "./data.js";
+import { amountLabel, constr, decode, int, SETTINGS_TOKEN, toData, WALLET_TOKEN } from "./data.js";
 import { sameDatum } from "./deposit.js";
 import { type Payout, Refused } from "./pay.js";
 import { type AccountScripts, named, type OutRef, ours, scriptAddress, scriptCredential, type Script } from "./scripts.js";
@@ -280,7 +280,7 @@ export async function buildCardPayment(
   let fee = 500_000n;
   for (let attempt = 0; attempt < 4; attempt++) {
     const out = payouts.reduce((s, p) => s + p.lovelace, 0n) + fee;
-    if (carried + out > t.cap) throw new Refused("over the card's cap", `This would pass the card's cap of ${t.cap} this period.`);
+    if (carried + out > t.cap) throw new Refused("over the card's cap", `This would pass the card's cap of ${amountLabel("lovelace", t.cap)} this period.`);
     const left = new Map(held);
     left.set("lovelace", (left.get("lovelace") ?? 0n) - out);
     if (left.get("lovelace")! < 0n) throw new Refused("not enough", "The card holds too little ada.");
@@ -302,6 +302,11 @@ export async function buildCardPayment(
         fee = (e.details as { minFee: bigint }).minFee + 2_000n;
         continue;
       }
+      // The library's cap and fee cap print no label: name them by hash.
+      const hash = /script: ([0-9a-f]{56})/.exec(e instanceof Error ? e.message : String(e))?.[1];
+      if (hash === c.feeCap.hash)
+        throw new Refused("over the card's fee cap", `Its fee would pass the card's cap on fees, ₳${t.maxFee / 1e6}: pay fewer people at once.`);
+      if (hash === c.limit.hash) throw new Refused("over the card's cap", `This would pass the card's cap of ${amountLabel("lovelace", t.cap)} this period.`);
       throw e;
     }
   }

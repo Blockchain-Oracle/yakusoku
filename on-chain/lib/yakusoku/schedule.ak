@@ -1,7 +1,9 @@
 //// Money maths for schedules and periods. Each function here is mirrored by
 //// `off-chain/src/rules/check.ts` and property-tested.
 
+use aiken/collection/list
 use aiken/fuzz
+use contracts_library/vesting/types.{VestedAsset}
 use yakusoku/records.{StreamAsset, StreamDatum}
 
 /// End of the fixed period (from POSIX 0) containing `time`.
@@ -24,6 +26,8 @@ pub fn earned(total: Int, start: Int, end: Int, cliff: Int, time: Int) -> Int {
 /// A stream record is well formed.
 pub fn stream_valid(datum: StreamDatum) -> Bool {
   and {
+    // The person the payee list names is the one paid.
+    datum.recipient_address.payment_credential == datum.recipient,
     datum.start < datum.end,
     datum.cliff >= datum.start,
     datum.cliff <= datum.end,
@@ -31,6 +35,20 @@ pub fn stream_valid(datum: StreamDatum) -> Bool {
     datum.assets != [],
     totals_positive(datum.assets),
   }
+}
+
+/// Amounts as the library vesting's bundle, in the order given.
+pub fn as_bundle(amounts: List<StreamAsset>) -> List<VestedAsset> {
+  list.map(
+    amounts,
+    fn(item) {
+      VestedAsset {
+        policy: item.asset.policy,
+        name: item.asset.name,
+        total: item.total,
+      }
+    },
+  )
 }
 
 /// Every amount is positive and every asset listed once.

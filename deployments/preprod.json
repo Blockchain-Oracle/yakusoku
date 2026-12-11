@@ -6,5 +6,17 @@
   "commit": null,
   "referenceScriptAddress": null,
   "scripts": {},
-  "external": {}
+  "external": {
+    "cip113": {
+      "what": "The Cardano Foundation's CIP-113 programmable-token core, where a bond's policy registers. Not deployed by Yakusoku: applied and checked in off-chain/src/account/core.ts.",
+      "version": "0.0.1",
+      "commit": "6b75ba3286b4692ca23059ff51285db357fb09c6",
+      "source": "https://github.com/cardano-foundation/cip113-programmable-tokens",
+      "bootstrapTx": "f4118e53fc0fac1dddf96c6dcc3b4670265f25558d9943feb4ee564488f5c896",
+      "registry": "3083d387537f9318b6ff5aeab7de5f5629d26495319b8fafd409222a",
+      "programmableLogicBase": "be59f7750a5d947bb649e70d574d066791ec34a1dfee2a087c8511e3",
+      "programmableLogicGlobal": "b4e81fa9a3291025cd279067daf4e43578d4c3f759e5490958f58cf6",
+      "protocolParams": "b4a18f212ea3415750f709f3516357b1a72bd30346d194e563af3b00"
+    }
+  }
 }

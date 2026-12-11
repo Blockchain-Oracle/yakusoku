@@ -6,8 +6,11 @@
 # @contracts-library/meshjs, and the off-chain component applies them. This
 # component builds Yakusoku's own validators into ../blueprint/plutus.json.
 
+# Our own refusal labels stay in the scripts (`must`'s and `?`'s traces, not
+# the compiler's): a refused transaction names its rule, which the off-chain
+# table turns into a sentence. They run only when a check fails.
 build:
-    @aiken build
+    @aiken build --trace-level verbose --trace-filter user-defined
     @cp -f plutus.json ../blueprint/plutus.json
 
 test:

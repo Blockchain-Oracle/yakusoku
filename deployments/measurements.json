@@ -1,0 +1,655 @@
+{
+  "measuredOn": "devnet",
+  "limits": {
+    "bytes": 16384,
+    "mem": {
+      "mainnet": "16500000",
+      "preprod": "17500000"
+    },
+    "cpu": "10000000000"
+  },
+  "transactions": {
+    "fund two grants": {
+      "bytes": 5828,
+      "fee": "912786",
+      "mem": "3087269",
+      "cpu": "1050038953"
+    },
+    "release at once (2 reviewers)": {
+      "bytes": 6389,
+      "fee": "485610",
+      "mem": "429547",
+      "cpu": "149454025"
+    },
+    "release vested (arbiter, last)": {
+      "bytes": 6588,
+      "fee": "715220",
+      "mem": "1625183",
+      "cpu": "545296661"
+    },
+    "return a lapsed grant": {
+      "bytes": 6332,
+      "fee": "676989",
+      "mem": "1359063",
+      "cpu": "445867912"
+    },
+    "launch seed": {
+      "bytes": 156,
+      "fee": "166909",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "propose deposits + token": {
+      "bytes": 7299,
+      "fee": "552663",
+      "mem": "819219",
+      "cpu": "273898775"
+    },
+    "apply deposits + token": {
+      "bytes": 5225,
+      "fee": "411736",
+      "mem": "259757",
+      "cpu": "94350077"
+    },
+    "swap for deposits + token": {
+      "bytes": 8883,
+      "fee": "798795",
+      "mem": "1489723",
+      "cpu": "473933177"
+    },
+    "launch 1,000,000 KUMO": {
+      "bytes": 14208,
+      "fee": "1135142",
+      "mem": "3168659",
+      "cpu": "1022872897"
+    },
+    "pay 300 KUMO to two holders": {
+      "bytes": 5513,
+      "fee": "839249",
+      "mem": "2309900",
+      "cpu": "782825473"
+    },
+    "open the DAO": {
+      "bytes": 5168,
+      "fee": "409398",
+      "mem": "267426",
+      "cpu": "90567619"
+    },
+    "dao store: dao.dao_execute, dao proposal": {
+      "bytes": 12847,
+      "fee": "725313",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "dao store: dao stake, dao.proposal_payload": {
+      "bytes": 11360,
+      "fee": "659885",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "dao store: dao vote": {
+      "bytes": 4388,
+      "fee": "353117",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "propose Community mode": {
+      "bytes": 7300,
+      "fee": "550957",
+      "mem": "798982",
+      "cpu": "265829154"
+    },
+    "apply Community mode": {
+      "bytes": 5226,
+      "fee": "411780",
+      "mem": "259757",
+      "cpu": "94350077"
+    },
+    "swap for Community mode": {
+      "bytes": 8789,
+      "fee": "736475",
+      "mem": "1247228",
+      "cpu": "399835922"
+    },
+    "stake 300 (frank)": {
+      "bytes": 707,
+      "fee": "292233",
+      "mem": "180148",
+      "cpu": "65260885"
+    },
+    "stake 300 (heidi)": {
+      "bytes": 707,
+      "fee": "291823",
+      "mem": "176254",
+      "cpu": "62683408"
+    },
+    "propose: pay heidi 5": {
+      "bytes": 1600,
+      "fee": "590348",
+      "mem": "1256807",
+      "cpu": "423372660"
+    },
+    "accept the draft": {
+      "bytes": 586,
+      "fee": "290467",
+      "mem": "177519",
+      "cpu": "66564882"
+    },
+    "vote yes (heidi, 300)": {
+      "bytes": 1079,
+      "fee": "423381",
+      "mem": "805579",
+      "cpu": "277911511"
+    },
+    "end voting": {
+      "bytes": 591,
+      "fee": "292851",
+      "mem": "204943",
+      "cpu": "74636927"
+    },
+    "tally": {
+      "bytes": 918,
+      "fee": "415936",
+      "mem": "747174",
+      "cpu": "269511921"
+    },
+    "execute: end vote + pay": {
+      "bytes": 3259,
+      "fee": "1151658",
+      "mem": "3707446",
+      "cpu": "1263088310"
+    },
+    "core: register": {
+      "bytes": 328,
+      "fee": "174477",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "core: origin node": {
+      "bytes": 3120,
+      "fee": "307093",
+      "mem": "117382",
+      "cpu": "41531021"
+    },
+    "core: template": {
+      "bytes": 2066,
+      "fee": "256650",
+      "mem": "66435",
+      "cpu": "25899164"
+    },
+    "core: upgrade config": {
+      "bytes": 3310,
+      "fee": "313170",
+      "mem": "89379",
+      "cpu": "32274833"
+    },
+    "core: protocol params": {
+      "bytes": 5646,
+      "fee": "426203",
+      "mem": "214001",
+      "cpu": "74700120"
+    },
+    "bond: open the record": {
+      "bytes": 7098,
+      "fee": "528501",
+      "mem": "642543",
+      "cpu": "202844232"
+    },
+    "propose payees + vault, member": {
+      "bytes": 7299,
+      "fee": "550853",
+      "mem": "798348",
+      "cpu": "265499831"
+    },
+    "apply payees + vault, member": {
+      "bytes": 5225,
+      "fee": "414517",
+      "mem": "293629",
+      "cpu": "105809811"
+    },
+    "swap for payees + vault, member": {
+      "bytes": 11418,
+      "fee": "873088",
+      "mem": "1508623",
+      "cpu": "481042392"
+    },
+    "spike: vault from wallet": {
+      "bytes": 11853,
+      "fee": "1202697",
+      "mem": "3282565",
+      "cpu": "1088444869"
+    },
+    "bond: register (issuer)": {
+      "bytes": 10115,
+      "fee": "792677",
+      "mem": "1507173",
+      "cpu": "501581817"
+    },
+    "spike 1: join from wallet": {
+      "bytes": 8259,
+      "fee": "1236528",
+      "mem": "4190792",
+      "cpu": "1467742660"
+    },
+    "open:seeds": {
+      "bytes": 383,
+      "fee": "176897",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "open:control": {
+      "bytes": 1066,
+      "fee": "327360",
+      "mem": "181932",
+      "cpu": "60440190"
+    },
+    "open:records": {
+      "bytes": 8215,
+      "fee": "560151",
+      "mem": "468305",
+      "cpu": "161221660"
+    },
+    "open:store": {
+      "bytes": 12906,
+      "fee": "727909",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "open:wallet": {
+      "bytes": 10831,
+      "fee": "1040751",
+      "mem": "1547678",
+      "cpu": "492724423"
+    },
+    "deposit 50 by carol": {
+      "bytes": 704,
+      "fee": "395158",
+      "mem": "944946",
+      "cpu": "302951069"
+    },
+    "pay 10 (2 of 3)": {
+      "bytes": 5313,
+      "fee": "817554",
+      "mem": "2169419",
+      "cpu": "716400574"
+    },
+    "pause by bob": {
+      "bytes": 884,
+      "fee": "336106",
+      "mem": "383883",
+      "cpu": "131196143"
+    },
+    "resume (2 of 3)": {
+      "bytes": 914,
+      "fee": "340325",
+      "mem": "364711",
+      "cpu": "125109877"
+    },
+    "stream 6 to dave": {
+      "bytes": 5489,
+      "fee": "835020",
+      "mem": "2285867",
+      "cpu": "758043239"
+    },
+    "stream claim (dave)": {
+      "bytes": 7668,
+      "fee": "521648",
+      "mem": "289249",
+      "cpu": "104317828"
+    },
+    "stream stop (2 of 3)": {
+      "bytes": 8060,
+      "fee": "835638",
+      "mem": "2321571",
+      "cpu": "759828811"
+    },
+    "vesting 5 to dave": {
+      "bytes": 5434,
+      "fee": "828195",
+      "mem": "2227105",
+      "cpu": "743973952"
+    },
+    "vesting claim (dave)": {
+      "bytes": 2406,
+      "fee": "281975",
+      "mem": "183844",
+      "cpu": "75693750"
+    },
+    "card:seeds": {
+      "bytes": 253,
+      "fee": "171177",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "card:records": {
+      "bytes": 11025,
+      "fee": "669681",
+      "mem": "300010",
+      "cpu": "100200570"
+    },
+    "card:wallet": {
+      "bytes": 13954,
+      "fee": "971203",
+      "mem": "1288451",
+      "cpu": "408797013"
+    },
+    "propose payees + card": {
+      "bytes": 7329,
+      "fee": "557927",
+      "mem": "870227",
+      "cpu": "287790542"
+    },
+    "propose 3 of 3": {
+      "bytes": 6988,
+      "fee": "538423",
+      "mem": "819293",
+      "cpu": "266135078"
+    },
+    "apply (anyone)": {
+      "bytes": 5069,
+      "fee": "406071",
+      "mem": "276392",
+      "cpu": "97670423"
+    },
+    "apply terms": {
+      "bytes": 5240,
+      "fee": "415212",
+      "mem": "293629",
+      "cpu": "106300833"
+    },
+    "swap rules (anyone)": {
+      "bytes": 11563,
+      "fee": "880423",
+      "mem": "1516463",
+      "cpu": "488006717"
+    },
+    "card top-up 5 (3 of 3)": {
+      "bytes": 8338,
+      "fee": "1130881",
+      "mem": "3231516",
+      "cpu": "1071176859"
+    },
+    "card pays 1 (erin)": {
+      "bytes": 7868,
+      "fee": "719617",
+      "mem": "1503841",
+      "cpu": "494971672"
+    },
+    "freeze card (bob)": {
+      "bytes": 946,
+      "fee": "341424",
+      "mem": "414702",
+      "cpu": "142451409"
+    },
+    "unfreeze (3 of 3)": {
+      "bytes": 975,
+      "fee": "349406",
+      "mem": "389183",
+      "cpu": "132612700"
+    },
+    "revoke card (carol)": {
+      "bytes": 14101,
+      "fee": "1196540",
+      "mem": "2458640",
+      "cpu": "797466999"
+    },
+    "vesting recover (anyone)": {
+      "bytes": 7074,
+      "fee": "717837",
+      "mem": "1452900",
+      "cpu": "484516266"
+    },
+    "pay 15 (3 of 3, tier)": {
+      "bytes": 5423,
+      "fee": "839654",
+      "mem": "2328400",
+      "cpu": "766915342"
+    },
+    "close (3 of 3)": {
+      "bytes": 11270,
+      "fee": "1226568",
+      "mem": "2166340",
+      "cpu": "717234467"
+    },
+    "store sweep (5 scripts)": {
+      "bytes": 5640,
+      "fee": "1391952",
+      "mem": "5948538",
+      "cpu": "1940086054"
+    },
+    "airdrop store": {
+      "bytes": 10287,
+      "fee": "612673",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "airdrop: open 12 in 2 shards": {
+      "bytes": 5712,
+      "fee": "1036846",
+      "mem": "2787724",
+      "cpu": "952133424"
+    },
+    "airdrop claim x1 (12)": {
+      "bytes": 985,
+      "fee": "407126",
+      "mem": "637087",
+      "cpu": "209924630"
+    },
+    "airdrop claim x3 (12)": {
+      "bytes": 1610,
+      "fee": "485932",
+      "mem": "1269956",
+      "cpu": "415051431"
+    },
+    "airdrop return (2 shards)": {
+      "bytes": 1068,
+      "fee": "707427",
+      "mem": "2721215",
+      "cpu": "884339026"
+    },
+    "airdrop: open 1000": {
+      "bytes": 5450,
+      "fee": "1007989",
+      "mem": "2590477",
+      "cpu": "869636441"
+    },
+    "airdrop: open 10000": {
+      "bytes": 5448,
+      "fee": "1007901",
+      "mem": "2590477",
+      "cpu": "869636441"
+    },
+    "airdrop: open 100000": {
+      "bytes": 5448,
+      "fee": "1007901",
+      "mem": "2590477",
+      "cpu": "869636441"
+    },
+    "bond store: issuance, vault, coupons, certificates, vault NFT": {
+      "bytes": 11585,
+      "fee": "669785",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "every rule: pay 45": {
+      "bytes": 5312,
+      "fee": "850879",
+      "mem": "2514506",
+      "cpu": "841411528"
+    },
+    "season store: claims.claims": {
+      "bytes": 11894,
+      "fee": "683381",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "season store: claims.revenue_in": {
+      "bytes": 4603,
+      "fee": "362577",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "season: open a campaign": {
+      "bytes": 5460,
+      "fee": "1058157",
+      "mem": "2857127",
+      "cpu": "944760258"
+    },
+    "season claim (first, empty claimed tree)": {
+      "bytes": 929,
+      "fee": "421298",
+      "mem": "542001",
+      "cpu": "182425863"
+    },
+    "season post": {
+      "bytes": 795,
+      "fee": "428035",
+      "mem": "702751",
+      "cpu": "228995135"
+    },
+    "season claim (update)": {
+      "bytes": 933,
+      "fee": "422122",
+      "mem": "548845",
+      "cpu": "185943118"
+    },
+    "season claim (insert)": {
+      "bytes": 1003,
+      "fee": "431279",
+      "mem": "626781",
+      "cpu": "207852519"
+    },
+    "season: open the revenue pot": {
+      "bytes": 5460,
+      "fee": "1060385",
+      "mem": "2883297",
+      "cpu": "954726078"
+    },
+    "propose revenue share": {
+      "bytes": 7307,
+      "fee": "546077",
+      "mem": "787298",
+      "cpu": "264853904"
+    },
+    "apply revenue share": {
+      "bytes": 5263,
+      "fee": "416183",
+      "mem": "293167",
+      "cpu": "106100001"
+    },
+    "revenue in": {
+      "bytes": 260,
+      "fee": "171485",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "revenue sweep (2 in)": {
+      "bytes": 1280,
+      "fee": "828876",
+      "mem": "2959366",
+      "cpu": "990983256"
+    },
+    "purchase 25, 250 points": {
+      "bytes": 4247,
+      "fee": "596069",
+      "mem": "1496471",
+      "cpu": "485972894"
+    },
+    "burn 40 points": {
+      "bytes": 3709,
+      "fee": "325822",
+      "mem": "32928",
+      "cpu": "9445244"
+    },
+    "open:refs": {
+      "bytes": 13178,
+      "fee": "739877",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "season close": {
+      "bytes": 979,
+      "fee": "626935",
+      "mem": "1482968",
+      "cpu": "478860313"
+    },
+    "10 streams in one payment": {
+      "bytes": 7657,
+      "fee": "1186875",
+      "mem": "5246270",
+      "cpu": "1884313431"
+    },
+    "9 streams in one payment": {
+      "bytes": 7416,
+      "fee": "1152376",
+      "mem": "4967190",
+      "cpu": "1776239009"
+    },
+    "airdrop: open 40 shards": {
+      "bytes": 15746,
+      "fee": "2455841",
+      "mem": "14239582",
+      "cpu": "5345018066"
+    },
+    "airdrop claim x1 (1000)": {
+      "bytes": 1196,
+      "fee": "426113",
+      "mem": "764581",
+      "cpu": "242467698"
+    },
+    "airdrop claim x3 (1000)": {
+      "bytes": 2377,
+      "fee": "552647",
+      "mem": "1693448",
+      "cpu": "533377453"
+    },
+    "airdrop claim x27 (1000)": {
+      "bytes": 15859,
+      "fee": "2181485",
+      "mem": "14154369",
+      "cpu": "4924981040"
+    },
+    "airdrop claim x1 (10000)": {
+      "bytes": 1337,
+      "fee": "438150",
+      "mem": "838209",
+      "cpu": "264454221"
+    },
+    "airdrop claim x3 (10000)": {
+      "bytes": 2728,
+      "fee": "589602",
+      "mem": "1966085",
+      "cpu": "613545189"
+    },
+    "airdrop claim x23 (10000)": {
+      "bytes": 16131,
+      "fee": "2092129",
+      "mem": "13059685",
+      "cpu": "4395712673"
+    },
+    "airdrop claim x1 (100000)": {
+      "bytes": 1483,
+      "fee": "461595",
+      "mem": "1051731",
+      "cpu": "329642313"
+    },
+    "airdrop claim x3 (100000)": {
+      "bytes": 3072,
+      "fee": "611912",
+      "mem": "2061090",
+      "cpu": "637007396"
+    },
+    "airdrop claim x20 (100000)": {
+      "bytes": 15920,
+      "fee": "2008094",
+      "mem": "12231497",
+      "cpu": "4021721421"
+    },
+    "stream stop ×19": {
+      "bytes": 11116,
+      "fee": "1927966",
+      "mem": "13228714",
+      "cpu": "5316302401"
+    }
+  }
+}

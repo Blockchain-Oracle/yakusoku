@@ -61,11 +61,10 @@ fn metadata_ok(output: Output, policy: PolicyId, reference: AssetName) -> Bool {
 
 /// The reference token's name held by a value, if any.
 fn reference_held(value: assets.Assets, policy: PolicyId) -> AssetName {
-  expect Some(Pair(name, _)) =
-    list.find(
-      dict.to_pairs(assets.tokens(value, policy)),
-      fn(pair) { bytearray.take(pair.1st, 4) == reference_label },
-    )
+  expect Some(Pair(name, _)) = list.find(
+    dict.to_pairs(assets.tokens(value, policy)),
+    fn(pair) { bytearray.take(pair.1st, 4) == reference_label },
+  )
   name
 }
 
@@ -78,11 +77,12 @@ validator token_policy(a: PolicyId, seed: OutputReference) {
         let fungible = bytearray.concat(fungible_label, name)
         let control = read.control(self, a)
         expect Some(wallet) = read.wallet_output(self, control.parts)
-        expect [metadata_output] =
-          list.filter(
-            self.outputs,
-            fn(output) { assets.quantity_of(output.value, policy, reference) == 1 },
-          )
+        expect [metadata_output] = list.filter(
+          self.outputs,
+          fn(output) {
+            assets.quantity_of(output.value, policy, reference) == 1
+          },
+        )
         and {
           must(
             list.any(self.inputs, fn(i) { i.output_reference == seed }),
@@ -92,8 +92,7 @@ validator token_policy(a: PolicyId, seed: OutputReference) {
           must(bytearray.length(name) <= 28, @"the name is too long"),
           must(
             minted == [Pair(reference, 1), Pair(fungible, supply)] || minted == [
-              Pair(fungible, supply),
-              Pair(reference, 1),
+              Pair(fungible, supply), Pair(reference, 1),
             ],
             @"mints exactly the supply and one reference token",
           ),
@@ -109,11 +108,10 @@ validator token_policy(a: PolicyId, seed: OutputReference) {
         }
       }
       Burn -> {
-        let burns_reference =
-          list.any(
-            minted,
-            fn(pair) { bytearray.take(pair.1st, 4) == reference_label },
-          )
+        let burns_reference = list.any(
+          minted,
+          fn(pair) { bytearray.take(pair.1st, 4) == reference_label },
+        )
         and {
           must(
             list.all(minted, fn(pair) { pair.2nd < 0 }),
@@ -139,11 +137,12 @@ validator token_policy(a: PolicyId, seed: OutputReference) {
     let reference = reference_held(own.output.value, policy)
     when redeemer is {
       Update -> {
-        expect [next] =
-          list.filter(
-            self.outputs,
-            fn(output) { assets.quantity_of(output.value, policy, reference) == 1 },
-          )
+        expect [next] = list.filter(
+          self.outputs,
+          fn(output) {
+            assets.quantity_of(output.value, policy, reference) == 1
+          },
+        )
         and {
           must(team_approves(self, a), @"only the team updates the metadata"),
           must(
@@ -153,8 +152,7 @@ validator token_policy(a: PolicyId, seed: OutputReference) {
           must(metadata_ok(next, policy, reference), @"the metadata must parse"),
         }
       }
-      Retire ->
-        and {
+      Retire -> and {
           must(team_approves(self, a), @"only the team retires the metadata"),
           must(
             assets.quantity_of(self.mint, policy, reference) == -1,
@@ -194,9 +192,7 @@ fn metadata() -> Data {
   let logo: Data = "ipfs://bafy"
   let datum: Data = Metadata {
     metadata: [
-      Pair("name", name),
-      Pair("ticker", symbol),
-      Pair("decimals", decimals),
+      Pair("name", name), Pair("ticker", symbol), Pair("decimals", decimals),
       Pair("logo", logo),
     ],
     version: 1,
@@ -227,23 +223,22 @@ fn launch(
 ) -> Bool {
   let state = RulesState { periods: [], paid: [] }
   let held = fx.wallet_value(1_000_000_000, 0)
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [fx.wallet_input(held, state), ..inputs],
-      reference_inputs: fx.references(fx.control(), fx.terms()),
-      outputs: [
-        fx.wallet_output(
-          held |> assets.add(token, fungible(), into_wallet),
-          state,
-        ),
-        metadata_output(at),
-      ],
-      mint: assets.from_asset(token, reference(), 1)
-        |> assets.add(token, fungible(), minted),
-      extra_signatories: signers,
-    }
-      |> fx.valid(now, now + 1_000)
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [fx.wallet_input(held, state), ..inputs],
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: [
+      fx.wallet_output(
+        held |> assets.add(token, fungible(), into_wallet),
+        state,
+      ),
+      metadata_output(at),
+    ],
+    mint: assets.from_asset(token, reference(), 1)
+      |> assets.add(token, fungible(), minted),
+    extra_signatories: signers,
+  }
+    |> fx.valid(now, now + 1_000)
   token_policy.mint(
     fx.a,
     seed_ref(),
@@ -279,38 +274,34 @@ test the_reference_token_sits_at_the_metadata_address() fail {
 }
 
 test holders_burn_their_own_tokens() {
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      mint: assets.from_asset(token, fungible(), -500),
-    }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    mint: assets.from_asset(token, fungible(), -500),
+  }
   token_policy.mint(fx.a, seed_ref(), Burn, token, tx)
 }
 
 test nobody_mints_more_by_calling_it_a_burn() fail {
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      mint: assets.from_asset(token, fungible(), 500),
-    }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    mint: assets.from_asset(token, fungible(), 500),
+  }
   token_policy.mint(fx.a, seed_ref(), Burn, token, tx)
 }
 
 fn update(signers: List<ByteArray>, to: Address) -> Bool {
-  let own =
-    transaction.Input {
-      output_reference: fx.oref(41),
-      output: metadata_output(metadata_address()),
-    }
-  let tx =
-    Transaction {
-      ..transaction.placeholder,
-      inputs: [own],
-      reference_inputs: fx.references(fx.control(), fx.terms()),
-      outputs: [metadata_output(to)],
-      extra_signatories: signers,
-    }
-      |> fx.valid(now, now + 1_000)
+  let own = transaction.Input {
+    output_reference: fx.oref(41),
+    output: metadata_output(metadata_address()),
+  }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [own],
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: [metadata_output(to)],
+    extra_signatories: signers,
+  }
+    |> fx.valid(now, now + 1_000)
   token_policy.spend(fx.a, seed_ref(), None, Update, fx.oref(41), tx)
 }
 

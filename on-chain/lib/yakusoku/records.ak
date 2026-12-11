@@ -7,6 +7,7 @@
 //// them. That breaks the hash loop between the library's Settings records and
 //// the scripts that authorise them (see `spec/account.md`).
 
+use aiken/collection/list
 use aiken/crypto.{ScriptHash, VerificationKeyHash}
 use cardano/address.{Address, Credential}
 use cardano/assets.{AssetName, PolicyId}
@@ -76,6 +77,10 @@ pub const max_close_fee = 5_000_000
 /// Most a "goes home" transaction may take out of what goes home for its fee.
 pub const max_home_fee = 2_000_000
 
+/// The stake key deposit every account script registered with (mainnet's and
+/// preprod's): what a deregistration at close refunds, which goes home too.
+pub const key_deposit = 2_000_000
+
 /// How the account is run.
 pub type Mode {
   /// Signers approve every payment.
@@ -139,6 +144,68 @@ pub type Terms {
   schedule_to: List<Credential>,
   /// The revenue splitter's share, when the account shares revenue.
   revenue: Option<RevenueTerms>,
+  /// Points per purchase (`purchase_points(A)`), when the account gives them.
+  points: Option<PointsTerms>,
+}
+
+/// "Every ₳1 you pay earns 10 points": minted by `purchase_points(A)` beside
+/// a payment into the wallet, never more than the payment earns.
+/// Most entries a terms list may hold, so every transaction that reads the
+/// terms stays within the budget whatever the team proposes.
+pub const max_terms_entries = 200
+
+/// Most assets the terms may give spending rules.
+pub const max_terms_assets = 16
+
+/// Terms the account can keep: periods that move forward, caps and totals
+/// that can't be negative, tiers with a reachable need, a revenue share of at
+/// most the whole, a positive points rate, and lists of a bounded size.
+pub fn terms_valid(terms: Terms) -> Bool {
+  and {
+    list.length(terms.assets) <= max_terms_assets,
+    list.length(terms.payees) <= max_terms_entries,
+    list.length(terms.schedule_to) <= max_terms_entries,
+    list.all(
+      terms.assets,
+      fn(at) {
+        and {
+          at.interval > 0,
+          when at.cap is {
+            Some(cap) -> cap >= 0
+            None -> True
+          },
+          list.all(
+            at.tiers,
+            fn(tier) {
+              tier.over >= 0 && when tier.needs is {
+                Members(n) -> n > 0
+                Overseers -> True
+              }
+            },
+          ),
+        }
+      },
+    ),
+    list.all(terms.payees, fn(p) { p.total >= 0 }),
+    when terms.revenue is {
+      Some(r) -> r.share >= 0 && r.share <= 10_000
+      None -> True
+    },
+    when terms.points is {
+      Some(p) -> p.numerator > 0 && p.denominator > 0
+      None -> True
+    },
+  }
+}
+
+pub type PointsTerms {
+  /// What a purchase pays in.
+  paid_in: AssetClass,
+  /// Points per unit paid: `paid * numerator / denominator`, rounded down.
+  numerator: Int,
+  denominator: Int,
+  /// The points token's name under `purchase_points(A)`.
+  name: ByteArray,
 }
 
 /// "X% of all revenue goes to holders": enforced at the door by `revenue_in`.
@@ -217,6 +284,22 @@ pub type MilestoneDatum {
   /// After this, anyone may send what is left home.
   deadline: Int,
   reserve: Int,
+}
+
+/// One shard of an airdrop (`airdrop(A)`). Its NFT names it (the opening
+/// seed's name, then a 2-byte shard index); `list_hash` is the whole list's
+/// fingerprint, the same in every shard of one airdrop. `root` holds the
+/// entries not yet claimed: key the claimant's address, value the amount.
+pub type AirdropDatum {
+  list_hash: ByteArray,
+  root: ByteArray,
+  asset: AssetClass,
+  /// Lovelace each claim's output carries beside the amount (its minimum ada
+  /// for a token; zero for an ada airdrop).
+  ada_each: Int,
+  release: Release,
+  /// Claims close at this time; after it, anyone sends the shard home.
+  end_time: Int,
 }
 
 /// A campaign or revenue season (`claims(A)`): one budget, two trees.

@@ -20,13 +20,9 @@ import {
   type UTxO,
   validity,
   output,
-  withdrawal,
-  mConStr0,
   minCoin,
 } from "@meshsdk/core";
-import { walletDepositRedeemer } from "@contracts-library/meshjs";
 
-import { fromStore, ruleScript } from "./create.js";
 import {
   assetOf,
   constr,
@@ -41,13 +37,19 @@ import {
   streamToData,
   toData,
   unitOf,
+  decodeEach,
 } from "./data.js";
-import { type Payout, Refused } from "./pay.js";
+import { credentialOfAddress, type Payout, Refused } from "./pay.js";
+
+/** `address` pays to `who`'s own payment credential. */
+const ownAddress = (who: { kind: string; hash: string }, address: string) => {
+  const c = credentialOfAddress(address);
+  return c.kind === who.kind && c.hash === who.hash;
+};
 import { pickCollateral } from "./collateral.js";
-import { sameDatum } from "./deposit.js";
+import { homeParts } from "./deposit.js";
 import { type Loaded, utxosAt, valueOf } from "./state.js";
 
-const UNIT = mConStr0([]);
 
 export type Stream = { utxo: UTxO; record: StreamDatum };
 
@@ -91,15 +93,15 @@ export function streamOf(cbor: string, networkId: 0 | 1): StreamDatum {
 /** Every stream of the account still holding money. */
 export async function loadStreams(fetcher: IFetcher, loaded: Loaded): Promise<Stream[]> {
   const utxos = await utxosAt(fetcher, loaded.scripts.addresses.stream);
-  return utxos
-    .filter((u) => u.output.plutusData)
-    .map((u) => ({ utxo: u, record: streamOf(u.output.plutusData!, loaded.scripts.settings.networkId) }));
+  return decodeEach(utxos, (u) => ({ utxo: u, record: streamOf(u.output.plutusData!, loaded.scripts.settings.networkId) }));
 }
 
 /** The payout that opens a stream, for `buildPayment`: its totals plus the reserve, counted for the recipient. */
 export function streamPayout(loaded: Loaded, record: StreamDatum): Payout {
   if (!(record.start < record.end && record.cliff >= record.start && record.cliff <= record.end))
     throw new Refused("a stream's dates", "A stream starts before it ends, with its cliff between.");
+  if (!ownAddress(record.recipient, record.recipientAddress))
+    throw new Refused("payouts go to the recipient's own address", "A stream pays the person it names, at an address of theirs.");
   const assets: Record<string, bigint> = {};
   for (const a of record.assets) assets[unitOf(a.asset)] = a.total;
   assets.lovelace = (assets.lovelace ?? 0n) + record.reserve;
@@ -181,15 +183,14 @@ export async function buildStreamStop(
   const lower = builder.timeAt(builder.slotAt(from, "up"));
   const upper = builder.timeAt(builder.slotAt(lower + 4 * 60_000));
   const script = loaded.scripts.scripts.stream;
-  const home = valueOf(loaded.wallet.utxo);
+  const back = new Map<string, bigint>();
   const payouts = await Promise.all(
     streams.map(async (s) => {
       const due = dueAt(s, upper);
-      for (const [unit, q] of minus(valueOf(s.utxo), due)) home.set(unit, (home.get(unit) ?? 0n) + q);
+      for (const [unit, q] of minus(valueOf(s.utxo), due)) back.set(unit, (back.get(unit) ?? 0n) + q);
       return due.size === 0 ? [] : payoutTo(builder, s, due);
     }),
   );
-  const { scripts } = loaded;
   return builder.build(
     [
       signers.map((keyHash) => guard.pubKey({ keyHash })),
@@ -200,13 +201,7 @@ export async function buildStreamStop(
         spend.plutus({ utxo: s.utxo, script: { code: script.code, version: script.version }, redeemer: { data: StreamAction.stop() } }),
       ),
       payouts,
-      scripts.depositors.map((rule) => withdrawal.plutus({ script: ruleScript(loaded, rule), redeemer: { data: UNIT }, amount: 0n })),
-      spend.plutus({
-        utxo: loaded.wallet.utxo,
-        script: fromStore(scripts.scripts.wallet, loaded.stored.wallet),
-        redeemer: { data: (tx) => walletDepositRedeemer(tx.output("wallet")) },
-      }),
-      output({ label: "wallet", address: loaded.wallet.utxo.output.address, value: asValue(home), datum: { type: "inline", data: sameDatum(loaded) } }),
+      homeParts(loaded, back),
       validity({ from: lower, until: upper }),
       collateral({ utxo: await pickCollateral(payer) }),
     ],
@@ -223,6 +218,8 @@ export async function buildStreamMove(
   payer: TxWallet,
 ): Promise<BuiltTx> {
   if (s.record.recipient.kind !== "key") throw new Error("A script recipient moves its stream through its own script");
+  if (!ownAddress(to.recipient, to.address))
+    throw new Refused("payouts go to the recipient's own address", "A stream moves to an address of the person it then names.");
   const script = loaded.scripts.scripts.stream;
   const moved = { ...s.record, recipient: to.recipient, recipientAddress: to.address };
   return builder.build(

@@ -28,7 +28,7 @@ import {
 } from "@contracts-library/meshjs";
 
 import { bundledBlueprint } from "../blueprint.js";
-import { NOT_YET, type Parts, SETTINGS_TOKEN, WALLET_TOKEN } from "./data.js";
+import { type Parts, SETTINGS_TOKEN, WALLET_TOKEN } from "./data.js";
 
 export type OutRef = { txHash: string; outputIndex: number };
 
@@ -42,8 +42,13 @@ export type AccountSeeds = { control: OutRef; signers: OutRef; terms: OutRef; wa
 export type ScriptSettings = {
   /** The notice period for changes to signers and terms (ms). */
   noticeMs: number;
-  /** Exact addresses money may leave to (the payees and the account's own system addresses are added). */
-  payees: string[];
+  /**
+   * Exact addresses money may leave to (the account's own system addresses are
+   * added), or null for no payee list: a Community account, where a won vote
+   * names every output of every payment exactly, so a list would only block
+   * the proposer's deposit refund the execution must make.
+   */
+  payees: string[] | null;
   /** The highest fee a payment may pay, in lovelace. */
   maxFee: number;
   /** What may be deposited: policy and names (empty names: any of that policy); ada always. */
@@ -91,6 +96,9 @@ export function deriveAccount(seeds: AccountSeeds, s: ScriptSettings) {
   const stakeGuard = byA("account.stake_guard");
   const store = byA("account.script_store");
   const stream = byA("schedules.stream");
+  const milestone = byA("milestone.milestone");
+  const airdrop = byA("airdrop.airdrop");
+  const points = byA("points.purchase_points");
   const home = byA("schedules.return_to_account");
   const homebound = byA("schedules.homebound");
   const claims = byA("claims.claims");
@@ -129,6 +137,8 @@ export function deriveAccount(seeds: AccountSeeds, s: ScriptSettings) {
     control: scriptAddress(a, null, s.networkId),
     wallet: scriptAddress(wallet.hash, stakeGuard.hash, s.networkId),
     stream: scriptAddress(stream.hash, stakeGuard.hash, s.networkId),
+    milestone: scriptAddress(milestone.hash, stakeGuard.hash, s.networkId),
+    airdrop: scriptAddress(airdrop.hash, stakeGuard.hash, s.networkId),
     vesting: scriptAddress(vesting.hash, stakeGuard.hash, s.networkId),
     claims: scriptAddress(claims.hash, stakeGuard.hash, s.networkId),
     homebound: scriptAddress(homebound.hash, stakeGuard.hash, s.networkId),
@@ -139,14 +149,18 @@ export function deriveAccount(seeds: AccountSeeds, s: ScriptSettings) {
   };
 
   // The account's own addresses are "system" payees: money may leave into a
-  // stream or a vesting, and the rules check the record it carries.
-  const allowed = [...new Set([...s.payees, addresses.stream, addresses.vesting])];
+  // stream, a vesting, a milestone grant, an airdrop's shards or a season, and
+  // the rules check the record or NFT it carries.
+  const allowed =
+    s.payees === null
+      ? null
+      : [...new Set([...s.payees, addresses.stream, addresses.vesting, addresses.milestone, addresses.airdrop, addresses.claims])];
 
   const accountRules = ours("rules.account_rules", [a, scriptCredential(wallet.hash), WALLET_TOKEN]);
-  const allowList = named(
-    fullRecipientAllowListScript({ wallet: walletCredential, walletTokenName: WALLET_TOKEN, allowed }),
-    "full_recipient_allow_list",
-  );
+  const allowList =
+    allowed === null
+      ? null
+      : named(fullRecipientAllowListScript({ wallet: walletCredential, walletTokenName: WALLET_TOKEN, allowed }), "full_recipient_allow_list");
   const feeCap = named(
     feeCapScript({ wallet: walletCredential, walletTokenName: WALLET_TOKEN, maxFee: s.maxFee }),
     "fee_cap",
@@ -167,14 +181,14 @@ export function deriveAccount(seeds: AccountSeeds, s: ScriptSettings) {
     walletToken: WALLET_TOKEN,
     stake: stakeGuard.hash,
     stream: stream.hash,
-    milestone: NOT_YET,
-    airdrop: NOT_YET,
+    milestone: milestone.hash,
+    airdrop: airdrop.hash,
     vesting: vesting.hash,
     home: home.hash,
     claims: claims.hash,
   };
 
-  const spenders = [accountRules, allowList, feeCap];
+  const spenders = allowList ? [accountRules, allowList, feeCap] : [accountRules, feeCap];
   const depositors = [depositList];
 
   return {
@@ -191,6 +205,9 @@ export function deriveAccount(seeds: AccountSeeds, s: ScriptSettings) {
       stakeGuard,
       store,
       stream,
+      milestone,
+      airdrop,
+      points,
       home,
       homebound,
       claims,

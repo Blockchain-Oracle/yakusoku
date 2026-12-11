@@ -22,11 +22,10 @@ pub fn seed_name(seed: OutputReference) -> ByteArray {
 /// header byte, the payment hash, then the stake hash if there is one. The
 /// off-chain side decodes the bech32 address and clears the low nibble.
 pub fn address_key(address: Address) -> ByteArray {
-  let (payment_kind, payment) =
-    when address.payment_credential is {
-      VerificationKey(hash) -> (0, hash)
-      Script(hash) -> (1, hash)
-    }
+  let (payment_kind, payment) = when address.payment_credential is {
+    VerificationKey(hash) -> (0, hash)
+    Script(hash) -> (1, hash)
+  }
   when address.stake_credential is {
     None ->
       bytearray.concat(bytearray.push(#"", 0x60 + payment_kind * 16), payment)

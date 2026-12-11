@@ -11,13 +11,15 @@ use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
 }
 use contracts_library/settings/types.{SettingsDatum} as settings_types
-use contracts_library/smart_wallet/types.{WalletConfig, WalletDatum} as wallet_types
+use contracts_library/smart_wallet/types.{WalletConfig,
+  WalletDatum} as wallet_types
 use yakusoku/records.{
   AssetClass, AssetTerms, Control, Members, Overseers, Parts, PayeeTotal,
   RulesState, Team, Terms, Tier, control_token, settings_token,
 }
 
-pub const a: ByteArray = #"aa000000000000000000000000000000000000000000000000000001"
+pub const a: ByteArray =
+  #"aa000000000000000000000000000000000000000000000000000001"
 
 pub const rules_hash: ByteArray =
   #"ee000000000000000000000000000000000000000000000000000001"
@@ -80,10 +82,7 @@ pub fn control() -> Control {
 }
 
 pub fn person(key: VerificationKeyHash) -> Address {
-  Address {
-    payment_credential: VerificationKey(key),
-    stake_credential: None,
-  }
+  Address { payment_credential: VerificationKey(key), stake_credential: None }
 }
 
 pub fn wallet_address() -> Address {
@@ -120,7 +119,12 @@ pub fn terms() -> Terms {
           Tier { over: 50_000_000_000, needs: Overseers },
         ],
       },
-      AssetTerms { asset: usd, interval: month, cap: Some(10_000_000_000), tiers: [] },
+      AssetTerms {
+        asset: usd,
+        interval: month,
+        cap: Some(10_000_000_000),
+        tiers: [],
+      },
     ],
     payees: [
       PayeeTotal {
@@ -131,6 +135,7 @@ pub fn terms() -> Terms {
     ],
     schedule_to: [],
     revenue: None,
+    points: None,
   }
 }
 
@@ -146,12 +151,7 @@ pub fn oref(index: Int) -> OutputReference {
   }
 }
 
-pub fn record(
-  index: Int,
-  address: Address,
-  value: Assets,
-  datum: Data,
-) -> Input {
+pub fn record(index: Int, address: Address, value: Assets, datum: Data) -> Input {
   Input {
     output_reference: oref(index),
     output: Output {
@@ -215,6 +215,16 @@ pub fn wallet_datum(state: RulesState) -> WalletDatum {
 
 pub fn wallet_input(value: Assets, state: RulesState) -> Input {
   record(1, wallet_address(), value, wallet_datum(state))
+}
+
+/// The wallet input's redeemer: what it is spent for.
+pub fn wallet_spent_for(action: Data) -> Pair<transaction.ScriptPurpose, Data> {
+  Pair(
+    transaction.Spend(
+      wallet_input(assets.zero, RulesState { periods: [], paid: [] }).output_reference,
+    ),
+    action,
+  )
 }
 
 pub fn wallet_output(value: Assets, state: RulesState) -> Output {

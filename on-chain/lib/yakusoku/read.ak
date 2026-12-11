@@ -2,16 +2,16 @@
 //// terms records, the wallet's legs, signatures and time.
 
 use aiken/collection/list
+use aiken/collection/pairs
 use aiken/crypto.{VerificationKeyHash}
 use aiken/interval.{Finite}
-use cardano/address.{Script}
+use cardano/address.{Address, Credential, Inline, Script, VerificationKey}
 use cardano/assets.{AssetName, Assets, PolicyId, has_nft}
 use cardano/transaction.{InlineDatum, Input, Output, Transaction}
 use contracts_library/settings/types.{SettingsDatum} as settings_types
 use contracts_library/smart_wallet/types.{WalletConfig} as wallet_types
 use yakusoku/records.{
-  max_home_fee,
-  AssetClass, Control, Parts, Terms, control_token, settings_token,
+  AssetClass, Control, Parts, Terms, control_token, max_home_fee, settings_token,
 }
 
 /// The output holding exactly one `policy`/`name` NFT among `inputs`.
@@ -112,6 +112,45 @@ pub fn overseers_signed(self: Transaction, control: Control) -> Bool {
   signed(control.overseers, control.overseer_threshold, self)
 }
 
+/// The account's vesting address (its stake part included): where every
+/// library vesting it makes lives.
+pub fn vesting_address(parts: Parts) -> Address {
+  owned(parts, parts.vesting)
+}
+
+/// One of the account's script addresses: `script` for payment, the stake
+/// guard for stake, so whatever it holds votes and earns as the account does.
+pub fn owned(parts: Parts, script: ByteArray) -> Address {
+  Address {
+    payment_credential: Script(script),
+    stake_credential: Some(Inline(Script(parts.stake))),
+  }
+}
+
+/// Every script input of the transaction sits at one of `allowed` (inputs
+/// from people's own keys are free). A check that measures what lands in an
+/// output can then never share that output with another script's check.
+pub fn inputs_only_at(self: Transaction, allowed: List<Credential>) -> Bool {
+  list.all(
+    self.inputs,
+    fn(input) {
+      when input.output.address.payment_credential is {
+        VerificationKey(_) -> True
+        script -> list.has(allowed, script)
+      }
+    },
+  )
+}
+
+/// The rewards withdrawn from the account's stake credential in this
+/// transaction.
+pub fn rewards(self: Transaction, parts: Parts) -> Int {
+  when pairs.get_first(self.withdrawals, Script(parts.stake)) is {
+    Some(amount) -> amount
+    None -> 0
+  }
+}
+
 /// The validity range's finite lower bound ("now" for anything that pays out).
 pub fn lower(self: Transaction) -> Int {
   expect Finite(t) = self.validity_range.lower_bound.bound_type
@@ -178,45 +217,106 @@ pub fn must(cond: Bool, label: String) -> Bool {
   }
 }
 
+/// `outputs` without the first one `pays` accepts, if one does. Obligations
+/// folded through it each take an output of their own, so two can never be
+/// met by one.
+pub fn take_first(
+  outputs: List<Output>,
+  pays: fn(Output) -> Bool,
+) -> Option<List<Output>> {
+  when outputs is {
+    [] -> None
+    [output, ..rest] ->
+      if pays(output) {
+        Some(rest)
+      } else {
+        when take_first(rest, pays) is {
+          Some(left) -> Some([output, ..left])
+          None -> None
+        }
+      }
+  }
+}
+
+/// The wallet is spent paying out (`Spend`), so its floor of signers and
+/// every rule (the vote, in Community mode) approved what leaves it. A
+/// `Deposit`, open to anyone, approves nothing.
+pub fn wallet_pays(self: Transaction, parts: Parts) -> Bool {
+  when
+    list.find(
+      self.inputs,
+      fn(input) {
+        has_nft(input.output.value, parts.wallet, parts.wallet_token)
+      },
+    )
+  is {
+    Some(input) ->
+      when
+        pairs.get_first(
+          self.redeemers,
+          transaction.Spend(input.output_reference),
+        )
+      is {
+        Some(raw) -> {
+          expect action: wallet_types.SpendRedeemer = raw
+          action == wallet_types.Spend
+        }
+        None -> False
+      }
+    None -> False
+  }
+}
+
 /// `value` arrives home in this transaction: into the wallet by `Deposit`
-/// while it lives, or to the terms' return address once it has closed. The
-/// caller passes the total of everything going home in the transaction, so
-/// two returns can't share one deposit.
+/// while it lives, or to the terms' return address once it has closed.
+///
+/// The caller passes the total of everything at its own addresses `from`
+/// going home, and no other script's input may be spent beside them (the
+/// wallet excepted), so two kinds of return can never count one deposit
+/// twice. Rewards withdrawn from the account's stake credential in the same
+/// transaction come home too.
 pub fn home_receives(
   self: Transaction,
   control: Control,
   value: Assets,
+  from: List<Credential>,
 ) -> Bool {
+  let parts = control.parts
+  let value = assets.add(value, "", "", rewards(self, parts))
+  and {
+    must(
+      inputs_only_at(self, [Script(parts.wallet), ..from]),
+      @"one kind of return at a time",
+    ),
+    lands_home(self, control, value),
+  }
+}
+
+fn lands_home(self: Transaction, control: Control, value: Assets) -> Bool {
   // The submitter may take at most a small fee out of what goes home.
-  let fee =
-    if self.fee < max_home_fee {
-      self.fee
-    } else {
-      max_home_fee
-    }
+  let fee = if self.fee < max_home_fee {
+    self.fee
+  } else {
+    max_home_fee
+  }
   if control.closed {
     let terms = terms(self, control.parts)
-    let returned =
-      list.foldl(
-        self.outputs,
-        assets.zero,
-        fn(output, acc) {
-          if output.address == terms.return_address {
-            assets.merge(acc, output.value)
-          } else {
-            acc
-          }
-        },
-      )
+    let returned = list.foldl(
+      self.outputs,
+      assets.zero,
+      fn(output, acc) {
+        if output.address == terms.return_address {
+          assets.merge(acc, output.value)
+        } else {
+          acc
+        }
+      },
+    )
     covers(returned, value, fee)
   } else {
     expect Some(before) = wallet_input(self, control.parts)
     expect Some(after) = wallet_output(self, control.parts)
-    covers(
-      assets.merge(after.value, assets.negate(before.value)),
-      value,
-      fee,
-    )
+    covers(assets.merge(after.value, assets.negate(before.value)), value, fee)
   }
 }
 
@@ -240,4 +340,22 @@ pub fn same_set(left: List<a>, right: List<a>) -> Bool {
   list.length(list.unique(left)) == list.length(left) && list.length(left) == list.length(
     right,
   ) && list.all(left, fn(x) { list.has(right, x) })
+}
+
+test one_output_meets_one_obligation() fail {
+  // Two equal obligations and one output: the second finds nothing left.
+  let output = Output {
+    address: Address {
+      payment_credential: VerificationKey(#"b0"),
+      stake_credential: None,
+    },
+    value: assets.from_lovelace(5_000_000),
+    datum: transaction.NoDatum,
+    reference_script: None,
+  }
+  let pays = fn(o: Output) { assets.lovelace_of(o.value) >= 5_000_000 }
+  when take_first([output], pays) is {
+    Some(left) -> take_first(left, pays) != None
+    None -> False
+  }
 }
