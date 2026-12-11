@@ -3,11 +3,13 @@
 
 import {
   type BuiltTx,
+  collateral,
   mConStr0,
   output,
   type Payer,
   spend,
   type TxBuilder,
+  type UTxO,
   withdrawal,
 } from "@meshsdk/core";
 import { walletDatumToData, walletDepositRedeemer } from "@contracts-library/meshjs";
@@ -73,6 +75,15 @@ export async function buildDeposit(
   loaded: Loaded,
   deposit: Record<string, bigint>,
   payer: Payer,
+  options: { collateral?: UTxO } = {},
 ): Promise<BuiltTx> {
-  return builder.build([homeParts(loaded, new Map(Object.entries(deposit)))], { payer });
+  const parts = [homeParts(loaded, new Map(Object.entries(deposit)))];
+  const c = options.collateral?.input;
+  if (!c) return builder.build(parts, { payer });
+  // Eternl refuses a body whose collateral is also one of its inputs: the
+  // collateral is put up as given and kept out of selection.
+  return builder.build([...parts, collateral({ utxo: options.collateral! })], {
+    payer,
+    canSelect: (u) => !(u.txHash === c.txHash && u.outputIndex === c.outputIndex),
+  });
 }

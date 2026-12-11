@@ -1,0 +1,124 @@
+"use client";
+
+// The signing route's action box: one of the signers the payment names reads it back and signs in
+// their wallet; the last signature sends it. Every other state says what happened and what's next.
+
+import { Check, ExternalLink } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { signPaymentAction } from "@/lib/actions";
+import { decodeAddress } from "@/lib/address";
+import { moment } from "@/lib/format";
+import { condition } from "@/lib/graph/conditions";
+import { explorerTx, type Network } from "@/lib/networks";
+import type { AccountView } from "@/lib/server/accounts";
+import type { PaymentView } from "@/lib/server/payments";
+import { isRefusal } from "@/lib/wallet/cip30";
+import { Btn, Problem } from "../form";
+import { useWallet } from "../wallet";
+
+export function SignPanel({ p, view, network, you }: { p: PaymentView; view: AccountView; network: Network; you: string | null }) {
+  const w = useWallet();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<{ title: string; message: string } | null>(null);
+  const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? "a signer";
+  const waiting = p.signers.filter((k) => !p.signed.includes(k));
+  const picked = !!you && p.signers.includes(you);
+  const signed = !!you && p.signed.includes(you);
+  const walletKey = w.connected ? decodeAddress(w.connected.address)?.paymentHash : null;
+  const wrongWallet = !!w.connected && !!you && walletKey !== you;
+  const tx = explorerTx(network, p.txHash);
+
+  const sign = async () => {
+    setProblem(null);
+    if (!w.connected) return w.openConnect("Connect the wallet you signed in with. It signs this payment.");
+    setBusy(true);
+    try {
+      const witnesses = await w.signTx(p.tx);
+      const r = await signPaymentAction(network, p.id, witnesses);
+      if (!r.ok) setProblem({ title: "Your signature wasn't added", message: r.error });
+      router.refresh();
+    } catch (e) {
+      setProblem(
+        isRefusal(e)
+          ? { title: "You didn't sign", message: "Nothing changed. It waits for you here until the window closes." }
+          : { title: "Your wallet couldn't sign", message: e instanceof Error ? e.message : String(e) },
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (p.state === "confirmed")
+    return (
+      <State tone="kept" title={`Paid. It landed ${p.confirmedAt ? moment(Date.parse(p.confirmedAt)) : ""}.`}>
+        {tx && (
+          <a href={tx} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
+            View the transaction <ExternalLink className="size-3" />
+          </a>
+        )}
+      </State>
+    );
+  if (p.state === "sending" || p.state === "ready")
+    return <State tone="waiting" title="Every signature is in. Sent, waiting for the network.">It lands with the next block or two; this page updates when it does.</State>;
+  if (p.state === "stale" || p.state === "expired" || p.state === "failed")
+    return (
+      <State tone="refused" title={p.state === "expired" ? `The signing window closed ${moment(p.validUntil)}.` : p.state === "stale" ? "Something it spends changed first." : "The network refused it."}>
+        {p.error ?? "Nothing was sent. "} Build it again from the Pay tab: same payees, amounts and reason; everyone signs again.
+      </State>
+    );
+  if (p.state === "discarded") return <State tone="ink" title="Discarded. Nothing was sent." />;
+  if (p.state === "refused") return <State tone="refused" title="Refused before anyone signed." />;
+
+  // collecting
+  return (
+    <div className="space-y-3">
+      {!you ? (
+        <>
+          <p className="text-[14px] leading-5 text-ink-2">Sign in with the wallet the account knows you by to sign this payment.</p>
+          <Btn full onClick={() => w.openConnect("Sign in to sign this payment.")}>
+            Connect and sign in
+          </Btn>
+        </>
+      ) : signed ? (
+        <State tone="kept" title="You signed.">
+          Waiting for {waiting.map(nameOf).join(" and ")}. The last signature sends it.
+        </State>
+      ) : !picked ? (
+        <State tone="ink" title="You're not one of the signers it names.">
+          {condition("not-picked", { names: p.signers.map(nameOf).join(", ") }).copy}.
+        </State>
+      ) : (
+        <>
+          {wrongWallet && (
+            <Problem title="This wallet isn't the one you signed in with" tone="waiting">
+              Switch to it in your wallet, or sign in again with this one.
+            </Problem>
+          )}
+          <Btn full busy={busy} disabled={wrongWallet} onClick={sign}>
+            {busy ? `Confirm in ${w.connected?.name ?? "your wallet"}` : !w.connected ? "Connect your wallet" : `Sign in ${w.connected.name}`}
+          </Btn>
+          <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? "Yours is the last signature: it sends the payment." : `${waiting.length - 1} more after you.`}</p>
+        </>
+      )}
+      {problem && <Problem title={problem.title}>{problem.message}</Problem>}
+    </div>
+  );
+}
+
+function State({ tone, title, children }: { tone: "kept" | "waiting" | "refused" | "ink"; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="rounded-[14px] bg-sunken p-4">
+      <div
+        className={
+          tone === "kept" ? "flex items-center gap-2 text-[15px] text-kept-text" : tone === "refused" ? "text-[15px] text-refused-text" : tone === "waiting" ? "text-[15px] text-waiting-text" : "text-[15px] text-ink"
+        }
+      >
+        {tone === "kept" && <Check className="size-4" />}
+        {title}
+      </div>
+      {children && <div className="mt-1.5 text-[13.5px] leading-5 text-ink-2">{children}</div>}
+    </div>
+  );
+}

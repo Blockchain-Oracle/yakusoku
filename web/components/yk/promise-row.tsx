@@ -1,0 +1,79 @@
+"use client";
+
+import { StatusBar } from "@/components/ui/status-bar";
+import type { StatusBarData } from "@/components/ui/status-bar-utils/status.types";
+import { cn } from "@/lib/utils";
+import { Tick, VerifyLink } from "./bits";
+
+export type Slot = { day: string; status: "success" | "error" | "degraded" | "empty"; value: string };
+
+const toData = (slots: Slot[]): StatusBarData[] =>
+  slots.map((x) => ({
+    day: x.day,
+    bar: [{ status: x.status, height: 100 }],
+    card: [{ status: x.status, value: x.value }],
+    events: [],
+  }));
+
+/**
+ * One promise: a tick, the sentence, where it stands now, "verify", and a slot per day the account
+ * has been open (up to 90), each day's payments checked against it.
+ */
+export function PromiseRow({
+  text,
+  now,
+  slots,
+  note,
+  tone = "kept",
+  verifyHref,
+  verify,
+  compact,
+  id,
+}: {
+  text: string;
+  now?: string;
+  slots: Slot[];
+  note?: { tone: "refused" | "waiting"; text: string };
+  tone?: "kept" | "waiting" | "refused";
+  verifyHref?: string;
+  /** In place of the link: a control (the proof page's in-browser Verify) and what it checks. */
+  verify?: React.ReactNode;
+  compact?: boolean;
+  id?: string;
+}) {
+  const data = toData(slots);
+  return (
+    <div id={id} className={cn("group scroll-mt-32 py-5", compact && "py-4")}>
+      <div className="flex items-start gap-3">
+        <Tick tone={tone} className="mt-[1px]" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] leading-[21px] text-ink">{text}</p>
+          {now && <p className="mt-1 font-mono text-[11.5px] text-ink-3">{now}</p>}
+          {note && <p className={cn("mt-1 text-[13px]", note.tone === "refused" ? "text-refused-text" : "text-waiting-text")}>{note.text}</p>}
+        </div>
+        {verify ? <div className="mt-[3px] hidden shrink-0 sm:block">{verify}</div> : verifyHref && <VerifyLink href={verifyHref} className="mt-[3px] hidden sm:inline-flex" />}
+      </div>
+      <div className="yk-slots mt-3 pl-[30px]">
+        <StatusBar
+          data={data}
+          renderCard={(c) => (
+            <div className="flex items-center gap-2 text-[13px]">
+              <span
+                className={cn(
+                  "size-2 rounded-[2px]",
+                  c.status === "error" ? "bg-refused" : c.status === "degraded" ? "bg-waiting" : c.status === "empty" ? "bg-dot-empty" : "bg-kept",
+                )}
+              />
+              <span className="text-ink">{c.value}</span>
+            </div>
+          )}
+        />
+        <div className="mt-1.5 flex justify-between font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3">
+          <span>{slots.length} days ago</span>
+          {(verify || verifyHref) && <span className="sm:hidden">{verify ?? <VerifyLink href={verifyHref!} />}</span>}
+          <span className="hidden sm:inline">Today</span>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -5,6 +5,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   bigserial,
   index,
   integer,
@@ -64,4 +65,214 @@ export const jobs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("jobs_key").on(t.key), index("jobs_due").on(t.runAt)],
+);
+
+// ---- S02: sign-in (Better Auth's core tables), projects, openings, payments, people, the bell ----
+// Better Auth keeps its own field names (user, session, account, verification). A wallet is an
+// `account` row: providerId "cardano", accountId = the payment key hash.
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const session = pgTable("session", {
+  id: text("id").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  token: text("token").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+});
+
+export const account = pgTable("account", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id").notNull(),
+  providerId: text("provider_id").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  idToken: text("id_token"),
+  accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+  scope: text("scope"),
+  password: text("password"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const verification = pgTable("verification", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Who a signed-in person is on chain: their payment key, address and wallet, per network. */
+export const profiles = pgTable("profiles", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Payment key hash of the address they signed in with. */
+  keyHash: text("key_hash").notNull(),
+  address: text("address").notNull(),
+  network: text("network").notNull(),
+  wallet: text("wallet"),
+  /** Optional, for notifications (S05 sends; until then a preview). */
+  notifyEmail: text("notify_email"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A project's account: what re-derives it (seeds and settings) and the words people gave it. */
+export const projects = pgTable(
+  "projects",
+  {
+    network: text("network").notNull(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    template: text("template").notNull(),
+    /** AccountRef with bigints as strings: the seeds and the script settings. */
+    ref: jsonb("ref").notNull(),
+    /** Labels by address or key hash: { [who]: { label, role } }. */
+    people: jsonb("people").notNull().default(sql`'{}'::jsonb`),
+    /** The wizard's answers, for the review in words and the proof page. */
+    setup: jsonb("setup").notNull().default(sql`'{}'::jsonb`),
+    /** Key hashes on the account (signers, overseers) and payee keys, for Home's list. */
+    keys: jsonb("keys").notNull().default(sql`'[]'::jsonb`),
+    color: text("color"),
+    leadKey: text("lead_key").notNull(),
+    state: text("state").notNull().default("opening"), // opening | open | abandoned
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.network, t.slug] })],
+);
+
+/** The create wizard's draft and its deploy: one row from the first answer to the last step on chain. */
+export const openings = pgTable(
+  "openings",
+  {
+    id: text("id").primaryKey(),
+    network: text("network").notNull(),
+    userId: text("user_id").notNull(),
+    leadAddress: text("lead_address").notNull(),
+    /** draft | deploying | done | failed | lapsed | abandoned */
+    state: text("state").notNull().default("draft"),
+    draft: jsonb("draft").notNull().default(sql`'{}'::jsonb`),
+    slug: text("slug"),
+    /** [{ name, txHash, tx, fee, landedAt }] once built. */
+    steps: jsonb("steps"),
+    ref: jsonb("ref"),
+    validUntil: bigint("valid_until", { mode: "number" }),
+    error: text("error"),
+    version: integer("version").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("openings_user").on(t.userId)],
+);
+
+/** A payment from draft to confirmed (flows/payment.md). The transaction and its witnesses live here until sent. */
+export const payments = pgTable(
+  "payments",
+  {
+    id: text("id").primaryKey(),
+    network: text("network").notNull(),
+    project: text("project").notNull(),
+    number: integer("number").notNull(),
+    /** collecting | ready | sending | confirmed | stale | expired | failed | discarded */
+    state: text("state").notNull(),
+    /** [{ address, label, unit, amount }] with amounts as strings. */
+    payouts: jsonb("payouts").notNull(),
+    reason: text("reason").notNull(),
+    link: text("link"),
+    drafterKey: text("drafter_key").notNull(),
+    drafterAddress: text("drafter_address").notNull(),
+    /** Key hashes the body names as required signers. */
+    signers: jsonb("signers").notNull(),
+    /** Key hashes whose witness is in `tx`. */
+    signed: jsonb("signed").notNull().default(sql`'[]'::jsonb`),
+    tx: text("tx").notNull(),
+    txHash: text("tx_hash").notNull(),
+    /** The account wallet output this payment spends ("txHash#index"): gone means stale. */
+    spends: text("spends").notNull(),
+    fee: bigint("fee", { mode: "number" }).notNull(),
+    validFrom: bigint("valid_from", { mode: "number" }).notNull(),
+    validUntil: bigint("valid_until", { mode: "number" }).notNull(),
+    error: text("error"),
+    version: integer("version").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    closedBy: text("closed_by"),
+  },
+  (t) => [index("payments_project").on(t.network, t.project), uniqueIndex("payments_number").on(t.network, t.project, t.number)],
+);
+
+/** Invites to signers and overseers (PPL-04): a link to accept by connecting the wallet whose key is on the account. */
+export const invites = pgTable(
+  "invites",
+  {
+    id: text("id").primaryKey(),
+    network: text("network").notNull(),
+    project: text("project").notNull(),
+    role: text("role").notNull(), // signer | overseer
+    keyHash: text("key_hash").notNull(),
+    label: text("label").notNull(),
+    email: text("email"),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  },
+  (t) => [index("invites_project").on(t.network, t.project)],
+);
+
+/** The bell (NOTE-01): one row per person per event, read or not. */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    network: text("network").notNull(),
+    recipientKey: text("recipient_key").notNull(),
+    kind: text("kind").notNull(),
+    project: text("project"),
+    item: text("item"),
+    title: text("title").notNull(),
+    body: text("body"),
+    href: text("href"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [index("notifications_recipient").on(t.recipientKey, t.createdAt), uniqueIndex("notifications_once").on(t.recipientKey, t.kind, t.item)],
+);
+
+/** Transactions read from the chain, kept because a transaction never changes (history, proof). */
+export const chainTxs = pgTable(
+  "chain_txs",
+  {
+    network: text("network").notNull(),
+    hash: text("hash").notNull(),
+    blockTime: bigint("block_time", { mode: "number" }).notNull(),
+    blockHeight: bigint("block_height", { mode: "number" }),
+    /** { inputs: [{address, amount}], outputs: [{address, amount}], fee, metadata } */
+    body: jsonb("body").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.network, t.hash] })],
 );

@@ -1,0 +1,534 @@
+// Payments (PAY-01–05, flows/payment.md). A signer drafts; the check runs against every rule as
+// they type (the same preflight the build runs first); the build names exactly the signers picked
+// as required signers; each picked signer's wallet signs on their own device; the server merges
+// each witness into the stored bytes, and the last signature sends it. States:
+//   collecting → ready → sending → confirmed · stale · expired · failed · discarded
+// A payment is stale when an output it spends or reads is gone (the wallet's, a record's, the
+// drafter's collateral) and it did not land itself; expired when its validity has passed.
+
+import "server-only";
+import { offchainServer, offchain } from "./offchain";
+import { randomUUID } from "node:crypto";
+import { and, desc, eq, inArray, max } from "drizzle-orm";
+import type { Loaded } from "yakusoku-off-chain";
+import { getDb } from "../db";
+import { payments } from "../db/schema";
+import { decodeAddress } from "../address";
+import { day, money } from "../format";
+import { condition, LABEL_CONDITION, type Condition } from "../graph/conditions";
+import { NETWORK, type Network } from "../networks";
+import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
+import { chainNow, getChain } from "./chain";
+import { payerFor, type PayerInput } from "./opening";
+import { publishApp } from "./app-events";
+import { notify } from "./notifications";
+
+export type PaymentRow = typeof payments.$inferSelect;
+export type PayoutInput = { address: string; unit: string; amount: string };
+export type Refusal = {
+  label: string;
+  message: string;
+  /** The fix in a sentence. */
+  fix: string | null;
+  /** The graph's condition for it, with its copy and a fix a page can act on. */
+  condition?: Condition;
+  /** For "Pay {left}": which payout to set, and to what (base units). */
+  setAmount?: { address: string | null; unit: string; amount: string };
+};
+export type CheckResult = { ok: true; after: { unit: string; left: string; cap: string | null; spent: string }[]; fee: string } | { ok: false; refusal: Refusal };
+
+type Spends = {
+  wallet: string;
+  control: string;
+  signers: string;
+  terms: string;
+  collateral: { ref: string; address: string } | null;
+};
+
+const refOf = (u: { input: { txHash: string; outputIndex: number } }) => `${u.input.txHash}#${u.input.outputIndex}`;
+const parseRef = (r: string) => ({ txHash: r.split("#")[0]!, outputIndex: Number(r.split("#")[1]) });
+
+const EST_FEE = 600_000n;
+
+/** The fix a person can act on, for each label the rules refuse with. */
+function fixFor(label: string, view: AccountView, unit?: string): string | null {
+  const limit = view.limits.find((l) => l.unit === (unit ?? "lovelace"));
+  switch (label) {
+    case "over the period's cap": {
+      if (!limit || limit.cap === null) return null;
+      const left = BigInt(limit.cap) - BigInt(limit.spent);
+      const reset = new Date(limit.resetsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+      return `Pay up to ${money(limit.unit, left > 0n ? left : 0n).text} now, or the rest after the period resets on ${reset}.`;
+    }
+    case "not a payee":
+      return "Adding them as a payee is a terms change: it applies after the public notice period.";
+    case "needs a higher approval tier":
+      return "Pick an overseer among who signs, or keep this period's total under the tier.";
+    case "over a payee's total":
+      return "Pay them only what is left of their total, or raise it with a terms change.";
+    case "not enough":
+      return "Add money to the account first, from its deposit link.";
+    case "the account is paused":
+      return "An overseer or the signers can resume it.";
+    case "after the end date":
+      return "The account has ended: it can only be closed now.";
+    case "not enough signers":
+      return `Pick ${view.threshold} signers, yourself among them.`;
+    case "one period per payment":
+      return "Send it after the period resets.";
+    default:
+      return null;
+  }
+}
+
+function refusal(e: unknown, view: AccountView, unit?: string, payouts: PayoutInput[] = [], signers: string[] = []): Refusal | null {
+  if (!(e && typeof e === "object" && "label" in e && typeof (e as { label: unknown }).label === "string")) return null;
+  const label = (e as { label: string }).label;
+  const message = (e as unknown as Error).message;
+  const r: Refusal = { label, message, fix: fixFor(label, view, unit) };
+  const id = LABEL_CONDITION[label];
+  if (!id) return r;
+  const u = unit ?? payouts[0]?.unit ?? "lovelace";
+  const limit = view.limits.find((l) => l.unit === u);
+  const out = payouts.filter((p) => p.unit === u).reduce((s, p) => s + BigInt(p.amount || "0"), 0n);
+  const names = (keys: { label: string }[]) => keys.map((k) => k.label).join(" and ");
+  switch (id) {
+    case "over-month-cap": {
+      if (!limit || limit.cap === null) break;
+      const left = BigInt(limit.cap) - BigInt(limit.spent);
+      const l = left > 0n ? left : 0n;
+      r.condition = condition(id, { left: money(u, l).text, reset_date: day(limit.resetsAt) });
+      // One payee: the fix sets their amount to what's left.
+      if (payouts.length === 1 && l > 0n) r.setAmount = { address: payouts[0]!.address, unit: u, amount: l.toString() };
+      break;
+    }
+    case "over-payee-total": {
+      const p = payouts.find((x) => {
+        const t = view.payees.find((y) => y.address === x.address)?.totals.find((t) => t.unit === x.unit);
+        return t && BigInt(t.paid) + BigInt(x.amount) > BigInt(t.total);
+      });
+      const payee = p && view.payees.find((y) => y.address === p.address);
+      const t = payee?.totals.find((x) => x.unit === p!.unit);
+      if (!p || !payee || !t) break;
+      const left = BigInt(t.total) - BigInt(t.paid);
+      r.condition = condition(id, { payee: payee.label, left: money(p.unit, left).text, total: money(p.unit, t.total).text });
+      if (left > 0n) r.setAmount = { address: p.address, unit: p.unit, amount: left.toString() };
+      break;
+    }
+    case "over-balance": {
+      const bal = view.balances.find((b) => b.unit === u)?.quantity ?? "0";
+      r.condition = condition(id, { balance: money(u, bal).text, needed: money(u, out + (u === "lovelace" ? EST_FEE : 0n)).text });
+      break;
+    }
+    case "payee-not-listed": {
+      const p = payouts.find((x) => !view.payees.some((y) => y.address === x.address));
+      r.condition = condition(id, { address: p ? `${p.address.slice(0, 14)}…` : "This address" });
+      break;
+    }
+    case "ended":
+      r.condition = condition(id, { end_date: view.endDate ? day(view.endDate, { year: true }) : "its end date" });
+      break;
+    case "over-tier": {
+      const t = limit?.tiers.find((x) => x.needs === "overseers");
+      r.condition = condition(id, { line: t ? money(u, t.over).text : "the line", who: names(view.overseers) || "the overseers" });
+      break;
+    }
+    case "fee-over-cap":
+      r.condition = condition(id, { fee: "of this payment", cap: money("lovelace", view.maxFee).text });
+      break;
+    case "not-enough-signers":
+      r.condition = condition(id, { need: view.threshold, of: view.members.length, have: signers.filter((k) => view.members.some((m) => m.key === k)).length });
+      break;
+    case "asset-not-allowed":
+      r.condition = condition(id, { assets: ["ada", ...view.deposits.map(() => "its listed tokens")].join(" and ") });
+      break;
+    default:
+      r.condition = condition(id, { account: `${view.network}/${view.slug}` });
+  }
+  return r;
+}
+
+/**
+ * The live check: every rule the build checks, run on the loaded account without building. The
+ * chain's own evaluation at build is the final word; this is what lets a person see a refusal
+ * as they type, named with the rule's own label.
+ */
+export async function checkPayment(row: ProjectRow, payouts: PayoutInput[], signers: string[]): Promise<CheckResult> {
+  const { loaded, view } = await loadProject(row);
+  return preflight(loaded, view, payouts, signers, Date.now());
+}
+
+async function preflight(loaded: Loaded, view: AccountView, payouts: PayoutInput[], signers: string[], from: number): Promise<CheckResult> {
+  const { nextState, Refused, credentialOfAddress } = await offchain();
+  const firstUnit = payouts[0]?.unit;
+  try {
+    if (!loaded.wallet) throw new Refused("closed", "The account is closed.");
+    if (payouts.length === 0) throw new Refused("nothing to pay", "Add who to pay.");
+    const allowed = loaded.scripts.allowed;
+    for (const p of payouts) {
+      if (!decodeAddress(p.address)) throw new Refused("not an address", "One of the payees isn't a Cardano address.");
+      if (BigInt(p.amount) <= 0n) throw new Refused("nothing to pay", "Each amount must be more than zero.");
+      if (allowed && !allowed.includes(p.address)) throw new Refused("not a payee", `${p.address.slice(0, 16)}… isn't one of the account's payees.`);
+    }
+    const count = signers.filter((k) => loaded.signers.members.includes(k)).length;
+    if (count < loaded.signers.threshold)
+      throw new Refused("not enough signers", `${loaded.signers.threshold} of the account's ${loaded.signers.members.length} signers must approve; ${count} picked.`);
+
+    const outflow = new Map<string, bigint>();
+    for (const p of payouts) outflow.set(p.unit, (outflow.get(p.unit) ?? 0n) + BigInt(p.amount));
+    // A token output carries about ₳1.2 of ada with it; the fee comes out of the wallet too.
+    const tokenOutputs = payouts.filter((p) => p.unit !== "lovelace").length;
+    outflow.set("lovelace", (outflow.get("lovelace") ?? 0n) + EST_FEE + BigInt(tokenOutputs) * 1_300_000n);
+    const balance = new Map(view.balances.map((b) => [b.unit, BigInt(b.quantity)]));
+    for (const [unit, q] of outflow)
+      if ((balance.get(unit) ?? 0n) < q) throw new Refused("not enough", `The account holds ${money(unit, balance.get(unit) ?? 0n).text}; this needs about ${money(unit, q).text} with the fee.`);
+
+    const paid = payouts.map((p) => ({ payee: credentialOfAddress(p.address), unit: p.unit, amount: BigInt(p.amount) }));
+    const terms = loaded.terms.record;
+    const periodEnds = terms.assets.map((a) => (Math.floor(from / a.interval) + 1) * a.interval);
+    const upper = Math.min(from + 3_600_000, ...periodEnds, terms.endDate ?? Infinity);
+    const next = nextState(loaded, outflow, paid, from, Math.max(from + 1, upper), signers);
+    const after = view.limits.map((l) => {
+      const p = next.periods.find((x) => (x.asset.policy === "" ? "lovelace" : x.asset.policy + x.asset.name) === l.unit);
+      const spent = p?.spent ?? BigInt(l.spent);
+      return { unit: l.unit, spent: spent.toString(), cap: l.cap, left: l.cap === null ? "" : (BigInt(l.cap) - spent).toString() };
+    });
+    return { ok: true, after, fee: EST_FEE.toString() };
+  } catch (e) {
+    const r = refusal(e, view, firstUnit, payouts, signers);
+    if (r) return { ok: false, refusal: r };
+    throw e;
+  }
+}
+
+export async function listPayments(network: Network, slug: string): Promise<PaymentRow[]> {
+  const { db } = await getDb();
+  return db.select().from(payments).where(and(eq(payments.network, network), eq(payments.project, slug))).orderBy(desc(payments.number));
+}
+
+export async function getPayment(network: Network, id: string): Promise<PaymentRow | null> {
+  const { db } = await getDb();
+  const [row] = await db.select().from(payments).where(and(eq(payments.network, network), eq(payments.id, id)));
+  return row ?? null;
+}
+
+export type DraftInput = { payouts: (PayoutInput & { label: string })[]; signers: string[]; reason: string; link?: string };
+
+/** Builds the payment and stores it as collecting. Throws a Refused-like error with a label when a rule says no. */
+export async function draftPayment(
+  network: Network,
+  slug: string,
+  drafter: { keyHash: string; address: string },
+  input: DraftInput,
+  payerInput: PayerInput,
+): Promise<{ ok: true; payment: PaymentRow } | { ok: false; refusal: Refusal }> {
+  const row = await projectRow(network, slug);
+  if (!row || row.state !== "open") throw new Error("No open account here.");
+  const { loaded, view } = await loadProject(row, { fresh: true });
+  if (!loaded.signers.members.includes(drafter.keyHash)) throw new Error("Only the account's signers draft payments.");
+  if (!input.signers.includes(drafter.keyHash)) throw new Error("You sign a payment you draft: pick yourself.");
+  // Exactly the threshold of signers (the body names each, so every one must sign), plus the
+  // overseers when a tier needs them.
+  const picked = [...new Set(input.signers)];
+  const members = picked.filter((k) => loaded.signers.members.includes(k));
+  const overseers = loaded.control.record.overseers;
+  if (picked.some((k) => !loaded.signers.members.includes(k) && !overseers.includes(k))) throw new Error("Only the account's signers and overseers sign its payments.");
+  if (members.length !== loaded.signers.threshold)
+    return { ok: false, refusal: { label: "not enough signers", message: `Pick exactly ${loaded.signers.threshold} signers.`, fix: null } };
+  input = { ...input, signers: picked };
+
+  const chain = await getChain(network);
+  const from = await chainNow(network);
+  const pre = await preflight(loaded, view, input.payouts, input.signers, from);
+  if (!pre.ok) {
+    await recordRefusal(network, slug, drafter, input, pre.refusal);
+    return pre;
+  }
+
+  const payer = await payerFor(network, payerInput);
+  const { buildPayment } = await offchain();
+  let built;
+  try {
+    built = await buildPayment({
+      builder: chain.builder,
+      loaded,
+      payouts: input.payouts.map((p) => ({ address: p.address, assets: { [p.unit]: BigInt(p.amount) } })),
+      signers: input.signers,
+      payer,
+      from,
+      ttlMs: chain.horizonMs,
+    });
+  } catch (e) {
+    const r = refusal(e, view, input.payouts[0]?.unit, input.payouts, input.signers);
+    if (r) {
+      await recordRefusal(network, slug, drafter, input, r);
+      return { ok: false, refusal: r };
+    }
+    throw e;
+  }
+  const required = [...new Set(built.tx.missing.map((k) => k.keyHash))];
+  const c = built.tx.collateral?.inputs[0];
+  const spends: Spends = {
+    wallet: refOf(loaded.wallet!.utxo),
+    control: refOf(loaded.control.utxo),
+    signers: refOf(loaded.signers.utxo),
+    terms: refOf(loaded.terms.utxo),
+    collateral: c ? { ref: `${c.txHash}#${c.outputIndex}`, address: c.address } : null,
+  };
+
+  const { db } = await getDb();
+  const id = randomUUID().replace(/-/g, "").slice(0, 12);
+  const payment = await db.transaction(async (tx) => {
+    const [m] = await tx.select({ n: max(payments.number) }).from(payments).where(and(eq(payments.network, network), eq(payments.project, slug)));
+    const [p] = await tx
+      .insert(payments)
+      .values({
+        id,
+        network,
+        project: slug,
+        number: (m?.n ?? 0) + 1,
+        state: "collecting",
+        payouts: input.payouts.map((p) => ({ address: p.address, label: p.label, unit: p.unit, amount: p.amount })),
+        reason: input.reason,
+        link: input.link ?? null,
+        drafterKey: drafter.keyHash,
+        drafterAddress: drafter.address,
+        signers: required,
+        signed: [],
+        tx: built.tx.tx,
+        txHash: built.tx.txHash,
+        spends: JSON.stringify(spends),
+        fee: Number(built.fee),
+        validFrom: built.from,
+        validUntil: built.until,
+      })
+      .returning();
+    return p!;
+  });
+  for (const k of input.signers.filter((k) => k !== drafter.keyHash)) {
+    const who = view.members.find((m) => m.key === drafter.keyHash)?.label ?? "A signer";
+    await notify({
+      network,
+      recipientKey: k,
+      kind: "sign",
+      project: slug,
+      item: payment.id,
+      title: `${who} asked you to sign payment ${payment.number} on ${view.name}`,
+      body: input.reason,
+      href: `/${network}/sign/${payment.id}`,
+    });
+  }
+  await publishApp({ kind: "payment", network, project: slug, id: payment.id });
+  return { ok: true, payment };
+}
+
+/**
+ * Adds a picked signer's witnesses. Each must verify against the stored body (Mesh checks), the
+ * body's hash must not change, and only keys the body requires may be added. A concurrent signer
+ * is merged on top by retrying on the version column. The last signature sends the payment.
+ */
+export async function signPayment(network: Network, id: string, witnesses: string): Promise<PaymentRow> {
+  const { mergeWitness } = await offchainServer();
+  const { db } = await getDb();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const p = await refreshPayment(network, id);
+    if (!p) throw new Error("No such payment.");
+    if (p.state !== "collecting" && p.state !== "ready") throw new Error(`This payment is ${p.state}; it takes no more signatures.`);
+    const required = p.signers as string[];
+    const merged = await mergeWitness(p.tx, witnesses);
+    const strangers = merged.added.filter((k) => !required.includes(k));
+    if (strangers.length) throw new Error("This wallet isn't one of the signers picked for this payment.");
+    if (merged.added.length === 0 && !required.some((k) => merged.signed.includes(k) && !(p.signed as string[]).includes(k)))
+      throw new Error("This wallet's signature is already on the payment.");
+    const signed = required.filter((k) => merged.signed.includes(k));
+    const ready = signed.length === required.length;
+    const [updated] = await db
+      .update(payments)
+      .set({ tx: merged.tx, signed, state: ready ? "ready" : "collecting", updatedAt: new Date(), version: p.version + 1 })
+      .where(and(eq(payments.id, id), eq(payments.version, p.version)))
+      .returning();
+    if (!updated) continue;
+    await publishApp({ kind: "payment", network, project: p.project, id });
+    if (ready) return sendPayment(network, id);
+    return updated;
+  }
+  throw new Error("Others were signing at the same moment. Try again.");
+}
+
+/** Sends a ready payment after checking it is still valid and nothing it depends on has gone. */
+export async function sendPayment(network: Network, id: string): Promise<PaymentRow> {
+  const { db } = await getDb();
+  const p = await refreshPayment(network, id);
+  if (!p) throw new Error("No such payment.");
+  if (p.state !== "ready") return p;
+  const chain = await getChain(network);
+  const { submitTx } = await offchainServer();
+  const [claimed] = await db
+    .update(payments)
+    .set({ state: "sending", sentAt: new Date(), updatedAt: new Date(), version: p.version + 1 })
+    .where(and(eq(payments.id, id), eq(payments.version, p.version)))
+    .returning();
+  if (!claimed) return (await getPayment(network, id))!;
+  try {
+    await submitTx(chain, p.tx);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    const [failed] = await db
+      .update(payments)
+      .set({ state: "failed", error: `Not sent, no money moved. The chain said: ${message.slice(0, 400)}`, updatedAt: new Date(), version: claimed.version + 1 })
+      .where(eq(payments.id, id))
+      .returning();
+    await publishApp({ kind: "payment", network, project: p.project, id });
+    return failed!;
+  }
+  invalidate(network, p.project);
+  await publishApp({ kind: "payment", network, project: p.project, id });
+  return claimed;
+}
+
+/** Moves a payment on to what the chain says now: landed, stale, expired. Cheap for settled ones. */
+export async function refreshPayment(network: Network, id: string): Promise<PaymentRow | null> {
+  const p = await getPayment(network, id);
+  if (!p || !["collecting", "ready", "sending"].includes(p.state)) return p;
+  const chain = await getChain(network);
+  const { isOnChain, isUnspent } = await offchainServer();
+  const { db } = await getDb();
+  const set = async (state: string, extra: Partial<PaymentRow> = {}) => {
+    const [u] = await db
+      .update(payments)
+      .set({ state, updatedAt: new Date(), version: p.version + 1, ...extra })
+      .where(and(eq(payments.id, id), eq(payments.version, p.version)))
+      .returning();
+    if (u) {
+      invalidate(network, p.project);
+      await publishApp({ kind: "payment", network, project: p.project, id });
+      if (state === "confirmed") await notifyLanded(u);
+    }
+    return u ?? (await getPayment(network, id));
+  };
+
+  if (await isOnChain(chain, p.txHash)) return set("confirmed", { confirmedAt: new Date() });
+  if (p.state === "sending") {
+    // Sent and not seen yet: give it a few minutes before calling it lost.
+    if (p.sentAt && Date.now() - p.sentAt.getTime() > 10 * 60_000) return set("failed", { error: "Sent, but the chain never took it. No money moved." });
+    return p;
+  }
+  const now = await chainNow(network).catch(() => Date.now());
+  if (now >= p.validUntil) return set("expired");
+
+  const row = await projectRow(network, p.project);
+  if (!row) return p;
+  const { loaded } = await loadProject(row);
+  const spends = JSON.parse(p.spends) as Spends;
+  const gone =
+    !loaded.wallet ||
+    refOf(loaded.wallet.utxo) !== spends.wallet ||
+    refOf(loaded.control.utxo) !== spends.control ||
+    refOf(loaded.signers.utxo) !== spends.signers ||
+    refOf(loaded.terms.utxo) !== spends.terms;
+  if (gone) {
+    if (await isOnChain(chain, p.txHash)) return set("confirmed", { confirmedAt: new Date() });
+    return set("stale", { error: "Something this payment spends or reads changed on chain (another payment, a deposit or a settings change). Build it again with the same payees." });
+  }
+  if (p.state === "ready" && spends.collateral) {
+    const still = await isUnspent(chain, spends.collateral.address, parseRef(spends.collateral.ref));
+    if (still === false) return set("stale", { error: "The drafter's wallet spent the ada this payment put up as collateral. Build it again." });
+  }
+  return p;
+}
+
+export async function refreshOpenPayments(network: Network, slug: string): Promise<void> {
+  const { db } = await getDb();
+  const open = await db
+    .select({ id: payments.id })
+    .from(payments)
+    .where(and(eq(payments.network, network), eq(payments.project, slug), inArray(payments.state, ["collecting", "ready", "sending"])));
+  for (const o of open) await refreshPayment(network, o.id).catch(() => null);
+}
+
+export async function discardPayment(network: Network, id: string, by: string): Promise<PaymentRow> {
+  const p = await getPayment(network, id);
+  if (!p) throw new Error("No such payment.");
+  if (!["collecting", "ready", "stale", "expired", "failed"].includes(p.state)) throw new Error(`A ${p.state} payment can't be discarded.`);
+  if (!(p.signers as string[]).includes(by) && p.drafterKey !== by) throw new Error("Only its signers can discard a payment.");
+  const { db } = await getDb();
+  const [u] = await db.update(payments).set({ state: "discarded", closedBy: by, updatedAt: new Date(), version: p.version + 1 }).where(eq(payments.id, id)).returning();
+  await publishApp({ kind: "payment", network, project: p.project, id });
+  return u!;
+}
+
+async function notifyLanded(p: PaymentRow) {
+  const total = (p.payouts as PayoutInput[]).map((x) => money(x.unit, x.amount).text).join(" + ");
+  for (const k of new Set([p.drafterKey, ...(p.signers as string[])])) {
+    await notify({
+      network: p.network as Network,
+      recipientKey: k,
+      kind: "paid",
+      project: p.project,
+      item: p.id,
+      title: `Payment ${p.number} landed: ${total}`,
+      body: p.reason,
+      href: `/${p.network}/${p.project}/pay#p${p.number}`,
+    });
+  }
+}
+
+/** A payment as the browser shows it: no secrets in it, the tx bytes for the read-back. */
+export function paymentView(p: PaymentRow) {
+  return {
+    id: p.id,
+    number: p.number,
+    state: p.state,
+    payouts: p.payouts as (PayoutInput & { label: string })[],
+    reason: p.reason,
+    link: p.link,
+    drafterKey: p.drafterKey,
+    signers: p.signers as string[],
+    signed: p.signed as string[],
+    tx: p.tx,
+    txHash: p.txHash,
+    fee: String(p.fee),
+    validFrom: p.validFrom,
+    validUntil: p.validUntil,
+    error: p.error,
+    createdAt: p.createdAt.toISOString(),
+    sentAt: p.sentAt?.toISOString() ?? null,
+    confirmedAt: p.confirmedAt?.toISOString() ?? null,
+    explorer: NETWORK[p.network as Network].explorer,
+  };
+}
+export type PaymentView = ReturnType<typeof paymentView>;
+
+/**
+ * A signer's attempt the rules refused before anything was signed: kept, so the proof page shows the
+ * rule holding (PROOF-01). It moved no money and has no transaction.
+ */
+async function recordRefusal(network: Network, slug: string, drafter: { keyHash: string; address: string }, input: DraftInput, r: Refusal) {
+  const { db } = await getDb();
+  const now = Date.now();
+  await db.transaction(async (tx) => {
+    const [m] = await tx.select({ n: max(payments.number) }).from(payments).where(and(eq(payments.network, network), eq(payments.project, slug)));
+    await tx.insert(payments).values({
+      id: randomUUID().replace(/-/g, "").slice(0, 12),
+      network,
+      project: slug,
+      number: (m?.n ?? 0) + 1,
+      state: "refused",
+      payouts: input.payouts.map((p) => ({ address: p.address, label: p.label, unit: p.unit, amount: p.amount })),
+      reason: input.reason,
+      link: input.link ?? null,
+      drafterKey: drafter.keyHash,
+      drafterAddress: drafter.address,
+      signers: input.signers,
+      signed: [],
+      tx: "",
+      txHash: "",
+      spends: "{}",
+      fee: 0,
+      validFrom: now,
+      validUntil: now,
+      error: JSON.stringify(r),
+    });
+  });
+  await publishApp({ kind: "payment", network, project: slug });
+}

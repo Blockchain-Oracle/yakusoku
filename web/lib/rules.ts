@@ -1,0 +1,115 @@
+// An account's rules in words (ACC-03, PROOF-01): the same sentences on the overview, the proof
+// page and the review before a payment, each tied to the script that enforces it. Written from the
+// account as the chain holds it (AccountView), never from the draft it was opened with.
+
+import type { AccountView } from "./server/accounts";
+import { day, duration, money } from "./format";
+
+export type Rule = {
+  id: string;
+  text: string;
+  /** Where it stands now, in a few words ("₳ 1,200 used, resets in 12 days (1 Jan)"). */
+  now?: string;
+  /** The script that refuses anything outside it (spec/account.md, transaction table). */
+  script: "accountRules" | "allowList" | "feeCap" | "depositList" | "applyNoClose" | "teamAuth";
+  kind: "payees" | "cap" | "tier" | "total" | "signers" | "overseers" | "notice" | "end" | "deposits" | "fee";
+};
+
+const PERIOD = (ms: number) => (ms === 86_400_000 ? "day" : ms === 7 * 86_400_000 ? "week" : ms === 30 * 86_400_000 ? "30 days" : duration(ms));
+const WITHIN = (ms: number) => (ms === 86_400_000 ? "in a day" : ms === 7 * 86_400_000 ? "in a week" : `within ${PERIOD(ms)}`);
+
+const list = (names: string[]) => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
+  const out: Rule[] = [];
+  out.push(
+    v.payees.length
+      ? { id: "payees", kind: "payees", script: "allowList", text: `Pays only ${v.payees.length === 1 ? "one person" : `these ${v.payees.length} people`}: ${list(v.payees.map((p) => p.label))}.` }
+      : { id: "payees", kind: "payees", script: "allowList", text: "Pays nobody yet: payees are added by a change, after the notice." },
+  );
+  for (const l of v.limits) {
+    if (l.cap !== null) {
+      const left = BigInt(l.cap) - BigInt(l.spent);
+      out.push({
+        id: `cap-${l.unit}`,
+        kind: "cap",
+        script: "accountRules",
+        text: `At most ${money(l.unit, l.cap).text} every ${PERIOD(l.interval)}.`,
+        now: `${money(l.unit, l.spent).text} used, ${money(l.unit, left > 0n ? left : 0n).text} left · resets ${l.resetsAt > now ? `in ${duration(l.resetsAt - now)} (${day(l.resetsAt)})` : "now"}`,
+      });
+    }
+    for (const t of l.tiers)
+      out.push({ id: `tier-${l.unit}-${t.over}`, kind: "tier", script: "accountRules", text: `Past ${money(l.unit, t.over).text} ${WITHIN(l.interval)}, the overseers sign too.` });
+  }
+  for (const p of v.payees)
+    for (const t of p.totals)
+      out.push({
+        id: `total-${p.key}-${t.unit}`,
+        kind: "total",
+        script: "accountRules",
+        text: `${p.label} is paid at most ${money(t.unit, t.total).text} in all.`,
+        now: `${money(t.unit, t.paid).text} paid so far`,
+      });
+  out.push({
+    id: "signers",
+    kind: "signers",
+    script: "accountRules",
+    text: `${v.threshold} of ${v.members.length} sign every payment: ${list(v.members.map((m) => m.label))}.`,
+  });
+  if (v.overseers.length)
+    out.push({
+      id: "overseers",
+      kind: "overseers",
+      script: "applyNoClose",
+      text: `${list(v.overseers.map((m) => m.label))} ${v.overseers.length === 1 ? "oversees" : "oversee"}: can pause the account and must approve any change.`,
+    });
+  out.push({
+    id: "notice",
+    kind: "notice",
+    script: "applyNoClose",
+    text: `A change to signers, payees or limits waits ${v.noticeMs < 86_400_000 ? `${Math.round(v.noticeMs / 60_000)} minutes` : duration(v.noticeMs)}, in public.`,
+    now: v.pending.applyAfter ? `A change can apply ${v.pending.applyAfter > now ? `in ${duration(v.pending.applyAfter - now)}` : "now"}` : undefined,
+  });
+  out.push(
+    v.endDate
+      ? { id: "end", kind: "end", script: "accountRules", text: `Ends on ${day(v.endDate, { year: true })}. After that anyone can return what's left, and only to the return address.` }
+      : { id: "end", kind: "end", script: "accountRules", text: "No end date. What's left on closing goes only to the return address." },
+  );
+  out.push({
+    id: "deposits",
+    kind: "deposits",
+    script: "depositList",
+    text: v.deposits.length ? "Takes ada and the listed tokens. Anything else is refused." : "Takes ada only. Any other token is refused.",
+  });
+  out.push({ id: "fee", kind: "fee", script: "feeCap", text: `A payment's network fee is at most ${money("lovelace", v.maxFee).text}.` });
+  return out;
+}
+
+/** The overview's one-line promise under the name: who it pays and how much. */
+export function headline(v: AccountView): { sentence: string; consequence: string } {
+  const cap = v.limits.find((l) => l.unit === "lovelace" && l.cap !== null) ?? v.limits.find((l) => l.cap !== null);
+  const who = v.payees.length ? `Pays only ${v.payees.length === 1 ? "one person" : `${v.payees.length} people`}` : "Pays nobody yet";
+  const much = cap ? `, at most ${money(cap.unit, cap.cap!).text} every ${PERIOD(cap.interval)}` : "";
+  return {
+    sentence: `${who}${much}.`,
+    consequence: `${v.threshold} of ${v.members.length} sign each payment${v.overseers.length ? `; ${list(v.overseers.map((o) => o.label))} ${v.overseers.length === 1 ? "watches" : "watch"}` : ""}.`,
+  };
+}
+
+const TITLES: Record<string, string> = {
+  "not enough": "Not enough in the account",
+  "over the period's cap": "Over this period's cap",
+  "not a payee": "Not one of the payees",
+  "needs a higher approval tier": "The overseers must sign this too",
+  "over a payee's total": "Over what they can be paid in all",
+  "the account is paused": "The account is paused",
+  "after the end date": "The account has ended",
+  "not enough signers": "Not enough signers",
+  "one period per payment": "It spans two periods",
+  "nothing to pay": "Nothing to pay",
+  "not an address": "Not a Cardano address",
+  closed: "The account is closed",
+};
+
+/** A refusal's rule label as a heading a person reads ("Over this period's cap"). */
+export const refusalTitle = (label: string) => TITLES[label] ?? label.charAt(0).toUpperCase() + label.slice(1);

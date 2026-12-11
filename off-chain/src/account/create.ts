@@ -30,7 +30,12 @@ import {
   type TxBuilder,
   type TxPlan,
   type Payer,
+  type IFetcher,
+  type InputRef,
+  toUtxo,
+  type UTxO,
   type Utxo,
+  type UtxoInput,
   withdrawal,
 } from "@meshsdk/core";
 import {
@@ -159,61 +164,108 @@ export function initialWalletDatum(s: AccountScripts) {
 const settingsRecord = (current: Data) =>
   settingsDatumToData({ current, next: null, nextApply: null });
 
-/**
- * The steps after `seeds`, given the seed outputs: control, records, store.
- * Labels name the outputs later steps and the wallet step look for.
- */
+/** The steps of an opening, in the order they land; `abstain` only for a treasury-funded account. */
+export const OPENING_STEPS = ["seeds", "refs", "control", "records", "store", "wallet", "abstain"] as const;
+export type OpeningStepName = (typeof OPENING_STEPS)[number];
+
+/** Where a step finds an output of an earlier one, by the label its output part has. */
+export type OutputOf = (step: OpeningStepName, label: string) => InputRef;
+
+/** An output's out ref, from any form the builder takes it in. */
+const outRefOf = (x: InputRef): OutRef => {
+  if (typeof x === "string") {
+    const u = toUtxo(x);
+    return { txHash: u.txHash, outputIndex: u.outputIndex };
+  }
+  return "input" in x ? { txHash: x.input.txHash, outputIndex: x.input.outputIndex } : { txHash: x.txHash, outputIndex: x.outputIndex };
+};
+
+/** The seed outputs, in full or by out ref. */
+export type SeedInputs = Record<(typeof SEEDS)[number], InputRef>;
+
 const storeOutputs = (s: AccountScripts, step: "refs" | "store") =>
   storedIn(step).map((name) => output({ label: `store:${name}`, address: s.addresses.store, value: {}, scriptRef: plutus(s.scripts[name]) }));
 
-function recordSteps(s: AccountScripts, seeds: Record<(typeof SEEDS)[number], Utxo>, setup: AccountSetup, accountRef: OutRef) {
+/**
+ * The parts of one step after `seeds`. Labels name the outputs later steps look for (`at`), so a
+ * step finds an earlier one's outputs the same way whether that step is in this plan or already on
+ * chain (`planAccountRest`).
+ */
+export function openingStep(name: Exclude<OpeningStepName, "seeds">, s: AccountScripts, seeds: SeedInputs, setup: AccountSetup, at: OutputOf) {
   const { account, applyNoClose, signers, terms } = s.scripts;
-  return {
-    control: [
-      spend.pubKey({ utxo: seeds.control }),
-      mint.plutus({ script: fromStore(account, accountRef), redeemer: { data: UNIT }, assets: { [CONTROL_TOKEN]: 1n } }),
-      output({
-        label: "control",
-        address: s.addresses.control,
-        value: { [s.a + CONTROL_TOKEN]: 1n },
-        datum: { type: "inline", data: controlToData(initialControl(s, setup)) },
-      }),
-      authoriserHashes(s).map(registerQuietly),
-    ],
-    records: [
-      referenceInput({ utxo: { step: "control", output: "control" } }),
-      withdrawal.plutus({ script: plutus(applyNoClose), redeemer: { data: UNIT }, amount: 0n }),
-      spend.pubKey({ utxo: seeds.signers }),
-      spend.pubKey({ utxo: seeds.terms }),
-      mint.plutus({
-        script: plutus(signers),
-        redeemer: { data: (tx) => settingsMintRedeemer(tx.output("signers")) },
-        assets: { [SETTINGS_TOKEN]: 1n },
-      }),
-      mint.plutus({
-        script: plutus(terms),
-        redeemer: { data: (tx) => settingsMintRedeemer(tx.output("terms")) },
-        assets: { [SETTINGS_TOKEN]: 1n },
-      }),
-      output({
-        label: "signers",
-        address: s.addresses.signers,
-        value: { [signers.hash + SETTINGS_TOKEN]: 1n },
-        datum: {
-          type: "inline",
-          data: settingsRecord(walletConfigToData({ members: setup.members, threshold: setup.threshold })),
-        },
-      }),
-      output({
-        label: "terms",
-        address: s.addresses.terms,
-        value: { [terms.hash + SETTINGS_TOKEN]: 1n },
-        datum: { type: "inline", data: settingsRecord(termsToData(initialTerms(s, setup))) },
-      }),
-    ],
-    store: storeOutputs(s, "store"),
-  };
+  switch (name) {
+    case "refs":
+      return storeOutputs(s, "refs");
+    case "control":
+      return [
+        spend.pubKey({ utxo: seeds.control }),
+        mint.plutus({ script: fromStore(account, outRefOf(at("refs", "store:account"))), redeemer: { data: UNIT }, assets: { [CONTROL_TOKEN]: 1n } }),
+        output({
+          label: "control",
+          address: s.addresses.control,
+          value: { [s.a + CONTROL_TOKEN]: 1n },
+          datum: { type: "inline", data: controlToData(initialControl(s, setup)) },
+        }),
+        authoriserHashes(s).map(registerQuietly),
+      ];
+    case "records":
+      return [
+        referenceInput({ utxo: at("control", "control") }),
+        withdrawal.plutus({ script: plutus(applyNoClose), redeemer: { data: UNIT }, amount: 0n }),
+        spend.pubKey({ utxo: seeds.signers }),
+        spend.pubKey({ utxo: seeds.terms }),
+        mint.plutus({
+          script: plutus(signers),
+          redeemer: { data: (tx) => settingsMintRedeemer(tx.output("signers")) },
+          assets: { [SETTINGS_TOKEN]: 1n },
+        }),
+        mint.plutus({
+          script: plutus(terms),
+          redeemer: { data: (tx) => settingsMintRedeemer(tx.output("terms")) },
+          assets: { [SETTINGS_TOKEN]: 1n },
+        }),
+        output({
+          label: "signers",
+          address: s.addresses.signers,
+          value: { [signers.hash + SETTINGS_TOKEN]: 1n },
+          datum: {
+            type: "inline",
+            data: settingsRecord(walletConfigToData({ members: setup.members, threshold: setup.threshold })),
+          },
+        }),
+        output({
+          label: "terms",
+          address: s.addresses.terms,
+          value: { [terms.hash + SETTINGS_TOKEN]: 1n },
+          datum: { type: "inline", data: settingsRecord(termsToData(initialTerms(s, setup))) },
+        }),
+      ];
+    case "store":
+      return storeOutputs(s, "store");
+    case "wallet": {
+      const stored: Stored = Object.fromEntries(STORED.map((k) => [k, outRefOf(at(STORED_IN[k], `store:${k}`))]));
+      return walletStep(s, seeds.wallet, setup, { control: at("control", "control"), signers: at("records", "signers"), terms: at("records", "terms"), stored });
+    }
+    case "abstain": {
+      // A treasury-funded account's vote follows Abstain from the start (ACC-14), which
+      // `stake_guard` allows with no signatures: its own seventh step.
+      const guard = s.scripts.stakeGuard;
+      return [
+        referenceInput({ utxo: at("control", "control") }),
+        referenceInput({ utxo: at("records", "signers") }),
+        referenceInput({ utxo: at("records", "terms") }),
+        certificate.voteDelegation({
+          stake: { type: "SCRIPT", value: guard.hash },
+          drep: "alwaysAbstain",
+          witness: { plutus: plutus(guard), redeemer: { data: UNIT } },
+        }),
+      ];
+    }
+  }
 }
+
+/** The steps an opening of this setup has, in order. */
+export const openingSteps = (setup: AccountSetup): OpeningStepName[] => OPENING_STEPS.filter((n) => n !== "abstain" || setup.terms.treasuryFunded);
 
 /** A script taken from the account's store, by the out ref of its reference output. */
 export function fromStore(s: Script, ref: OutRef) {
@@ -243,9 +295,9 @@ function publishRule(s: AccountScripts, stored: Stored, x: Script) {
 
 function walletStep(
   s: AccountScripts,
-  seed: Utxo,
+  seed: InputRef,
   setup: AccountSetup,
-  refs: { control: OutRef; signers: OutRef; terms: OutRef; stored: Stored },
+  refs: { control: InputRef; signers: InputRef; terms: InputRef; stored: Stored },
 ) {
   const { wallet, accountAdmin } = s.scripts;
   return [
@@ -315,43 +367,93 @@ export async function planAccount(
   };
   const account = deriveAccount(seeds, full);
 
-  const seedUtxos = Object.fromEntries(SEEDS.map((n) => [n, seedUtxo(n)])) as Record<
-    (typeof SEEDS)[number],
-    Utxo
-  >;
-  const at = (step: string, label: string): OutRef => {
+  const seedUtxos = Object.fromEntries(SEEDS.map((n) => [n, seedUtxo(n)])) as SeedInputs;
+  const at: OutputOf = (step, label) => {
     const out = plan.step(step).outputs.find((o) => o.label === label);
     if (!out) throw new Error(`The ${step} step has no ${label} output`);
     return { txHash: out.txHash, outputIndex: out.outputIndex };
   };
-  await plan.add({ refs: storeOutputs(account, "refs") });
-  await plan.add(recordSteps(account, seedUtxos, setup, at("refs", "store:account")));
-  const stored: Stored = Object.fromEntries(STORED.map((name) => [name, at(STORED_IN[name], `store:${name}`)]));
-  await plan.add({
-    wallet: walletStep(account, seedUtxos.wallet, setup, {
-      control: at("control", "control"),
-      signers: at("records", "signers"),
-      terms: at("records", "terms"),
-      stored,
-    }),
-  });
-  // A treasury-funded account's vote follows Abstain from the start (ACC-14),
-  // which `stake_guard` allows with no signatures: its own seventh step.
-  if (setup.terms.treasuryFunded) {
-    const guard = account.scripts.stakeGuard;
-    await plan.add({
-      abstain: [
-        referenceInput({ utxo: at("control", "control") }),
-        referenceInput({ utxo: at("records", "signers") }),
-        referenceInput({ utxo: at("records", "terms") }),
-        certificate.voteDelegation({
-          stake: { type: "SCRIPT", value: guard.hash },
-          drep: "alwaysAbstain",
-          witness: { plutus: plutus(guard), redeemer: { data: UNIT } },
-        }),
-      ],
-    });
-  }
+  for (const name of openingSteps(setup).slice(1)) await plan.add({ [name]: openingStep(name as Exclude<OpeningStepName, "seeds">, account, seedUtxos, setup, at) });
 
   return { plan, account, ref: { seeds, settings: full } };
+}
+
+/**
+ * The rest of an opening, built again, for an opening whose signing window closed after some of its
+ * steps landed. Building the whole opening again would make a second account and leave the first
+ * one's records and stored scripts behind for good; this builds only the steps not on chain, on the
+ * same seeds, so the account is the one the landed steps began. The landed steps' outputs are read
+ * from the chain by the tokens and scripts they hold; the seeds still to be spent are checked at the
+ * lead's address and kept out of coin selection, so no step spends a seed a later one needs.
+ */
+export async function planAccountRest(
+  builder: TxBuilder,
+  fetcher: IFetcher,
+  payer: { getChangeAddress(): Promise<string>; getUtxos(): Promise<readonly UtxoInput[]> },
+  setup: AccountSetup,
+  ref: AccountRef,
+  landed: readonly OpeningStepName[],
+  options: { ttlMs?: number; id?: string; seedsAt: string },
+): Promise<{ plan: TxPlan; account: AccountScripts; rest: OpeningStepName[] }> {
+  const order = openingSteps(setup);
+  if (!landed.includes("seeds")) throw new Refused("nothing landed", "Nothing of this opening is on chain yet: build it whole.");
+  if (landed.some((n, i) => order[i] !== n)) throw new Error("The landed steps aren't the start of this opening.");
+  const rest = order.slice(landed.length) as Exclude<OpeningStepName, "seeds">[];
+  if (rest.length === 0) throw new Refused("all landed", "Every step of this opening is on chain.");
+
+  const account = deriveAccount(ref.seeds, ref.settings);
+  const { addresses, a, parts } = account;
+  const read = async (address: string) =>
+    (await fetcher.fetchAddressUTxOs(address)).map((u): UTxO => (u.output.plutusData ? { ...u, output: { ...u.output, dataHash: undefined } } : u));
+  const holding = (u: UTxO, unit: string) => u.output.amount.some((x) => x.unit === unit && x.quantity === "1");
+  const key = (r: OutRef) => `${r.txHash}#${r.outputIndex}`;
+
+  // What the landed steps made, as the steps after them name it.
+  const onChain = new Map<string, InputRef>();
+  const find = (list: UTxO[], pick: (u: UTxO) => boolean, what: string) => {
+    const u = list.find(pick);
+    if (!u) throw new Error(`The account's ${what} isn't on chain, though its step landed.`);
+    return u;
+  };
+  if (landed.includes("refs") || landed.includes("store")) {
+    const store = await read(addresses.store);
+    for (const k of STORED) {
+      if (!landed.includes(STORED_IN[k])) continue;
+      const u = find(store, (x) => x.output.scriptHash === account.scripts[k].hash, `${k} script`);
+      onChain.set(`${STORED_IN[k]}/store:${k}`, { txHash: u.input.txHash, outputIndex: u.input.outputIndex });
+    }
+  }
+  if (landed.includes("control")) onChain.set("control/control", find(await read(addresses.control), (u) => holding(u, a + CONTROL_TOKEN), "control record"));
+  if (landed.includes("records")) {
+    onChain.set("records/signers", find(await read(addresses.signers), (u) => holding(u, parts.signers + SETTINGS_TOKEN), "signers record"));
+    onChain.set("records/terms", find(await read(addresses.terms), (u) => holding(u, parts.terms + SETTINGS_TOKEN), "terms record"));
+  }
+
+  // The seeds the rest spends must still be at the lead's address: one spent by another
+  // transaction can't be spent again, and the account's scripts are fixed to it.
+  const needs = (["control", "records", "wallet"] as const).filter((n) => rest.includes(n));
+  const seedsNeeded = needs.flatMap((n) => (n === "records" ? [ref.seeds.signers, ref.seeds.terms] : [ref.seeds[n]]));
+  const home = new Set((await read(options.seedsAt)).map((u) => key({ txHash: u.input.txHash, outputIndex: u.input.outputIndex })));
+  if (seedsNeeded.some((r) => !home.has(key(r))))
+    throw new Refused("seed spent", "A seed this opening needs was spent by another transaction from your wallet, so this account can't be finished. Start it again.");
+
+  const seedKeys = new Set(Object.values(ref.seeds).map(key));
+  const utxos = (await payer.getUtxos()).filter((u) => !seedKeys.has(key(outRefOf(u))));
+  const snapshot = { changeAddress: await payer.getChangeAddress(), utxos };
+
+  let plan: TxPlan | null = null;
+  const at: OutputOf = (step, label) => {
+    const here = plan?.steps.some((s) => s.name === step) ? plan.step(step).outputs.find((o) => o.label === label) : undefined;
+    if (here) return { txHash: here.txHash, outputIndex: here.outputIndex };
+    const there = onChain.get(`${step}/${label}`);
+    if (!there) throw new Error(`The ${step} step has no ${label} output`);
+    return there;
+  };
+  const seeds = ref.seeds as SeedInputs;
+  for (const name of rest) {
+    const step = { [name]: openingStep(name, account, seeds, setup, at) };
+    if (!plan) plan = await builder.plan(step, { payer: snapshot, ttlMs: options.ttlMs ?? 30 * 60_000, id: options.id });
+    else await plan.add(step);
+  }
+  return { plan: plan!, account, rest };
 }

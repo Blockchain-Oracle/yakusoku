@@ -1,0 +1,118 @@
+// What every tab of a project needs, read once per request: the row, the account as the chain has
+// it, who is looking and their role, and the open payments. The layout and the page share it.
+
+import "server-only";
+import { and, eq, inArray } from "drizzle-orm";
+import { cache } from "react";
+import { getDb } from "../db";
+import { payments } from "../db/schema";
+import { isNetwork, type Network } from "../networks";
+import type { Slot } from "@/components/yk/promise-row";
+import { day } from "../format";
+import { loadProject, projectRow, roleOf, type AccountView, type ProjectRow } from "./accounts";
+import { viewer, type Viewer } from "./auth";
+import { availability } from "./chain";
+import { accountHistory, type HistoryItem } from "./history";
+
+export type Role = "signer" | "overseer" | "payee" | null;
+
+export type ProjectContext =
+  | { kind: "missing" }
+  | { kind: "opening"; row: ProjectRow; viewer: Viewer | null; role: Role }
+  | { kind: "error"; row: ProjectRow; viewer: Viewer | null; role: Role; message: string }
+  | { kind: "open"; row: ProjectRow; view: AccountView; viewer: Viewer | null; role: Role; openPayments: number; needsMe: number };
+
+export const projectContext = cache(async (networkParam: string, slug: string): Promise<ProjectContext> => {
+  if (!isNetwork(networkParam) || !availability(networkParam).open) return { kind: "missing" };
+  const network = networkParam as Network;
+  const row = await projectRow(network, slug);
+  if (!row || row.state === "abandoned") return { kind: "missing" };
+  const v = await viewer();
+  const people = (row.people ?? {}) as Record<string, { role: string }>;
+  const role: Role = v ? ((people[v.keyHash]?.role as Role) ?? (((row.keys as string[]) ?? []).includes(v.keyHash) ? "payee" : null)) : null;
+  if (row.state === "opening") return { kind: "opening", row, viewer: v, role };
+  try {
+    const { view } = await loadProject(row);
+    const { db } = await getDb();
+    const open = await db
+      .select({ signers: payments.signers, signed: payments.signed })
+      .from(payments)
+      .where(and(eq(payments.network, network), eq(payments.project, slug), inArray(payments.state, ["collecting", "ready", "stale", "expired"])));
+    const needsMe = v ? open.filter((p) => (p.signers as string[]).includes(v.keyHash) && !(p.signed as string[]).includes(v.keyHash)).length : 0;
+    // On an open account the chain says who is who.
+    const chainRole = v ? roleOf(view, v.keyHash) : null;
+    return { kind: "open", row, view, viewer: v, role: chainRole, openPayments: open.length, needsMe };
+  } catch (e) {
+    return { kind: "error", row, viewer: v, role, message: e instanceof Error ? e.message : String(e) };
+  }
+});
+
+export const projectHistory = cache(async (view: AccountView): Promise<HistoryItem[]> => accountHistory(view).catch(() => []));
+
+/** Refusals the app caught before signing, by day, with the rule kind each broke. */
+export async function refusalsOf(network: Network, slug: string): Promise<{ at: number; label: string; message: string }[]> {
+  const { db } = await getDb();
+  const rows = await db
+    .select({ createdAt: payments.createdAt, error: payments.error })
+    .from(payments)
+    .where(and(eq(payments.network, network), eq(payments.project, slug), eq(payments.state, "refused")));
+  return rows.map((r) => {
+    let parsed: { label?: string; message?: string } = {};
+    try {
+      parsed = JSON.parse(r.error ?? "{}");
+    } catch {}
+    return { at: r.createdAt.getTime(), label: parsed.label ?? "refused", message: parsed.message ?? "" };
+  });
+}
+
+const KIND_OF_LABEL: Record<string, string> = {
+  "over the period's cap": "cap",
+  "not a payee": "payees",
+  "needs a higher approval tier": "tier",
+  "over a payee's total": "total",
+  "not enough signers": "signers",
+  "after the end date": "end",
+  "fee over the cap": "fee",
+};
+
+/**
+ * One slot per day since the account opened (the last 90): payments the chain checked that day,
+ * and refusals caught before signing, against this rule kind.
+ */
+export function slotsFor(kind: string, opened: number, history: HistoryItem[], refusals: { at: number; label: string }[], now = Date.now()): Slot[] {
+  const DAY = 86_400_000;
+  // Always the last 90 days, so a bar is the same length on every account; days before it opened
+  // stay empty.
+  const end = Math.floor(now / DAY);
+  const start = end - 89;
+  const first = Math.floor(opened / DAY);
+  const out: Slot[] = [];
+  for (let d = start; d <= end; d++) {
+    if (d < first) {
+      out.push({ day: new Date(d * DAY).toISOString(), status: "empty", value: `${day(d * DAY)} · before it opened` });
+      continue;
+    }
+    const paid = history.filter((h) => h.kind === "payment" && Math.floor(h.time / DAY) === d).length;
+    const refused = refusals.filter((r) => Math.floor(r.at / DAY) === d && KIND_OF_LABEL[r.label] === kind);
+    const iso = new Date(d * DAY).toISOString();
+    if (refused.length)
+      out.push({ day: iso, status: "error", value: `Refused ${refused.length === 1 ? "an attempt" : `${refused.length} attempts`} · ${refused[0]!.label}${paid ? ` · ${paid} kept` : ""}` });
+    else if (paid) out.push({ day: iso, status: "success", value: `Kept · ${paid} ${paid === 1 ? "payment" : "payments"} checked` });
+    else out.push({ day: iso, status: "empty", value: `${day(d * DAY)} · no payments` });
+  }
+  return out;
+}
+
+const lastRefresh = new Map<string, number>();
+/**
+ * Moves open payments on (landed, stale, expired) at most every few seconds per account, so a page
+ * refreshed on every block doesn't spend the provider's request budget.
+ */
+export async function freshPayments(network: Network, slug: string) {
+  const key = `${network}:${slug}`;
+  const every = network === "devnet" ? 2_000 : 15_000;
+  if (Date.now() - (lastRefresh.get(key) ?? 0) < every) return;
+  lastRefresh.set(key, Date.now());
+  const { refreshOpenPayments } = await import("./payments");
+  await refreshOpenPayments(network, slug).catch(() => undefined);
+}

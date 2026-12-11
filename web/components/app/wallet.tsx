@@ -1,0 +1,525 @@
+"use client";
+
+// The wallet and the session, for every screen under a network (SHELL-01, SHELL-16, NET-02).
+// Connecting reads the wallet's network first and refuses to sign on the wrong one, naming the
+// network to switch to. Signing in is one signature over a short message; signing a transaction
+// never needs it. On the devnet three test wallets sign on the server and appear beside any real
+// wallet. The last wallet reconnects on refresh, without a prompt when the wallet allows it.
+
+import * as Dialog from "@radix-ui/react-dialog";
+import { Check, ChevronRight, Copy, ExternalLink, LogOut, Loader2, ShieldCheck, Wallet, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { decodeAddress, shortAddress } from "@/lib/address";
+import { devnetSignDataAction, devnetSignTxAction, devnetWalletsAction } from "@/lib/actions";
+import { money } from "@/lib/format";
+import { NETWORK, type Network } from "@/lib/networks";
+import { cn } from "@/lib/utils";
+import {
+  type Cip30Api,
+  enableWallet,
+  fitsNetwork,
+  injectedWallets,
+  isRefusal,
+  KNOWN_WALLETS,
+  readNetwork,
+  utf8ToHex,
+  walletAddress,
+  type InjectedWallet,
+} from "@/lib/wallet/cip30";
+import { Identicon } from "@/components/yk/bits";
+
+export type Session = { keyHash: string; address: string; name: string; wallet: string | null } | null;
+
+type Connected =
+  | { kind: "cip30"; id: string; name: string; icon: string; api: Cip30Api; address: string; addressHex: string; keyHash: string }
+  | { kind: "devnet"; id: string; name: string; icon: ""; address: string; addressHex: string; keyHash: string; lovelace: string };
+
+type Status =
+  | { s: "idle" }
+  | { s: "enabling"; name: string }
+  | { s: "refused"; name: string }
+  | { s: "wrong-network"; name: string; on: string }
+  | { s: "error"; message: string };
+
+export type PayerInput = { kind: "browser"; address: string; utxos: string[] } | { kind: "devnet"; name: string };
+
+type Ctx = {
+  network: Network;
+  session: Session;
+  connected: Connected | null;
+  status: Status;
+  /** The connected wallet is the one signed in. */
+  signedIn: boolean;
+  connectOpen: boolean;
+  openConnect(reason?: string): void;
+  closeConnect(): void;
+  reason: string | null;
+  connect(id: string): Promise<boolean>;
+  disconnect(): void;
+  signIn(): Promise<{ ok: boolean; error?: string }>;
+  signOut(): Promise<void>;
+  signTx(tx: string): Promise<string>;
+  payer(): Promise<PayerInput>;
+};
+
+const WalletCtx = createContext<Ctx | null>(null);
+
+export function useWallet(): Ctx {
+  const c = useContext(WalletCtx);
+  if (!c) throw new Error("useWallet outside WalletProvider");
+  return c;
+}
+
+const STORE = (n: Network) => `yk.wallet.${n}`;
+
+export function WalletProvider({ network, session, devnet, children }: { network: Network; session: Session; devnet: boolean; children: React.ReactNode }) {
+  const router = useRouter();
+  const [connected, setConnected] = useState<Connected | null>(null);
+  const [status, setStatus] = useState<Status>({ s: "idle" });
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [reason, setReason] = useState<string | null>(null);
+  const tried = useRef(false);
+
+  const connect = useCallback(
+    async (id: string, quiet = false): Promise<boolean> => {
+      if (id.startsWith("devnet:")) {
+        const name = id.slice(7);
+        setStatus({ s: "enabling", name: `${name} (test wallet)` });
+        const r = await devnetWalletsAction();
+        const w = r.ok ? r.value.find((x) => x.name === name) : undefined;
+        if (!w) {
+          setStatus({ s: "error", message: r.ok ? "No such test wallet." : r.error });
+          return false;
+        }
+        setConnected({ kind: "devnet", id, name: w.name, icon: "", address: w.address, addressHex: "", keyHash: w.keyHash, lovelace: w.lovelace });
+        localStorage.setItem(STORE(network), id);
+        setStatus({ s: "idle" });
+        return true;
+      }
+      const w = injectedWallets().find((x) => x.id === id);
+      if (!w) {
+        setStatus({ s: "error", message: "That wallet isn't in this browser any more." });
+        return false;
+      }
+      if (!quiet) setStatus({ s: "enabling", name: w.name });
+      try {
+        const api = await enableWallet(w);
+        const read = await readNetwork(api);
+        if (!fitsNetwork(read, network)) {
+          setConnected(null);
+          setStatus({ s: "wrong-network", name: w.name, on: read.label });
+          return false;
+        }
+        const addr = await walletAddress(api);
+        const info = decodeAddress(addr.bech32);
+        if (!info?.keyPayment) {
+          setStatus({ s: "error", message: `${w.name} answered with an address that isn't a wallet key's.` });
+          return false;
+        }
+        setConnected({ kind: "cip30", id: w.id, name: w.name, icon: w.icon, api, address: addr.bech32, addressHex: addr.hex, keyHash: info.paymentHash });
+        localStorage.setItem(STORE(network), w.id);
+        setStatus({ s: "idle" });
+        return true;
+      } catch (e) {
+        if (quiet) return false;
+        setStatus(isRefusal(e) ? { s: "refused", name: w.name } : { s: "error", message: e instanceof Error ? e.message : String(e) });
+        return false;
+      }
+    },
+    [network],
+  );
+
+  // Reconnect the last wallet: silently when the wallet still allows this site.
+  useEffect(() => {
+    if (tried.current) return;
+    tried.current = true;
+    const last = localStorage.getItem(STORE(network));
+    if (!last) return;
+    if (last.startsWith("devnet:")) {
+      if (devnet) void connect(last, true);
+      return;
+    }
+    // Wallets inject a moment after load.
+    const t = setTimeout(async () => {
+      const w = injectedWallets().find((x) => x.id === last);
+      if (w && (await w.isEnabled().catch(() => false))) void connect(last, true);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [connect, devnet, network]);
+
+  // A wallet may switch accounts while the tab is open: read the address again on focus.
+  useEffect(() => {
+    if (connected?.kind !== "cip30") return;
+    const onFocus = async () => {
+      try {
+        const addr = await walletAddress(connected.api);
+        if (addr.bech32 !== connected.address) void connect(connected.id, true);
+      } catch {}
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [connected, connect]);
+
+  const disconnect = useCallback(() => {
+    localStorage.removeItem(STORE(network));
+    setConnected(null);
+    setStatus({ s: "idle" });
+  }, [network]);
+
+  const signIn = useCallback(async () => {
+    if (!connected) return { ok: false, error: "Connect a wallet first." };
+    try {
+      const nonceRes = await fetch("/api/auth/cardano/nonce", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ address: connected.address, network }),
+      });
+      const nonce = (await nonceRes.json()) as { nonce?: string; message?: string };
+      if (!nonceRes.ok || !nonce.nonce || !nonce.message) return { ok: false, error: nonce.message ?? "The server didn't start a sign-in." };
+      const payload = utf8ToHex(nonce.message);
+      let signed: { key: string; signature: string };
+      if (connected.kind === "devnet") {
+        const r = await devnetSignDataAction(connected.name, payload);
+        if (!r.ok) return { ok: false, error: r.error };
+        signed = r.value;
+      } else {
+        signed = await connected.api.signData(connected.addressHex || connected.address, payload);
+      }
+      const verify = await fetch("/api/auth/cardano/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ nonce: nonce.nonce, key: signed.key, signature: signed.signature, wallet: connected.kind === "devnet" ? `${connected.name} (test)` : connected.name }),
+      });
+      if (!verify.ok) {
+        const j = (await verify.json().catch(() => ({}))) as { message?: string };
+        return { ok: false, error: j.message ?? "The signature didn't check out." };
+      }
+      router.refresh();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: isRefusal(e) ? `${connected.name} didn't sign. Nothing happened.` : e instanceof Error ? e.message : String(e) };
+    }
+  }, [connected, network, router]);
+
+  const signOut = useCallback(async () => {
+    await fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => null);
+    router.refresh();
+  }, [router]);
+
+  const signTx = useCallback(
+    async (tx: string) => {
+      if (!connected) throw new Error("Connect a wallet first.");
+      if (connected.kind === "devnet") {
+        const r = await devnetSignTxAction(connected.name, tx);
+        if (!r.ok) throw new Error(r.error);
+        return r.value;
+      }
+      return connected.api.signTx(tx, true);
+    },
+    [connected],
+  );
+
+  const payer = useCallback(async (): Promise<PayerInput> => {
+    if (!connected) throw new Error("Connect a wallet first.");
+    if (connected.kind === "devnet") return { kind: "devnet", name: connected.name };
+    const utxos = (await connected.api.getUtxos()) ?? [];
+    return { kind: "browser", address: connected.address, utxos };
+  }, [connected]);
+
+  const value = useMemo<Ctx>(
+    () => ({
+      network,
+      session,
+      connected,
+      status,
+      signedIn: !!session && !!connected && session.keyHash === connected.keyHash,
+      connectOpen,
+      openConnect: (r?: string) => {
+        setReason(r ?? null);
+        setConnectOpen(true);
+      },
+      closeConnect: () => setConnectOpen(false),
+      reason,
+      connect: (id: string) => connect(id),
+      disconnect,
+      signIn,
+      signOut,
+      signTx,
+      payer,
+    }),
+    [network, session, connected, status, connectOpen, reason, connect, disconnect, signIn, signOut, signTx, payer],
+  );
+
+  return (
+    <WalletCtx.Provider value={value}>
+      {children}
+      <ConnectSheet devnet={devnet} />
+    </WalletCtx.Provider>
+  );
+}
+
+// ---- the connect sheet ------------------------------------------------------------------------
+
+function ConnectSheet({ devnet }: { devnet: boolean }) {
+  const w = useWallet();
+  const [found, setFound] = useState<InjectedWallet[] | null>(null);
+  const [tests, setTests] = useState<{ name: string; address: string; lovelace: string }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!w.connectOpen) return;
+    setError(null);
+    const t = setTimeout(() => setFound(injectedWallets()), 150);
+    if (devnet) void devnetWalletsAction().then((r) => setTests(r.ok ? r.value : []));
+    return () => clearTimeout(t);
+  }, [w.connectOpen, devnet]);
+
+  const needsSignIn = !!w.connected && !w.signedIn;
+  const signIn = async () => {
+    setBusy(true);
+    setError(null);
+    const r = await w.signIn();
+    setBusy(false);
+    if (r.ok) w.closeConnect();
+    else setError(r.error ?? "Sign-in failed.");
+  };
+
+  return (
+    <Dialog.Root open={w.connectOpen} onOpenChange={(o) => (o ? w.openConnect() : w.closeConnect())}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(17,17,17,0.28)] backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <Dialog.Content
+          className="rise fixed inset-x-0 bottom-0 z-50 max-h-[88dvh] overflow-y-auto rounded-t-xl bg-sheet p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] focus:outline-none sm:inset-x-auto sm:right-6 sm:top-[72px] sm:bottom-auto sm:w-[400px] sm:rounded-xl sm:p-6"
+          aria-describedby={undefined}
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <Dialog.Title className="t-title">{needsSignIn ? "Sign in" : w.connected ? "Your wallet" : "Connect a wallet"}</Dialog.Title>
+              <p className="mt-1 text-[13.5px] leading-5 text-ink-2">
+                {needsSignIn
+                  ? "Sign a short message to show this wallet is yours. It costs nothing and moves no money."
+                  : (w.reason ?? `On ${NETWORK[w.network].label}. Yakusoku never holds your keys; your wallet signs every transaction.`)}
+              </p>
+            </div>
+            <Dialog.Close className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink" aria-label="Close">
+              <X className="size-4" />
+            </Dialog.Close>
+          </div>
+
+          {w.connected && (
+            <div className="mt-5 flex items-center gap-3 rounded-lg bg-raised p-3">
+              <WalletIcon icon={w.connected.icon} name={w.connected.name} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[14px] text-ink">{w.connected.name}</div>
+                <div className="truncate font-mono text-[12px] text-ink-3">{shortAddress(w.connected.address)}</div>
+              </div>
+              <button onClick={w.disconnect} className="rounded-md px-2 py-1 text-[12.5px] text-ink-2 hover:bg-sunken hover:text-ink">
+                Change
+              </button>
+            </div>
+          )}
+
+          {needsSignIn ? (
+            <div className="mt-5">
+              {w.session && w.session.keyHash !== w.connected!.keyHash && (
+                <p className="mb-3 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5 text-ink-2">
+                  You're signed in with another wallet ({shortAddress(w.session.address)}). Signing in switches to this one.
+                </p>
+              )}
+              <button
+                onClick={signIn}
+                disabled={busy}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-ink text-[14px] text-on-primary transition-opacity hover:opacity-85 disabled:opacity-60"
+              >
+                {busy ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" strokeWidth={1.7} />}
+                {busy ? `Confirm in ${w.connected!.name}` : "Sign in"}
+              </button>
+              <p className="mt-3 text-center text-[12.5px] text-ink-3">Adding money to an account doesn't need this.</p>
+            </div>
+          ) : !w.connected ? (
+            <div className="mt-5 space-y-2">
+              <StatusLine status={w.status} network={w.network} />
+              {found === null ? (
+                <div className="flex items-center gap-2 py-4 text-[13.5px] text-ink-3">
+                  <Loader2 className="size-4 animate-spin" /> Looking for wallets…
+                </div>
+              ) : found.length === 0 && !tests?.length ? (
+                <NoWallets />
+              ) : (
+                found.map((x) => (
+                  <WalletRow
+                    key={x.id}
+                    name={x.name}
+                    icon={x.icon}
+                    busy={w.status.s === "enabling" && w.status.name === x.name}
+                    onClick={() => void w.connect(x.id).then((ok) => ok && undefined)}
+                  />
+                ))
+              )}
+              {devnet && tests && tests.length > 0 && (
+                <div className="pt-3">
+                  <div className="t-label mb-2">Devnet test wallets</div>
+                  {tests.map((t) => (
+                    <WalletRow
+                      key={t.name}
+                      name={t.name}
+                      icon=""
+                      sub={`${shortAddress(t.address)} · ${money("lovelace", t.lovelace).text}`}
+                      busy={w.status.s === "enabling" && w.status.name.startsWith(t.name)}
+                      onClick={() => void w.connect(`devnet:${t.name}`)}
+                    />
+                  ))}
+                  <p className="mt-2 text-[12px] leading-[17px] text-ink-3">Keys kept on this machine; they sign on the server. Only on the local devnet.</p>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="mt-4 flex items-center gap-2 text-[13.5px] text-kept-text">
+              <Check className="size-4" /> Signed in
+            </div>
+          )}
+          {error && <p className="mt-3 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5 text-refused-text">{error}</p>}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function StatusLine({ status, network }: { status: Status; network: Network }) {
+  if (status.s === "idle" || status.s === "enabling") return null;
+  const text =
+    status.s === "refused"
+      ? `${status.name} said no. Nothing was shared. Try again when you're ready.`
+      : status.s === "wrong-network"
+        ? `${status.name} is on ${status.on}. Switch it to ${NETWORK[network].label} in ${status.name}'s settings, then connect again.`
+        : status.message;
+  return <p className={cn("mb-2 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5", status.s === "wrong-network" ? "text-waiting-text" : "text-refused-text")}>{text}</p>;
+}
+
+function WalletRow({ name, icon, sub, busy, onClick }: { name: string; icon: string; sub?: string; busy?: boolean; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={busy}
+      className="flex w-full items-center gap-3 rounded-lg border border-hairline bg-raised px-3 py-2.5 text-left transition-colors duration-200 hover:bg-sheet focus-visible:outline-2 focus-visible:outline-blue disabled:opacity-70"
+    >
+      <WalletIcon icon={icon} name={name} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] text-ink">{name}</span>
+        {sub && <span className="block truncate font-mono text-[11.5px] text-ink-3">{sub}</span>}
+        {busy && <span className="block text-[12px] text-ink-3">Approve in {name}…</span>}
+      </span>
+      {busy ? <Loader2 className="size-4 animate-spin text-ink-3" /> : <ChevronRight className="size-4 text-ink-3" />}
+    </button>
+  );
+}
+
+export function WalletIcon({ icon, name, size = 28 }: { icon: string; name: string; size?: number }) {
+  if (icon) return <img src={icon} alt="" width={size} height={size} className="shrink-0 rounded-[6px]" />;
+  return (
+    <span className="grid shrink-0 place-items-center rounded-[6px] bg-sunken text-ink-2" style={{ width: size, height: size }} aria-hidden>
+      <Wallet className="size-[15px]" strokeWidth={1.6} />
+    </span>
+  );
+}
+
+function NoWallets() {
+  return (
+    <div className="rounded-lg bg-raised p-4">
+      <p className="text-[13.5px] leading-5 text-ink-2">No Cardano wallet in this browser. Add one, set it to Preprod, then come back.</p>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {KNOWN_WALLETS.slice(0, 3).map((k) => (
+          <a
+            key={k.id}
+            href={k.url}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-center gap-1 rounded-md border border-hairline bg-sheet px-2 py-2 text-[13px] text-ink hover:bg-paper"
+          >
+            {k.name} <ExternalLink className="size-3 text-ink-3" />
+          </a>
+        ))}
+      </div>
+      <p className="mt-3 text-[12px] leading-[17px] text-ink-3">On a phone, open this page inside your wallet app's browser.</p>
+    </div>
+  );
+}
+
+// ---- the wallet button in the top bar ---------------------------------------------------------
+
+export function WalletButton() {
+  const w = useWallet();
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  if (!w.connected) {
+    return (
+      <button
+        onClick={() => w.openConnect()}
+        className="ml-1 h-9 shrink-0 rounded-md bg-ink px-3.5 text-[13.5px] text-on-primary transition-opacity duration-200 hover:opacity-85"
+      >
+        {w.session ? "Reconnect" : "Connect"}
+      </button>
+    );
+  }
+  const c = w.connected;
+  return (
+    <div className="relative ml-1">
+      <button
+        onClick={() => (w.signedIn ? setOpen((o) => !o) : w.openConnect())}
+        className="flex h-9 items-center gap-2 rounded-md border border-hairline bg-raised pl-1 pr-2.5 text-[13px] transition-colors duration-200 hover:bg-sheet"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label={w.signedIn ? "Wallet menu" : "Sign in"}
+      >
+        <Identicon seed={c.address} size={14} you />
+        <span className="hidden max-w-[14ch] truncate text-[13px] text-ink sm:inline">{w.signedIn && w.session ? w.session.name : <span className="font-mono text-[12px] text-ink-2">{`${c.address.slice(0, 9)}…${c.address.slice(-4)}`}</span>}</span>
+        {!w.signedIn && <span className="rounded-[4px] bg-blue px-1.5 text-[11px] leading-[18px] text-white dark:text-[#0b1020]">Sign in</span>}
+      </button>
+      {open && (
+        <>
+          <button className="fixed inset-0 z-40 cursor-default" aria-hidden tabIndex={-1} onClick={() => setOpen(false)} />
+          <div role="menu" className="rise absolute right-0 top-11 z-50 w-[300px] rounded-xl bg-sheet p-2 shadow-[var(--shadow-float)]">
+            <div className="flex items-center gap-3 rounded-lg p-2.5">
+              <WalletIcon icon={c.icon} name={c.name} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[14px] text-ink">{w.session?.name ?? c.name}</div>
+                <div className="truncate text-[12px] text-ink-3">
+                  {c.name}
+                  {c.kind === "devnet" ? " · test wallet" : ""} · {NETWORK[w.network].label}
+                </div>
+              </div>
+            </div>
+            <button
+              role="menuitem"
+              onClick={async () => {
+                await navigator.clipboard.writeText(c.address);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left hover:bg-sunken"
+            >
+              <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-2">{c.address}</span>
+              {copied ? <Check className="size-3.5 text-kept-text" /> : <Copy className="size-3.5 text-ink-3" />}
+            </button>
+            <a role="menuitem" href={`/${w.network}/settings`} className="block rounded-md px-2.5 py-2 text-[13.5px] text-ink hover:bg-sunken">
+              Profile
+            </a>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                w.disconnect();
+                void w.signOut();
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13.5px] text-ink hover:bg-sunken"
+            >
+              <LogOut className="size-3.5 text-ink-3" /> Sign out
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

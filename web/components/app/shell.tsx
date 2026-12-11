@@ -1,0 +1,375 @@
+"use client";
+
+// The shell (SHELL-06, SHELL-08, SHELL-14, NET-01, NET-11): a 56 px top bar on every page under a
+// network (mark, project switcher, network pill, theme, bell, wallet), the project's tab row, the
+// banners that say when the chain or the connection is behind, and the live refresher: every open
+// screen re-reads the server when a block lands or something of ours changes.
+
+import { Bell, Check, ChevronDown, Plus, Settings } from "lucide-react";
+import Link from "next/link";
+import { useParams, usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { bellAction, markReadAction } from "@/lib/actions";
+import { NETWORK, type Network } from "@/lib/networks";
+import { relative } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { Chip, Glyph } from "@/components/yk/bits";
+import { YakusokuMark } from "@/components/mark";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { useWallet, WalletButton } from "./wallet";
+
+export type SwitcherProject = { slug: string; name: string; color: string | null; role: string | null };
+export type NetworkChoice = { network: Network; open: boolean; reason: string | null };
+
+export function ProjectMark({ name, color, size = 28 }: { name: string; color?: string | null; size?: number }) {
+  return (
+    <span
+      className="inline-grid shrink-0 place-items-center font-medium text-white"
+      style={{ width: size, height: size, borderRadius: Math.round(size * 0.24), background: color || "var(--project)", fontSize: size * 0.46, letterSpacing: "-0.04em" }}
+      aria-hidden
+    >
+      {(name.trim()[0] ?? "·").toUpperCase()}
+    </span>
+  );
+}
+
+export function TopBar({ projects, networks }: { projects: SwitcherProject[]; networks: NetworkChoice[] }) {
+  const w = useWallet();
+  const params = useParams<{ project?: string }>();
+  const pathname = usePathname();
+  const slug = params.project;
+  const current = slug ? projects.find((p) => p.slug === slug) : undefined;
+  const homeHref = `/${w.network}/home`;
+  return (
+    <header className="sticky top-0 z-40 border-b border-hairline bg-paper/72 backdrop-blur-md">
+      <div className="mx-auto flex h-14 w-full max-w-[1264px] items-center gap-1.5 px-4 sm:px-8">
+        <YakusokuMark />
+        {current ? (
+          <>
+            <span className="mx-1 text-ink-faint" aria-hidden>
+              /
+            </span>
+            <ProjectSwitcher current={current} projects={projects} />
+          </>
+        ) : (
+          <nav className="ml-3 hidden items-center gap-1 md:flex" aria-label="Your places">
+            <Link
+              href={homeHref}
+              className={cn("rounded-md px-2.5 py-1.5 text-[13.5px] text-ink-2 transition-colors duration-200 hover:bg-sunken hover:text-ink", pathname === homeHref && "text-ink")}
+              aria-current={pathname === homeHref ? "page" : undefined}
+            >
+              Home
+            </Link>
+            <Link
+              href={`/${w.network}/new`}
+              className={cn("rounded-md px-2.5 py-1.5 text-[13.5px] text-ink-2 transition-colors duration-200 hover:bg-sunken hover:text-ink", pathname.startsWith(`/${w.network}/new`) && "text-ink")}
+            >
+              New account
+            </Link>
+          </nav>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          <NetworkPill networks={networks} />
+          <div className="hidden sm:block">
+            <ThemeToggle />
+          </div>
+          {w.session && <BellButton />}
+          <WalletButton />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function ProjectSwitcher({ current, projects }: { current: SwitcherProject; projects: SwitcherProject[] }) {
+  const w = useWallet();
+  const [open, setOpen] = useState(false);
+  const mine = projects.filter((p) => p.role);
+  return (
+    <div className="relative min-w-0">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 transition-colors duration-200 hover:bg-sunken"
+        aria-expanded={open}
+        aria-haspopup="menu"
+      >
+        <ProjectMark name={current.name} color={current.color} size={22} />
+        <span className="max-w-[16ch] truncate text-[14px] text-ink sm:max-w-[28ch]">{current.name}</span>
+        {current.role && <Chip className="hidden h-[18px] px-1.5 text-[10px] sm:inline-flex">{current.role}</Chip>}
+        <ChevronDown className="size-3.5 shrink-0 text-ink-3" strokeWidth={1.8} />
+      </button>
+      {open && (
+        <>
+          <button className="fixed inset-0 z-40 cursor-default" aria-hidden tabIndex={-1} onClick={() => setOpen(false)} />
+          <div role="menu" className="rise absolute left-0 top-10 z-50 w-[280px] rounded-xl bg-sheet p-2 shadow-[var(--shadow-float)]">
+            <div className="t-label px-2.5 pb-1 pt-1.5">{mine.length ? "Your accounts" : "Accounts"}</div>
+            {(mine.length ? mine : projects).map((p) => (
+              <Link
+                key={p.slug}
+                role="menuitem"
+                href={`/${w.network}/${p.slug}`}
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2.5 rounded-md px-2.5 py-2 hover:bg-sunken"
+              >
+                <ProjectMark name={p.name} color={p.color} size={20} />
+                <span className="min-w-0 flex-1 truncate text-[13.5px] text-ink">{p.name}</span>
+                {p.role && <span className="text-[12px] text-ink-3">{p.role}</span>}
+                {p.slug === current.slug && <Check className="size-3.5 text-blue" />}
+              </Link>
+            ))}
+            <div className="my-1 h-px bg-hairline" />
+            <Link href={`/${w.network}/new`} role="menuitem" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-md px-2.5 py-2 text-[13.5px] text-ink hover:bg-sunken">
+              <Plus className="size-3.5 text-ink-3" /> New account
+            </Link>
+            <Link href={`/${w.network}/home`} role="menuitem" onClick={() => setOpen(false)} className="block rounded-md px-2.5 py-2 text-[13.5px] text-ink hover:bg-sunken">
+              Home
+            </Link>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function NetworkPill({ networks }: { networks: NetworkChoice[] }) {
+  const w = useWallet();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const meta = NETWORK[w.network];
+  return (
+    <div className="relative">
+      <button onClick={() => setOpen((o) => !o)} className="mr-1 rounded-full" aria-label={`Network: ${meta.label}. Change`} aria-expanded={open}>
+        <Chip pill tone={meta.test ? "waiting" : "accent"} className="cursor-pointer hover:bg-hairline">
+          {meta.label}
+        </Chip>
+      </button>
+      {open && (
+        <>
+          <button className="fixed inset-0 z-40 cursor-default" aria-hidden tabIndex={-1} onClick={() => setOpen(false)} />
+          <div role="menu" className="rise absolute right-0 top-10 z-50 w-[300px] rounded-xl bg-sheet p-2 shadow-[var(--shadow-float)]">
+            <div className="t-label px-2.5 pb-1 pt-1.5">Network</div>
+            {networks.map((n) => (
+              <button
+                key={n.network}
+                role="menuitem"
+                disabled={!n.open}
+                onClick={() => {
+                  setOpen(false);
+                  if (n.network !== w.network) router.push(`/${n.network}/home`);
+                }}
+                className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-sunken disabled:cursor-not-allowed disabled:hover:bg-transparent"
+              >
+                <span className="mt-[3px] size-3.5 shrink-0">{n.network === w.network && <Check className="size-3.5 text-blue" />}</span>
+                <span className="min-w-0">
+                  <span className={cn("block text-[13.5px]", n.open ? "text-ink" : "text-ink-3")}>{NETWORK[n.network].label}</span>
+                  <span className="block text-[12px] leading-[17px] text-ink-3">
+                    {n.open ? (NETWORK[n.network].test ? "Test money, real rules." : "Real money.") : n.reason}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+type BellItem = { id: number; title: string; body: string | null; href: string | null; createdAt: string; read: boolean };
+
+function BellButton() {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<BellItem[] | null>(null);
+  const load = () => void bellAction().then((r) => setItems(r.ok ? r.value : []));
+  useEffect(load, []);
+  useEffect(() => {
+    const on = () => load();
+    window.addEventListener("yk:notification", on);
+    return () => window.removeEventListener("yk:notification", on);
+  }, []);
+  const unread = items?.filter((i) => !i.read).length ?? 0;
+  return (
+    <div className="relative">
+      <button
+        onClick={() => {
+          setOpen((o) => !o);
+          load();
+        }}
+        className="relative grid size-9 place-items-center rounded-md text-ink-2 transition-colors duration-200 hover:bg-sunken hover:text-ink"
+        aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+        aria-expanded={open}
+      >
+        <Bell className="size-[17px]" strokeWidth={1.6} />
+        {unread > 0 && (
+          <span className="absolute right-1 top-1 grid h-[15px] min-w-[15px] place-items-center rounded-[4px] bg-blue px-1 font-mono text-[9.5px] leading-none text-white dark:text-[#0b1020]">
+            {unread}
+          </span>
+        )}
+      </button>
+      {open && (
+        <>
+          <button className="fixed inset-0 z-40 cursor-default" aria-hidden tabIndex={-1} onClick={() => setOpen(false)} />
+          <div className="rise fixed inset-x-3 top-16 z-50 rounded-xl bg-sheet p-2 shadow-[var(--shadow-float)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-[360px]">
+            <div className="flex items-center justify-between px-2.5 pb-1 pt-1.5">
+              <span className="t-label">Notifications</span>
+              {unread > 0 && (
+                <button onClick={() => void markReadAction().then(load)} className="text-[12.5px] text-blue hover:underline">
+                  Mark all read
+                </button>
+              )}
+            </div>
+            {items === null ? (
+              <div className="px-2.5 py-6 text-center text-[13px] text-ink-3">Loading…</div>
+            ) : items.length === 0 ? (
+              <div className="px-2.5 py-6 text-center text-[13px] leading-5 text-ink-3">Nothing yet. Requests to sign and payments that land show here.</div>
+            ) : (
+              <ul className="max-h-[60dvh] overflow-y-auto">
+                {items.map((i) => (
+                  <li key={i.id}>
+                    <a
+                      href={i.href ?? "#"}
+                      onClick={() => void markReadAction(i.id)}
+                      className="flex gap-2.5 rounded-md px-2.5 py-2.5 hover:bg-sunken"
+                    >
+                      <span className={cn("mt-[6px] size-[7px] shrink-0 rounded-[2px]", i.read ? "bg-transparent" : "bg-blue")} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13.5px] leading-[18px] text-ink">{i.title}</span>
+                        {i.body && <span className="mt-0.5 block truncate text-[12.5px] text-ink-2">{i.body}</span>}
+                        <span className="mt-0.5 block text-[11.5px] text-ink-3">{relative(Date.parse(i.createdAt))}</span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export type TabDef = { key: string; label: string; href: string; place?: Parameters<typeof Glyph>[0]["place"]; count?: number };
+
+export function ProjectTabs({ tabs, operator, settingsHref }: { tabs: TabDef[]; operator: boolean; settingsHref: string }) {
+  const pathname = usePathname();
+  const active = [...tabs].sort((a, b) => b.href.length - a.href.length).find((t) => pathname === t.href || pathname.startsWith(`${t.href}/`))?.key;
+  return (
+    <div className="sticky top-14 z-30 border-b border-hairline bg-paper/72 backdrop-blur-md">
+      <nav className="tab-scroll mx-auto flex h-11 w-full max-w-[1264px] items-stretch gap-1 overflow-x-auto px-4 sm:px-8" aria-label="Account">
+        {tabs.map((t) => {
+          const on = t.key === active;
+          return (
+            <Link
+              key={t.key}
+              href={t.href}
+              aria-current={on ? "page" : undefined}
+              className={cn("relative flex shrink-0 items-center gap-1.5 px-2.5 text-[13.5px] text-ink-2 transition-colors duration-200 hover:text-ink", on && "text-ink")}
+            >
+              {t.place && <Glyph place={t.place} size={12} mono={!on} className={on ? "" : "opacity-60"} />}
+              {t.label}
+              {t.count !== undefined && t.count > 0 && <span className="rounded-[4px] bg-sunken px-1.5 font-mono text-[10.5px] leading-[16px] text-ink-2">{t.count}</span>}
+              {on && <span className="absolute inset-x-2 bottom-0 h-[2px] bg-blue" />}
+            </Link>
+          );
+        })}
+        {operator && (
+          <>
+            <span className="mx-1 my-3 w-px shrink-0 bg-hairline" aria-hidden />
+            <Link
+              href={settingsHref}
+              className={cn("flex shrink-0 items-center gap-1.5 px-2.5 text-[13.5px] text-ink-2 hover:text-ink", pathname === settingsHref && "text-ink")}
+            >
+              <Settings className="size-3.5" strokeWidth={1.7} /> Settings
+            </Link>
+          </>
+        )}
+      </nav>
+    </div>
+  );
+}
+
+/**
+ * Re-reads the page when the chain moves or something of ours changes (SHELL-14), and says so when
+ * the connection or the chain is behind (NET-11). Client state (a half-typed payment) survives:
+ * only server components re-render.
+ */
+export function LiveRefresh({ network }: { network: Network }) {
+  const router = useRouter();
+  const [conn, setConn] = useState<"open" | "lost" | "connecting">("connecting");
+  const [behind, setBehind] = useState<number | null>(null);
+  const last = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const refresh = (wait: number) => {
+      if (timer.current) return;
+      const since = Date.now() - last.current;
+      timer.current = setTimeout(
+        () => {
+          timer.current = null;
+          last.current = Date.now();
+          router.refresh();
+        },
+        Math.max(wait, 4_000 - since, 0),
+      );
+    };
+    const es = new EventSource("/api/events");
+    es.onopen = () => setConn("open");
+    es.onerror = () => setConn("lost");
+    es.addEventListener("tip", (m) => {
+      const e = JSON.parse((m as MessageEvent).data) as { network: string; status: string; behind: number | null };
+      if (e.network !== network) return;
+      setBehind(e.status === "catching_up" && e.behind ? e.behind : null);
+      refresh(network === "devnet" ? 6_000 : 300);
+    });
+    es.addEventListener("app", (m) => {
+      const e = JSON.parse((m as MessageEvent).data) as { network: string; kind: string };
+      if (e.network !== network) return;
+      if (e.kind === "notification") window.dispatchEvent(new Event("yk:notification"));
+      refresh(250);
+    });
+    es.addEventListener("snapshot", () => refresh(0));
+    return () => {
+      es.close();
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [network, router]);
+
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const on = () => setOnline(navigator.onLine);
+    on();
+    window.addEventListener("online", on);
+    window.addEventListener("offline", on);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", on);
+    };
+  }, []);
+
+  if (!online || conn === "lost")
+    return (
+      <Banner tone="waiting">
+        {online ? "Reconnecting to live updates… what you see may be a block or two old." : "You're offline. What you see is as it was; signing waits until you're back."}
+      </Banner>
+    );
+  if (behind)
+    return (
+      <Banner tone="waiting">
+        Catching up with {NETWORK[network].label}: {behind.toLocaleString("en")} blocks behind. Balances may lag until it's level.
+      </Banner>
+    );
+  return null;
+}
+
+export function Banner({ tone = "waiting", children }: { tone?: "waiting" | "refused" | "accent"; children: React.ReactNode }) {
+  return (
+    <div role="status" className="border-b border-hairline bg-sunken">
+      <div className="mx-auto flex w-full max-w-[1264px] items-center gap-2.5 px-4 py-2 text-[13px] leading-5 text-ink-2 sm:px-8">
+        <span className={cn("size-1.5 shrink-0 rounded-[1px]", tone === "waiting" ? "bg-waiting" : tone === "refused" ? "bg-refused" : "bg-blue")} />
+        {children}
+      </div>
+    </div>
+  );
+}

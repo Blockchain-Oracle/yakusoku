@@ -45,6 +45,8 @@ export async function boot(): Promise<void> {
     await enqueue("blocks.prune", {}, { key: pruneKey(new Date()) });
 
     startFollowers();
+    const { startDevnetTips } = await import("./app-events");
+    startDevnetTips();
     startJobLoop();
     for (const n of Object.values(cfg.networks)) {
       if (!n.enabled) log.info(`[yakusoku] ${n.name}: ${n.reason}`);

@@ -1,0 +1,290 @@
+"use server";
+
+// Every change the browser asks for. Each returns a result instead of throwing: Next hides a thrown
+// error's words in production, and a refusal's words are the point (PAY-04). Reads that need no
+// change are server components; these are the writes, the checks and the wallet round trips.
+
+import { decodeAddress } from "./address";
+import type { Draft } from "./draft";
+import { isNetwork, type Network } from "./networks";
+import { viewer } from "./server/auth";
+import { availability } from "./server/chain";
+
+export type Result<T> = { ok: true; value: T } | { ok: false; error: string; refusal?: { label: string; message: string; fix: string | null } };
+
+async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
+  try {
+    return { ok: true, value: await fn() };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    console.error("[action]", message);
+    return { ok: false, error: message.slice(0, 600) };
+  }
+}
+
+function net(n: string): Network {
+  if (!isNetwork(n) || !availability(n).open) throw new Error(`${n} isn't open on this server.`);
+  return n;
+}
+
+async function signedIn() {
+  const v = await viewer();
+  if (!v) throw new Error("Sign in with your wallet first.");
+  return v;
+}
+
+type PayerInput = { kind: "browser"; address: string; utxos: string[] } | { kind: "devnet"; name: string };
+
+// ---- devnet test wallets ------------------------------------------------------------------------
+
+export async function devnetWalletsAction() {
+  return run(async () => {
+    net("devnet");
+    const { devnetWallets } = await import("./server/devnet-wallets");
+    return devnetWallets();
+  });
+}
+
+export async function devnetSignTxAction(name: string, tx: string) {
+  return run(async () => {
+    net("devnet");
+    const { devnetSignTx, isDevnetWallet } = await import("./server/devnet-wallets");
+    if (!isDevnetWallet(name)) throw new Error("No such test wallet.");
+    return devnetSignTx(name, tx);
+  });
+}
+
+export async function devnetSignDataAction(name: string, payloadHex: string) {
+  return run(async () => {
+    net("devnet");
+    const { devnetSignData, isDevnetWallet } = await import("./server/devnet-wallets");
+    if (!isDevnetWallet(name)) throw new Error("No such test wallet.");
+    return devnetSignData(name, payloadHex);
+  });
+}
+
+// ---- opening ------------------------------------------------------------------------------------
+
+export async function saveDraftAction(network: string, id: string | null, draft: Draft) {
+  return run(async () => {
+    const v = await signedIn();
+    const { saveDraft } = await import("./server/opening");
+    return saveDraft(v, net(network), id, draft);
+  });
+}
+
+async function openingView(id: string) {
+  const { getOpening, refreshOpening, openingCost } = await import("./server/opening");
+  const row = (await refreshOpening(id)) ?? (await getOpening(id));
+  if (!row) throw new Error("No such opening.");
+  const steps = ((row.steps as import("./server/opening").OpeningStep[] | null) ?? []).map((s) => ({ ...s }));
+  return {
+    id: row.id,
+    network: row.network,
+    state: row.state,
+    slug: row.slug,
+    draft: row.draft as Draft,
+    leadAddress: row.leadAddress,
+    steps,
+    validUntil: row.validUntil,
+    error: row.error,
+    cost: steps.length ? openingCost(steps, row.draft as Draft, row.leadAddress) : null,
+  };
+}
+export type OpeningView = Awaited<ReturnType<typeof openingView>>;
+
+export async function openingAction(id: string) {
+  return run(() => openingView(id));
+}
+
+export async function buildOpeningAction(id: string, payer: PayerInput) {
+  return run(async () => {
+    const v = await signedIn();
+    const { buildOpening } = await import("./server/opening");
+    await buildOpening(v, id, payer);
+    return openingView(id);
+  });
+}
+
+export async function signOpeningStepAction(id: string, name: string, witnesses: string) {
+  return run(async () => {
+    const { signOpeningStep } = await import("./server/opening");
+    await signOpeningStep(id, name, witnesses);
+    return openingView(id);
+  });
+}
+
+export async function abandonOpeningAction(id: string) {
+  return run(async () => {
+    const v = await signedIn();
+    const { abandonOpening } = await import("./server/opening");
+    await abandonOpening(v, id);
+    return true;
+  });
+}
+
+// ---- payments -----------------------------------------------------------------------------------
+
+export async function checkPaymentAction(network: string, slug: string, payouts: { address: string; unit: string; amount: string }[], signers: string[]) {
+  return run(async () => {
+    const { projectRow } = await import("./server/accounts");
+    const row = await projectRow(net(network), slug);
+    if (!row) throw new Error("No such account.");
+    const { checkPayment } = await import("./server/payments");
+    return checkPayment(row, payouts, signers);
+  });
+}
+
+export async function draftPaymentAction(
+  network: string,
+  slug: string,
+  input: { payouts: { address: string; unit: string; amount: string; label: string }[]; signers: string[]; reason: string; link?: string },
+  payer: PayerInput,
+) {
+  const r = await run(async () => {
+    const v = await signedIn();
+    const n = net(network);
+    let address = v.address;
+    if (payer.kind === "browser") address = payer.address;
+    else {
+      const { devnetWallets } = await import("./server/devnet-wallets");
+      address = (await devnetWallets()).find((w) => w.name === payer.name)?.address ?? "";
+    }
+    if (decodeAddress(address)?.paymentHash !== v.keyHash) throw new Error("The connected wallet isn't the one you signed in with. Sign in again.");
+    const { draftPayment, paymentView } = await import("./server/payments");
+    const res = await draftPayment(n, slug, { keyHash: v.keyHash, address }, input, payer);
+    return res.ok ? { ok: true as const, payment: paymentView(res.payment) } : res;
+  });
+  if (r.ok && !r.value.ok) return { ok: false as const, error: r.value.refusal.message, refusal: r.value.refusal };
+  return r.ok ? { ok: true as const, value: (r.value as { payment: import("./server/payments").PaymentView }).payment } : r;
+}
+
+export async function paymentAction(network: string, id: string) {
+  return run(async () => {
+    const { refreshPayment, paymentView } = await import("./server/payments");
+    const p = await refreshPayment(net(network), id);
+    if (!p) throw new Error("No such payment.");
+    return paymentView(p);
+  });
+}
+
+export async function signPaymentAction(network: string, id: string, witnesses: string) {
+  return run(async () => {
+    const { signPayment, paymentView } = await import("./server/payments");
+    return paymentView(await signPayment(net(network), id, witnesses));
+  });
+}
+
+export async function sendPaymentAction(network: string, id: string) {
+  return run(async () => {
+    const { sendPayment, paymentView } = await import("./server/payments");
+    return paymentView(await sendPayment(net(network), id));
+  });
+}
+
+export async function discardPaymentAction(network: string, id: string) {
+  return run(async () => {
+    const v = await signedIn();
+    const { discardPayment, paymentView } = await import("./server/payments");
+    return paymentView(await discardPayment(net(network), id, v.keyHash));
+  });
+}
+
+// ---- deposits -----------------------------------------------------------------------------------
+
+export async function buildDepositAction(network: string, slug: string, value: { unit: string; amount: string }[], payer: PayerInput) {
+  const r = await run(async () => {
+    const { buildDepositTx } = await import("./server/deposit");
+    return buildDepositTx(net(network), slug, value, payer);
+  });
+  if (r.ok && !r.value.ok) return { ok: false as const, error: r.value.refusal.message, refusal: r.value.refusal };
+  return r.ok ? { ok: true as const, value: r.value as { tx: string; txHash: string; fee: string } } : r;
+}
+
+export async function submitDepositAction(network: string, slug: string, tx: string, witnesses: string) {
+  return run(async () => {
+    const { submitDeposit } = await import("./server/deposit");
+    return submitDeposit(net(network), slug, tx, witnesses);
+  });
+}
+
+// ---- the bell and the profile --------------------------------------------------------------------
+
+export async function bellAction() {
+  return run(async () => {
+    const v = await viewer();
+    if (!v) return [];
+    const { bell } = await import("./server/notifications");
+    return bell(v.keyHash);
+  });
+}
+
+export async function markReadAction(id?: number) {
+  return run(async () => {
+    const v = await signedIn();
+    const { markRead } = await import("./server/notifications");
+    await markRead(v.keyHash, id);
+    return true;
+  });
+}
+
+export async function saveProfileAction(input: { name: string; notifyEmail: string }) {
+  return run(async () => {
+    const v = await signedIn();
+    const { clean } = await import("./format");
+    const name = clean(input.name, 40);
+    const email = input.notifyEmail.trim();
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("That email doesn't look right.");
+    const { getDb } = await import("./db");
+    const { user, profiles } = await import("./db/schema");
+    const { eq } = await import("drizzle-orm");
+    const { db } = await getDb();
+    if (name) await db.update(user).set({ name, updatedAt: new Date() }).where(eq(user.id, v.userId));
+    await db.update(profiles).set({ notifyEmail: email || null, updatedAt: new Date() }).where(eq(profiles.userId, v.userId));
+    return true;
+  });
+}
+
+// ---- the chain ------------------------------------------------------------------------------------
+
+/** Whether a transaction is on chain yet (a deposit, a sent payment): one request. */
+export async function txOnChainAction(network: string, txHash: string) {
+  return run(async () => {
+    if (!/^[0-9a-f]{64}$/.test(txHash)) throw new Error("Not a transaction id.");
+    const { getChain } = await import("./server/chain");
+    const { offchainServer } = await import("./server/offchain");
+    const { isOnChain } = await offchainServer();
+    return isOnChain(await getChain(net(network)), txHash);
+  });
+}
+
+// ---- people -------------------------------------------------------------------------------------
+
+export async function createInviteAction(network: string, slug: string, keyHash: string, email: string) {
+  return run(async () => {
+    const v = await signedIn();
+    const e = email.trim();
+    if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error("That email doesn't look right.");
+    const { createInvite } = await import("./server/people");
+    const i = await createInvite(net(network), slug, v.keyHash, keyHash, e || null);
+    return { id: i.id, email: i.email };
+  });
+}
+
+export async function cancelInviteAction(network: string, id: string) {
+  return run(async () => {
+    const v = await signedIn();
+    const { cancelInvite } = await import("./server/people");
+    await cancelInvite(net(network), id, v.keyHash);
+    return true;
+  });
+}
+
+export async function acceptInviteAction(network: string, id: string) {
+  return run(async () => {
+    const v = await signedIn();
+    const { acceptInvite } = await import("./server/people");
+    const i = await acceptInvite(net(network), id, v.keyHash);
+    return { project: i.project };
+  });
+}

@@ -6,6 +6,7 @@ import {
   customNetwork,
   MeshWallet,
   type NetworkInput,
+  type TransactionInfo,
   YaciProvider,
 } from "@meshsdk/core";
 
@@ -106,13 +107,31 @@ export function loadEnv(
 }
 
 /** Construct the chain provider described by the resolved environment. */
-export function createProvider(config: ProviderConfig): ChainProvider {
-  if (config.kind === "yaci") {
-    // Two-arg form wires up the faucet/topup admin API when available.
-    return config.adminUrl
-      ? new YaciProvider(config.url, config.adminUrl)
-      : new YaciProvider(config.url);
+/**
+ * Yaci Store says whether a transaction's scripts passed as `invalid`, where Mesh's YaciProvider
+ * reads Blockfrost's `valid_contract`, so the answer never arrives. A plan whose first step runs a
+ * script needs it (Mesh refuses with CANNOT_OBSERVE `noValidity`), as the rest of an opening does:
+ * this fills it in from the same response.
+ */
+export class DevnetProvider extends YaciProvider {
+  readonly #base: string;
+  constructor(url: string, adminUrl?: string) {
+    super(url, adminUrl as string);
+    this.#base = url.endsWith("/") ? url : `${url}/`;
   }
+  override async fetchTxInfo(hash: string): Promise<TransactionInfo> {
+    const info = await super.fetchTxInfo(hash);
+    if (info.validContract !== undefined) return info;
+    const r = await fetch(`${this.#base}txs/${hash}`);
+    if (!r.ok) return info;
+    const d = (await r.json()) as { invalid?: unknown };
+    return typeof d.invalid === "boolean" ? { ...info, validContract: !d.invalid } : info;
+  }
+}
+
+export function createProvider(config: ProviderConfig): ChainProvider {
+  // The admin URL, when given, wires up the faucet's top-ups.
+  if (config.kind === "yaci") return new DevnetProvider(config.url, config.adminUrl);
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);
 }
@@ -242,9 +261,10 @@ export async function topupOnDevnet(
   address: string,
   ada: string,
 ): Promise<boolean> {
-  if (provider instanceof YaciProvider) {
-    await provider.addressTopup(address, ada);
-    return true;
-  }
-  return false;
+  // By shape, not instanceof: a host that loads this package beside its own copy of Mesh
+  // (a Next server, say) holds a different YaciProvider class.
+  const yaci = provider as Partial<YaciProvider>;
+  if (typeof yaci.addressTopup !== "function") return false;
+  await yaci.addressTopup.call(provider, address, ada);
+  return true;
 }

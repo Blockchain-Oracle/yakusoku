@@ -13,6 +13,7 @@ import {
   guard,
   mConStr0,
   minCoin,
+  networkId,
   output,
   referenceInput,
   spend,
@@ -310,6 +311,9 @@ export async function buildPayment(p: PayInput): Promise<PayPlan> {
       }),
       validity({ from: lower, until: upper }),
       collateral({ utxo: collateralUtxo }),
+      // A co-signer's wallet owns no input of a payment; Lace refuses to sign
+      // a body that states no network unless it spends one of its own UTxOs.
+      networkId({ network: loaded.scripts.settings.networkId === 1 ? "mainnet" : "testnet" }),
     ];
 
     try {

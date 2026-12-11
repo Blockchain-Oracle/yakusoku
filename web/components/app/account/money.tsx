@@ -1,0 +1,100 @@
+import Link from "next/link";
+import { Amount, Label } from "@/components/yk/bits";
+import { DotMeter } from "@/components/yk/dots";
+import { day, duration, money, usd } from "@/lib/format";
+import type { AccountView } from "@/lib/server/accounts";
+import { TokenLogo } from "./token-logo";
+
+const PERIOD = (ms: number) => (ms === 86_400_000 ? "Today" : ms === 7 * 86_400_000 ? "This week" : "These 30 days");
+const SET_ASIDE: Record<string, string> = { streams: "Streams", vesting: "Vesting and locks", milestones: "Milestone grants", airdrops: "Airdrops", seasons: "Campaign seasons" };
+
+/** The money (ACC-07, ACC-08): what the account holds, this period against its caps, what is set aside. */
+export function Money({ view, adaUsd, base }: { view: AccountView; adaUsd: number | null; base: string }) {
+  const now = Date.now();
+  const aside = view.setAside.filter((s) => s.count > 0);
+  return (
+    <section className="rounded-lg bg-raised p-5 sm:p-6" aria-labelledby="money">
+      <div className="flex items-center justify-between">
+        <Label>
+          <span id="money">The money</span>
+        </Label>
+        <Link href={`${base}/proof#addresses`} className="font-mono text-[11px] uppercase tracking-[0.06em] text-blue hover:underline">
+          Where it is
+        </Link>
+      </div>
+      <ul className="mt-4 space-y-2.5">
+        {view.balances.length === 0 && <li className="font-mono text-[15px] text-ink-3">—</li>}
+        {view.balances.map((b) => {
+          const m = money(b.unit, b.quantity);
+          return (
+            <li key={b.unit} className="flex items-center justify-between gap-3">
+              <span className="flex min-w-0 items-center gap-2.5">
+                <TokenLogo unit={b.unit} size={18} />
+                <Amount unit={m.unit} value={m.value} size="md" />
+              </span>
+              <span className="t-amount shrink-0 text-[12px] text-ink-3">{usd(b.unit, b.quantity, adaUsd) ?? ""}</span>
+            </li>
+          );
+        })}
+      </ul>
+      {view.limits
+        .filter((l) => l.cap !== null)
+        .map((l) => {
+          const cap = BigInt(l.cap!);
+          const spent = BigInt(l.spent);
+          const left = cap > spent ? cap - spent : 0n;
+          return (
+            <div key={l.unit} className="mt-6 border-t border-hairline pt-5">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-[13.5px] text-ink">{PERIOD(l.interval)}</span>
+                <span className="font-mono text-[11.5px] text-ink-3">
+                  resets {l.resetsAt > now ? `in ${duration(l.resetsAt - now)} (${day(l.resetsAt)})` : "now"}
+                </span>
+              </div>
+              <DotMeter
+                value={Number(spent) / 1e6}
+                total={Math.max(Number(cap) / 1e6, 1e-6)}
+                segments={40}
+                className="mt-3"
+                label={`${money(l.unit, spent).text} of ${money(l.unit, cap).text} used`}
+              />
+              <div className="mt-2 flex justify-between font-mono text-[11.5px] text-ink-3">
+                <span>
+                  <span className="text-ink">{money(l.unit, spent).text}</span> used
+                </span>
+                <span>
+                  {money(l.unit, left).text} left of {money(l.unit, cap).text}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      <div className="mt-6 border-t border-hairline pt-5">
+        <span className="text-[13.5px] text-ink">Set aside, can&apos;t be spent</span>
+        {aside.length === 0 ? (
+          <p className="mt-2 text-[12.5px] leading-[18px] text-ink-3">Nothing yet. Schedules, airdrops and campaigns hold their money apart here, so payments can&apos;t touch it.</p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {aside.map((s) => (
+              <li key={s.kind} className="flex items-start justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block text-[13px] text-ink-2">{SET_ASIDE[s.kind]}</span>
+                  <span className="block font-mono text-[11px] text-ink-3">
+                    {s.count} {s.count === 1 ? "hold" : "holds"}
+                  </span>
+                </span>
+                <span className="t-amount shrink-0 text-right text-[13px] text-ink">
+                  {s.quantity.map((q) => (
+                    <span key={q.unit} className="block">
+                      {money(q.unit, q.quantity).text}
+                    </span>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}

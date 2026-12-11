@@ -15,6 +15,9 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingRoot: repoRoot,
   poweredByHeader: false,
+  // `next dev` would write agent instructions into this folder; the entry carries none (rules §5).
+  agentRules: false,
+  experimental: { agentUpgrade: false },
 };
 
 export default nextConfig;

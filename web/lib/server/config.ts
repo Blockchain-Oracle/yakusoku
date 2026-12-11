@@ -20,6 +20,10 @@ export type ServerConfig = {
   accessPassphrase: string | null;
   noindex: boolean;
   pollMs: number;
+  /** The local devnet, only when the scaffold's .env seam names one on this machine (never hosted). */
+  devnet: { indexerUrl: string; adminUrl?: string } | null;
+  /** The public origin, for sign-in messages and links (BETTER_AUTH_URL or the request's). */
+  publicUrl: string | null;
 };
 
 const g = globalThis as unknown as { __ykConfig?: ServerConfig };
@@ -58,6 +62,10 @@ export function getConfig(): ServerConfig {
     accessPassphrase: (process.env.ACCESS_PASSPHRASE ?? "").trim() || null,
     noindex: process.env.NOINDEX === "1",
     pollMs: Number(process.env.FOLLOW_POLL_MS || 10_000),
+    devnet: (process.env.INDEXER_URL ?? "").trim()
+      ? { indexerUrl: process.env.INDEXER_URL!.trim(), adminUrl: (process.env.YACI_ADMIN_URL ?? "").trim() || undefined }
+      : null,
+    publicUrl: (process.env.BETTER_AUTH_URL ?? process.env.PUBLIC_URL ?? "").trim() || null,
   };
   g.__ykConfig = cfg;
   return cfg;

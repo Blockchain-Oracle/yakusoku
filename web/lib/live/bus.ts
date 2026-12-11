@@ -9,7 +9,9 @@ export const CHANNEL = "yk_events";
 export type LiveEvent =
   | { type: "tip"; network: string; height: number; hash: string; time: number; status: string; behind: number | null }
   | { type: "rollback"; network: string; toHeight: number }
-  | { type: "status"; network: string; status: string; error: string | null };
+  | { type: "status"; network: string; status: string; error: string | null }
+  /** Something of ours changed: a project, a payment, an opening, someone's bell. Screens showing it refresh. */
+  | { type: "app"; kind: "project" | "payment" | "opening" | "notification"; network: string; project?: string; id?: string; recipient?: string };
 
 type Listener = (e: LiveEvent) => void;
 
