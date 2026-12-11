@@ -122,7 +122,15 @@ else
 fi
 DEVNET_PID=$!
 
-echo "Waiting for the devnet node, indexer and faucet (up to 150s) ..."
+# A first run downloads about 650 MB (cardano-node, yaci-store, ogmios, yano) before anything can
+# answer, so a cold cache gets a longer wait than a warm one. DEVNET_READY_TIMEOUT overrides both.
+if [ -x "$HOME/.yaci-cli/cardano-node/bin/cardano-node" ] && [ -d "$HOME/.yaci-cli/components/store" ]; then
+  READY_SECS="${DEVNET_READY_TIMEOUT:-150}"
+else
+  READY_SECS="${DEVNET_READY_TIMEOUT:-900}"
+  echo "First devnet run on this machine: Yaci DevKit downloads its node and indexer first (about 650 MB)."
+fi
+echo "Waiting for the devnet node, indexer and faucet (up to ${READY_SECS}s) ..."
 node -e "
 const url = '${API_URL}blocks/latest';
 const adminUrl = 'http://localhost:10000/local-cluster/api/admin/devnet/tip';
@@ -130,7 +138,7 @@ const faucetUrl = 'http://localhost:10000/local-cluster/api/addresses/topup';
 // An enterprise address with an all-zero key hash. Nobody can spend from it,
 // so the probe's ADA never shows up in a test wallet.
 const probeAddress = 'addr_test1vqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd9tg5t';
-const deadline = Date.now() + 150000;
+const deadline = Date.now() + ${READY_SECS} * 1000;
 let firstHeight;
 let chainReady = false;
 let lastFaucet = 'no response';
