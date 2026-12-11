@@ -5,7 +5,9 @@
 #   docker build --platform linux/amd64 -t yakusoku-ci ci
 #   docker run --platform linux/amd64 --rm -e DEMETER_API_KEY -v "$PWD":/src:ro yakusoku-ci
 #
-# The run clones the committed repository from /src, so only what is committed is tested.
+# The run clones the committed repository from /src, so only what is committed is tested. On a remote
+# Docker host, mount a bundle instead (git bundle create yk.bundle --all; -v …/yk.bundle:/src:ro).
+# x86_64 hardware only: Aiken's Linux build stops with "Illegal instruction" under Rosetta emulation.
 FROM node:22-bookworm
 
 ARG JUST_VERSION=1.58.0

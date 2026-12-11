@@ -3,7 +3,8 @@
 # `just build`, `just test` with the devnet end-to-end tests, and `just frontend`.
 set -eu
 git config --global --add safe.directory '*'
-git clone --quiet /src /home/node/yakusoku
+# /src is the repository (a mounted checkout, or a git bundle of it for a remote Docker host).
+git clone --quiet "${REPO:-/src}" /home/node/yakusoku
 cd /home/node/yakusoku
 echo "== commit $(git rev-parse --short HEAD) · $(uname -m) · node $(node --version)"
 
