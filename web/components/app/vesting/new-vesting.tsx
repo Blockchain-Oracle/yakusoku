@@ -1,4 +1,5 @@
 "use client";
+import { ContractInput, contractForm } from "../pay/contract-input";
 
 // VEST-01, VEST-05 · The interactive calendar and rule check share the same
 // amount, dates, beneficiary and signers as the subsequent transaction review.
@@ -147,6 +148,7 @@ function ScheduleEditor({
   const [recovery, setRecovery] = useState(local((preset?.end??now + (short ? 20 * MIN : 30 * DAY)) + 90 * DAY));
   const [members, setSigners] = useState(() => (view.members.length === view.threshold ? view.members.map((m) => m.key) : [you]));
   const signers = [...members, ...overseers];
+  const [contract, attachContract] = useState<File>();
   const [reason, setReason] = useState("");
   const d = useDraftItem(network);
 
@@ -346,6 +348,7 @@ function ScheduleEditor({
           reason: reason.trim(),
         },
         payer,
+        contractForm(contract),
       ),
     );
 
@@ -624,6 +627,7 @@ function ScheduleEditor({
             </p>
           )}
 
+          {!importing && <ContractInput file={contract} change={attachContract}/>}
           <TextField
             label="Public reason"
             value={reason}

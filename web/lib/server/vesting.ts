@@ -461,6 +461,7 @@ export async function draftVesting(
   drafter: { keyHash: string; address: string },
   i: VestingInput,
   payerInput: PayerInput,
+  contract?: FormData,
 ): Promise<{ ok: true; payment: PaymentRow } | { ok: false; refusal: Refusal }> {
   return draftPaymentItem(network, slug, drafter, { signers: i.signers }, payerInput, async (loaded, view) => {
     checkDates(i);
@@ -533,14 +534,18 @@ export async function draftVesting(
         payee: i.recipient,
         label: "Stream reserve",
       });
+    const document = contract ? await (await import("./work-requests")).privateContract(contract, i.recipient) : undefined;
+    const parts = i.cliffBps === undefined ? [] : [vestingPlanPart(i.start, i.cliffBps)];
+    if (document) parts.push((await offchain()).paymentEvidencePart({kind: "file", sha256: document.fingerprint}));
     const words = `Vest ${money(i.unit, amount).text} to ${i.label}`;
     return {
       payouts,
-      parts: i.cliffBps === undefined ? [] : [vestingPlanPart(i.start, i.cliffBps)],
+      parts,
       check,
       spec: {
         kind: "vesting",
-        detail: { ...i, signers: undefined },
+        document,
+        detail: { ...i, signers: undefined, contractId: document?.id, contract: document?.fingerprint },
         reason: i.reason || words,
         ask: `a vesting to ${i.label}`,
       },

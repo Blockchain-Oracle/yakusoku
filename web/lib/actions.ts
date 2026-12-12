@@ -207,6 +207,7 @@ export async function draftPaymentAction(
   slug: string,
   input: import("./server/payments").DraftInput,
   payer: PayerInput,
+  contract?: FormData,
 ) {
   const r = await run(async () => {
     const v = await signedIn();
@@ -219,7 +220,7 @@ export async function draftPaymentAction(
     }
     if (decodeAddress(address)?.paymentHash !== v.keyHash) throw new Error("The connected wallet isn't the one you signed in with. Sign in again.");
     const { draftPayment, paymentView } = await import("./server/payments");
-    const res = await draftPayment(n, slug, { keyHash: v.keyHash, address }, input, payer);
+    const res = await draftPayment(n, slug, { keyHash: v.keyHash, address }, input, payer, undefined, undefined, contract);
     return res.ok ? { ok: true as const, payment: paymentView(res.payment) } : res;
   });
   if (r.ok && !r.value.ok) return { ok: false as const, error: r.value.refusal.message, refusal: r.value.refusal };
@@ -437,12 +438,12 @@ export async function submitActionAction(network: string, slug: string, tx: stri
   });
 }
 
-export async function draftVestingAction(network: string, slug: string, input: import("./server/vesting").VestingInput, payer: PayerInput) {
+export async function draftVestingAction(network: string, slug: string, input: import("./server/vesting").VestingInput, payer: PayerInput, contract?: FormData) {
   return item(async () => {
     // Batch rows can only be attached after the list's ordered progress check.
     if (Object.hasOwn(input, "scheduleBatch")) throw new Error("Resume the schedule list to review a batch agreement.");
     const { draftVesting } = await import("./server/vesting");
-    return draftVesting(net(network), slug, await drafterOf(payer), input, payer);
+    return draftVesting(net(network), slug, await drafterOf(payer), input, payer, contract);
   });
 }
 

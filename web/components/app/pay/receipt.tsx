@@ -323,6 +323,8 @@ export function PaymentComplete({
           <ArrowLeft size={16} />
           {back[0]}
         </Link>
+        {(onAccount || received) && typeof p.detail.contractId === "string" &&
+          <a className="pill" href={`/${network}/${view.slug}/pay/files/${p.detail.contractId}`}>Contract PDF</a>}
         <ProofActions path={proof} download={canDownload ? payment + "/receipt" : undefined} />
       </div>
 

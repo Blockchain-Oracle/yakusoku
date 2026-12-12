@@ -41,6 +41,17 @@ export async function attachment(form: FormData, onlyPdf = false) {
     throw Error("Choose a valid PDF.");
   return b;
 }
+export async function privateContract(form: FormData, address: string) {
+  const bytes = await attachment(form, true);
+  const person = decodeAddress(address);
+  if (!bytes || !person?.keyPayment) throw Error("A contract needs a PDF and a recipient wallet.");
+  const id = randomUUID();
+  return {
+    id, owner: person.paymentHash, fingerprint: hashFile(bytes),
+    encrypted: protect(id, bytes), payload: { reviewers: [] },
+  };
+}
+
 export async function actor(network: Network, slug: string, payer?: PayerInput) {
   const ctx = await projectContext(network, slug);
   if (ctx.kind !== "open" || !ctx.viewer || ctx.viewer.network !== network) throw Error("Sign in with the wallet for this account.");

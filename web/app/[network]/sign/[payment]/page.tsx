@@ -141,6 +141,11 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         <Chip tone={chip.tone}>{chip.text}</Chip>
       </div>
       {feedback&&<section className="ledger-box mt-4"><h2>Payment declined</h2><p className="whitespace-pre-wrap break-words">{feedback}</p></section>}
+      {typeof p.detail.contractId === "string" && (onAccount || (viewer && p.state==="confirmed" && p.kind==="vesting" && (await import("@/lib/address")).decodeAddress(String(p.detail.recipient))?.paymentHash===viewer.keyHash)) &&
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <a href={base+"/pay/files/"+p.detail.contractId} className="pill">Contract PDF</a>
+          {typeof p.detail.contract === "string" && <code className="break-all text-xs">SHA-256 · {p.detail.contract}</code>}
+        </div>}
       {onAccount&&typeof p.detail.invoice==="string"&&<Link className="pill mt-4" href={base+"/pay/invoices?id="+p.detail.invoice}>Review private invoice</Link>}
       {!launch&&!reward&&onAccount&&<header className="approval-heading">
         <Art name={place==="govern"?"vote":card?"wallet":p.kind==="payment"?"payroll":"safe"}/>

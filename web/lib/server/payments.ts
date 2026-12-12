@@ -365,6 +365,7 @@ export async function draftPayment(
   payerInput: PayerInput,
   request?: RequestLink,
   run?:{lines:{agreement:string;dates:string[]}[];rate:import("./prices").Price|null},
+  contract?: FormData,
 ): Promise<{ ok: true; payment: PaymentRow } | { ok: false; refusal: Refusal }> {
   const row = await projectRow(network, slug);
   if (!row || row.state !== "open") throw new Error("No open account here.");
@@ -380,7 +381,11 @@ export async function draftPayment(
   if (members.length !== loaded.signers.threshold)
     return { ok: false, refusal: { label: "not enough signers", message: `Pick exactly ${loaded.signers.threshold} signers.`, fix: null } };
   input = { ...input, signers: picked };
-  const evidence = input.evidence === undefined ? undefined : paymentEvidence(input.evidence);
+  if (contract && (input.payouts.length !== 1 || input.evidence || request || run))
+    throw Error("Attach a contract to one recipient in a separate payment.");
+  const document = contract ? await (await import("./work-requests")).privateContract(contract, input.payouts[0]!.address) : undefined;
+  const evidence = document ? { kind: "file" as const, sha256: document.fingerprint }
+    : input.evidence === undefined ? undefined : paymentEvidence(input.evidence);
   if (evidence?.kind === "link" && input.link)
     throw new Error("Keep the link private by sending only its fingerprint.");
 
@@ -457,7 +462,7 @@ export async function draftPayment(
         project: slug,
         number: (m?.n ?? 0) + 1,
         state: "collecting",
-        detail: request?.proposal ? {proposal:request.id} : request ? { invoice: request.id } : run ? {payRun:evidence!.sha256} : {},
+        detail: request?.proposal ? {proposal:request.id} : request ? { invoice: request.id } : run ? {payRun:evidence!.sha256} : document ? {contractId:document.id} : {},
         payouts: input.payouts.map((p) => ({ address: p.address, label: p.label, unit: p.unit, amount: p.amount })),
         reason: input.reason,
         link: input.link ?? null,
@@ -473,6 +478,11 @@ export async function draftPayment(
         validUntil: built.until,
       })
       .returning();
+    if (document) {
+      const { id: docId, encrypted, ...fields } = document;
+      await tx.insert(requests).values({ ...fields, id: docId, kind: "contract", subject: id, payment: id, phase: "linked", network, project: slug });
+      await tx.insert(workFiles).values({ id: docId, encrypted });
+    }
     if(run){
       const claims=run.lines.flatMap(x=>x.dates.map(due=>({agreement:x.agreement,due,payment:id,rate:run.rate})));
       // A previous attempt may be rebuilt only after a definitive failure.
@@ -644,7 +654,7 @@ export async function signPayment(network: Network, id: string, witnesses: strin
     }
     const required = p.signers as string[];
     const merged = await mergeWitness(p.tx, witnesses);
-    if ((p.kind === "payment" || p.kind === "grant") && evidenceOfTx(p.tx) && !evidenceOfTx(merged.tx))
+    if (["payment","grant","vesting"].includes(p.kind) && evidenceOfTx(p.tx)?.sha256 !== evidenceOfTx(merged.tx)?.sha256)
       throw new Error("The signature did not preserve this payment’s evidence. Reopen the original payment.");
     const strangers = merged.added.filter((k) => !required.includes(k));
     if (strangers.length) throw new Error("This wallet isn't one of the signers picked for this payment.");
@@ -1068,8 +1078,8 @@ export async function draftPaymentItem(
     if (r) return { ok: false, refusal: r };
     throw e;
   }
-  if(made.spec.kind==="grant"&&made.spec.document&&evidenceOfTx(built.tx.tx)?.sha256!==made.spec.document.fingerprint)
-    throw Error("The grant agreement fingerprint did not match the transaction.");
+  if(made.spec.document&&evidenceOfTx(built.tx.tx)?.sha256!==made.spec.document.fingerprint)
+    throw Error("The agreement fingerprint did not match the transaction.");
   const payment = await storeItem(network, slug, drafter, { ...made.spec, payouts: made.check }, { tx: built.tx as never, fee: built.fee, from: built.from, until: built.until }, loaded, view);
   return { ok: true, payment };
 }

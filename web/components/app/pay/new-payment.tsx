@@ -1,4 +1,5 @@
 "use client";
+import { ContractInput, contractForm } from "../pay/contract-input";
 
 // New payment (PAY-01 to PAY-04): payees from the account's list (no free address: someone new is
 // a change, not a payment), an amount each with presets, the rules checked as you type, exactly
@@ -91,6 +92,7 @@ export function NewPayment({
   };
   const enough = signers.length === view.threshold;
   const [overseers, setOverseers] = useState<string[]>([]);
+  const [contract, attachContract] = useState<File>();
   const [reason, setReason] = useState("");
   const [evidence, setEvidence] = useState<EvidenceState>();
   const [evidenceKey, resetEvidence] = useState(0);
@@ -154,6 +156,7 @@ export function NewPayment({
     setReason("");
     setLink("");
     setEvidence(undefined);
+    attachContract(undefined);
     resetEvidence((n) => n + 1);
     setCheck({ state: "idle" });
     recheck((n) => n + 1);
@@ -212,7 +215,7 @@ export function NewPayment({
   const totals = new Map<string, bigint>();
   for (const p of payouts) if (p.amount) totals.set(p.unit, (totals.get(p.unit) ?? 0n) + BigInt(p.amount));
   const reasonTooLong = new TextEncoder().encode(reason.trim()).length > 64;
-  const ready = evidence !== "incomplete" && !source && complete && enough && check.state === "ok" && !!reason.trim() && !reasonTooLong;
+  const ready = (!contract || payouts.length === 1) && evidence !== "incomplete" && !source && complete && enough && check.state === "ok" && !!reason.trim() && !reasonTooLong;
   const missingAsset = initialAsset && !units.includes(initialAsset);
   const build = async () => {
     if (busy || lock.current || unknown || !ready || missingAsset) return;
@@ -228,6 +231,7 @@ export function NewPayment({
         view.slug,
         { payouts, signers: picked, reason: reason.trim(), link: link.trim() || undefined, evidence },
         payer,
+        contractForm(contract),
       );
       if (!r.ok) {
         setProblem({
@@ -528,7 +532,9 @@ export function NewPayment({
             maxLength={64}
             error={reasonTooLong ? "Use up to 64 bytes." : null}
           />
-          <AttachEvidence key={evidenceKey} onChange={setEvidence} publicLink={!!link.trim()} />
+          {!contract && <AttachEvidence key={evidenceKey} onChange={setEvidence} publicLink={!!link.trim()} />}
+          {!evidence && (payouts.length === 1 || contract) && <ContractInput file={contract} change={attachContract}/>}
+          {contract && payouts.length !== 1 && <p role="alert">Pay one recipient or remove the private contract.</p>}
           {!(evidence && (evidence === "incomplete" || evidence.kind === "link")) && (
             <TextField label="Public link (optional)" value={link} onChange={setLink} placeholder="Public report" hint="Visible to anyone with the receipt. Keep private links out." maxLength={200} />
           )}
