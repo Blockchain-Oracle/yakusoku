@@ -76,8 +76,10 @@ export function CampaignBuilder({
   const ada = BigInt(balances.find((b) => b.unit === "lovelace")?.quantity ?? "0");
   if (!problem && ada < 2_000_000n + (unit === "lovelace" ? total : 0n))
     problem = "Leave at least 2 ADA for the reserve, plus the transaction fee.";
-  const valid =
-    !!title.trim() && !!rows.length && !!windowMinutes && Number.isFinite(ends) && !problem && publicList && signerCount >= threshold;
+  const missing=!title.trim()?"Name the campaign.":!rows.length?"Choose at least one recipient.":problem?problem:
+    !Number.isSafeInteger(windowMinutes)||windowMinutes<1?"Choose how long the list stays open for review.":
+    !Number.isFinite(ends)?"Set the claim deadline in UTC.":!publicList?"Confirm that this list can be public.":signerCount<threshold?"Choose the remaining signers.":"";
+  const valid=!missing;
   return (
     <form
       className="reward-grid funding-form"
@@ -166,7 +168,8 @@ export function CampaignBuilder({
             {m.key === me ? " · You" : overseers.includes(m) ? " · Overseer" : ""}
           </label>
         ))}
-        <button className="connect-wallet disabled:opacity-50" type="submit" disabled={busy || !valid}>
+        {missing&&<small role="status" id="funding-next">{missing}</small>}
+        <button className="connect-wallet disabled:opacity-50" type="submit" aria-describedby={missing?"funding-next":undefined} disabled={busy || !valid}>
           {busy ? "Preparing…" : "Review funding"} <ChevronRight size={16} />
         </button>
         <TroubleNote trouble={trouble} />

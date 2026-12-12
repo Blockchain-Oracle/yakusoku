@@ -73,7 +73,8 @@ export function SignPanel({
   const walletKey = w.connected ? decodeAddress(w.connected.address)?.paymentHash : null;
   const wrongWallet = !!w.connected && !!you && walletKey !== you;
   const tx = explorerTx(network, p.txHash);
-  const pay = `/${network}/${view.slug}/${placeOfKind(p.kind, p.detail)}`;
+  const purpose=p.detail.purpose as {kind:string;season?:string}|undefined;
+  const pay=purpose?.kind==="membership"?`/${network}/${view.slug}/membership?season=${purpose.season}`:p.kind==="membership" ? `/${network}/${view.slug}/membership`+(typeof p.detail.seasonId==="string"?"?season="+p.detail.seasonId:"") : `/${network}/${view.slug}/${placeOfKind(p.kind, p.detail)}`;
   // What is signed stays exact (decimals rule): the amount and the fee as the bytes carry them.
   const verb = payoutVerb(p.kind, p.detail);
   const what = p.payouts.length ? p.payouts.map((x) => `${money(x.unit, x.amount).text} ${verb.to} ${x.label}`).join(", ") : p.reason;
@@ -105,7 +106,7 @@ export function SignPanel({
         : p.payouts.length
           ? `${headAmount} · ${forWho.replace(/^(to|in|for) /, "")}`
           : (headline?.title ?? p.reason);
-  const placeName = { campaigns: "Rewards", pay: "Pay", vesting: "Vesting", cards: "Cards", govern: "Govern" }[placeOfKind(p.kind, p.detail)];
+  const placeName = (p.kind==="membership"||purpose?.kind==="membership")?"Memberships":{ campaigns: "Rewards", pay: "Pay", vesting: "Vesting", cards: "Cards", govern: "Govern" }[placeOfKind(p.kind, p.detail)];
   const left = p.validUntil - Date.now();
   // An item with no upper bound (a mint) can be signed any time: no deadline to count down.
   const open = left > 10 * 365 * 86_400_000;
@@ -380,7 +381,7 @@ export function SignPanel({
         <Btn full busy={busy} disabled={wrongWallet || beforeOnItsWay} onClick={sign}>
           {signLabel}
         </Btn>
-        <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? `Yours is the last signature: it sends ${itemTitle(p.kind, p.number, p.detail).toLowerCase()}.` : `${waiting.length - 1} more after you.`}</p>
+        <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? `Your signature submits this transaction.` : `${waiting.length - 1} more after you.`}</p>
       </div>
       {problemBox}
       <div className="flex justify-center">

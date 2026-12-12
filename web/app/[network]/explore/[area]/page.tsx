@@ -15,6 +15,7 @@ import { allProjects } from "@/lib/server/accounts";
 import { chosenName, viewer } from "@/lib/server/auth";
 import { availability } from "@/lib/server/chain";
 import { governOf } from "@/lib/server/govern";
+import { publishedSeasons } from "@/lib/server/memberships";
 import { portfolio } from "@/lib/server/portfolio";
 
 type Props = PageProps<"/[network]/explore/[area]">;
@@ -45,13 +46,15 @@ export default async function Explore({ params, searchParams }: Props) {
         />
       );
     const { db } = await getDb();
-    const [accounts, counts] = await Promise.all([
+    const [accounts, counts, published] = await Promise.all([
+
       allProjects(network),
       db
         .select({ slug: payments.project, total: count() })
         .from(payments)
         .where(and(eq(payments.network, network), eq(payments.kind, "campaign"), eq(payments.state, "confirmed")))
         .groupBy(payments.project),
+      publishedSeasons(network),
     ]);
     const funding = new Map(counts.map((p) => [p.slug, p.total]));
     const projects = accounts
@@ -64,7 +67,11 @@ export default async function Explore({ params, searchParams }: Props) {
         signer: !!me && (row.people as Record<string, { role: string }>)?.[me.keyHash]?.role === "signer",
       }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-    return <RewardDirectory key={address} signedIn={!!me} {...{ network, address, watch, problem, data, projects }} />;
+    const seasons=published.flatMap(({slug,id,name})=>{
+      const account=projects.find(p=>p.slug===slug);
+      return account?[{slug,id,name,account:account.name}]:[];
+    });
+    return <RewardDirectory seasons={seasons} key={address} signedIn={!!me} {...{ network, address, watch, problem, data, projects }} />;
   }
   const { db } = await getDb();
   const projects = (await allProjects(network)).filter((row) => row.state === "open");

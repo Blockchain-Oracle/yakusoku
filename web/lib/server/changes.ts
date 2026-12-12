@@ -31,7 +31,7 @@ export type ChangeDetail = {
   /** Labels to add for new payees. */
   people?: Record<string, Person>;
   /** What started it, so its place can show it: a card, the governance setup. */
-  purpose?: { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
+  purpose?: {kind:"membership";season:string;name:string} | { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
   /**
    * What the change puts in force, frozen when it is drafted: the rules and depositors the new
    * terms list, their mode, and the ref the project moves to. Its state is judged against this,
@@ -250,7 +250,7 @@ export async function draftApply(network: Network, slug: string, drafter: { keyH
     network,
     slug,
     drafter,
-    { kind: "apply", detail: { change: open?.item.id ?? null, what }, payouts: [], reason: `Apply: ${what}`, reads: ["control", "terms"], ask: "applying a change" },
+    { kind: "apply", detail: { change: open?.item.id ?? null, what, purpose:(open?.item.detail as ChangeDetail|undefined)?.purpose??null }, payouts: [], reason: `Apply: ${what}`, reads: ["control", "terms"], ask: "applying a change" },
     asItem(built, now),
     loaded,
     view,

@@ -7,7 +7,9 @@ import { Receipt } from "@/components/app/pay/receipt";
 import { SignPanel } from "@/components/app/pay/sign-panel";
 import { ActionBox } from "@/components/yk/action";
 import { SignatureDots } from "@/components/yk/decision";
-import { ChevronDown } from "lucide-react";
+import { Art } from "@/components/app/art";
+import { NETWORK } from "@/lib/networks";
+import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
 import { Chip, Label } from "@/components/yk/bits";
 import { SignInButton } from "@/components/app/ctas";
 import type { Network } from "@/lib/networks";
@@ -55,9 +57,19 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   const card = p.kind === "card-wallet" || p.kind === "card-fund" ? await cardReadOf(network, row.project, String(p.detail.card ?? ""), view).catch(() => null) : null;
   const scheduleHref = p.kind === "stop" && typeof p.detail.schedule === "string" ? `${base}/vesting/${p.detail.schedule}` : undefined;
   // Where an item that isn't a plain payment is drafted again: the page it was started from.
-  const purpose = (p.detail.purpose ?? (p.detail.target as { purpose?: unknown } | undefined)?.purpose) as { kind?: string; card?: string } | undefined;
+  const purpose = (p.detail.purpose ?? (p.detail.target as { purpose?: unknown } | undefined)?.purpose) as { kind?: string; card?: string; season?:string;name?:string } | undefined;
   const campaign=p.kind==="campaign" ? p.detail.campaign as import("@/lib/server/campaigns").Campaign : null;
-  const origin = campaign?{href:base+"/campaigns?new=1",cta:"Return to campaign funding",line:"Review the campaign before asking for new signatures."}:
+  const membership=p.kind==="membership"||purpose?.kind==="membership";
+  const reward=membership||p.kind==="campaign";
+  const place=placeOfKind(p.kind,p.detail);
+  const product=reward?"rewards":p.kind==="launch"?"launch":place==="govern"?"governance":undefined;
+  const issued=p.detail.membership as import("@/lib/server/memberships").Terms | undefined;
+  const memberHref=base+"/membership"+(purpose?.season?"?season="+purpose.season:typeof p.detail.seasonId==="string"?"?season="+p.detail.seasonId:p.state==="confirmed"?"?season="+p.id:"");
+  const headline=purpose?.kind==="membership"?{title:p.kind==="change"?"Approve the vault":"Apply the rule change",sub:purpose.name??view.name}:p.kind==="membership"?{
+    title:p.detail.stage==="fund"?"Fund the vault":p.detail.stage==="register"?"Register the policy":"Approve the terms",
+    sub:issued?.name??String(p.detail.seasonName??view.name)
+  }:null;
+  const origin = membership?{href:issued?base+"/membership?new=1":memberHref,cta:"Review membership",line:"Check the season and its current status before requesting new signatures."}:campaign?{href:base+"/campaigns?new=1",cta:"Return to campaign funding",line:"Review the campaign before asking for new signatures."}:
     card && p.kind === "card-wallet"
       ? card.neverIssued
         ? { href: card.issueAgainHref, cta: "Issue the card again", line: "Issue the card again with the same terms; the signers sign the new card's wallet." }
@@ -84,16 +96,26 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
             : { tone: "ink", text: p.state === "stale" ? "out of date" : p.state };
 
   return (
-    <ProjectColour color={view.color} slug={row.project}>
+    <ProjectColour color={view.color} slug={row.project} product={product}>
       <NameTokens tokens={view.tokens} />
-      <ProjectTabs name={ctx.row.name} color={ctx.row.color} community={ctx.kind==="open"&&ctx.view.mode==="community"} tabs={accountTabs(base, ctx.needsMe, ctx.row.template, ctx.needsByPlace)} active={placeOfKind(p.kind, p.detail)} />
-      <main className="desk account-body flex-1">
+      {!reward&&<ProjectTabs name={ctx.row.name} color={ctx.row.color} community={ctx.kind==="open"&&ctx.view.mode==="community"} tabs={accountTabs(base, ctx.needsMe, ctx.row.template, ctx.needsByPlace)} active={place} />}
+      <main className={reward?"product-page signing-page flex-1":"desk account-body signing-page flex-1"}>
+      {reward&&<div className="reward-line trail mb-6">
+        <Link href={campaign?base+"/campaigns":memberHref}><ArrowLeft size={16}/>{campaign?"Campaigns":"Memberships"}</Link>
+        <Link href={base}>{view.name}</Link>
+      </div>}
       <div className="flex flex-wrap items-center gap-2">
         <Label>{itemTitle(p.kind, p.number, p.detail)}</Label>
         <Chip tone={chip.tone}>{chip.text}</Chip>
       </div>
+      {reward&&(onAccount||p.state==="confirmed")&&<header className="approval-heading">
+        <Art name={campaign?"gift":"medal"}/>
+        <div><h1>{campaign?.title??headline?.sub}</h1>
+        <p>{NETWORK[network].label} · {p.state==="confirmed"?"Transaction receipt":campaign?"Campaign funding":headline?.title}</p></div>
+        {membership&&p.state==="confirmed"&&<Link href={memberHref} className="pill primary">Continue to membership <ArrowRight size={16}/></Link>}
+      </header>}
       {campaign&&(onAccount||p.state==="confirmed")&&<section className="ledger-box my-6">
-        <h2 className="text-xl">{campaign.title}</h2>
+        <h2 className="text-xl">Campaign distribution</h2>
         <p>Claims open {moment(campaign.opens)} and end {moment(campaign.ends)}.</p>
         <details className="mt-4" open={onAccount&&p.state==="collecting"}>
           <summary className="cursor-pointer">Public list · {campaign.entries.length} {campaign.entries.length===1?"recipient":"recipients"}</summary>
@@ -161,7 +183,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
             </div>
           ) : (
             <div className="min-w-0 rounded-[22px] bg-raised p-2 min-[400px]:p-5 sm:p-7">
-              {p.kind !== "payment" && <p className="mb-5 px-3 pt-3 text-pretty text-[15px] leading-[22px] text-ink min-[400px]:p-0">{itemLine(p.kind, p.reason, p.detail)}</p>}
+              {!reward && p.kind !== "payment" && <p className="mb-5 px-3 pt-3 text-pretty text-[15px] leading-[22px] text-ink min-[400px]:p-0">{itemLine(p.kind, p.reason, p.detail)}</p>}
               {beforeOnItsWay && (
                 <p className="mb-5 px-3 text-pretty text-[13px] leading-[19px] text-waiting-text min-[400px]:px-0">It builds on a step that is still on its way to the chain; signing opens once that step lands.</p>
               )}
@@ -170,7 +192,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
           )}
           <div className="lg:sticky lg:top-[88px] lg:self-start">
             <ActionBox>
-              <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} cardAddress={card?.address ?? null} landedFirst={landedFirst} beforeOnItsWay={beforeOnItsWay} origin={origin} headline={card && p.kind === "card-wallet" ? { title: `Card ${card.number} · ${card.label}`, sub: `up to ${moneyShort("lovelace", card.cap).text} ${card.periodLabel}${card.payees ? `, paying ${card.payees.length === 1 ? card.payees[0]!.label : `${card.payees.length} payees`}` : ""}` } : null} />
+              <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} cardAddress={card?.address ?? null} landedFirst={landedFirst} beforeOnItsWay={beforeOnItsWay} origin={origin} headline={headline??(card && p.kind === "card-wallet" ? { title: `Card ${card.number} · ${card.label}`, sub: `up to ${moneyShort("lovelace", card.cap).text} ${card.periodLabel}${card.payees ? `, paying ${card.payees.length === 1 ? card.payees[0]!.label : `${card.payees.length} payees`}` : ""}` } : null)} />
             </ActionBox>
           </div>
         </div>

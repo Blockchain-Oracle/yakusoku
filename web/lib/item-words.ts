@@ -3,11 +3,12 @@
 
 import { moment, moneyShort } from "./format";
 
-export type ItemKind = "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
+export type ItemKind = "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
 
 const NOUN: Record<ItemKind, string> = {
   payment: "Payment",
   campaign: "Campaign",
+  membership: "Membership",
   vesting: "Vesting",
   stop: "Stop",
   change: "Change",
@@ -105,6 +106,8 @@ export function landedHeadline(kind: string, account: string) {
       return `${account} funded the card.`;
     case "campaign":
       return `Campaign funded by ${account}`;
+    case "membership":
+      return "Membership transaction confirmed";
     case "launch":
       return "The token is minted, once.";
     default:
@@ -119,6 +122,8 @@ export function landedVerb(kind: string | undefined) {
       return "Locked";
     case "stop":
       return "Stopped";
+    case "membership":
+      return "Confirmed";
     case "change":
     case "card-wallet":
       return "Landed";

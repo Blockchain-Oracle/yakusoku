@@ -504,3 +504,11 @@ export async function draftCampaignAction(network:string,slug:string,input:impor
     return draftCampaign(net(network),slug,await drafterOf(payer),input,payer);
   });
 }
+
+export async function draftMembershipAction(network:string,slug:string,input:import("./server/memberships").MemberDraft,payer:PayerInput) {
+  return item(async()=>{
+    const {draftMembership}=await import("./server/memberships");
+    if((await signedIn()).network!==network)throw new Error("Sign in on this account’s network.");
+    return draftMembership(net(network),slug,await drafterOf(payer),input,payer);
+  });
+}

@@ -29,7 +29,7 @@ export type SwitcherProject = { slug: string; name: string; color: string | null
 export type NetworkChoice = { network: Network; open: boolean; reason: string | null };
 
 /** An account's pages in its own colour: the cover band, the tabs and the grain behind them. */
-export function ProjectColour({ color, slug, children }: { color: string | null; slug?: string; children: React.ReactNode }) {
+export function ProjectColour({ color, slug, product, children }: { color: string | null; slug?: string; product?:Parameters<typeof setPageAccount>[1]; children: React.ReactNode }) {
   useLayoutEffect(() => {
     setPageProject(color);
     return () => setPageProject(null);
@@ -37,9 +37,9 @@ export function ProjectColour({ color, slug, children }: { color: string | null;
   // A page whose route doesn't name its account (a payment's signing page) names it here, for the top bar.
   useLayoutEffect(() => {
     if (!slug) return;
-    setPageAccount(slug);
+    setPageAccount(slug,product);
     return () => setPageAccount(null);
-  }, [slug]);
+  }, [slug,product]);
   return (
     <div data-project style={projectVars(color)} className="flex flex-1 flex-col">
       {children}
@@ -93,8 +93,8 @@ export function TopBar({
     pathname = usePathname();
   const route = useParams<{ project?: string }>();
   const pageAccount = usePageAccount();
-  const current = route.project ?? pageAccount ?? undefined;
-  const active = pathname.endsWith("/campaigns")
+  const current = route.project ?? pageAccount?.slug;
+  const active = (pathname.includes("/sign/")?pageAccount?.product:null) ?? ((pathname.endsWith("/campaigns")||pathname.endsWith("/membership"))
     ? "rewards"
     : pathname.includes("/govern")
       ? "governance"
@@ -102,7 +102,7 @@ export function TopBar({
         ? "proof"
         : current || pathname.endsWith("/new")
           ? "treasury"
-          : null;
+          : null);
   const [mobile, setMobile] = useState(false);
   const links = sections.map((p) => {
     const href = placePath(w.network, p.key);
@@ -365,7 +365,7 @@ export function ProjectTabs({
     forced ??
     tabs.slice(1).find((t) => t.href === pathname || pathname.startsWith(t.href + "/"))?.key ??
     (pathname === base ? "overview" : undefined);
-  if (active === "campaigns") return null;
+  if (pathname===base+"/campaigns"||pathname===base+"/membership") return null;
   const mine = accounts.filter((p) => p.role);
   const visible = tabs.filter((t) => !["people", "campaigns"].includes(t.key) || active === t.key || t.count);
   return (

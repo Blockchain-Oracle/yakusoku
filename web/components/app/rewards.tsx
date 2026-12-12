@@ -89,6 +89,7 @@ type Project = { name: string; color: string | null; slug: string; signer: boole
 export function RewardDirectory({
   network,
   projects,
+  seasons,
   data,
   watch,
   problem,
@@ -97,6 +98,7 @@ export function RewardDirectory({
 }: {
   network: Network;
   projects: Project[];
+  seasons:{id:string;name:string;slug:string;account:string}[];
   data: Awaited<ReturnType<typeof portfolio>> | null;
   watch: boolean;
   problem: string | null;
@@ -111,7 +113,7 @@ export function RewardDirectory({
     (p) => (scope === "all" || (scope === "manage" ? p.signer : p.count > 0)) && p.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const entries = data ? [...data.ready, ...data.upcoming] : [];
-  const collected = data?.receipts.filter((r) => r.art === "gift") ?? [];
+  const collected = data?.receipts.filter((r) => r.art === "gift"||r.art === "medal") ?? [];
   return (
     <main className="product-page benefits">
       <section className="reward-stage">
@@ -204,6 +206,17 @@ export function RewardDirectory({
               <p>Sign once to collect compatible rewards from the same account. Each payment gets a separate receipt.</p>
             </section>
           )}
+          <section id="memberships" className="ledger-box scroll-mt-28">
+            <h2>Memberships</h2>
+            {seasons.map(s=><Link className="money-line" key={s.id} href={"/"+network+"/"+s.slug+"/membership?season="+s.id}>
+              <Art name="medal" className="size-12"/><span className="min-w-0 flex-1 break-words"><b>{s.name}</b><small>{s.account}</small></span>
+              <span className="text-sm">View terms</span><ChevronRight size={15}/></Link>)}
+            {!seasons.length&&<p>No membership seasons published on {NETWORK[network].label} yet.</p>}
+            {canFund&&<details className="mt-4"><summary className="cursor-pointer text-sm font-semibold">Start a membership season</summary>
+              {projects.filter(p=>p.signer).map(p=><Link key={p.slug} className="money-line" href={"/"+network+"/"+p.slug+"/membership?new=1"}>
+                <ProjectMark name={p.name} color={p.color} size={32}/><span className="flex-1">{p.name}</span><Plus size={16}/></Link>)}
+            </details>}
+          </section>
         </div>
         <section className="ledger-box reward-projects">
           <div className="reward-line">

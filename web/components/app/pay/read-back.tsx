@@ -8,6 +8,7 @@
 
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { memberInterval } from "@/lib/format";
 import { useMemo } from "react";
 import { Identicon } from "@/components/yk/bits";
 import { shortAddress } from "@/lib/address";
@@ -134,7 +135,9 @@ export function ReadBack({
   const d = useDecoded(p, view, cardKnown);
   const kind = p.kind ?? "payment";
   const verb = payoutVerb(kind, p.detail as Record<string, unknown> | undefined);
-  const slip = kind === "payment" || kind === "execute" ? "Payslip" : "Read-back";
+  const slip = kind === "payment" || kind === "execute" ? "Payment details" : "Transaction details";
+  const issued=p.detail?.membership as import("@/lib/server/memberships").Terms|undefined;
+  const setup=p.detail?.setup as {held:string;deposits:string;total:string;change:string}|undefined;
   const allRules = rulesOf(view);
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? `${k.slice(0, 8)}…`;
   const out = new Map<string, bigint>();
@@ -201,7 +204,13 @@ export function ReadBack({
         )}
       </header>
       <div className="space-y-5 px-4 py-4 sm:px-5 sm:py-5">
-        {kind === "vesting" && terms ? (
+        {kind==="membership"&&issued?<section className="member-facts">
+          <h2>Member terms</h2>
+          <div className="tx-item">Refundable deposit<strong>{money("lovelace",issued.principal).text}</strong></div>
+          <div className="tx-item">Reward per step<strong>{money("lovelace",issued.amounts[0]!).text}</strong></div>
+          <div className="tx-item">Schedule<strong>{issued.amounts.length} × {memberInterval(issued.interval/60000)}</strong></div>
+          <div className="tx-item">Policy<CopyText text={issued.policy} label={issued.policy.slice(0,8)+"…"+issued.policy.slice(-6)}/></div>
+        </section>:kind === "vesting" && terms ? (
           <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
             {verb.verb} <span className="whitespace-nowrap">{money(terms.unit, terms.total).text}</span> {verb.to} {view.payees.find((x) => x.key === terms.recipientKey)?.label ?? "its recipient"} from {view.name}
             {reserve > 0n && (
@@ -245,10 +254,17 @@ export function ReadBack({
           <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
             {p.reason ? `${p.reason.replace(/\.$/, "")}.` : itemTitle(kind, p.number ?? 0, p.detail)}
             <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">
-              {feeFromAccount ? `No money leaves ${view.name}; it pays only its network fee.` : `No money leaves ${view.name}; ${feeBy} pays the network fee.`}
+              {feeFromAccount ? `${view.name} pays only the network fee.` : `${feeBy} pays the network fee. The account balance stays the same.`}
             </span>
           </p>
         )}
+        {kind==="membership"&&setup&&<section className="member-facts">
+          <h2>Issuer’s wallet</h2>
+          <div className="tx-item">{issued?"Season record":"Registry deposit"}<strong>{money("lovelace",setup.held).text}</strong></div>
+          {BigInt(setup.deposits)>0n&&<div className="tx-item">Registration deposits<strong>{money("lovelace",setup.deposits).text}</strong></div>}
+          <div className="tx-item">Total including fee<strong>{money("lovelace",setup.total).text}</strong></div>
+          <p className="text-sm text-ink-2">Funding the reward vault is a separate account payment.</p>
+        </section>}
         <ul className="-mt-2 space-y-1">
           {(kind === "stop" && typeof det.recipientAddress === "string"
             ? [{ address: det.recipientAddress, label: String(det.recipient) }]
@@ -311,7 +327,7 @@ export function ReadBack({
             <strong className="font-medium">Don&apos;t sign this.</strong> {d.mismatch}
           </div>
         )}
-        {d && d.strays.length > 0 && !d.mismatch && (
+        {d && d.strays.length > 0 && !d.mismatch && kind!=="membership" && kind!=="campaign" && (
           <div className="flex items-start gap-2.5 rounded-[12px] bg-sunken p-3.5 text-[13px] leading-5 text-ink-2">
             <Identicon seed={d.strays[0]!.address} size={16} />
             <span className="min-w-0">
@@ -386,9 +402,9 @@ export function ReadBack({
             </p>
           </Section>
         ) : (
-        <Section title={rules.length === 1 ? "Its one rule passes" : `All ${rules.length} rules pass`} tone="kept">
+        <Section title={rules.length === 1 ? "Account rule met" : `All ${rules.length} rules pass`} tone="kept">
           {spendsNothing && (
-            <p className="mb-2 text-[12.5px] leading-[17px] text-ink-2">It spends nothing of {possessive(view.name)}, so its payee and limit rules don&rsquo;t come into it.</p>
+            <p className="mb-2 text-[12.5px] leading-[17px] text-ink-2">This step has no payouts from the account. Only the applicable approval and fee rules are shown.</p>
           )}
           <ul className="space-y-1.5">
             {rules.map((r) => (

@@ -1,81 +1,368 @@
 "use client";
 
-import { ArrowDownLeft, ChevronRight, CreditCard, Eye, EyeOff, FileText, ScanLine } from "lucide-react";
+import { ArrowDownLeft, ArrowRight, ChevronRight, CreditCard, Eye, EyeOff, FileText, ScanLine } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { shortAddress } from "@/lib/address";
-import { NETWORK,type Network } from "@/lib/networks";
-import type { portfolio,Entry } from "@/lib/server/portfolio";
+import { NETWORK, type Network } from "@/lib/networks";
+import type { portfolio, Entry } from "@/lib/server/portfolio";
 import { Mark } from "../mark";
 import { Art } from "./art";
+import { ChainActionButton } from "./chain-action";
 import { SignInButton } from "./ctas";
 
 type Inbox = Awaited<ReturnType<typeof portfolio>>;
-function List({title,items,empty,hidden}:{title:string;items:Entry[];empty:string;hidden:boolean}){
-  return <section className="ledger-box">
-    <div className="flex items-center justify-between"><h2>{title}</h2>{!!items.length && <small>{items.length}</small>}</div>
-    {items.map((e,i)=><Link key={e.href+i} className="money-line" href={e.href}>
-      {e.art && <Art className="size-11 object-contain" name={e.art}/>}
-      <span className="min-w-0 flex-1 break-words"><b>{e.title}</b><small>{e.line}</small></span>
-      <strong className="max-w-[42%] break-words text-right tabular-nums">{hidden?"••••":e.value}</strong><ChevronRight size={14}/>
-    </Link>)}
-    {!items.length&&<p>{empty}</p>}
-  </section>
+function List({ title, items, empty, hidden }: { title: string; items: Entry[]; empty: string; hidden: boolean }) {
+  return (
+    <section className="ledger-box">
+      <div className="flex items-center justify-between">
+        <h2>{title}</h2>
+        {!!items.length && <small>{items.length}</small>}
+      </div>
+      {items.map((e, i) => (
+        <Link key={e.href + i} className="money-line" href={e.href}>
+          {e.art && <Art className="size-11 object-contain" name={e.art} />}
+          <span className="min-w-0 flex-1 break-words">
+            <b>{e.title}</b>
+            <small>{e.line}</small>
+          </span>
+          <strong className="max-w-[42%] break-words text-right tabular-nums">{hidden ? "••••" : e.value}</strong>
+          <ChevronRight size={14} />
+        </Link>
+      ))}
+      {!items.length && <p>{empty}</p>}
+    </section>
+  );
 }
 
-export function InboxPage({network,data,name,address,watch,problem}:{network:Network;data:Inbox|null;name:string;address:string;watch:boolean;problem:string|null}) {
-  const [hidden,mask]=useState(false);
-  const [check,showCheck]=useState(watch||!data);
-  const [tab,select]=useState("Overview");
-  const tabs=["Overview","Cards","Approvals","Receipts"];
-  const amounts=data?.amounts??[];
-  const incomplete=!!data?.missing.length;
-  const list=(title:string,items:Entry[],empty:string)=><List {...{title,items,empty,hidden}}/>;
-  return <main className="product-page">
-    <div className="page-head">
-      <h1>My wallet</h1>
-      {watch?<Link href={"/"+network+"/explore/wallet"} className="connect-wallet">My address</Link>:<button className="quiet-pill" onClick={()=>showCheck(!check)} aria-expanded={check}>Address view</button>}
-    </div>
-    <div className="inbox-grid">
-      <div className="inbox-stack">
-        <section className="walletCard">
-          <div className="flex items-center gap-3 font-medium"><Mark/><span className="min-w-0 flex-1 truncate">{watch?"Watching":name||"Cardano wallet"}</span>
-            <button onClick={()=>mask(!hidden)} aria-label={hidden?"Show amounts":"Hide amounts"}>{hidden?<EyeOff size={20}/>:<Eye size={20}/>}</button></div>
-          <div><small>{!data?"Connect or check a public address":incomplete?"Claimable · partial results":"Available to claim"}</small>
-            <h2>{hidden?"••••":!data?"My wallet":amounts[0]??(incomplete?"Unknown":"Nothing due")}</h2>
-            {!hidden && amounts.slice(1).map((a,i)=><p key={i}>+ {a}</p>)}</div>
-          <div className="flex flex-wrap justify-between gap-2 text-xs"><span><i aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full bg-orange-500" />{NETWORK[network].label}{watch?" · Read only":""}</span>{address&&<code>{shortAddress(address)}</code>}</div>
-        </section>
-        <div className="wallet-quick">
-          {[[ArrowDownLeft,"Claims","Overview"],[ScanLine,"Check",""],[CreditCard,"Cards","Cards"],[FileText,"Receipts","Receipts"]].map(([Icon,label,to])=>{
-            const Glyph=Icon as typeof Eye;
-            return <button key={String(label)} onClick={()=>{if(!to)showCheck(!check);else select(String(to))}}><span><Glyph size={20}/></span>{String(label)}</button>
-          })}
+function Claims({ network, items, address, hidden }: { network: Network; items: Entry[]; address: string; hidden: boolean }) {
+  const [omit, setOmit] = useState<string[]>([]);
+  const groups = new Map<string, Entry[]>();
+  for (const item of items)
+    if (item.claim) {
+      const slug = item.claim.slug;
+      groups.set(slug, [...(groups.get(slug) ?? []), item]);
+    }
+  return (
+    <section id="claims" className="ledger-box scroll-mt-28">
+      <div className="reward-line">
+        <h2>Ready to claim</h2>
+        <small>{items.length} available</small>
+      </div>
+      {groups.size > 1 && <p>Review each account separately. Each reward gets its own receipt.</p>}
+      {Array.from(groups, ([slug, rows]) => {
+        const ids = rows.map((e) => e.claim!.id).filter((id) => !omit.includes(id));
+        return (
+          <div className="wallet-batch" key={slug}>
+            {rows.map((e) => (
+              <div key={e.claim!.id} className="money-line">
+                <input
+                  aria-label={"Include " + e.title}
+                  type="checkbox"
+                  checked={ids.includes(e.claim!.id)}
+                  onChange={(event) => setOmit(event.target.checked ? omit.filter((id) => id !== e.claim!.id) : [...omit, e.claim!.id])}
+                />
+                <Link href={e.href}>
+                  <Art name="gift" className="size-11" />
+                  <span className="min-w-0 flex-1">
+                    <b>{e.title}</b>
+                    <small>{e.line}</small>
+                  </span>
+                  <strong>{hidden ? "••••" : e.value}</strong>
+                  <ChevronRight size={14} />
+                </Link>
+              </div>
+            ))}
+            <div className="reward-line flex-wrap pt-4">
+              <small>
+                {ids.length
+                  ? "One signature · " + ids.length + (ids.length === 1 ? " receipt" : " receipts")
+                  : "Select at least one reward"}
+              </small>
+              <ChainActionButton
+                network={network}
+                slug={slug}
+                action={{ kind: "campaign-claim", ids, address }}
+                what="Collect campaign rewards"
+                disabled={!ids.length}
+                sentLine="Rewards received. See Payment receipts below."
+              >
+                Review {ids.length === 2 ? "both" : ids.length > 2 ? "all " + ids.length : "claim"} <ArrowRight size={16} />
+              </ChainActionButton>
+            </div>
+          </div>
+        );
+      })}
+      {items
+        .filter((e) => !e.claim)
+        .map((e, i) => (
+          <Link key={e.href + i} className="money-line" href={e.href}>
+            <Art className="size-11" name={e.art ?? "wallet"} />
+            <span className="min-w-0 flex-1">
+              <b>{e.title}</b>
+              <small>{e.line}</small>
+            </span>
+            <strong>{hidden ? "••••" : e.value}</strong>
+            <ChevronRight size={14} />
+          </Link>
+        ))}
+    </section>
+  );
+}
+
+export function InboxPage({
+  network,
+  data,
+  name,
+  address,
+  watch,
+  problem,
+}: {
+  network: Network;
+  data: Inbox | null;
+  name: string;
+  address: string;
+  watch: boolean;
+  problem: string | null;
+}) {
+  const [hidden, mask] = useState(false);
+  const [check, showCheck] = useState(watch);
+  const [tab, select] = useState("Overview");
+  const tabs = watch ? ["Overview", "Cards", "Receipts"] : ["Overview", "Cards", "Votes", "Membership", "Approvals", "Receipts"];
+  const amounts = data?.amounts ?? [];
+  const incomplete = !!data?.missing.length;
+  const router = useRouter();
+  const refreshAt = data ? Math.min(...[...data.ready, ...data.upcoming, ...data.votes].map((e) => e.refreshAt ?? Infinity)) : Infinity;
+  useEffect(() => {
+    if (!Number.isFinite(refreshAt)) return;
+    // Reconcile against the chain. Never switch to a claim on the local clock alone.
+    const timer = setTimeout(() => router.refresh(), Math.max(6000, Math.min(2_147_000_000, refreshAt - Date.now() + 4000)));
+    return () => clearTimeout(timer);
+  }, [refreshAt, router, data]);
+  const list = (title: string, items: Entry[], empty: string) => <List {...{ title, items, empty, hidden }} />;
+  return (
+    <main className="product-page">
+      <div className="page-head wallet-heading">
+        <h1>My wallet</h1>
+        <nav className="wallet-switch" aria-label="Wallet source">
+          {watch ? (
+            <Link href={"/" + network + "/explore/wallet"}>My wallet</Link>
+          ) : (
+            <button aria-pressed={!check} onClick={() => showCheck(false)}>
+              My wallet
+            </button>
+          )}
+          <button
+            aria-pressed={check}
+            onClick={() => {
+              showCheck(true);
+              requestAnimationFrame(() => document.getElementById("watch-wallet")?.focus());
+            }}
+          >
+            Address view
+          </button>
+        </nav>
+      </div>
+      <div className="inbox-grid">
+        <div className="inbox-stack">
+          <section className="walletCard">
+            <div className="flex items-center gap-3 font-medium">
+              <Mark />
+              <span className="min-w-0 flex-1 truncate">{watch ? "Watching" : name || "Cardano wallet"}</span>
+              <button onClick={() => mask(!hidden)} aria-label={hidden ? "Show amounts" : "Hide amounts"}>
+                {hidden ? <EyeOff size={20} /> : <Eye size={20} />}
+              </button>
+            </div>
+            <div>
+              <small>
+                {!data ? "Connect or check a public address" : incomplete ? "Claimable · partial results" : "Available to claim"}
+              </small>
+              <h2>
+                {hidden ? (
+                  "••••"
+                ) : !data ? (
+                  "My wallet"
+                ) : amounts[0] ? (
+                  <>
+                    {amounts[0].value} <span>{amounts[0].ticker}</span>
+                  </>
+                ) : incomplete ? (
+                  "Unknown"
+                ) : (
+                  "Nothing due"
+                )}
+              </h2>
+              {!hidden &&
+                amounts.slice(1).map((a, i) => (
+                  <p key={i}>
+                    + {a.value} {a.ticker}
+                  </p>
+                ))}
+            </div>
+            <div className="flex flex-wrap justify-between gap-2 text-xs">
+              <span>
+                <i aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full bg-orange-500" />
+                {NETWORK[network].label}
+                {watch ? " · Read only" : ""}
+              </span>
+              {address && <code>{shortAddress(address)}</code>}
+            </div>
+          </section>
+          <div className="wallet-quick">
+            {[
+              [ArrowDownLeft, "Claims", "Overview"],
+              [ScanLine, "Check", ""],
+              [CreditCard, "Cards", "Cards"],
+              [FileText, "Receipts", "Receipts"],
+            ].map(([Icon, label, to]) => {
+              const Glyph = Icon as typeof Eye;
+              return (
+                <button
+                  key={String(label)}
+                  onClick={() => {
+                    if (!to) {
+                      showCheck(!check);
+                      return;
+                    }
+                    if (!data) {
+                      showCheck(true);
+                      return;
+                    }
+                    select(String(to));
+                    requestAnimationFrame(() => document.getElementById("wallet-content")?.scrollIntoView({ block: "start" }));
+                  }}
+                >
+                  <span>
+                    <Glyph size={20} />
+                  </span>
+                  {String(label)}
+                </button>
+              );
+            })}
+          </div>
+          {check && (
+            <section className="ledger-box">
+              <h2>Check a wallet</h2>
+              <p>View public payments and releases on {NETWORK[network].label}. Signing requires the matching wallet.</p>
+              <form method="get" className="mt-4 flex flex-wrap gap-2">
+                <input
+                  id="watch-wallet"
+                  className="scroll-mt-28 min-w-0 flex-1 rounded-lg border bg-paper px-3 py-2"
+                  aria-label="Cardano address"
+                  name="address"
+                  maxLength={160}
+                  required
+                  defaultValue={watch ? address : ""}
+                  placeholder={network === "mainnet" ? "addr1…" : "addr_test1…"}
+                />
+                <button className="connect-wallet">View address</button>
+              </form>
+              {problem && <p role="alert">{problem}</p>}
+            </section>
+          )}
+          {data &&
+            tab === "Overview" &&
+            list(
+              "Held",
+              [...data.stakes, ...data.cards, ...data.memberships, ...data.positions],
+              watch ? "No active cards or locked funds found." : "No voting stake, cards, memberships or locked funds found.",
+            )}
         </div>
-        {check && <section className="ledger-box">
-          <h2>Check a wallet</h2>
-          <p>View public payments and releases on {NETWORK[network].label}. Signing requires the matching wallet.</p>
-          <form method="get" className="mt-4 flex flex-wrap gap-2">
-            <input className="min-w-0 flex-1 rounded-lg border bg-paper px-3 py-2" aria-label="Cardano address" name="address" maxLength={160} required defaultValue={watch?address:""} placeholder={network==="mainnet"?"addr1…":"addr_test1…"}/>
-            <button className="connect-wallet">Check</button>
-          </form>{problem&&<p role="alert">{problem}</p>}
-        </section>}
-        {data && tab==="Overview" && list("Held cards",data.cards,"No issued spending cards for this address.")}
+        <div id="wallet-content" className="inbox-stack scroll-mt-24">
+          {data ? (
+            <>
+              <nav aria-label="Wallet views" className="inbox-tabs">
+                {tabs.map((t) => (
+                  <button key={t} onClick={() => select(t)} aria-pressed={tab === t}>
+                    {t}
+                  </button>
+                ))}
+              </nav>
+              {incomplete && (
+                <div className="ledger-box" role="status">
+                  Some information could not be read for {data.missing.join(", ")}.{" "}
+                  <button onClick={() => location.reload()} className="underline">
+                    Check again
+                  </button>
+                </div>
+              )}
+              {tab === "Overview" && (
+                <>
+                  {data.ready.length ? (
+                    <Claims network={network} address={address} hidden={hidden} items={data.ready} />
+                  ) : (
+                    list(
+                      "Ready to claim",
+                      data.ready,
+                      incomplete ? "No claims found in the accounts we could check." : "No rewards or releases are ready for this address.",
+                    )
+                  )}
+                  {list(
+                    "Coming up",
+                    data.upcoming,
+                    incomplete ? "Some rewards or schedules are unavailable." : "No upcoming releases for this address.",
+                  )}
+                </>
+              )}
+              {!watch &&
+                (tab === "Votes" || tab === "Overview") &&
+                data.votes.map((v) => (
+                  <Link href={v.href} className="wallet-vote" key={v.href}>
+                    <div>
+                      <small>{v.line}</small>
+                      <h2>{v.title}</h2>
+                      <p>{hidden ? "••••" : v.value} available to vote</p>
+                      <span>
+                        View proposal <ArrowRight size={15} />
+                      </span>
+                    </div>
+                    <Art name="vote" />
+                  </Link>
+                ))}
+              {!watch && tab === "Votes" && (
+                <>
+                  {!data.votes.length && (
+                    <section className="ledger-box">
+                      <h2>Voting</h2>
+                      <p>No open votes for your available stake.</p>
+                      <Link className="fund-link" href={"/" + network + "/explore/governance"}>
+                        Explore governance <ArrowRight size={16} />
+                      </Link>
+                    </section>
+                  )}
+                  {list("Your stake", data.stakes, "No voting stake in the projects checked.")}
+                </>
+              )}
+              {!watch && tab === "Membership" && (
+                <>
+                  {list("Memberships & vouchers", data.memberships, "No active memberships or vouchers in this wallet.")}
+                  <Link className="ledger-box flex items-center gap-3" href={"/" + network + "/explore/rewards#memberships"}>
+                    <Art name="medal" className="size-14" />
+                    <span className="flex-1 font-medium">
+                      Explore memberships<small>View seasons and refundable deposits</small>
+                    </span>
+                    <ChevronRight size={16} />
+                  </Link>
+                </>
+              )}
+              {tab === "Cards" && list("Spending cards", data.cards, "No cards issued to this address.")}
+              {!watch &&
+                (tab === "Approvals" || (tab === "Overview" && !!data.approvals.length)) &&
+                list("Needs your signature", data.approvals, "You’re up to date.")}
+              {(tab === "Overview" || tab === "Receipts") &&
+                list("Payment receipts", data.receipts, "No confirmed account payments to this address.")}
+            </>
+          ) : (
+            <section className="ledger-box">
+              <Art name="wallet" className="my-4 w-32" />
+              <h2>Your payments across projects</h2>
+              <p>Sign in to see upcoming releases, card allowances and requests that need your approval.</p>
+              <SignInButton className="mt-6" />
+            </section>
+          )}
+        </div>
       </div>
-      <div className="inbox-stack">
-        {data ? <>
-          <nav aria-label="Wallet views" className="inbox-tabs">{tabs.filter(t=>!watch||t!=="Approvals").map(t=><button key={t} onClick={()=>select(t)} aria-pressed={tab===t}>{t}</button>)}</nav>
-          {incomplete&&<div className="ledger-box" role="status">Some rewards or schedules could not be read for {data.missing.join(", ")}. <button onClick={()=>location.reload()} className="underline">Check again</button></div>}
-          {tab==="Overview"&&<>
-            {list("Ready to claim",data.ready,incomplete?"No claims found in the accounts we could check.":"No rewards or releases are ready for this address.")}
-            {list("Coming up",data.upcoming,incomplete?"Some rewards or schedules are unavailable.":"No upcoming releases for this address.")}
-          </>}
-          {tab==="Cards"&&list("Spending cards",data.cards,"No cards issued to this address.")}
-          {!watch&&(tab==="Approvals"||tab==="Overview"&&!!data.approvals.length)&&list("Needs your signature",data.approvals,"You’re up to date.")}
-          {(tab==="Overview"||tab==="Receipts")&&list("Payment receipts",data.receipts,"No confirmed account payments to this address.")}
-        </>:<section className="ledger-box"><Art name="wallet" className="my-4 w-32"/><h2>Your payments across projects</h2>
-          <p>Sign in to see upcoming releases, card allowances and requests that need your approval.</p><SignInButton className="mt-6"/></section>}
-      </div>
-    </div>
-  </main>;
+    </main>
+  );
 }

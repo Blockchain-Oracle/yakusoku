@@ -84,6 +84,7 @@ export default async function Campaigns({ params, searchParams }: PageProps<"/[n
                   New campaign
                 </Link>
               )}
+              <Link className="pill" href={"/"+network+"/"+slug+"/membership"}>Memberships</Link>
               <AddressLookup path={base} {...{ network, address, watch, problem }} />
             </div>
           )}

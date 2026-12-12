@@ -7,11 +7,12 @@ import type { TabDef } from "@/components/app/shell";
  */
 /** Which place an item belongs to: where its tab is lit and its count shows. */
 export function placeOfKind(kind: string, detail?: unknown): "pay" | "vesting" | "cards" | "govern" | "campaigns" {
-  if (kind === "campaign") return "campaigns";
+  if (kind === "campaign" || kind==="membership") return "campaigns";
   // A change lives where it started: a card's payee change on Cards, the vote's setup on Govern.
   const d = detail as { purpose?: { kind?: string }; govern?: string } | null | undefined;
   const purpose = d?.purpose?.kind;
   if (d?.govern) return "govern";
+  if (purpose === "membership") return "campaigns";
   if (kind === "change" && purpose === "card") return "cards";
   if (kind === "change" && (purpose === "govern-token" || purpose === "govern-switch")) return "govern";
   return kind === "vesting" || kind === "stop" ? "vesting" : kind.startsWith("card") ? "cards" : kind === "launch" || kind === "execute" ? "govern" : "pay";

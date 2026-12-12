@@ -76,7 +76,7 @@ function bodyRefs(tx: BodyRefs): { ref: string; address: string }[] {
 }
 
 /** Kinds of item, each approved together by the signers and sent by the last signature. */
-export type ItemKind = "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
+export type ItemKind = "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
 
 const refOf = (u: { input: { txHash: string; outputIndex: number } }) => `${u.input.txHash}#${u.input.outputIndex}`;
 const parseRef = (r: string) => ({ txHash: r.split("#")[0]!, outputIndex: Number(r.split("#")[1]) });
@@ -767,9 +767,9 @@ async function notifyLanded(p: PaymentRow) {
     const { loaded, view } = await loadProject(row, { fresh: true }).catch(() => ({ loaded: null, view: null }));
     if (loaded && view) {
       const at = loaded.terms.applyAfter ?? Date.now() + view.noticeMs;
-      const d = p.detail as { what?: string; purpose?: { kind: string; card?: string } };
+      const d = p.detail as { what?: string; purpose?: { kind: string; card?: string; season?:string } };
       const appliers = view.overseers.length ? view.overseers.map((o) => o.key) : view.members.map((m) => m.key);
-      const href = d.purpose?.kind === "card" && d.purpose.card ? `/${p.network}/${p.project}/cards/${d.purpose.card}` : d.purpose ? `/${p.network}/${p.project}/govern` : `/${p.network}/${p.project}/proof`;
+      const href = d.purpose?.kind==="membership" && d.purpose.season ? `/${p.network}/${p.project}/membership?season=${d.purpose.season}` : d.purpose?.kind === "card" && d.purpose.card ? `/${p.network}/${p.project}/cards/${d.purpose.card}` : d.purpose ? `/${p.network}/${p.project}/govern` : `/${p.network}/${p.project}/proof`;
       for (const k of appliers)
         await notify({
           network: p.network as Network,

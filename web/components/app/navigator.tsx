@@ -34,6 +34,7 @@ export function Navigator({ projects, current }: { projects: SwitcherProject[]; 
   const destinations = [
     ...sections.map((p) => ({ href: placePath(network, p.key), label: p.name, detail: p.description, art: p.art })),
     { href: base + "/new", label: "New account", detail: "Choose who can approve payments", art: "safe" },
+    { href: base+"/explore/rewards#memberships",label:"Membership seasons",detail:"Refundable deposits, rewards and vouchers",art:"medal" },
     { href: base + "/home#drafts", label: "Account drafts", detail: "Resume an account opening", art: "proof" },
     { href: base + "/settings", label: "Settings", detail: "Profile and preferences", art: "wallet" },
   ];

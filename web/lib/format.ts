@@ -105,6 +105,12 @@ export function usd(unit: string, q: bigint | string | number, adaUsd: number | 
 
 export const shortHash = (h: string) => (h.length > 16 ? `${h.slice(0, 8)}…${h.slice(-6)}` : h);
 
+/** Keep the exact step duration. A rounded month could change the promise. */
+export function memberInterval(minutes: number) {
+  if(!Number.isSafeInteger(minutes)||minutes<1) return "—";
+  return minutes%1440===0 ? plural(minutes/1440,"day") : minutes%60===0 ? plural(minutes/60,"hour") : plural(minutes,"minute");
+}
+
 const DAY = 86_400_000;
 
 /** "12 days", "3 hours", "4 minutes", "under a minute". */

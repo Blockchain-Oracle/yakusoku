@@ -419,4 +419,113 @@
   }
 }
 
-.recipient-input-note,.reward-picker textarea + small {margin-top:9px}
+.recipient-input-note,
+.reward-picker textarea + small {
+  margin-top: 9px;
+}
+.member-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(104px, 1.2fr);
+  gap: 10px;
+}
+.member-progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  accent-color: var(--brand);
+  margin: 18px 0 8px;
+}
+.member-progress::-webkit-progress-bar {
+  border-radius: 8px;
+  background: var(--sunken);
+}
+.member-progress::-webkit-progress-value {
+  border-radius: 8px;
+  background: var(--brand);
+}
+
+.approval-heading {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 18px 0 26px;
+  flex-wrap: wrap;
+}
+.approval-heading .art {
+  height: 76px;
+  width: 76px;
+  object-fit: contain;
+  filter: drop-shadow(0 9px 6px #9a410b19);
+}
+.approval-heading div {
+  flex: 1;
+  min-width: min(100%, 180px);
+  overflow-wrap: anywhere;
+}
+.approval-heading h1 {
+  font-size: clamp(30px, 3.3vw, 44px);
+  line-height: 1.07;
+  letter-spacing: -0.055em;
+}
+.approval-heading p {
+  color: var(--ink-2);
+  margin-top: 7px;
+  font-size: 14px;
+}
+.signing-page .bg-raised:has(> article),
+.signing-page [aria-label="What you can do here"] {
+  background: var(--sheet);
+  border: 1px solid var(--hairline);
+  border-radius: 20px;
+  box-shadow: none;
+}
+.signing-page .bg-raised:has(> article) {
+  padding: 4px;
+}
+.signing-page article[aria-label] {
+  border: none;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.signing-page article > header {
+  border-bottom: 1px solid var(--hairline);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: normal;
+  text-transform: none;
+  padding-top: 17px;
+  padding-bottom: 15px;
+}
+.signing-page article .member-facts {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.signing-page .member-facts h2 {
+  font-size: 20px;
+  letter-spacing: -0.035em;
+  margin-bottom: 5px;
+}
+.signing-page [aria-label="What you can do here"] :is(button, a).rounded-md {
+  border-radius: 999px;
+  min-height: 42px;
+}
+.member-inputs label {
+  min-width: 0;
+}
+.member-inputs select {
+  min-width: 0;
+}
+@media (max-width: 480px) {
+  .approval-heading .art {
+    width: 54px;
+    height: 54px;
+  }
+  .approval-heading {
+    gap: 12px;
+  }
+  .approval-heading .pill {
+    width: 100%;
+  }
+}

@@ -566,7 +566,7 @@ body:has(.desk) {
   }
 }
 @media (max-width: 365px) {
-  .product-nav .connect-wallet span {
+  .product-nav .connect-wallet:not(.signed-wallet) span {
     display: none;
   }
 }

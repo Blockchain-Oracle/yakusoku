@@ -41,6 +41,13 @@ export function TransactionReview({
   const { built, title, deposit, address } = review;
   const changed = connected?.address !== address || network !== review.network || slug !== review.slug;
   const rewards = built.rewards;
+  const member = built.member;
+  const membershipNotes = {
+    join: "Your deposit goes to the vault. Your wallet also funds the ADA held with your membership certificate.",
+    advance: "You will receive a voucher. Redeem it at the vault to receive ADA.",
+    retire: "This ends your membership and issues a deposit voucher. Redeem it to receive ADA.",
+    redeem: "These vouchers will be spent and the vault will pay your wallet.",
+  };
   const fee = money("lovelace", built.fee).text;
   const confirm = async () => {
     if (lock.current || changed) return;
@@ -48,7 +55,17 @@ export function TransactionReview({
     setBusy(true);
     await sign();
   };
-  const art = rewards ? "gift" : deposit ? "safe" : /vote|proposal/i.test(title) ? "vote" : "wallet";
+  const art = built.scriptDeposit
+    ? "safe"
+    : member
+      ? "medal"
+      : rewards
+        ? "gift"
+        : deposit
+          ? "safe"
+          : /vote|proposal/i.test(title)
+            ? "vote"
+            : "wallet";
   return (
     <Dialog.Root
       open
@@ -77,12 +94,36 @@ export function TransactionReview({
           </div>
           <div className="tx-facts">
             <Dialog.Description className="text-[14px] text-ink-2">
-              {rewards
-                ? `One approval for ${rewards.length} ${rewards.length === 1 ? "reward" : "rewards"}. Each payment has its own receipt.`
-                : deposit
-                  ? "Money added to this account follows its spending rules."
-                  : "Check the details before you approve this transaction."}
+              {built.scriptDeposit
+                ? "Your wallet funds the ADA held with the published rules. It stays on chain so members can reuse the scripts."
+                : member
+                  ? membershipNotes[member.kind]
+                  : rewards
+                    ? `One approval for ${rewards.length} ${rewards.length === 1 ? "reward" : "rewards"}. Each payment has its own receipt.`
+                    : deposit
+                      ? "Money added to this account follows its spending rules."
+                      : "Check the details before you approve this transaction."}
             </Dialog.Description>
+            {built.scriptDeposit && (
+              <div className="tx-item">
+                <span>Held with scripts</span>
+                <strong>{money("lovelace", built.scriptDeposit).text}</strong>
+              </div>
+            )}
+            {member && (
+              <div className="tx-item">
+                <span>
+                  {member.title} · {member.kind === "join" ? "Deposit" : member.kind === "redeem" ? "Vault payout" : "Voucher"}
+                </span>
+                <strong>{money("lovelace", member.amount).text}</strong>
+              </div>
+            )}
+            {member?.certificate && (
+              <div className="tx-item">
+                <span>Held with certificate</span>
+                <strong>{money("lovelace", member.certificate).text}</strong>
+              </div>
+            )}
             {rewards?.map((r) => (
               <div key={r.name} className="tx-item">
                 <span>{r.title}</span>
@@ -99,10 +140,22 @@ export function TransactionReview({
               <span>Network fee</span>
               <strong>{fee}</strong>
             </div>
-            {deposit?.unit === "lovelace" && (
+            {member?.certificate && (
               <div className="tx-item">
                 <span>Total from wallet</span>
-                <strong>{money("lovelace", BigInt(deposit.q) + BigInt(built.fee)).text}</strong>
+                <strong>{money("lovelace", BigInt(member.amount) + BigInt(member.certificate) + BigInt(built.fee)).text}</strong>
+              </div>
+            )}
+            {member?.kind === "redeem" && (
+              <div className="tx-item">
+                <span>Vault payout less fee</span>
+                <strong>{money("lovelace", BigInt(member.amount) - BigInt(built.fee)).text}</strong>
+              </div>
+            )}
+            {(built.scriptDeposit || deposit?.unit === "lovelace") && (
+              <div className="tx-item">
+                <span>Total from wallet</span>
+                <strong>{money("lovelace", BigInt(built.scriptDeposit ?? deposit?.q ?? "0") + BigInt(built.fee)).text}</strong>
               </div>
             )}
             <details className="tx-details">

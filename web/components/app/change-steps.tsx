@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { draftApplyAction } from "@/lib/actions";
 import { listWords, moment, moneyShort } from "@/lib/format";
-import { Countdown } from "@/components/yk/countdown";
+import { Check } from "lucide-react";
 import type { Network } from "@/lib/networks";
 import type { ChangeView } from "@/lib/server/changes";
 import { cn } from "@/lib/utils";
@@ -41,7 +41,7 @@ export function ChangeSteps({
       key: "collecting",
       label: (
         <>
-          Signers sign{" "}
+          Approve{" "}
           <Link href={`/${network}/sign/${change.id}`} className="text-blue hover:underline">
             change {change.number}
           </Link>
@@ -58,19 +58,12 @@ export function ChangeSteps({
     },
     {
       key: "waiting",
-      label: "Waits its notice, in public",
+      label: "Public notice",
       detail:
         change.s === "waiting" && change.applyAfter ? (
           <span className="block space-y-2">
-            {!compact && <Countdown to={new Date(change.applyAfter).toISOString()} label="Can apply in" size={3} />}
-            <span className="block" suppressHydrationWarning>
-              {compact && (
-                <>
-                  Can apply in <Left to={change.applyAfter} done="a moment" className="font-mono text-ink" /> ·{" "}
-                </>
-              )}
-              Ready at {moment(change.applyAfter)}: the notice counts from the latest moment it could have landed, so it can run a little past the account&apos;s own.
-            </span>
+            <span className="block" suppressHydrationWarning>Ready {moment(change.applyAfter)}</span>
+            <Left to={change.applyAfter} done="Checking the chain…" prefix="Time left · " className="inline-block rounded-lg bg-paper px-3 py-1.5 text-ink tabular-nums" />
           </span>
         ) : change.s === "collecting" && change.applyAfter ? (
           <>Earliest {moment(change.applyAfter)}, if it is signed in time. The notice counts from the latest moment it could land.</>
@@ -80,7 +73,7 @@ export function ChangeSteps({
     },
     {
       key: "apply",
-      label: change.overseers.length ? `Applied by ${listWords(change.overseers, "or")}` : "Applied by any signer",
+      label: change.overseers.length ? `Applied by ${listWords(change.overseers, "or")}` : "Apply the change",
       detail:
         change.s === "apply" ? (
           <span className="block space-y-1.5">
@@ -95,12 +88,12 @@ export function ChangeSteps({
     },
     {
       key: "swap",
-      label: "The account's rules swapped to the new ones",
+      label: "Update the account rules",
       detail:
         change.s === "swap" ? (
           <span className="block space-y-1.5">
-            <ChainActionButton network={network} slug={slug} action={{ kind: "change-swap" }} what={`Swap the rules for change ${change.number}`} sentLine="The new rules are in force.">
-              Swap the rules
+            <ChainActionButton network={network} slug={slug} action={{ kind: "change-swap" }} what={`Update rules for change ${change.number}`} sentLine="The new rules are in force.">
+              Update rules
             </ChainActionButton>
             {you && <FeeLine fee={change.fees.swap} />}
           </span>
@@ -123,17 +116,17 @@ export function ChangeSteps({
       {rows.map((r, i) => {
         const state = i < at || change.s === "in-force" ? "done" : i === at ? "now" : "next";
         return (
-          <li key={r.key} className="flex gap-3">
+          <li key={r.key} aria-current={state==="now"?"step":undefined} className="relative flex gap-3">
             <span
               aria-hidden
               className={cn(
-                "mt-[5px] size-2.5 shrink-0 rounded-[2px]",
-                state === "done" && "bg-kept",
-                state === "now" && "bg-waiting ring-4 ring-waiting/25",
-                state === "next" && "border-2 border-dot-empty",
+                "grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium tabular-nums",
+                state === "done" && "bg-ink text-paper",
+                state === "now" && "bg-orange-500 text-white",
+                state === "next" && "border border-hairline text-ink-2",
               )}
-            />
-            <div className="min-w-0 flex-1 text-[13.5px] leading-5">
+            >{state==="done"?<Check size={14}/>:i+1}</span>
+            <div className="min-w-0 flex-1 pt-0.5 text-sm leading-5">
               <div className={state === "next" ? "text-ink-2" : "text-ink"}>
                 {r.label}
                 {state === "now" && <span className="sr-only"> (now)</span>}

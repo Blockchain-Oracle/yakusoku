@@ -18,6 +18,7 @@ import { actionFees } from "../db/schema";
 import { log } from "./log";
 
 export type ChainAction =
+  | {kind:"member";id:string;step:import("yakusoku-off-chain").MembershipAction|"store"}
   | { kind: "campaign-store" }
   | { kind: "campaign-claim"; ids:string[]; address:string }
   | { kind: "schedule"; id: string; action: "claim" | "push" | "move"; to?: string }
@@ -39,7 +40,7 @@ export type ChainAction =
   | { kind: "tally"; id: string; own?: boolean }
   | { kind: "close"; id: string };
 
-export type Built = { tx: string; txHash: string; fee: string; rewards?: {name:string; title:string; unit:string; paid:string}[] };
+export type Built = { tx: string; txHash: string; fee: string; scriptDeposit?:string; member?:{title:string;kind:import("yakusoku-off-chain").MembershipAction["kind"];amount:string;certificate?:string}; rewards?: {name:string; title:string; unit:string; paid:string}[] };
 
 
 const g = globalThis as unknown as { __ykLastFee?: Map<string, string> };
@@ -76,9 +77,17 @@ export async function buildChainAction(
   if (!row) throw new Error("No such account.");
   try {
     const tx = await dispatch(network, slug, a, payer, me);
+    let scriptDeposit: string | undefined;
+    if(a.kind==="campaign-store" || (a.kind==="member" && a.step==="store")){
+      const {readTx}=await import("../tx-read");
+      const body=readTx(tx.tx);
+      const scripts=body.outputs.filter(o=>o.script);
+      if(!scripts.length)throw new Error("No scripts found in this transaction. Refresh and review it again.");
+      scriptDeposit=String(scripts.reduce((n,o)=>n+o.value.lovelace,0n));
+    }
     await prepareOperation(network,slug,tx.txHash,a.kind,tx.effect);
     keepFee(network, a, BigInt(tx.fee));
-    return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee), rewards: tx.rewards } };
+    return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee), rewards: tx.rewards,member:tx.member,scriptDeposit } };
   } catch (e) {
     const { view } = await loadProject(row);
     const r = refusal(e, view);
@@ -90,15 +99,20 @@ export async function buildChainAction(
   }
 }
 
-type Tx = { tx: string; txHash: string; fee: bigint; effect?:Effect; rewards?:Built["rewards"] };
+type Tx = { tx: string; txHash: string; fee: bigint; effect?:Effect; member?:Built["member"]; rewards?:Built["rewards"] };
 
 async function dispatch(network: Network, slug: string, a: ChainAction, payer: PayerInput, me: Me): Promise<Tx> {
   switch (a.kind) {
+    case "member": {
+      const {memberTx}=await import("./memberships");
+      return memberTx(network,slug,a.id,a.step,me,payer);
+    }
     case "campaign-store": {
       const {publishCampaignScript}=await import("./campaigns");
       return publishCampaignScript(network,slug,payer,me?.keyHash);
     }
     case "campaign-claim": {
+      if(!me||me.address!==a.address)throw new Error("Sign in with the receiving wallet before claiming.");
       const {claimCampaigns}=await import("./campaigns");
       return claimCampaigns(network,slug,a.ids,a.address,payer);
     }
