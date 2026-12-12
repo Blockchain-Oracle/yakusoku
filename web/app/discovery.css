@@ -304,3 +304,9 @@ body:has(.market-page){background:var(--paper);color:var(--ink)}
 .forum-reply>*+*{margin-top:14px}
 .forum-reply label,.forum-reply textarea{display:block;width:100%}
 .forum-reply textarea{border:1px solid var(--hairline);border-radius:10px;padding:10px;min-height:120px;margin-top:8px}
+.record-flow{display:flex;gap:5px 12px;flex-wrap:wrap;align-items:baseline;margin:6px 0;overflow-wrap:anywhere}
+.record-flow strong{font-size:15px;font-weight:520;font-variant-numeric:tabular-nums}
+.record-flow span,.record-note,.receipt-summary span{font-size:13px;color:var(--ink-2)}
+.record-note{margin:14px 0;line-height:1.55}
+.receipt-summary{display:grid;gap:5px;margin:20px 0;border-block:1px solid var(--hairline);padding:18px 0;overflow-wrap:anywhere}
+.receipt-summary strong{font-size:20px;font-weight:540;letter-spacing:-.02em}

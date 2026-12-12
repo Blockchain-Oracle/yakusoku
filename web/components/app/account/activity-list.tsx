@@ -187,7 +187,7 @@ export type Check = { word: string; anchor: string };
  * its own column, then when and the transaction. Proof adds the rules the chain ran on it, each
  * linking to its promise.
  */
-export function MovementRow({ h, view, network, checks }: { h: HistoryItem; view: AccountView; network: Network; checks?: Check[] }) {
+export function MovementRow({ h, view, network, checks, approvers }: { approvers?:string[];h: HistoryItem; view: AccountView; network: Network; checks?: Check[] }) {
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 py-3.5">
       {h.kind === "payment" ? (
@@ -201,6 +201,7 @@ export function MovementRow({ h, view, network, checks }: { h: HistoryItem; view
         <p className="text-[14px] leading-5 text-ink">
           <Sentence h={h} view={view} network={network} />
         </p>
+        {!!approvers?.length&&<p className="mt-1 text-xs text-ink-2">Approved by {approvers.join(", ")}</p>}
         <CheckEvidence evidence={h.payment?.evidence} />
         {checks && checks.length > 0 && (
           <p className="mt-1 font-mono text-[11px] leading-[17px] text-ink-3">
@@ -226,6 +227,11 @@ export function MovementRow({ h, view, network, checks }: { h: HistoryItem; view
             <span aria-hidden>·</span>
             <TxRef hash={h.hash} network={network} />
           </span>
+          <Link href={"/"+network+"/explore/proof?receipt="+h.hash} className="underline">Receipt</Link>
+          {checks&&network!=="devnet"&&<span className="inline-flex items-center gap-2">
+          <a href={explorerTx(network,h.hash)??undefined} target="_blank" rel="noreferrer">Cexplorer ↗</a>
+          <a href={"https://"+(network==="preprod"?"preprod.":"")+"cardanoscan.io/transaction/"+h.hash} target="_blank" rel="noreferrer">Cardanoscan ↗</a>
+          </span>}
         </p>
       </div>
       <span className="pt-px text-right">

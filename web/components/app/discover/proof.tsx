@@ -1,3 +1,6 @@
+import {WalletCheck} from "./wallet-check";
+import {publicSearch,movementSummary,transferLines} from "@/lib/server/explorer";
+import {directory} from "@/lib/server/discovery";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -33,14 +36,15 @@ export function CheckReceipt({ network, input = "" }: { network: Network; input?
             name="receipt"
             defaultValue={input}
             aria-label="Transaction ID or receipt"
-            placeholder="ID, ID#output or receipt link"
+            placeholder="Account, address, token, proposal or transaction ID"
             required
             autoCapitalize="none"
             spellCheck={false}
             maxLength={receiptInputLimit}
           />
-          <button className="connect-wallet">Verify</button>
+          <button className="connect-wallet">Search</button>
         </form>
+        <WalletCheck network={network} key={network}/>
       </div>
     </section>
   );
@@ -101,12 +105,21 @@ export async function Receipt({ network, input }: { network: Network; input: str
       </section>
     </main>
   );
+  if((!match.ok&&match.reason!=="network")||/^[a-f0-9]{64}$/i.test(input)){
+    const hits=await publicSearch(network,input);
+    const found=match.ok?hits.filter(h=>h.href.includes("/govern/")):hits;
+    if(found.length)return <main className="product-page">{heading}<section className="ledger-box">
+      <h2>{found.length} result{found.length===1?"":"s"}</h2>
+      {found.slice(0,60).map(h=><Link className="browse-account" href={h.href} key={h.href}><span>{h.label}<small className="block">{h.detail}</small></span><ArrowUpRight size={16}/></Link>)}
+      {found.length>60&&<p>Showing the first 60. Refine your search to narrow the results.</p>}
+    </section></main>;
+  }
   if (!match.ok) {
     if (match.reason === "network")
       return problem("This receipt belongs to another network", "Switch to " + NETWORK[match.network].label + " to verify this link.");
     return problem(
-      "Check the receipt format",
-      "Paste a Yakusoku proof link, an explorer transaction link or a 64-character transaction ID with an optional #output.",
+      "No matching public records",
+      "Search for an account, token, policy, proposal or address. You can also paste a receipt link or transaction ID with an optional #output.",
     );
   }
   const { hash, index } = match;
@@ -140,7 +153,7 @@ export async function Receipt({ network, input }: { network: Network; input: str
     const { db } = await getDb();
     const [[payment], [op]] = await Promise.all([
       db
-        .select({ slug: payments.project, id: payments.id, tx: payments.tx })
+        .select({ slug: payments.project, id: payments.id,payouts:payments.payouts, tx: payments.tx })
         .from(payments)
         .where(and(eq(payments.network, network), eq(payments.txHash, hash), eq(payments.state, "confirmed"))),
       db
@@ -162,6 +175,13 @@ export async function Receipt({ network, input }: { network: Network; input: str
   const op = context?.op;
   const claims = op?.kind === "campaign-claim" ? (op.effect as ClaimEffect) : null;
   const release = op?.kind === "schedule" ? op.effect as import("@/lib/server/vesting").ScheduleEffect | import("@/lib/server/vesting").ScheduleChange | null : null;
+  const flow=await (async()=>{
+   if(!context?.payment||index!==null)return null;
+   const lines=transferLines(context.payment.payouts);
+   if(!lines.length)return null;
+   const describe=await movementSummary(network,(await directory(network)).rows,lines.map(x=>x.unit));
+   return describe(context.payment.slug,lines);
+  })().catch(()=>null);
   const outside = explorerTx(network, hash, index ?? undefined);
   const ada = (q: string) => quantity(q, 6) + " " + NETWORK[network].ada;
   return (
@@ -191,16 +211,19 @@ export async function Receipt({ network, input }: { network: Network; input: str
           <CopyButton text={hash} what="transaction ID" label="Copy ID" />
         </div>
         <code>{hash}</code>
+        {network!=="devnet"&&<a href={"https://"+(network==="preprod"?"preprod.":"")+"cardanoscan.io/transaction/"+hash} target="_blank" rel="noreferrer">Cardanoscan ↗</a>}
         <div className="browse-line">
           <span>
             {tx.blockHeight != null ? "Block " + tx.blockHeight : "Slot " + tx.slot} · Network fee {ada(tx.fees)}
           </span>
           {outside && (
             <a href={outside} rel="noreferrer" target="_blank">
-              Open explorer <ArrowUpRight size={15} />
+              {network==="devnet"?"Devnet transaction":"Cexplorer"} <ArrowUpRight size={15} />
             </a>
           )}
         </div>
+        {flow&&<div className="receipt-summary"><small>Project transfer · excluding fee</small><strong>{flow.amount} {flow.usd&&<span>{flow.usd} now{network!=="mainnet"?" · test estimate":""}</span>}</strong>
+          <p>{flow.from} → {flow.to}</p></div>}
         <CheckEvidence evidence={evidence} />
         {context?.payment && (
           <Link className="underline" href={"/" + network + "/sign/" + context.payment.id}>

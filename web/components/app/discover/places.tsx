@@ -110,7 +110,7 @@ export async function Places({
       <main className="product-page">
         <CheckReceipt network={network} />
         <div className="forum-body">
-          <Records network={network} accounts={accounts} items={await publicRecords(network)} />
+          <Records network={network} accounts={accounts} items={await publicRecords(network,projects)} />
           <Directory accounts={accounts} title="Account rules" network={network} path="proof" />
         </div>
       </main>

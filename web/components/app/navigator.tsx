@@ -90,6 +90,9 @@ export function Navigator({ projects, current }: { projects: SwitcherProject[]; 
               <Command.Empty>
                 No matches on {network}. <button onClick={() => setQuery("")}>Clear search</button>
               </Command.Empty>
+              {query.trim().length>=2&&<Command.Group heading="Explorer">
+                {results([{label:"Search for "+query.trim(),detail:"Accounts, tokens, policies, proposals, addresses and transactions",href:base+"/explore/proof?receipt="+encodeURIComponent(query.trim()),art:"proof"}])}
+              </Command.Group>}
               {!!query.trim() && !!projects.length && (
                 <Command.Group heading="Accounts">
                   {results(

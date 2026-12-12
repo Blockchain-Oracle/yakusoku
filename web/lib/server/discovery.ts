@@ -61,6 +61,7 @@ async function settledItems(network: Network) {
       slug: payments.project,
       kind: payments.kind,
       number: payments.number,
+      payouts:payments.payouts,
       hash: payments.txHash,
       at: payments.confirmedAt,
     })
@@ -197,8 +198,8 @@ export async function decisions(network: Network, { accounts, rows }: Awaited<Re
   }
   return { motions: motions.sort((a, b) => Number(b.status === "Voting") - Number(a.status === "Voting") || b.at - a.at), missing };
 }
-export type RecordItem = { slug: string; hash: string; title: string; at: number; outputs: number[]; signId?: string };
-export async function publicRecords(network: Network) {
+export type RecordItem = { slug: string; hash: string; title: string; at: number; outputs: number[]; signId?: string; movement?:import("./explorer").Movement };
+export async function publicRecords(network: Network,projects:Awaited<ReturnType<typeof directory>>) {
   const { db } = await getDb();
   const [shared, wallet] = await Promise.all([
     settledItems(network),
@@ -213,6 +214,14 @@ export async function publicRecords(network: Network) {
       .from(operations)
       .where(and(eq(operations.network, network), eq(operations.state, "confirmed"))),
   ]);
+  const {transferLines,movementSummary}=await import("./explorer");
+  const payouts=new Map(shared.map(r=>[r.hash,transferLines(r.payouts)]));
+  for(const op of wallet){
+    const e=op.effect as ClaimEffect|import("./vesting").ScheduleEffect|null;
+    if(e?.area==="rewards")payouts.set(op.hash,transferLines(e.lines.map(l=>({address:e.address,amount:l.paid,unit:l.unit}))));
+    if(e?.area==="schedule"&&"released" in e)payouts.set(op.hash,transferLines([{address:e.destination,unit:e.unit,amount:e.released}]));
+  }
+  const describe=await movementSummary(network,projects.rows,[...payouts.values()].flat().map(x=>x.unit));
   const entries: RecordItem[] = shared.map((r) => ({
     slug: r.slug,
     hash: r.hash,
@@ -226,5 +235,6 @@ export async function publicRecords(network: Network) {
     const title = outputs.length ? "Reward claim" : op.kind.replace(/-/g, " ").replace(/^./, (s) => s.toUpperCase());
     entries.push({ slug: op.slug, hash: op.hash, title, at: op.at?.getTime() ?? 0, outputs });
   }
+  for(const item of entries)item.movement=describe(item.slug,payouts.get(item.hash)??[]);
   return entries.sort((a, b) => b.at - a.at);
 }

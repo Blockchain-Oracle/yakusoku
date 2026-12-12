@@ -2,6 +2,8 @@ import {stopLines} from "@/lib/stream-stop";
 import Link from "next/link";
 import { ArrowUpRight, Download, ExternalLink } from "lucide-react";
 import { ShareButton } from "@/components/app/account/share";
+import { BalanceChart } from "@/components/app/account/balance-chart";
+import {balanceSeries} from "@/lib/balance";
 import { MovementRow, type Check } from "@/components/app/account/activity-list";
 import { VerifyAll, VerifyScript, VerifyStatus } from "@/components/app/account/verify";
 import { ProjectMark } from "@/components/app/shell";
@@ -78,7 +80,9 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
   const parts: Parts = await partsOf(network, ctx.row, loaded, view.payees).catch(() => ({ schedules: [], groups: [], sharedInUse: [] }));
   // A payee's total counts every send; what a stop sent home is said beside it, since the count never goes down.
   const back = new Map<string, bigint>();
-  for (const p of await listPayments(network, project).catch(() => []))
+  const records=await listPayments(network,project).catch(()=>[]);
+  const approvals=new Map(records.filter(p=>p.state==="confirmed").map(p=>[p.txHash,(p.signed as string[]).map(k=>[...view.members,...view.overseers].find(m=>m.key===k)?.label??shortHash(k))]));
+  for (const p of records)
     if (p.kind === "stop" && p.state === "confirmed") {
       for (const d of stopLines(p.detail)) {
       const payee = view.payees.find((x) => x.address === d.recipientAddress);
@@ -123,6 +127,10 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
     out.push({ word: "signers", anchor: "signers" }, { word: "fee limit", anchor: "fee" });
     return out.filter((c, i, all) => all.findIndex((x) => x.anchor === c.anchor) === i);
   };
+  const amounts=history.map(h=>BigInt(h.delta.find(a=>a.unit==="lovelace")?.quantity??0));
+  const inflow=amounts.reduce((s,n)=>n>0n?s+n:s,0n);
+  const outflow=amounts.reduce((s,n)=>n<0n?s-n:s,0n);
+  const destinations=new Set(history.flatMap(h=>h.paid.map(p=>p.address))).size;
   const moves = history.filter((h) => h.kind !== "change");
   // A shared script a schedule or a card runs on is in use: it joins the account's own list.
   const inUse = (name: string) => !!SCRIPT_WORDS[name] || parts.sharedInUse.includes(name);
@@ -174,6 +182,17 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
         <VerifyAll network={network} slug={project} hashes={view.scripts.map((x) => x.hash)} className="max-sm:ml-[34px] max-sm:w-[calc(100%-34px)] max-sm:justify-center" />
       </div>
 
+      {!unread&&<section className="ledger-box mt-8">
+        <div className="browse-line"><h2>Treasury history</h2><Link className="back-link" href="#payments">View transactions</Link></div>
+        <div className="token-metrics my-5">
+         <div><small>Available ADA</small><strong>{money("lovelace",view.balances.find(b=>b.unit==="lovelace")?.quantity??"0").text}</strong></div>
+         <div><small>ADA in</small><strong>{money("lovelace",inflow).text}</strong></div>
+         <div><small>ADA out</small><strong>{money("lovelace",outflow).text}</strong></div>
+         <div><small>Payment destinations</small><strong>{destinations}</strong></div>
+        </div>
+        <p className="text-xs text-ink-2">Net ADA movements in the {history.length} transactions shown, including fees paid by the account. Destinations include contracts.</p>
+        <BalanceChart series={balanceSeries(view.balances,history,opened)} opened={opened} adaUsd={price?.adaUsd??null} className="mt-4"/>
+      </section>}
       {change && change.s !== "in-force" && change.s !== "lost" && (
         <section className="mt-10 rounded-lg border border-hairline p-5 sm:p-6" aria-labelledby="change">
           <div className="flex flex-wrap items-center gap-2">
@@ -337,7 +356,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
               .sort((a, b) => b.at - a.at)
               .map(({ h, r }, i) =>
                 h ? (
-                  <MovementRow key={h.hash} h={h} view={view} network={network} checks={checksFor(h)} />
+                  <MovementRow key={h.hash} h={h} view={view} network={network} checks={checksFor(h)} approvers={approvals.get(h.hash)} />
                 ) : (
                   <li key={`r${i}`} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 py-3.5">
                     <Tick tone="refused" className="mt-[1px] size-4" />

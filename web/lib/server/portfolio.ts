@@ -4,7 +4,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { decodeAddress } from "../address";
 import { getDb } from "../db";
 import { cards, operations, payments } from "../db/schema";
-import { day, moment, money } from "../format";
+import { day, moment, money, moneyShort } from "../format";
 import { NETWORK, type Network } from "../networks";
 import { membershipView, mySeasons } from "./memberships";
 import { campaignView } from "./campaigns";
@@ -165,7 +165,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
             const href = "/" + network + "/" + row.slug + "/vesting/" + v.id;
             const lock=v.cliff===v.end;
             const title = v.kind === "stream" ? "Continuous payment" : lock?"Timed lock":"Vesting";
-            const show=(q:bigint)=>money(v.unit,q,issued.get(v.unit)).text;
+            const show=(q:bigint)=>moneyShort(v.unit,q,issued.get(v.unit)).text;
             const minimumHeld = v.kind === "vesting" && v.unit === "lovelace" && BigInt(v.vested) > BigInt(v.claimed) + BigInt(v.claimable);
             const next=lock || minimumHeld ? v.end : Math.min(v.next??v.end,v.end);
             const available = BigInt(v.claimable);

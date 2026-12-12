@@ -163,7 +163,7 @@ export function Records({ network, accounts, items }: { network: string; account
   const rows = items.filter(
     (t) =>
       (scope === "All" || (scope === "Rewards" ? t.outputs.length > 0 : scope === "Accounts" ? !!t.signId : !t.signId)) &&
-      matches([t.hash, t.slug, t.title, names.get(t.slug), ...t.outputs.map((o) => t.hash + "#" + o)].join(" ")),
+      matches([t.hash, t.slug,t.movement?.to,t.movement?.amount, t.title, names.get(t.slug), ...t.outputs.map((o) => t.hash + "#" + o)].join(" ")),
   );
   return (
     <section>
@@ -172,13 +172,15 @@ export function Records({ network, accounts, items }: { network: string; account
         <Find query={query} change={search} label="Filter by account or ID" />
       </div>
       <Filters options={["All", "Accounts", "Wallets", "Rewards"]} value={scope} set={choose} />
+      <p className="record-note">Current USD estimates{network!=="mainnet"?" for test assets":""} exclude network fees. Transfers without a complete price use native amounts.</p>
       {rows.slice(0, limit).map((t) => (
         <article key={t.hash} className="record-entry">
           <Link href={path + t.hash} prefetch={false}>
             <div>
               <b>{t.title}</b>
+              {t.movement&&<div className="record-flow"><strong>{t.movement.amount}</strong>{t.movement.usd&&<span>{t.movement.usd}</span>}</div>}
               <small>
-                {names.get(t.slug) ?? t.slug}
+                {t.movement?t.movement.from+" → "+t.movement.to:names.get(t.slug) ?? t.slug}
                 {t.at ? " · " + moment(t.at) : ""}
               </small>
             </div>
