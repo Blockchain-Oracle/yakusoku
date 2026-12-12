@@ -40,7 +40,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /repo
-COPY --from=build --chown=node:node /repo/off-chain/package.json off-chain/package.json
+COPY --from=build --chown=node:node /repo/off-chain/package.json /repo/off-chain/package-lock.json off-chain/
 COPY --from=build --chown=node:node /repo/off-chain/dist off-chain/dist
 COPY --from=build --chown=node:node /repo/off-chain/node_modules off-chain/node_modules
 COPY --from=build --chown=node:node /repo/deployments deployments

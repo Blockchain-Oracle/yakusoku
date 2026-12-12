@@ -67,6 +67,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
   const ctx = await projectContext(network, project);
   if (ctx.kind !== "open") return null;
   const { view } = ctx;
+  const {loaded: chainRecords}=await (await import("@/lib/server/accounts")).loadProject(ctx.row);
   const people = peopleOf(view, `/${network}/${project}`);
   const [{ items: history, failed: unread }, refusals, price, tip] = await Promise.all([
     projectHistoryRead(view),
@@ -237,6 +238,9 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
         <div className="divide-y divide-hairline">
           {rules.map((r, i) => {
             const h = hashOf(r.script);
+            const record = r.kind==="signers"?chainRecords.signers:r.kind==="overseers"?chainRecords.control:
+              ["payees","deposits","fee"].includes(r.kind)?chainRecords.wallet:chainRecords.terms;
+            const anchor = record && explorerTx(network, record.utxo.input.txHash);
             return (
               <div key={r.id}>
                 <PromiseRow
@@ -249,6 +253,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
                 />
                 {h && (
                   <p className="-mt-3 pb-4 pl-[30px] font-mono text-[11px] text-ink-3">
+                    {anchor && <a className="mr-3 inline-flex items-center gap-1 text-blue hover:underline" target="_blank" rel="noreferrer" href={anchor}>Verify on chain <ExternalLink size={12}/></a>}
                     Enforced by {r.script} · <CopyText text={h} label={shortHash(h)} />
                   </p>
                 )}
@@ -458,6 +463,18 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
         </section>
       )}
 
+      {(ctx.role==="signer" || ctx.role==="overseer") && (
+        <section className="ledger-box mt-8" id="operate">
+          <div className="desk-row">
+            <div>
+              <h2>Run without Yakusoku</h2>
+              <p>Keep the scripts, addresses, current records and command-line tools for this account. The download excludes keys and private documents.</p>
+            </div>
+            <a className="pill" href={base+"/proof/package"} download><Download size={16}/>Download ZIP</a>
+          </div>
+          <small>Open README.md to check the archive offline. Get a new copy when the account rules change.</small>
+        </section>
+      )}
       <div className="mt-14 flex flex-wrap gap-2 border-t border-hairline pt-6">
         <a href={`/${network}/${project}/proof/csv`} className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-hairline bg-raised px-3.5 text-[14px] text-ink hover:bg-sheet">
           <Download className="size-4" strokeWidth={1.7} /> Every check as CSV
