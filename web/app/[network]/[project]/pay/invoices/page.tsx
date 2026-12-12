@@ -25,7 +25,7 @@ export default async function Invoices({ params, searchParams }: PageProps<"/[ne
   const you = viewer?.keyHash;
   const base = "/" + network + "/" + project + "/pay",
     here = base + "/invoices";
-  const { id, new: create, revise, to } = await searchParams;
+  const { id, new: create, revise, to, adjust } = await searchParams;
   const operator = role === "signer" || role === "overseer";
   const payee = view.payees.some((p) => p.key === you);
   const heading = (
@@ -67,7 +67,7 @@ export default async function Invoices({ params, searchParams }: PageProps<"/[ne
       <main className="work-page">
         {heading}
         <header>
-          <h1>{revise ? "Revise invoice" : "Request payment"}</h1>
+          <h1>{revise ? "Revise request" : adjust==="1" ? "Add an item" : "Request payment"}</h1>
           <Link href={here} className="pill">
             All invoices
           </Link>
@@ -77,6 +77,7 @@ export default async function Invoices({ params, searchParams }: PageProps<"/[ne
             <InvoiceForm
               view={view}
               you={you}
+              adjustment={adjust==="1"||!!(selected?.payload as Invoice|undefined)?.adjustment}
               target={typeof to === "string" ? to : undefined}
               previous={selected?.payload as Invoice | undefined}
               parent={selected?.id}
@@ -109,7 +110,7 @@ export default async function Invoices({ params, searchParams }: PageProps<"/[ne
       <main className="work-page">
         {heading}
         <header>
-          <h1>Invoice {a.reference}</h1>
+          <h1>{a.adjustment ? a.adjustment + " request" : "Invoice"} {a.reference}</h1>
           <div>
             <CopyLink path={href} />
             <Link href={here} className="pill">
@@ -224,7 +225,7 @@ export default async function Invoices({ params, searchParams }: PageProps<"/[ne
               <Link className="work-rowline" key={r.id} href={here + "?id=" + r.id}>
                 <div>
                   <strong>
-                    {a.reference} · {a.label}
+                    {a.adjustment && a.adjustment+" · "}{a.reference} · {a.label}
                   </strong>
                   <small>Due {a.due}</small>
                 </div>

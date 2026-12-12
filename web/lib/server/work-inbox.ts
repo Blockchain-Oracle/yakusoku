@@ -18,7 +18,7 @@ export async function pendingWork(network: Network, key: string): Promise<NeedsY
       and(
         eq(requests.network, network),
         ne(requests.phase, "declined"),
-        ne(requests.kind, "contract"),
+        inArray(requests.kind, ["invoice", "delivery", "proposal"]),
         or(isNull(requests.payment), inArray(payments.state, ["discarded", "stale", "expired", "failed"])),
       ),
     );
@@ -63,7 +63,7 @@ export async function pendingWork(network: Network, key: string): Promise<NeedsY
         number: 0,
         kind: row.kind,
         place: "pay",
-        reason: invoice ? "Invoice " + a.reference + " · " + a.label : "Milestone evidence · Tranche " + (d.index + 1),
+        reason: invoice ? (a.adjustment ? a.adjustment+" · " : "Invoice ") + a.reference + " · " + a.label : "Milestone evidence · Tranche " + (d.index + 1),
         payouts: invoice ? [{ unit: a.token.unit, amount: a.amount, label: a.label }] : [],
         signed: 0,
         needed: 0,

@@ -1,8 +1,9 @@
 import "server-only";
 import { createHash, randomUUID, randomBytes } from "node:crypto";
-import { and, eq, desc, inArray, gt } from "drizzle-orm";
+import { and, eq, desc, inArray, gt, sql } from "drizzle-orm";
 import { getDb } from "../db";
-import { payAgreements as people, payCycles, payments } from "../db/schema";
+import { decodeAddress } from "../address";
+import { payAgreements as people, payCycles, payments, projects as accounts, requests } from "../db/schema";
 import { dueNow, dayMs, today, validateTerms, cycle, type TermsForm } from "../pay-cycle";
 import { money } from "../format";
 import { type Network } from "../networks";
@@ -402,45 +403,62 @@ export async function payTasks(n: Network, key: string): Promise<NeedsYou[]> {
 }
 export async function payFor(key: string, n: Network) {
   const { db } = await getDb();
-  const projects = await db
-    .selectDistinct({ slug: people.project })
-    .from(people)
-    .where(and(eq(people.network, n), eq(people.payee, key)));
-  return Promise.all(
-    projects.map(async ({ slug }) => {
-      const project = await projectRow(n, slug);
-      if (!project) return null;
-      await freshPayments(n, slug);
-      const { view } = await loadProject(project);
-      const [agreements, work, states] = await Promise.all([
-        roster(view, key),
-        records(n, slug, "invoice"),
-        db
-          .select({ id: payments.id, state: payments.state })
-          .from(payments)
-          .where(and(eq(payments.network, n), eq(payments.project, slug))),
-      ]);
-      const invoices = work
-        .filter((w) => w.owner === key)
-        .map((w) => {
-          const a = w.payload as Invoice;
-          return {
-            id: w.id,
-            reference: a.reference,
-            status: statusOf(w.phase, w.payment, states.find((s) => s.id === w.payment)?.state, a.due),
-          };
-        });
-      return {
-        slug,
-        name: view.name,
-        logo: project.logo,
-        rows: agreements,
-        invoices,
-        needed: view.threshold,
-        totals: view.payees.find((x) => x.key === key)?.totals ?? [],
-      };
-    }),
-  );
+  const [signed, named, submitted] = await Promise.all([
+    db.selectDistinct({ slug: people.project }).from(people).where(and(eq(people.network, n), eq(people.payee, key))),
+    db.select({slug: accounts.slug}).from(accounts).where(and(
+      eq(accounts.network, n), eq(accounts.state, "open"), sql`${accounts.keys} @> ${JSON.stringify([key])}::jsonb`
+    )),
+    db.selectDistinct({slug: requests.project}).from(requests).where(and(
+      eq(requests.network,n),eq(requests.owner,key),inArray(requests.kind,["invoice","contract"])
+    )),
+  ]);
+  const projects = [...new Set([...signed,...submitted,...named].map(row=>row.slug))];
+  const groups = await Promise.all(projects.map(async slug=>{
+    const project = await projectRow(n, slug);
+    if (!project) return null;
+    const { view } = await loadProject(project);
+    const recipients = view.payees.filter(person=>person.key===key);
+    if (!recipients.length && !signed.some(x=>x.slug===slug) && !submitted.some(x=>x.slug===slug)) return null;
+    await freshPayments(n,slug);
+    const [agreements, work, items, contracts] = await Promise.all([
+      roster(view,key), records(n,slug,"invoice"),
+      db.select().from(payments).where(and(eq(payments.network,n),eq(payments.project,slug),
+        inArray(payments.kind,["payment","vesting","grant"]))).orderBy(desc(payments.createdAt)),
+      records(n,slug,"contract")
+    ]);
+    const invoices = work.filter(w=>w.owner===key).map(w=>{
+      const a = w.payload as Invoice;
+      return { id:w.id, reference:(a.adjustment?a.adjustment+" · ":"")+a.reference, amount:money(a.token.unit,a.amount,a.token).text,
+        status:statusOf(w.phase,w.payment,items.find(s=>s.id===w.payment)?.state,a.due), payment:w.payment };
+    });
+    const history = items.flatMap(item=>{
+      if (item.kind!=="payment" || item.state!=="confirmed") return [];
+      const lines = payslipsFor(n,paymentView(item),view.addresses.wallet,key,false);
+      return lines.map(line=>({
+        id:item.id, output:line.index, date:today(+(item.confirmedAt??item.createdAt)), reason:item.reason,
+        amount:money(line.unit,line.amount,view.tokens.find(t=>t.unit===line.unit)).text,
+        rate:agreements.flatMap(x=>x.paid).find(x=>x.id===item.id)?.rate,
+        file:contracts.find(c=>c.payment===item.id&&c.owner===key)?.id,
+        invoice:invoices.find(a=>a.payment===item.id)?.id,
+      }));
+    });
+    const files = contracts.filter(c=>c.owner===key).flatMap(c=>{
+      const tx=items.find(i=>i.id===c.payment&&i.state==="confirmed");
+      return tx?[{id:c.id,payment:tx.id,title:tx.reason,hash:c.fingerprint,date:today(+(tx.confirmedAt??tx.createdAt))}]:[];
+    });
+    const scheduled=items.some(i=>i.kind==="vesting" && i.state==="confirmed" &&
+      decodeAddress(String((i.detail as {recipient?:string}).recipient??""))?.paymentHash===key);
+    const streams = scheduled ? await (await import("./vesting")).schedulesOf(project).then(({found})=>
+      found.filter(x=>x.view.recipient.key===key).map(({view:s})=>({
+        id:s.id, kind:s.kind, end:today(s.end), available:money(s.unit,s.claimable,view.tokens.find(t=>t.unit===s.unit)).text,
+        total:money(s.unit,s.total,view.tokens.find(t=>t.unit===s.unit)).text
+      }))
+    ).catch(()=>null) : [];
+    return {slug,name:view.name,logo:project.logo,rows:agreements,history,files,streams,invoices,
+      needed:view.threshold,canRequest:!view.closed && !!recipients.length,totals:recipients.flatMap(person=>person.totals),
+      tokens:view.tokens,addresses:recipients.map(person=>person.address)};
+  }));
+  return groups.filter(project=>project!==null);
 }
 
 export function runFile(

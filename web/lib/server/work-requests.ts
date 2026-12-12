@@ -142,8 +142,9 @@ export async function submitInvoice(network: Network, project: string, form: For
     if (old.kind !== "invoice" || old.owner !== user.keyHash || old.phase !== "declined")
       throw Error("Only your declined invoice can be revised.");
   }
-  const id = randomUUID(),
-    bytes = (await attachment(form, true)) ?? (await makeInvoice(network, view.name, a, Date.now()));
+  const file = await attachment(form,true);
+  if (a.adjustment==="Expense" && !file) throw Error("Attach the expense receipt as a PDF.");
+  const id = randomUUID(), bytes = file ?? await makeInvoice(network,view.name,a,Date.now());
   const subject = user.keyHash + "/" + a.reference.toLowerCase();
   await saveWork(
     { id, network, project, owner: user.keyHash, parent, kind: "invoice", subject, payload: a, fingerprint: hashFile(bytes) },
@@ -155,7 +156,7 @@ export async function submitInvoice(network: Network, project: string, form: For
     view.members.map((m) => m.key),
     id,
     "invoice",
-    "New invoice for " + view.name,
+    (a.adjustment ? a.adjustment + " request for " : "New invoice for ") + view.name,
     "/" + network + "/" + project + "/pay/invoices?id=" + id,
   );
   return id;

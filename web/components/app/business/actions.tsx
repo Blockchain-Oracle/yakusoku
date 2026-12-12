@@ -111,7 +111,9 @@ export function InvoiceForm({
   previous,
   parent,
   target,
+  adjustment,
 }: {
+  adjustment?: boolean;
   view: AccountView;
   you: string;
   previous?: Invoice;
@@ -122,10 +124,12 @@ export function InvoiceForm({
   const people = view.payees.filter((m) => m.key === you);
   const today = new Date().toISOString().slice(0, 10);
   const [selected, set] = useState(previous?.token.unit ?? "lovelace");
+  const [item,selectItem] = useState(previous?.adjustment ?? (adjustment ? "Expense" : ""));
+  const [reference] = useState(()=>previous?.reference ?? (adjustment ? "PAY-"+crypto.randomUUID().slice(0,8).toUpperCase() : ""));
   const assets = assetsOf(view);
   return (
     <WorkForm
-      submit={previous ? "Send revised invoice" : "Send invoice"}
+      submit={adjustment?"Send to signers":previous ? "Send revised invoice" : "Send invoice"}
       action={async (form) => {
         const r = await invoiceForm(network, slug, form);
         if (!r.id) throw Error(r.error);
@@ -133,6 +137,11 @@ export function InvoiceForm({
       }}
     >
       {parent && <input type="hidden" name="parent" value={parent} />}
+      {adjustment && <label>Item type
+        <select name="adjustment" value={item} onChange={e=>selectItem(e.target.value)}>
+          <option value="Expense">Expense reimbursement</option><option>Bonus</option><option>Overtime</option>
+        </select>
+      </label>}
       <label>
         Pay to
         <select name="address" defaultValue={previous?.address ?? target}>
@@ -145,8 +154,8 @@ export function InvoiceForm({
       </label>
       <div className="work-cols">
         <label>
-          Invoice number
-          <input name="reference" required maxLength={32} placeholder="INV-001" defaultValue={previous?.reference} />
+          {adjustment?"Reference":"Invoice number"}
+          <input name="reference" required maxLength={32} placeholder="INV-001" defaultValue={reference} />
         </label>
         <label>
           Due date · UTC
@@ -202,12 +211,12 @@ export function InvoiceForm({
       {selected !== "lovelace" && <code>{selected}</code>}
       <label>
         <span>
-          <FileText size={16} /> Invoice PDF · optional
+          <FileText size={16} /> {item==="Expense"?"Receipt PDF · required":"Invoice PDF · optional"}
         </span>
-        <input type="file" accept=".pdf,application/pdf" name="file" />
+        <input type="file" accept=".pdf,application/pdf" name="file" required={item==="Expense"} />
       </label>
       <small>
-        Attach a PDF up to 4 MB or we’ll create one from these details. Only you and the account’s signers and overseers can open it. The
+        {item==="Expense"?"Attach your receipt up to 4 MB.":"Attach a PDF up to 4 MB or we’ll create one from these details."} Only you and the account’s signers and overseers can open it. The
         payment records the file’s fingerprint publicly.
       </small>
     </WorkForm>

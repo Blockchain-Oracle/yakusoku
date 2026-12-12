@@ -2,6 +2,7 @@ import { tokenOf, type Token } from "./format";
 import type { AccountView } from "./server/accounts";
 import { paymentAmount } from "./payroll";
 export type Invoice = {
+  adjustment?: "Expense" | "Bonus" | "Overtime";
   address: string;
   label: string;
   amount: string;
@@ -70,12 +71,16 @@ export function invoiceOf(form: FormData, view: AccountView, owner: string): Inv
     end = dateField(get("end")),
     due = dateField(get("due"));
   if (start > end) throw Error("The service period must end on or after its first day.");
+  const adjustment = get("adjustment");
+  if (adjustment && adjustment!=="Expense" && adjustment!=="Bonus" && adjustment!=="Overtime")
+    throw Error("Select an adjustment type.");
   const reference = cleanText(get("reference"), "an invoice number", 32);
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(reference)) throw Error("Use letters, digits, dots, slashes or dashes for the invoice number.");
   return {
     start,
     end,
     due,
+    ...(adjustment ? {adjustment: adjustment as Invoice["adjustment"]} : {}),
     address: who.address,
     label: who.label,
     amount: amountFor(get("amount"), token),
