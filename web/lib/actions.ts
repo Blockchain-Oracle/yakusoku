@@ -202,7 +202,7 @@ export async function checkPaymentAction(network: string, slug: string, payouts:
 export async function draftPaymentAction(
   network: string,
   slug: string,
-  input: { payouts: { address: string; unit: string; amount: string; label: string }[]; signers: string[]; reason: string; link?: string },
+  input: import("./server/payments").DraftInput,
   payer: PayerInput,
 ) {
   const r = await run(async () => {
@@ -421,6 +421,8 @@ export async function submitActionAction(network: string, slug: string, tx: stri
 
 export async function draftVestingAction(network: string, slug: string, input: import("./server/vesting").VestingInput, payer: PayerInput) {
   return item(async () => {
+    // Batch rows can only be attached after the list's ordered progress check.
+    if (Object.hasOwn(input, "scheduleBatch")) throw new Error("Resume the schedule list to review a batch agreement.");
     const { draftVesting } = await import("./server/vesting");
     return draftVesting(net(network), slug, await drafterOf(payer), input, payer);
   });

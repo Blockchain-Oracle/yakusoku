@@ -93,7 +93,7 @@ export function PaymentCard({
         const r = await draftPaymentAction(
           network,
           view.slug,
-          { payouts: p.payouts, signers: p.signers, reason: p.reason, link: p.link ?? undefined },
+          { payouts: p.payouts, signers: p.signers, reason: p.reason, link: p.link ?? undefined, evidence: p.evidence ?? undefined },
           await w.payer(),
         );
         if (!r.ok) return setError(r.refusal ? `${r.error} ${r.refusal.fix ?? ""}` : r.error);

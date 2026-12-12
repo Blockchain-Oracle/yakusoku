@@ -52,15 +52,20 @@ export function ScheduleActions({
   const signer = !!me;
   const claimable = BigInt(s.claimable);
   const waiting = !claimable && BigInt(s.vested) < BigInt(s.total);
-  const shown = waiting ? money(s.unit, BigInt(s.total)-BigInt(s.vested)) : money(s.unit,claimable);
+  const remaining = BigInt(s.total) - BigInt(s.claimed);
+  const minimumHeld = s.kind === "vesting" && s.unit === "lovelace" && BigInt(s.vested) > BigInt(s.claimed) + claimable;
+  const shown = money(s.unit, waiting ? remaining : claimable);
   const [to, setTo] = useState("");
+  const [checkTo, setCheckTo] = useState("");
   const [moving, setMoving] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [signers, setSigners] = useState(() => (you ? defaultSigners(members, threshold, you) : []));
   const d = useDraftItem(network);
   const toOk = (() => {
     const a = decodeAddress(to.trim());
-    return !!a && a.networkId === NETWORK[network].networkId && a.keyPayment;
+    return (
+      !!a && a.networkId === NETWORK[network].networkId && a.keyPayment && to.trim() !== s.recipient.address && to.trim() === checkTo.trim()
+    );
   })();
   const them = s.recipient.named ? s.recipient.label : "the recipient";
   const who = mine ? (s.recipient.named ? `${s.recipient.label} · Recipient` : "Your schedule") : me ? `${me.label}, a signer` : null;
@@ -83,10 +88,10 @@ export function ScheduleActions({
     <div className="space-y-5">
       {who && <div className="t-label text-ink-2">{who}</div>}
       <div>
-        <div className="t-label">{waiting ? "Still locked" : "Claimable now"}</div>
+        <div className="t-label">{waiting ? (minimumHeld ? "Left in the schedule" : "Still locked") : "Claimable now"}</div>
         <div className="mt-2 flex items-baseline gap-2" title={shown.text}>
           <strong className="release-amount">{shown.value}</strong>
-          <span className="text-[15px] text-ink-2">{s.unit === "lovelace" ? "ada" : moneyShort(s.unit, s.claimable).unit}</span>
+          <span className="text-[15px] text-ink-2">{s.unit === "lovelace" ? "ADA" : moneyShort(s.unit, s.claimable).unit}</span>
         </div>
       </div>
 
@@ -101,7 +106,9 @@ export function ScheduleActions({
                 {s.recipient.label}
               </Link>
             )}
-            {recipientAddress && <CopyText text={recipientAddress} label={shortAddress(recipientAddress)} className="font-mono text-[11.5px] text-ink-3" />}
+            {recipientAddress && (
+              <CopyText text={recipientAddress} label={shortAddress(recipientAddress)} className="font-mono text-[11.5px] text-ink-3" />
+            )}
           </dd>
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1">
@@ -119,17 +126,28 @@ export function ScheduleActions({
         </div>
       </dl>
 
+      {minimumHeld && (
+        <p className="text-[13.5px] leading-5 text-ink-2">
+          The contract must keep {money(s.unit, remaining - claimable).text} until the final unlock on {moment(s.end)}.
+          {claimable > 0n && " You can claim the rest now."}
+        </p>
+      )}
       {mine ? (
         claimable > 0n ? (
           <>
             {claimButton(true)}
             <PinnedAction>
-              <BarText top={`Claimable ${moneyShort(s.unit, s.claimable).text}`} sub={s.recipient.named ? `${possessive(s.recipient.label)} vesting` : "Your vesting"} />
+              <BarText
+                top={`Claimable ${moneyShort(s.unit, s.claimable).text}`}
+                sub={s.recipient.named ? `${possessive(s.recipient.label)} vesting` : "Your vesting"}
+              />
               {claimButton(false)}
             </PinnedAction>
           </>
-        ) : (
-          <p className="text-[13.5px] leading-5 text-ink-2">{s.cliff===s.end ? "Unlocks on "+moment(s.end)+"." : "Nothing is due yet. Check the release dates for this schedule."}</p>
+        ) : minimumHeld ? null : (
+          <p className="text-[13.5px] leading-5 text-ink-2">
+            {s.cliff === s.end ? "Unlocks on " + moment(s.end) + "." : "Nothing is due yet. Check the release dates for this schedule."}
+          </p>
         )
       ) : (
         <p className="text-[13.5px] leading-5 text-ink-2">
@@ -172,6 +190,25 @@ export function ScheduleActions({
         </>
       )}
 
+      {s.state === "recoverable" && !s.stoppable && (
+        <div className="border-t border-hairline pt-4 space-y-3">
+          <h3>Return unclaimed funds</h3>
+          <p className="text-sm">
+            Recovery opened {moment(s.recovery!)}. Anyone can send the remaining {money(s.unit, BigInt(s.total) - BigInt(s.claimed)).text}{" "}
+            back to {account}. You pay the network fee.
+          </p>
+          <ChainActionButton
+            network={network}
+            slug={slug}
+            variant="quiet"
+            action={{ kind: "schedule", id: s.id, action: "recover" }}
+            what="Return unclaimed funds"
+            sentLine={"Unclaimed funds returned to " + account + "."}
+          >
+            Return to account
+          </ChainActionButton>
+        </div>
+      )}
       {s.stoppable && mine && (
         <div className="border-t border-hairline pt-4">
           {moving ? (
@@ -182,7 +219,20 @@ export function ScheduleActions({
                 onChange={setTo}
                 mono
                 placeholder={network === "mainnet" ? "addr1…" : "addr_test1…"}
-                error={to.trim() ? addressProblem(to, network, { who: "The new wallet" }) : null}
+                error={
+                  to.trim() === s.recipient.address
+                    ? "Choose a different wallet."
+                    : to.trim()
+                      ? addressProblem(to, network, { who: "The new wallet" })
+                      : null
+                }
+              />
+              <TextField
+                label="Confirm the new address"
+                value={checkTo}
+                onChange={setCheckTo}
+                mono
+                error={checkTo.trim() && checkTo.trim() !== to.trim() ? "The addresses don’t match. Check both copies." : null}
               />
               <div className="flex flex-wrap gap-2">
                 <ChainActionButton
@@ -199,7 +249,7 @@ export function ScheduleActions({
                   what="Move this schedule to a new wallet"
                   sentLine="Moved. It vests to the new wallet from now on."
                 >
-                  Move it there
+                  {toOk && <Identicon seed={to.trim()} size={18} />} Move it there
                 </ChainActionButton>
                 <Btn variant="ghost" onClick={() => setMoving(false)}>
                   Keep it here
@@ -220,19 +270,37 @@ export function ScheduleActions({
             <div className="space-y-3">
               {s.stopNow && (
                 <p className="text-pretty text-[13.5px] leading-5 text-ink">
-                  Drafted now, {them} gets <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.toRecipient).text}</span>: what will have vested by{" "}
-                  <span suppressHydrationWarning className="whitespace-nowrap">{moment(s.stopNow.by)}</span>, the latest it can land.{" "}
-                  <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.home).text}</span> comes home to {account}
+                  Drafted now, {them} gets{" "}
+                  <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.toRecipient).text}</span>: what will have
+                  vested by{" "}
+                  <span suppressHydrationWarning className="whitespace-nowrap">
+                    {moment(s.stopNow.by)}
+                  </span>
+                  , the latest it can land. <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.home).text}</span>{" "}
+                  comes home to {account}
                   {s.reserve && s.unit === "lovelace" ? ", its stream reserve included" : ""}.{" "}
                   <span className="text-ink-2">
                     It needs {threshold} signature{threshold === 1 ? "" : "s"}; your wallet pays its network fee
-                    {stopFee ? <>, about <span className="whitespace-nowrap font-mono">{moneyShort("lovelace", stopFee).text}</span></> : ""}.
+                    {stopFee ? (
+                      <>
+                        , about <span className="whitespace-nowrap font-mono">{moneyShort("lovelace", stopFee).text}</span>
+                      </>
+                    ) : (
+                      ""
+                    )}
+                    .
                   </span>
                 </p>
               )}
               <SignersPick members={members} threshold={threshold} you={you!} value={signers} onChange={setSigners} />
               <div className="flex flex-wrap gap-2">
-                <Btn variant="quiet" busy={d.busy} onClick={() => d.draft("Connect the wallet you signed in with.", (payer) => draftStopAction(network, slug, s.id, signers, payer))}>
+                <Btn
+                  variant="quiet"
+                  busy={d.busy}
+                  onClick={() =>
+                    d.draft("Connect the wallet you signed in with.", (payer) => draftStopAction(network, slug, s.id, signers, payer))
+                  }
+                >
                   Draft the stop
                 </Btn>
                 <Btn variant="ghost" onClick={() => setStopping(false)}>

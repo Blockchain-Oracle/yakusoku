@@ -20,11 +20,12 @@ export async function notify(n: {
   href?: string;
 }) {
   const { db } = await getDb();
-  await db
+  const inserted = await db
     .insert(notifications)
     .values({ ...n, title: clean(n.title, 160), body: n.body ? clean(n.body, 280) : null })
-    .onConflictDoNothing();
-  await publishApp({ kind: "notification", network: n.network, recipient: n.recipientKey });
+    .onConflictDoNothing()
+    .returning({ id: notifications.id });
+  if (inserted.length) await publishApp({ kind: "notification", network: n.network, recipient: n.recipientKey });
 }
 
 export async function bell(network: Network, keyHash: string, limit = 30) {

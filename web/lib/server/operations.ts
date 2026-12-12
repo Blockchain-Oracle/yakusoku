@@ -12,7 +12,7 @@ import { offchainServer } from "./offchain";
 import type { GovernanceEffect } from "./govern";
 import type { CardEffect } from "./cards";
 
-export type Effect = import("./vesting").ScheduleEffect | import("./memberships").MembershipEffect | GovernanceEffect | CardEffect | import("./campaigns").ClaimEffect;
+export type Effect = import("./vesting").ScheduleChange | import("./vesting").ScheduleEffect | import("./memberships").MembershipEffect | GovernanceEffect | CardEffect | import("./campaigns").ClaimEffect;
 const key = (network:Network,hash:string) => and(eq(operations.network,network),eq(operations.hash,hash));
 
 export async function prepareOperation(network:Network,project:string,hash:string,kind:string,effect?:Effect) {
@@ -59,6 +59,8 @@ export async function reconcile(network:Network,hash:string):Promise<boolean>{
   const at=owned.submittedAt?.getTime()??Date.now();
   if(effect?.area==="card")await (await import("./cards")).applyCardEffect(network,owned.project,hash,at,effect);
   if(effect?.area==="govern")await (await import("./govern")).applyGovernanceEffect(network,owned.project,hash,at,effect);
+  if(effect?.area==="schedule"||effect?.area==="schedule-change")
+    await (await import("./schedule-notifications")).notifyScheduleOperation(network,owned.project,hash,effect);
   await db.update(operations).set({appliedAt:new Date(),signedTx:null}).where(key(network,hash));
   invalidate(network,owned.project);
   await publishApp({kind:"project",network,project:owned.project});

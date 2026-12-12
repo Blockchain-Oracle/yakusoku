@@ -1,13 +1,15 @@
-import { ArrowLeft, ArrowUpRight, ChevronDown } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChevronDown, FileDown } from "lucide-react";
 import Link from "next/link";
 import { decodeAddress, shortAddress } from "@/lib/address";
 import { listWords, money, moment, possessive } from "@/lib/format";
 import { CopyText } from "../copy-text";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
+import { payslipsFor } from "@/lib/payslip";
 import { readTx } from "@/lib/tx-read";
 import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView } from "@/lib/server/payments";
 import { Art } from "../art";
+import { CheckEvidence } from "./payment-evidence";
 import { ProofActions } from "./proof-actions";
 import { cn } from "@/lib/utils";
 import { itemTitle } from "@/lib/item-words";
@@ -118,7 +120,9 @@ export function Receipt({
                 {stop.address && (
                   <CopyText text={stop.address} label={shortAddress(stop.address)} className="-mt-0.5 text-[10.5px] text-ink-3" />
                 )}
-                <Row l={`Home to ${view.name}`} r={money(stop.unit, stop.home).text} />
+                <Row l={`Back to ${view.name}`} r={money(stop.unit, stop.home).text} />
+                {stop.unit!=="lovelace" && typeof d.homeAda==="string" && <Row l="Reserve returned" r={money("lovelace",d.homeAda).text}/>}
+                {typeof d.topUp==="string" && BigInt(d.topUp)>0n && <Row l="Minimum ADA added by signer" r={money("lovelace",d.topUp).text}/>}
               </>
             )}
             {mint && (
@@ -216,6 +220,7 @@ export function PaymentComplete({
   onAccount: boolean;
   children: React.ReactNode;
 }) {
+  const slips = payslipsFor(network, p, view.addresses.wallet, viewer, view.members.some((m) => m.key === viewer));
   const mine = viewer ? p.payouts.filter((x) => decodeAddress(x.address)?.paymentHash === viewer) : [];
   const received = mine.length > 0;
   const rows = received ? mine : p.payouts;
@@ -266,7 +271,25 @@ export function PaymentComplete({
             {extra !== null && extra > 0n && <small>+ {money("lovelace", extra).value} ADA sent with the tokens</small>}
           </div>
           {p.reason && <p className="payment-reason">{p.reason}</p>}
+          <CheckEvidence evidence={p.evidence} />
           <ProofActions path={"/" + network + "/explore/proof?receipt=" + p.txHash} />
+          {!!slips.length && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {slips.map((line) => (
+                <a
+                  key={line.index}
+                  href={`/${network}/sign/${p.id}/payslip?output=${line.index}`}
+                  className="pill text-[13px]"
+                  download
+                >
+                  <FileDown className="shrink-0" size={15} />
+                  {slips.length === 1
+                    ? "Download payslip (PDF)"
+                    : "Payslip #" + line.index + " · " + shortAddress(line.address)}
+                </a>
+              ))}
+            </div>
+          )}
           <div className="payment-paths">
             <Link href={base + "/proof"}>Account rules</Link>
             <Link href={base + "/activity"}>Activity</Link>

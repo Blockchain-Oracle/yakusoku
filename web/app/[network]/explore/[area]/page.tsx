@@ -16,8 +16,14 @@ import { portfolio } from "@/lib/server/portfolio";
 
 type Props = PageProps<"/[network]/explore/[area]">;
 export async function generateMetadata({ params }: Props) {
-  const { area } = await params;
-  return { title: sections.find((s) => s.key === area)?.name ?? "Explore" };
+  const { network, area } = await params;
+  return {
+    title: sections.find((s) => s.key === area)?.name ?? "Explore",
+    ...(area === "wallet" && isNetwork(network) ? {
+      manifest: "/" + network + "/explore/wallet/manifest.webmanifest",
+      icons: { apple: "/wallet-192.png" },
+    } : {}),
+  };
 }
 export default async function Explore({ params, searchParams }: Props) {
   const { network, area } = await params;
@@ -37,6 +43,7 @@ export default async function Explore({ params, searchParams }: Props) {
       return (
         <InboxPage
           key={address + String(watch)}
+          documents={!watch && !!me && (await searchParams).view === "documents"}
           {...{ network, address, watch, data, problem }}
           name={me ? (chosenName(me) ?? me.wallet ?? "") : ""}
         />

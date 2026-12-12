@@ -178,7 +178,7 @@ export function UnlockCalendar({
           {(
             [
               ["claimed", "Claimed"],
-              ["open", "Claimable"],
+              ["open", "Unlocked"],
               ["next", "Unlocking next"],
               ["locked", "Locked"],
             ] as const

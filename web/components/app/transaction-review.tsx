@@ -40,7 +40,9 @@ export function TransactionReview({
   const [busy, setBusy] = useState(false);
   const { built, title, deposit, address } = review;
   const changed = connected?.address !== address || network !== review.network || slug !== review.slug;
-  const { release, moveTo, rewards } = built;
+  const { release, scheduleChange, rewards } = built;
+  const moveTo = scheduleChange?.action === "move" ? scheduleChange.destination : null;
+  const recovery=scheduleChange?.action==="recover";
   const change = built.ruleChange;
   const member = built.member;
   const membershipNotes = {
@@ -57,7 +59,7 @@ export function TransactionReview({
     await sign();
   };
   const art =
-    release || moveTo
+    release || scheduleChange
       ? "payroll"
       : built.seedDeposit
         ? "launch"
@@ -102,7 +104,7 @@ export function TransactionReview({
             <Dialog.Description className="text-[14px] text-ink-2">
               {release
                 ? "Check what leaves the schedule and where it goes. The amount is fixed for this transaction."
-                : moveTo
+                : recovery ? "The entire unclaimed balance returns to the original account. Your wallet pays only the network fee. This ends the agreement." : moveTo
                   ? "Future claims will belong to this wallet. Check the full address before signing."
                   : change
                     ? change.stage === "apply"
@@ -144,11 +146,12 @@ export function TransactionReview({
                 </details>
               </>
             )}
-            {moveTo && (
-              <div className="tx-item">
-                <code className="text-xs break-all">{moveTo}</code>
-              </div>
-            )}
+            {scheduleChange && <>
+              <div className="tx-item"><span>{recovery?"Return to":"Account"}</span><strong>{scheduleChange.account}</strong></div>
+              <div className="tx-item"><span>{recovery?"Unclaimed balance":"Still promised"}</span><strong>{money(scheduleChange.unit,scheduleChange.amount).text}</strong></div>
+              {recovery&&scheduleChange.unit!=="lovelace"&&<div className="tx-item"><span>ADA with tokens</span><strong>{money("lovelace",scheduleChange.ada).text}</strong></div>}
+              <div className="tx-details"><span>{recovery?"Account address":"New recipient"}</span><code>{scheduleChange.destination}</code></div>
+            </>}
             {change && (
               <>
                 <div className="tx-item">

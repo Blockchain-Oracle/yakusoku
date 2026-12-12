@@ -91,7 +91,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       : card && p.kind === "card-fund"
         ? { href: card.href, cta: `Fund card ${card.number} again`, line: `Fund card ${card.number} again from its page; everyone signs the new one.` }
         : scheduleHref
-          ? { href: scheduleHref, cta: "Draft the stop again", line: "Draft the stop again from the schedule; everyone signs the new one." }
+          ? { href: scheduleHref, cta: "Release schedule", line: "Open the agreement to check its current balance and history." }
           : p.kind === "execute" && typeof p.detail.proposal === "string"
             ? { href: `${base}/govern/${p.detail.proposal}`, cta: "Carry it out again", line: "Carry it out again from the proposal; it still pays only what the holders voted for." }
             : p.kind === "change" && purpose?.kind === "card" && purpose.card
@@ -133,7 +133,8 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         <div><h1>{p.kind==="payment"?(p.state==="collecting"?"Review payment":"Payment "+p.number):itemTitle(p.kind,p.number,p.detail)}</h1>
         <p>{NETWORK[network].label} · {view.name}</p></div>
       </header>}
-      {createdSchedule && scheduleHref && <Link className="pill primary my-3" href={scheduleHref}>View release schedule <ArrowRight size={16}/></Link>}
+      {p.kind==="vesting" && !!p.detail.scheduleBatch && viewer?.keyHash===p.drafterKey && <Link className="pill my-3 mr-3" href={base+"/vesting/new"}>Resume schedule list <ArrowRight size={16}/></Link>}
+      {scheduleHref && p.state==="confirmed" && <Link className="pill primary my-3" href={scheduleHref}>View release schedule <ArrowRight size={16}/></Link>}
       {launch&&(onAccount||p.state==="confirmed")&&<header className="approval-heading">
         <Art name="launch"/>
         <div><h1>{p.kind==="change"?"Accept the token policy":p.kind==="apply"?"Apply the token policy":p.kind==="launch"?(p.state==="confirmed"?"Issued ":"Issue ")+String(p.detail.ticker):"Initial distribution"}</h1>

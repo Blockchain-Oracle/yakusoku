@@ -140,7 +140,7 @@ export function SignPanel({
     if (!w.connected) return w.openConnect(`Connect the wallet you signed in with to build ${itemTitle(p.kind, p.number, p.detail).toLowerCase()} again.`);
     setBusy(true);
     try {
-      const r = await draftPaymentAction(network, view.slug, { payouts: p.payouts, signers: p.signers, reason: p.reason, link: p.link ?? undefined }, await w.payer());
+      const r = await draftPaymentAction(network, view.slug, { payouts: p.payouts, signers: p.signers, reason: p.reason, link: p.link ?? undefined, evidence: p.evidence ?? undefined }, await w.payer());
       if (!r.ok) return setProblem({ title: "It couldn't be built again", message: r.refusal?.fix ? `${r.error} ${r.refusal.fix}` : r.error });
       router.push(`/${network}/sign/${r.value.id}`);
     } catch (e) {

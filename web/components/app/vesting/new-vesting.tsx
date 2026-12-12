@@ -9,7 +9,7 @@ import { decodeAddress, shortAddress } from "@/lib/address";
 import { VestCurve } from "./curve";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkPaymentAction, draftVestingAction } from "@/lib/actions";
-import { duration, moment, money, moneyShort, parseAmount, tokenOf, possessive } from "@/lib/format";
+import { duration, moment, money, moneyShort, tokenOf, possessive } from "@/lib/format";
 import type { Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,9 @@ import { Btn, TextField } from "../form";
 import { type Check, CheckLine } from "../pay/new-payment";
 import { KEEP_LOVELACE } from "@/lib/rules";
 import { UnlockCalendar } from "./unlock-calendar";
+import { ScheduleImport, ScheduleQueue } from "./schedule-batch";
+import { scheduleImport, validScheduleBatch, type ScheduleBatch } from "@/lib/schedule-batch";
+import { paymentAmount } from "@/lib/payroll";
 
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -54,17 +57,74 @@ type Props = { network: Network; view: AccountView; you: string; units: string[]
 export function NewVesting(props: Props) {
   // Local dates depend on the browser time zone. Hydrate before suggesting dates.
   const [now, setNow] = useState<number | null>(null);
-  useEffect(() => setNow(Date.now()), []);
+  const { network, view, you } = props;
+  const storageKey = ["yk:schedule:v1", network, view.slug, view.marker, you].join(":");
+  const [batch, save] = useState<ScheduleBatch | null>(null);
+  const [error, warn] = useState("");
+  useEffect(() => {
+    function restore() {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        const saved = raw ? JSON.parse(raw) : null;
+        if (saved && !validScheduleBatch(saved)) throw new Error();
+        save(saved);
+        warn("");
+      } catch {
+        warn("Couldn’t read the saved schedule list. Check storage before importing another CSV.");
+      }
+      setNow(Date.now());
+    }
+    restore();
+    function sync(e: StorageEvent) {
+      if (!e.key || e.key === storageKey) restore();
+    }
+    window.addEventListener("storage", sync);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [storageKey]);
+  function update(next: ScheduleBatch | null) {
+    try {
+      const current = localStorage.getItem(storageKey);
+      if ((batch ? JSON.stringify(batch) : null) !== current) return warn("This list changed in another tab. Refresh before continuing.");
+      if (next) localStorage.setItem(storageKey, JSON.stringify(next));
+      else localStorage.removeItem(storageKey);
+      save(next);
+      warn("");
+      window.scrollTo(0, 0);
+    } catch {
+      warn("Couldn’t update this list. Allow storage in this browser and try again.");
+    }
+  }
+  if (batch)
+    return (
+      <>
+        {error && <p role="alert">{error}</p>}
+        <ScheduleQueue batch={batch} view={view} you={you} clear={() => update(null)} />
+      </>
+    );
   return now === null ? (
     <section role="status" className="ledger-box">
       Checking local dates…
     </section>
   ) : (
-    <ScheduleEditor now={now} {...props} />
+    <ScheduleEditor now={now} {...props} saveBatch={update} storageProblem={error} />
   );
 }
 
-function ScheduleEditor({ network, view, you, units, door, initialUnit, now }: Props & { now: number }) {
+function ScheduleEditor({
+  network,
+  view,
+  you,
+  units,
+  door,
+  initialUnit,
+  now,
+  saveBatch,
+  storageProblem,
+}: Props & { now: number; saveBatch: (b: ScheduleBatch) => void; storageProblem: string }) {
   const payees = view.payees.filter((p) => decodeAddress(p.address)?.keyPayment);
   const short = network === "devnet";
   const [filter, search] = useState("");
@@ -94,7 +154,11 @@ function ScheduleEditor({ network, view, you, units, door, initialUnit, now }: P
     unit,
     view.tokens.find((a) => a.unit === unit),
   );
-  const q = parseAmount(amount, t.decimals);
+  const [importing, setImporting] = useState(false);
+  const [text, setText] = useState("");
+  const preview = importing && text.trim() ? scheduleImport(text, payees, t) : null;
+  const lines = preview?.lines ?? [];
+  const q = importing ? (lines.length ? BigInt(lines[0].amount) : null) : paymentAmount(amount, t.decimals);
   // A lock is a vesting one second long that ends on its date: everything unlocks at once.
   const times = lock
     ? {
@@ -109,11 +173,17 @@ function ScheduleEditor({ network, view, you, units, door, initialUnit, now }: P
         end: parse(end),
         recovery: parse(recovery),
       };
-  const who = payees.find((p) => p.address === recipient);
+  const who = payees.find((p) => p.address === (importing ? lines[0]?.address : recipient));
   const held = BigInt(view.balances.find((b) => b.unit === unit)?.quantity ?? "0");
   const theirs = who?.totals.find((x) => x.unit === unit);
   const theirLeft = theirs ? BigInt(theirs.total) - BigInt(theirs.paid) : null;
   const problem = useMemo(() => {
+    if (importing) {
+      if (!lines.length) return "Add a valid schedule list before continuing.";
+      const required =
+        lines.reduce((sum, r) => sum + BigInt(r.amount), 0n) + (stoppable && unit === "lovelace" ? BigInt(lines.length) * RESERVE : 0n);
+      if (required > held) return "The schedule list exceeds this account’s balance.";
+    }
     if (!who) return "Select an approved recipient.";
     if (q === null || q <= 0n) return `Enter how much ${t.ticker} ${lock ? "it locks" : "vests"}.`;
     if (!(times.start < times.end)) return "Pick a start before the end.";
@@ -123,7 +193,23 @@ function ScheduleEditor({ network, view, you, units, door, initialUnit, now }: P
     if (!stoppable && !(times.recovery > times.end)) return "Pick a recovery date after the end.";
     if (members.length < view.threshold) return `Pick ${view.threshold} signers.`;
     return null;
-  }, [who, q, t.ticker, lock, times.start, times.end, times.cliff, times.recovery, stoppable, members.length, view.threshold]);
+  }, [
+    importing,
+    lines,
+    held,
+    unit,
+    who,
+    q,
+    t.ticker,
+    lock,
+    times.start,
+    times.end,
+    times.cliff,
+    times.recovery,
+    stoppable,
+    members.length,
+    view.threshold,
+  ]);
 
   // The live check: the account's rules, counted for the recipient as the draft will be (with a stoppable one's reserve).
   const [check, setCheck] = useState<Check>({ state: "idle" });
@@ -194,13 +280,32 @@ function ScheduleEditor({ network, view, you, units, door, initialUnit, now }: P
       : null;
   const spare = held - (unit === "lovelace" ? KEEP_LOVELACE + fee + (stoppable ? RESERVE : 0n) : 0n);
   // The same most the server's "Use" offers: the same fee, ada to the cent, down.
-  const remaining = theirLeft!==null && stoppable && unit==="lovelace"?theirLeft-RESERVE:theirLeft;
+  const remaining = theirLeft !== null && stoppable && unit === "lovelace" ? theirLeft - RESERVE : theirLeft;
   const most = remaining !== null && remaining < spare ? remaining : spare;
   const max = unit === "lovelace" ? (most / 10_000n) * 10_000n : most;
   const amountHint = `${view.name} holds ${moneyShort(unit, held).text}${theirLeft !== null && who ? ` · ${moneyShort(unit, theirLeft > 0n ? theirLeft : 0n).text} left of ${possessive(who.label)} total` : ""}${units.length > 1 ? "" : ` · only ${t.ticker} here`}`;
   const base = "/" + network + "/" + view.slug;
   const ready = !problem && check.state === "ok" && !!reason.trim() && new TextEncoder().encode(reason.trim()).length <= 64;
+  function prepare() {
+    if (!ready || !importing || !lines.length) return;
+    saveBatch({
+      id: crypto.randomUUID().replaceAll("-", ""),
+      rows: lines.map(({ address, amount }) => ({ address, amount })),
+      decimals: t.decimals,
+      terms: {
+        unit,
+        start: times.start,
+        cliff: times.cliff,
+        end: times.end,
+        recovery: stoppable ? times.end + 90 * DAY : times.recovery,
+        stoppable,
+        signers,
+        reason: reason.trim(),
+      },
+    });
+  }
   const draft = () =>
+    !importing &&
     ready &&
     d.draft("Connect your signer wallet to review the schedule.", (payer) =>
       draftVestingAction(
@@ -235,7 +340,7 @@ function ScheduleEditor({ network, view, you, units, door, initialUnit, now }: P
     );
   return (
     <div className="transfer-grid schedule-editor">
-      <fieldset className="transfer-inputs" disabled={d.busy}>
+      <fieldset className="transfer-inputs" disabled={d.busy} onChangeCapture={() => d.setTrouble(null)}>
         <div className="schedule-modes" role="group" aria-label="Release method">
           {modes.map((m) => (
             <button
@@ -253,114 +358,150 @@ function ScheduleEditor({ network, view, you, units, door, initialUnit, now }: P
         </div>
         <section className="ledger-box">
           <div className="browse-line">
-            <h2>Recipient</h2>
+            <h2>{importing ? "Schedule list" : "Recipient"}</h2>
             <Link href={base + "/people#payees"} className="back-link">
               Manage
             </Link>
           </div>
-          {payees.length > 3 && (
-            <label className="browse-find mt-4">
-              <Search size={16} />
-              <input
-                aria-label="Search recipients"
-                placeholder="Search name or address"
-                value={filter}
-                onChange={(e) => search(e.target.value)}
-              />
-            </label>
+          <button className="pill mt-4" type="button" onClick={() => setImporting(!importing)}>
+            {importing ? "Choose one recipient" : "Import CSV"}
+          </button>
+          {importing ? (
+            <ScheduleImport payees={payees} token={t} base={base} text={text} update={setText} preview={preview} />
+          ) : (
+            <>
+              {payees.length > 3 && (
+                <label className="browse-find mt-4">
+                  <Search size={16} />
+                  <input
+                    aria-label="Search recipients"
+                    placeholder="Search name or address"
+                    value={filter}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                </label>
+              )}
+              <ul className="schedule-pick">
+                {!visible.length && <li>No matching recipients.</li>}
+                {visible.map((p) => {
+                  const total = p.totals.find((x) => x.unit === unit);
+                  return (
+                    <li key={p.address}>
+                      <label
+                        className={cn(
+                          "flex cursor-pointer items-center gap-3 rounded-[10px] px-2.5 py-2 text-[14px] hover:bg-sunken",
+                          recipient === p.address && "bg-sunken",
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="recipient"
+                          checked={recipient === p.address}
+                          onChange={() => setRecipient(p.address)}
+                          className="size-4 accent-[var(--color-blue)]"
+                        />
+                        <Identicon seed={p.address} size={28} />
+                        <span className="min-w-0 flex-1">
+                          <strong>{p.label}</strong>
+                          <small>{shortAddress(p.address)}</small>
+                          {total && (
+                            <span className="block truncate font-mono text-[11px] text-ink-3">{`${money(unit, total.paid).text} of ${money(unit, total.total).text} counted`}</span>
+                          )}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
-          <ul className="schedule-pick">
-            {!visible.length && <li>No matching recipients.</li>}
-            {visible.map((p) => {
-              const total = p.totals.find((x) => x.unit === unit);
-              return (
-                <li key={p.address}>
-                  <label
-                    className={cn(
-                      "flex cursor-pointer items-center gap-3 rounded-[10px] px-2.5 py-2 text-[14px] hover:bg-sunken",
-                      recipient === p.address && "bg-sunken",
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="recipient"
-                      checked={recipient === p.address}
-                      onChange={() => setRecipient(p.address)}
-                      className="size-4 accent-[var(--color-blue)]"
-                    />
-                    <Identicon seed={p.address} size={28} />
-                    <span className="min-w-0 flex-1">
-                      <strong>{p.label}</strong>
-                      <small>{shortAddress(p.address)}</small>
-                      {total && (
-                        <span className="block truncate font-mono text-[11px] text-ink-3">{`${money(unit, total.paid).text} of ${money(unit, total.total).text} counted`}</span>
-                      )}
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
         </section>
         <section className="ledger-box transfer-note">
-          <h2>Amount and dates</h2>
-          <div className="space-y-2" ref={amountRef}>
-            {units.length > 1 ? (
-              <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-[minmax(0,240px)_auto]">
-                <TextField
-                  label="Amount"
-                  value={amount}
-                  onChange={setAmount}
-                  inputMode="decimal"
-                  suffix={t.ticker}
-                  placeholder="0"
-                  hint={amountHint}
-                />
-                <label className="schedule-asset">
-                  Asset
-                  <select
-                    value={unit}
-                    onChange={(e) => {
-                      setUnit(e.target.value);
-                      setAmount("");
-                    }}
-                  >
-                    {units.map((u) => (
-                      <option key={u} value={u}>
-                        {
-                          tokenOf(
-                            u,
-                            view.tokens.find((a) => a.unit === u),
-                          ).ticker
-                        }
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            ) : (
-              <div className="max-w-[300px]">
-                <TextField
-                  label="Amount"
-                  value={amount}
-                  onChange={setAmount}
-                  inputMode="decimal"
-                  suffix={t.ticker}
-                  placeholder="0"
-                  hint={amountHint}
-                />
-              </div>
-            )}
-            {max > 0n && (
-              <button
-                type="button"
-                onClick={() => setAmount(money(unit, max).value)}
-                className="h-8 rounded-[6px] border border-hairline bg-raised px-3 text-[12.5px] text-ink-2 hover:bg-sheet hover:text-ink"
+          <h2>{importing ? "Shared terms" : "Amount and dates"}</h2>
+          {importing ? (
+            <label className="schedule-asset">
+              Asset for all rows
+              <select
+                value={unit}
+                onChange={(e) => {
+                  setUnit(e.target.value);
+                  setAmount("");
+                }}
               >
-                Max · {moneyShort(unit, max).text}
-              </button>
-            )}
-          </div>
+                {units.map((u) => (
+                  <option key={u} value={u}>
+                    {
+                      tokenOf(
+                        u,
+                        view.tokens.find((a) => a.unit === u),
+                      ).ticker
+                    }
+                  </option>
+                ))}
+              </select>
+              <small className="mt-2 [overflow-wrap:anywhere]">
+                {unit === "lovelace" ? "ADA" : unit} · {t.decimals} decimal places
+              </small>
+            </label>
+          ) : (
+            <div className="space-y-2" ref={amountRef}>
+              {units.length > 1 ? (
+                <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-[minmax(0,240px)_auto]">
+                  <TextField
+                    label="Amount"
+                    value={amount}
+                    onChange={setAmount}
+                    inputMode="decimal"
+                    suffix={t.ticker}
+                    placeholder="0"
+                    hint={amountHint}
+                  />
+                  <label className="schedule-asset">
+                    Asset
+                    <select
+                      value={unit}
+                      onChange={(e) => {
+                        setUnit(e.target.value);
+                        setAmount("");
+                      }}
+                    >
+                      {units.map((u) => (
+                        <option key={u} value={u}>
+                          {
+                            tokenOf(
+                              u,
+                              view.tokens.find((a) => a.unit === u),
+                            ).ticker
+                          }
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ) : (
+                <div className="max-w-[300px]">
+                  <TextField
+                    label="Amount"
+                    value={amount}
+                    onChange={setAmount}
+                    inputMode="decimal"
+                    suffix={t.ticker}
+                    placeholder="0"
+                    hint={amountHint}
+                  />
+                </div>
+              )}
+              {max > 0n && (
+                <button
+                  type="button"
+                  onClick={() => setAmount(money(unit, max).value)}
+                  className="h-8 rounded-[6px] border border-hairline bg-raised px-3 text-[12.5px] text-ink-2 hover:bg-sheet hover:text-ink"
+                >
+                  Max · {moneyShort(unit, max).text}
+                </button>
+              )}
+            </div>
+          )}
 
           {lock ? (
             <TextField label="Unlocks on" type="datetime-local" value={end} onChange={setEnd} hint={when(times.end)} />
@@ -446,7 +587,8 @@ function ScheduleEditor({ network, view, you, units, door, initialUnit, now }: P
             />
           ) : (
             <p className="text-pretty text-[12.5px] leading-[18px] text-ink-3">
-              The account sets aside {money("lovelace", RESERVE).text} with the payment. The recipient gets this reserve at the final claim. If signers stop payments, the reserve returns to the account.
+              The account sets aside {money("lovelace", RESERVE).text} with the payment. The recipient gets this reserve at the final claim.
+              If signers stop payments, the reserve returns to the account.
             </p>
           )}
 
@@ -456,13 +598,14 @@ function ScheduleEditor({ network, view, you, units, door, initialUnit, now }: P
             onChange={setReason}
             placeholder="What is the schedule for?"
             maxLength={64}
-            hint="This reason appears on chain."
+            hint="This reason appears on the public receipt."
             error={new TextEncoder().encode(reason.trim()).length > 64 ? "Use at most 64 bytes." : null}
           />
         </section>
       </fieldset>
       <div className="transfer-review">
         <section className="ledger-box schedule-preview">
+          {importing && <small>First agreement · {lines.length} in this list</small>}
           <small>{lock ? "Single unlock" : stream ? "Continuous pay" : "Vesting schedule"}</small>
           <h2>{q ? money(unit, q, t).text : "Release preview"}</h2>
           {who && (
@@ -529,21 +672,31 @@ function ScheduleEditor({ network, view, you, units, door, initialUnit, now }: P
               ))}
             </details>
           )}
-          <CheckLine
-            check={check}
-            view={view}
-            payouts={payouts}
-            adaUsd={null}
-            network={network}
-            onFix={(fix, r) => {
-              // The one fix a vesting can take here: the amount that fits.
-              if (fix.target === "amount=max" && r.setAmount) {
-                setAmount(money(r.setAmount.unit, r.setAmount.amount).value);
-                // The field it fills is far above on a phone: bring it into view, so the change is seen.
-                amountRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-              }
-            }}
-          />
+          {importing && (
+            <p>
+              Each agreement needs its own approval and fee. The initial check covers the first row. We’ll recheck each recipient before
+              review.
+            </p>
+          )}
+          {d.trouble ? null : importing && check.state === "refused" ? (
+            <p role="alert">{check.refusal.message} Correct the first row above.</p>
+          ) : (
+            <CheckLine
+              check={check}
+              view={view}
+              payouts={payouts}
+              adaUsd={null}
+              network={network}
+              onFix={(fix, r) => {
+                // The one fix a vesting can take here: the amount that fits.
+                if (fix.target === "amount=max" && r.setAmount) {
+                  setAmount(money(r.setAmount.unit, r.setAmount.amount).value);
+                  // The field it fills is far above on a phone: bring it into view, so the change is seen.
+                  amountRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                }
+              }}
+            />
+          )}
 
           {check.state === "error" && (
             <button className="pill" onClick={() => recheck((n) => n + 1)}>
@@ -552,10 +705,15 @@ function ScheduleEditor({ network, view, you, units, door, initialUnit, now }: P
           )}
           <TroubleNote trouble={d.trouble} />
           {problem ? <p>{problem}</p> : !reason.trim() && <p>Add a public reason before review.</p>}
-          <Btn full busy={d.busy} disabled={!ready} onClick={draft}>
-            Review schedule <ArrowRight size={16} />
+          {importing && storageProblem && <p role="alert">{storageProblem}</p>}
+          <Btn full busy={d.busy} disabled={!ready} onClick={importing ? prepare : draft}>
+            {importing ? "Prepare list" : "Review schedule"} <ArrowRight size={16} />
           </Btn>
-          <small>Review saves a draft. Check the exact fee before signing.</small>
+          <small>
+            {importing
+              ? "Saves this list in your browser. You choose when to draft each agreement."
+              : "Review saves a draft. Check the exact fee before signing."}
+          </small>
         </fieldset>
       </div>
     </div>

@@ -6,6 +6,8 @@
 // a signer reads is what their wallet signs. If the bytes say anything the draft didn't, the box
 // says so and nobody should sign.
 
+import { CheckEvidence } from "./payment-evidence";
+import { evidenceOfTx } from "@/lib/payment-evidence";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { memberInterval } from "@/lib/format";
@@ -189,12 +191,12 @@ export function ReadBack({
   const feeBy = feeFromAccount ? view.name : d?.payer ? `${possessive(d.payer)} wallet` : "the wallet that drafted it";
   const stopHome = kind === "stop" && typeof det.home === "string" ? BigInt(det.home) : 0n;
   const stopUnit = typeof det.unit === "string" ? det.unit : "lovelace";
-  const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) + (u === "lovelace" && feeFromAccount ? fee : 0n) - (u === stopUnit ? stopHome : 0n) - (kind==="launch"?(u==="lovelace"?BigInt(issuance?.returned??"2000000"):d?.tx?.mint.find(m=>m.unit===u)?.quantity??0n):0n);
+  const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) + (u === "lovelace" && feeFromAccount ? fee : 0n) - (u === stopUnit ? stopHome : u==="lovelace" && kind==="stop" ? BigInt(String(det.homeAda??0)) : 0n) - (kind==="launch"?(u==="lovelace"?BigInt(issuance?.returned??"2000000"):d?.tx?.mint.find(m=>m.unit===u)?.quantity??0n):0n);
   // A stop: what its recipient gets, from the bytes; what comes home, from the schedule it spends.
   const stopTo =
     kind === "stop" && typeof det.recipientAddress === "string"
       ? (d?.tx?.outputs ?? [])
-          .filter((o) => o.address === det.recipientAddress)
+          .filter((o) => o.address === det.recipientAddress && o.inlineDatum)
           .reduce((x, o) => x + (stopUnit === "lovelace" ? o.value.lovelace : (o.value.assets.find((a) => a.unit === stopUnit)?.quantity ?? 0n)), 0n)
       : null;
   // A vesting's outputs read as one schedule: its amount, and a stoppable one's reserve beside it.
@@ -234,11 +236,12 @@ export function ReadBack({
           </p>
         ) : kind === "stop" && stopTo !== null ? (
           <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
-            {String(det.recipient)} gets <span className="whitespace-nowrap">{money(stopUnit, stopTo).text}</span>; <span className="whitespace-nowrap">{money(stopUnit, stopHome).text}</span> comes
+            {String(det.recipient)} gets <span className="whitespace-nowrap">{money(stopUnit, stopTo).text}</span>. <span className="whitespace-nowrap">{money(stopUnit, stopHome).text}</span> comes
             home to {view.name}.
             <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">
-              {stopTo === 0n ? "Nothing has vested yet, so all of it comes home" : "What has vested is theirs; the rest comes home"}
-              {stopHome > 0n ? ", including the stream reserve" : ""}.{" "}
+              {stopTo === 0n ? "No further payment is due." : "This covers earnings through the signing deadline."}{" "}
+              {stopUnit!=="lovelace"&&typeof det.homeAda==="string"?money("lovelace",det.homeAda).text+" in reserve also returns to the account. ":"The account return includes the reserve. "}
+              {typeof det.topUp==="string" && BigInt(det.topUp)>0n && feeBy+" adds "+money("lovelace",det.topUp).text+" to meet the minimum output. "}
               {scheduleHref && (
                 <Link href={scheduleHref} className="text-blue underline-offset-[3px] hover:underline">
                   The schedule it stops
@@ -278,6 +281,7 @@ export function ReadBack({
           <div className="tx-item">Total including fee<strong>{money("lovelace",setup.total).text}</strong></div>
           <p className="text-sm text-ink-2">Funding the reward vault is a separate account payment.</p>
         </section>}
+        {kind === "payment" && p.tx && <CheckEvidence evidence={evidenceOfTx(p.tx)} expanded={open} />}
         <ul className="-mt-2 space-y-1">
           {(kind === "stop" && typeof det.recipientAddress === "string"
             ? [{ address: det.recipientAddress, label: String(det.recipient) }]

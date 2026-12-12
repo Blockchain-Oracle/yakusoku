@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Download } from "lucide-react";
 import Link from "next/link";
 import { TabHead } from "@/components/app/account/header";
 import { PaymentCard } from "@/components/app/pay/payment-card";
@@ -7,26 +7,33 @@ import { UnlockCalendar } from "@/components/app/vesting/unlock-calendar";
 import { Left } from "@/components/app/live-time";
 import { Chip, Identicon, Label } from "@/components/yk/bits";
 import { itemTitle } from "@/lib/item-words";
-import { day, moment, moneyShort, money } from "@/lib/format";
-import type { Network } from "@/lib/networks";
-import { listPayments, paymentView } from "@/lib/server/payments";
+import { day, moment, money } from "@/lib/format";
+import { NETWORK, type Network } from "@/lib/networks";
+import { paymentView } from "@/lib/server/payments";
 import { freshPayments, projectContext } from "@/lib/server/project";
-import { type ScheduleView, scheduleEnd, scheduleIdOfTx, schedulesOf } from "@/lib/server/vesting";
+import { type ScheduleView, scheduleEnd } from "@/lib/server/vesting";
+import { scheduleList } from "@/lib/server/schedule-list";
+import { schedulePath } from "@/lib/schedule-list";
 
-export const metadata = { title: "Vesting" };
+export const metadata = { title: "Vesting & locks" };
 
-const STATE: Record<ScheduleView["state"], { text: string; tone: "accent" | "kept" | "ink" | undefined }> = {
-  scheduled: { text: "scheduled", tone: undefined },
-  cliff: { text: "before the cliff", tone: undefined },
-  releasing: { text: "unlocking", tone: undefined },
-  released: { text: "all unlocked", tone: "kept" },
-  recoverable: { text: "recoverable", tone: "ink" },
+const STATE: Record<ScheduleView["state"], string> = {
+  scheduled: "Scheduled",
+  cliff: "Before the cliff",
+  releasing: "Unlocking",
+  released: "All unlocked",
+  recoverable: "Recovery open",
 };
 
 const DOORS = [
-  {door:"vest",art:"coin1",label:"Vesting",line:"Release funds gradually, with an optional first unlock date."},
-  {door:"lock",art:"safe",label:"Timed lock",line:"Set aside the entire amount for a single date."},
-  {door:"stream",art:"payroll",label:"Continuous pay",line:"Earn by the second. If payments stop, the recipient keeps what they earned."}
+  { door: "vest", art: "coin1", label: "Vesting", line: "Release funds gradually, with an optional first unlock date." },
+  { door: "lock", art: "safe", label: "Timed lock", line: "Set aside the entire amount for a single date." },
+  {
+    door: "stream",
+    art: "payroll",
+    label: "Continuous pay",
+    line: "Earn by the second. If payments stop, the recipient keeps what they earned.",
+  },
 ] as const;
 
 export default async function VestingPage({ params }: PageProps<"/[network]/[project]/vesting">) {
@@ -37,62 +44,76 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
   if (ctx.kind !== "open") return null;
   const { view, role, viewer } = ctx;
   const base = `/${network}/${project}`;
-  const [{ found, loaded }, rows] = await Promise.all([schedulesOf(ctx.row), listPayments(network, project)]);
-  const schedules = found.map((f) => f.view).sort((a, b) => a.start - b.start);
-  const mine = rows.filter((p) => p.kind === "vesting" || p.kind === "stop");
+  const list = await scheduleList(ctx.row).catch(() => null);
+  if (!list)
+    return (
+      <main className="desk flex-1 pt-8">
+        <section className="ledger-box">
+          <h1>Schedules unavailable</h1>
+          <p>We couldn’t read the latest releases on {NETWORK[network].label}. Check again before creating a schedule.</p>
+          <a href={base + "/vesting"} className="pill mt-4">
+            Try again
+          </a>
+        </section>
+      </main>
+    );
+  const { live, mine, history, byId, asOf } = list;
   const waiting = mine.filter((p) => ["collecting", "ready", "sending"].includes(p.state)).map(paymentView);
-  const signer = role === "signer" && viewer && !view.paused && !view.closed && view.mode!=="community";
-  const now = Date.now();
-  // A schedule's reason lives on the item that locked it: the same recipient, amount and end. One its
-  // recipient moved to a new wallet keeps its terms but names the new wallet, so a stoppable one also
-  // matches on its terms alone when no schedule still pays the item's own recipient.
-  const terms = (d: Record<string, unknown>, s: ScheduleView) => String(d.amount) === s.total && Number(d.end) === s.end && (d.start === undefined || Number(d.start) === s.start);
-  const locks = (p: (typeof mine)[number], s: ScheduleView) => {
-    const d = (p.detail ?? {}) as Record<string, unknown>;
-    if (p.kind !== "vesting" || p.state !== "confirmed" || !terms(d, s)) return false;
-    if (d.recipient === s.recipient.address) return true;
-    return s.stoppable && !!d.stoppable && !schedules.some((x) => x.recipient.address === d.recipient && terms(d, x));
-  };
-  const reasonOf = (s: ScheduleView) => mine.find((p) => locks(p, s))?.reason ?? null;
-  // What ended here: schedules this account locked that hold nothing now, and its stops, newest first.
-  const endedItems = mine
-    .filter((p) => p.state === "confirmed" && (p.kind === "stop" || !schedules.some((s) => locks(p, s))))
-    .sort((a, b) => b.number - a.number)
-    .slice(0, 6);
-  // Each row says how it ended and opens the schedule's own page. A stop says what it paid; a schedule
-  // that ran out says who claimed it, read from the chain once (cached), or just "Ended" if that is slow.
-  const nameOf = (a: string | null) => (a ? (view.payees.find((p) => p.address === a)?.label ?? view.members.find((m) => m.address === a)?.label ?? null) : null);
-  const stoppedIds = new Set(endedItems.filter((p) => p.kind === "stop").map((p) => String((p.detail as Record<string, unknown>)?.schedule ?? "")));
-  const ended = (
-    await Promise.all(
-      endedItems.map(async (p) => {
-        const d = (p.detail ?? {}) as Record<string, unknown>;
-        if (p.kind === "stop") {
-          const at = p.confirmedAt ? new Date(p.confirmedAt).getTime() : null;
-          return { p, id: String(d.schedule ?? ""), outcome: `Stopped${at ? ` ${moment(at)}` : ""} · ${String(d.recipient ?? "its recipient")} got ${moneyShort(String(d.unit ?? "lovelace"), String(d.toRecipient ?? "0")).text}` };
-        }
-        const id = p.tx ? await scheduleIdOfTx(loaded, p.tx).catch(() => null) : null;
-        if (id && stoppedIds.has(id)) return null;
-        const end = id ? await Promise.race([scheduleEnd(ctx.row, id).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 2500))]) : null;
-        const outcome = !end
-          ? "Ended"
-          : end.how === "home"
-            ? `Came home after its recovery date · ${moment(end.at)}`
-            : `Claimed in full${nameOf(end.to) ? ` by ${nameOf(end.to)}` : ""} · ${moment(end.at)}`;
-        return { p, id, outcome };
-      }),
-    )
-  ).filter((x) => x !== null);
+  const signer = role === "signer" && viewer && !view.paused && !view.closed && view.mode !== "community";
+  const latest = await Promise.all(
+    history.slice(0, 6).map(async ({ p, id }) => {
+      if (p.kind === "stop") {
+        return { p, id, outcome: "Stopped", at: p.confirmedAt?.getTime() };
+      }
+      const end = id
+        ? await Promise.race([
+            scheduleEnd(ctx.row, id).catch(() => null),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+          ])
+        : null;
+      return {
+        p,
+        id,
+        at: end?.at,
+        outcome:
+          end?.how === "stopped"
+            ? "Stopped"
+            : end?.how === "home"
+              ? "Funds recovered"
+              : end?.how === "claimed"
+                ? "Claimed in full"
+                : "Checking final payment",
+      };
+    }),
+  );
 
   return (
     <>
       <TabHead
         ctx={ctx}
         title="Vesting & locks"
-        line="Money promised over time, unlocking on dates the chain keeps."
-        action={signer && schedules.length > 0 ? <Link className="pill primary" href={base+"/vesting/new"}>New schedule <ChevronRight size={16}/></Link> : undefined}
+        line={NETWORK[network].label + " · Track what’s funded, when it unlocks and what reached each recipient."}
+        action={
+          <div className="desk-actions">
+            {!list.skipped && (live.length > 0 || history.length > 0) && (
+              <a className="pill" href={base + "/vesting/csv"} title="Active schedules and recorded history, with exact amounts">
+                <Download size={16} /> Export CSV
+              </a>
+            )}
+            {signer && live.length > 0 && (
+              <Link className="pill primary" href={base + "/vesting/new"}>
+                New schedule <ChevronRight size={16} />
+              </Link>
+            )}
+          </div>
+        }
       />
       <main className="desk flex-1 space-y-8 pt-6">
+        {list.skipped > 0 && <section className="ledger-box" role="status">
+          <h2>Some schedules could not be displayed</h2>
+          <p>We couldn’t read or support {list.skipped} {list.skipped === 1 ? "output" : "outputs"}. The CSV will be available when we can verify the whole list.</p>
+          <Link className="back-link mt-3" href={base + "/activity"}>Check account activity</Link>
+        </section>}
         {waiting.length > 0 && (
           <section aria-labelledby="waiting">
             <Label>
@@ -105,70 +126,91 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
             </ul>
           </section>
         )}
-
         <section aria-labelledby="schedules">
           <Label>
-            <span id="schedules">Schedules · {schedules.length}</span>
+            <span id="schedules">Active schedules · {live.length}</span>
           </Label>
-          {schedules.length === 0 ? (
-            signer ? <div className="schedule-doors">
-              {DOORS.map(x=><Link className="ledger-box" key={x.door} href={base+"/vesting/new?mode="+x.door}>
-                <Art name={x.art}/><div className="browse-line"><h2>{x.label}</h2><ChevronRight size={18}/></div>
-                <p>{x.line}</p></Link>)}
-            </div> : <section className="ledger-box mt-3"><h2>No active schedules</h2><p>Future unlock dates and claimable amounts will appear here.</p></section>
+          {live.length === 0 ? (
+            signer ? (
+              <div className="schedule-doors">
+                {DOORS.map((x) => (
+                  <Link className="ledger-box" key={x.door} href={base + "/vesting/new?mode=" + x.door}>
+                    <Art name={x.art} />
+                    <div className="browse-line">
+                      <h2>{x.label}</h2>
+                      <ChevronRight size={18} />
+                    </div>
+                    <p>{x.line}</p>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <section className="ledger-box mt-3">
+                <h2>{list.skipped ? "No other active schedules" : "No active schedules"}</h2>
+                <p>Future unlock dates and claimable amounts will appear here.</p>
+              </section>
+            )
           ) : (
-            <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-              {schedules.map((s) => {
-                const st = STATE[s.state];
-                const reason = reasonOf(s);
-                const lock = s.cliff !== null && s.cliff === s.end;
+            <ul className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+              {live.map((s) => {
+                const lock = s.cliff === s.end;
+                const kind = lock ? "Timed lock" : s.stoppable ? "Continuous pay" : "Vesting";
                 return (
-                  <li key={s.id} className="group relative rounded-[18px] bg-raised p-5 transition-colors duration-200 hover:bg-sheet has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-blue/50">
-                      <div className="flex flex-col-reverse items-start gap-2 min-[400px]:flex-row min-[400px]:justify-between min-[400px]:gap-3">
-                        <div className="min-w-0">
-                          {/* The title's link covers the card; the person's link sits above it. */}
-                          <Link
-                            href={`${base}/vesting/${s.id}`}
-                            className="line-clamp-2 text-pretty text-[15px] text-ink outline-none after:absolute after:inset-0 after:rounded-[18px] after:content-['']"
-                          >
-                            {reason ?? `${lock ? "A lock" : "A vesting"} for ${s.recipient.label}`}
-                          </Link>
-                          <div className="mt-1 flex min-w-0 items-center gap-2 text-[13px] text-ink-2">
-                            <Identicon seed={s.recipient.address ?? s.recipient.key} size={16} />
-                            <Link href={`${base}/people#payees`} className="relative z-10 truncate underline-offset-[3px] hover:text-blue hover:underline">
-                              {s.recipient.label}
-                            </Link>
-                            <span className="font-mono text-ink" title={money(s.unit, s.total).text}>
-                              {moneyShort(s.unit, s.total).text}
-                            </span>
-                          </div>
-                        </div>
-                        <Chip tone={st.tone}>{lock && s.state === "cliff" ? "locked" : st.text}</Chip>
-                      </div>
-                      <p className="mt-4 text-[14px] leading-5 text-ink" suppressHydrationWarning>
-                        {s.state === "scheduled" && s.next ? (
-                          <>
-                            <Left to={s.next} prefix="Starts in " done="Starting…" />
-                          </>
-                        ) : s.state === "cliff" && s.next ? (
-                          <>
-                            {moneyShort(s.unit, s.atCliff ?? "0").text} unlocks {lock ? "" : "at the cliff "}on {moment(s.next)}
-                          </>
-                        ) : s.state === "releasing" ? (
-                          <>
-                            {moneyShort(s.unit, s.claimable).text} claimable now · unlocking until {day(s.end)}
-                          </>
-                        ) : (
-                          <>{moneyShort(s.unit, s.claimable).text} left to claim</>
-                        )}
-                      </p>
-                      <UnlockCalendar className="mt-3" start={s.start} cliff={s.cliff} end={s.end} atCliff={s.atCliff} total={s.total} unit={s.unit} claimed={s.claimed} now={now} compact />
-                      <div className="mt-3 flex items-center justify-between gap-3 text-[12.5px] text-ink-2">
-                        <span>{s.stoppable ? "The account can stop it" : "Nobody can stop it"}</span>
-                        <span className="inline-flex items-center gap-0.5 text-blue">
-                          Open <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-                        </span>
-                      </div>
+                  <li key={s.id} className="ledger-box min-w-0 [overflow-wrap:anywhere]">
+                    <div className="browse-line">
+                      <small>{kind}</small>
+                      <Chip tone={s.state === "released" ? "kept" : undefined}>
+                        {lock && s.state === "cliff" ? "Locked" : STATE[s.state]}
+                      </Chip>
+                    </div>
+                    <h2 className="mt-3 text-xl font-medium tracking-tight">
+                      {byId.get(s.id)?.reason || kind + " for " + s.recipient.label}
+                    </h2>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex min-w-0 items-center gap-2 text-sm text-ink-2">
+                        <Identicon seed={s.recipient.address ?? s.recipient.key} size={16} />
+                        {s.recipient.label}
+                      </span>
+                      <strong className="font-medium tabular-nums">{money(s.unit, s.total).text}</strong>
+                    </div>
+                    <UnlockCalendar
+                      className="mt-5"
+                      start={s.start}
+                      cliff={s.cliff}
+                      end={s.end}
+                      atCliff={s.atCliff}
+                      total={s.total}
+                      unit={s.unit}
+                      claimed={s.claimed}
+                      now={asOf}
+                      compact
+                    />
+                    <p suppressHydrationWarning>
+                      {s.state === "scheduled" && s.next ? (
+                        <Left to={s.next} prefix="Starts in " done="Starting…" />
+                      ) : s.state === "cliff" && s.next ? (
+                        <>
+                          {s.atCliff && money(s.unit, s.atCliff).text + " unlocks on "}
+                          {moment(s.next)}
+                        </>
+                      ) : s.state === "releasing" ? (
+                        <>
+                          {money(s.unit, s.claimable).text} claimable now · unlocking until {day(s.end)}
+                        </>
+                      ) : (
+                        <>{money(s.unit, s.claimable).text} left to claim</>
+                      )}
+                    </p>
+                    <div className="browse-line mt-5">
+                      <small>{s.stoppable ? "The account can stop it" : "Nobody can stop it"}</small>
+                      <Link
+                        href={schedulePath(network, project, s.id)}
+                        className="pill"
+                        aria-label={`Open ${kind} for ${s.recipient.label}`}
+                      >
+                        Open <ChevronRight size={16} />
+                      </Link>
+                    </div>
                   </li>
                 );
               })}
@@ -176,35 +218,48 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
           )}
         </section>
 
-        {ended.length > 0 && (
-          <section aria-labelledby="ended">
-            <Label>
-              <span id="ended">Ended or stopped · latest {ended.length}</span>
-            </Label>
-            <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
-              {ended.map(({ p, id, outcome }) => (
-                <li key={p.id} className="flex flex-col gap-1 py-3 text-[14px] min-[640px]:flex-row min-[640px]:items-center min-[640px]:justify-between min-[640px]:gap-4">
-                  <span className="min-w-0">
-                    <span className="mr-2 font-mono text-[11.5px] text-ink-3">{itemTitle(p.kind, p.number, p.detail)}</span>
+        {latest.length > 0 && (
+          <section className="ledger-box [overflow-wrap:anywhere]" aria-labelledby="history">
+            <h2 id="history" className="text-xl font-medium tracking-tight">
+              Schedule history
+            </h2>
+            {history.length > latest.length && (
+              <p>
+                Latest {latest.length} of {history.length}. Export CSV for the full list.
+              </p>
+            )}
+            <ul className="mt-4 divide-y divide-hairline">
+              {latest.map(({ p, id, outcome, at }) => (
+                <li key={p.id} className="flex flex-col gap-2 py-4 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+                  <div className="min-w-0">
+                    <small>{itemTitle(p.kind, p.number, p.detail)}</small>
                     {id ? (
-                      <Link href={`${base}/vesting/${id}`} className="text-ink underline-offset-[3px] hover:text-blue hover:underline">
+                      <Link href={schedulePath(network, project, id)} className="mt-1 block font-medium hover:underline">
                         {p.reason}
                       </Link>
                     ) : (
-                      <span className="text-ink">{p.reason}</span>
+                      <span className="mt-1 block">{p.reason}</span>
                     )}
-                    <span suppressHydrationWarning className="block text-[13px] text-ink-2">
+                    <span suppressHydrationWarning className="mt-1 block text-ink-2">
                       {outcome}
+                      {at ? " · " + moment(at) : ""}
                     </span>
-                  </span>
-                  <Link href={`/${network}/sign/${p.id}`} className="shrink-0 text-[13.5px] text-blue hover:underline">
-                    Receipt
-                  </Link>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4 sm:shrink-0">
+                    <Link href={`/${network}/sign/${p.id}`} className="back-link">
+                      {p.kind === "stop" ? "Stop receipt" : "Funding receipt"}
+                    </Link>
+                    {id && (
+                      <Link className="pill" href={schedulePath(network, project, id)}>
+                        Open <ChevronRight size={16} />
+                      </Link>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
-            <Link href={`${base}/activity`} className="mt-3 inline-flex text-[13.5px] text-blue hover:underline">
-              Every step in Activity
+            <Link href={base + "/activity"} className="back-link mt-3">
+              Account activity <ChevronRight size={16} />
             </Link>
           </section>
         )}

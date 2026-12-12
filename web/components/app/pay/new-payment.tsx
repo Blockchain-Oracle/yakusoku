@@ -6,6 +6,9 @@
 // the built transaction, then your wallet. A refusal names its rule and the fix before any wallet
 // opens.
 
+import { AttachEvidence, type EvidenceState } from "./payment-evidence";
+import { PayrollTools, type Source } from "./payroll-tools";
+import { displayAmount, paymentAmount, type PayrollLine, type ConfirmedRun } from "@/lib/payroll";
 import { SignersPick } from "../chain-action";
 import { shortAddress } from "@/lib/address";
 import { ArrowRight, Check, Search, Users } from "lucide-react";
@@ -13,7 +16,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkPaymentAction, draftPaymentAction } from "@/lib/actions";
-import { day, money, moneyShort, parseAmount, tokenOf, usd } from "@/lib/format";
+import { day, money, moneyShort, tokenOf, usd } from "@/lib/format";
 import type { Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
 import type { Refusal } from "@/lib/server/payments";
@@ -25,7 +28,7 @@ import { KEEP_LOVELACE, refusalTitle } from "@/lib/rules";
 import type { Fix } from "@/lib/graph/conditions";
 import { RefusalBox } from "../refusal";
 
-type Row = { on: boolean; unit: string; amount: string };
+type Row = { on: boolean; unit: string; amount: string; tag?: string };
 
 type After = { unit: string; left: string; cap: string | null; spent: string };
 export type Check =
@@ -40,12 +43,18 @@ export function NewPayment({
   you,
   adaUsd,
   initialAsset,
+  payroll = false,
+  repeat,
+  recent = null,
 }: {
   network: Network;
   view: AccountView;
   you: string;
   adaUsd: number | null;
   initialAsset?: string;
+  payroll?: boolean;
+  repeat?: string;
+  recent?: ConfirmedRun[] | null;
 }) {
   const w = useWallet();
   const router = useRouter();
@@ -53,6 +62,9 @@ export function NewPayment({
   const units = [...new Set(["lovelace", ...view.balances.map((b) => b.unit), ...view.limits.map((l) => l.unit)])];
   const defaultUnit = initialAsset && units.includes(initialAsset) ? initialAsset : "lovelace";
   const [rows, setRows] = useState<Record<string, Row>>({});
+  const recipientsHeading = useRef<HTMLHeadingElement>(null);
+  const [toolsOpen, setToolsOpen] = useState(payroll || !!repeat);
+  const [source, setSource] = useState<Source | null>(repeat ? "Repeat payment" : null);
   const [query, search] = useState("");
   const [bulk, setBulk] = useState("");
   const [bulkUnit, setBulkUnit] = useState(defaultUnit);
@@ -60,9 +72,16 @@ export function NewPayment({
   const lock = useRef(false);
   const [unknown, setUnknown] = useState(false);
   const [retry, recheck] = useState(0);
-  const filtered = view.payees.filter((p) => (p.label + " " + p.address).toLowerCase().includes(query.toLowerCase().trim()));
+  const filtered = view.payees.filter((p) =>
+    [p.label, p.address, rows[p.address]?.tag].join(" ").toLowerCase().includes(query.toLowerCase().trim()),
+  );
+  const removed = Object.keys(rows).filter(
+    (address) => rows[address].on && (!view.payees.some((p) => p.address === address) || !units.includes(rows[address].unit)),
+  );
   const selected = view.payees.filter((p) => rows[p.address]?.on);
-  const [signers, setSigners] = useState<string[]>(() => (view.threshold === view.members.length ? view.members.map((m) => m.key) : [you]));
+  const [signers, setSigners] = useState<string[]>(() =>
+    view.threshold === view.members.length ? view.members.map((m) => m.key) : [you],
+  );
   const unitInfo = (unit: string) => view.tokens.find((t) => t.unit === unit) ?? tokenOf(unit);
   const available = (unit: string) => BigInt(view.balances.find((b) => b.unit === unit)?.quantity ?? "0");
   const format = (unit: string, q: bigint | string) => money(unit, q, unitInfo(unit)).text;
@@ -73,6 +92,8 @@ export function NewPayment({
   const enough = signers.length === view.threshold;
   const [overseers, setOverseers] = useState<string[]>([]);
   const [reason, setReason] = useState("");
+  const [evidence, setEvidence] = useState<EvidenceState>();
+  const [evidenceKey, resetEvidence] = useState(0);
   const [link, setLink] = useState("");
   const [check, setCheck] = useState<Check>({ state: "idle" });
   // The network fee counts against the limit, so Max leaves room for it: the last check's figure, else a cautious guess.
@@ -91,7 +112,11 @@ export function NewPayment({
       if (payee)
         setRows((x) => ({
           ...x,
-          [payee.address]: { ...x[payee.address]!, unit: r.setAmount!.unit, amount: money(r.setAmount!.unit, r.setAmount!.amount).value },
+          [payee.address]: {
+            ...x[payee.address]!,
+            unit: r.setAmount!.unit,
+            amount: money(r.setAmount!.unit, r.setAmount!.amount, unitInfo(r.setAmount!.unit)).value,
+          },
         }));
     } else if (fix.target === "signers=overseers") setOverseers(view.overseers.map((o) => o.key));
     setProblem(null);
@@ -103,12 +128,44 @@ export function NewPayment({
         .filter((p) => rows[p.address]?.on)
         .map((p) => {
           const r = rows[p.address]!;
-          const q = parseAmount(r.amount, unitInfo(r.unit).decimals);
+          const q = paymentAmount(r.amount, unitInfo(r.unit).decimals);
           return { address: p.address, label: p.label, unit: r.unit, amount: q === null ? "" : q.toString() };
         }),
     [rows, view.payees, view.tokens],
   );
-  const complete = payouts.length > 0 && payouts.every((p) => p.amount !== "" && BigInt(p.amount) > 0n);
+  const applyRun = (lines: PayrollLine[]) => {
+    setRows(
+      Object.fromEntries(
+        lines.map((line) => [
+          line.address,
+          {
+            on: true,
+            unit: line.unit,
+            amount: displayAmount(line, unitInfo(line.unit)),
+            tag: line.tag,
+          },
+        ]),
+      ),
+    );
+    search("");
+    setBulk("");
+    setBulkUnit(defaultUnit);
+    setProblem(null);
+    setReason("");
+    setLink("");
+    setEvidence(undefined);
+    resetEvidence((n) => n + 1);
+    setCheck({ state: "idle" });
+    recheck((n) => n + 1);
+    // The preview collapses when applied. Keep the first recipient in view on narrow screens.
+    requestAnimationFrame(() => {
+      const heading = recipientsHeading.current;
+      if (!heading) return;
+      heading.focus({ preventScroll: true });
+      if (heading.getBoundingClientRect().top < 90) heading.scrollIntoView({ block: "start" });
+    });
+  };
+  const complete = removed.length === 0 && payouts.length > 0 && payouts.every((p) => p.amount !== "" && BigInt(p.amount) > 0n);
   const picked = [...signers, ...overseers];
 
   // The live check, a moment after typing stops. The latest answer wins.
@@ -155,11 +212,12 @@ export function NewPayment({
   const totals = new Map<string, bigint>();
   for (const p of payouts) if (p.amount) totals.set(p.unit, (totals.get(p.unit) ?? 0n) + BigInt(p.amount));
   const reasonTooLong = new TextEncoder().encode(reason.trim()).length > 64;
-  const ready = complete && enough && check.state === "ok" && !!reason.trim() && !reasonTooLong;
+  const ready = evidence !== "incomplete" && !source && complete && enough && check.state === "ok" && !!reason.trim() && !reasonTooLong;
   const missingAsset = initialAsset && !units.includes(initialAsset);
   const build = async () => {
     if (busy || lock.current || unknown || !ready || missingAsset) return;
-    if (!w.connected || !w.signedIn || w.connected.keyHash !== you) return w.openConnect("Sign in with the wallet named in this payment.");
+    if (!w.connected || !w.signedIn || w.connected.keyHash !== you)
+      return w.openConnect("Sign in with the wallet named in this payment.");
     lock.current = true;
     setBusy(true);
     setProblem(null);
@@ -168,7 +226,7 @@ export function NewPayment({
       const r = await draftPaymentAction(
         network,
         view.slug,
-        { payouts, signers: picked, reason: reason.trim(), link: link.trim() || undefined },
+        { payouts, signers: picked, reason: reason.trim(), link: link.trim() || undefined, evidence },
         payer,
       );
       if (!r.ok) {
@@ -208,7 +266,7 @@ export function NewPayment({
     setProblem(null);
     setRows((old) => {
       const next = { ...old };
-      for (const p of selected) next[p.address] = { on: true, unit: bulkUnit, amount: bulk };
+      for (const p of selected) next[p.address] = { ...old[p.address], on: true, unit: bulkUnit, amount: bulk };
       return next;
     });
   };
@@ -231,15 +289,48 @@ export function NewPayment({
   return (
     <div className="transfer-grid">
       <fieldset disabled={busy || unknown} className="transfer-inputs">
+        {view.payees.length > 0 && (
+          <PayrollTools
+            view={view}
+            you={you}
+            tokens={units.map(unitInfo)}
+            unit={defaultUnit}
+            recent={recent}
+            repeat={repeat}
+            current={
+              complete
+                ? payouts.map(({ address, unit, amount }) => ({ address, unit, amount, tag: rows[address].tag?.trim() }))
+                : []
+            }
+            open={toolsOpen}
+            setOpen={setToolsOpen}
+            source={source}
+            setSource={setSource}
+            apply={applyRun}
+          />
+        )}
         <section className="ledger-box">
           <div className="browse-line">
-            <h2>Recipients</h2>
+            <h2 ref={recipientsHeading} tabIndex={-1} className="scroll-mt-28">Recipients</h2>
             <span>{selected.length} selected</span>
           </div>
           {initialAsset && (
             <small>
               {format(defaultUnit, available(defaultUnit))} available in {view.name}
             </small>
+          )}
+          {!!removed.length && (
+            <div role="alert">
+              <p>A recipient or asset is no longer available. Check the remaining payments before review.</p>
+              <button
+                className="pill mt-2"
+                onClick={() =>
+                  setRows((old) => Object.fromEntries(Object.entries(old).filter(([address]) => !removed.includes(address))))
+                }
+              >
+                Remove {removed.length} unavailable
+              </button>
+            </div>
           )}
           {view.payees.length === 0 ? (
             <p>There are no approved recipients yet.</p>
@@ -252,7 +343,7 @@ export function NewPayment({
                     <input
                       aria-label="Find a recipient"
                       type="search"
-                      placeholder="Name or address"
+                      placeholder="Name, address or tag"
                       value={query}
                       onChange={(e) => search(e.target.value)}
                     />
@@ -290,7 +381,11 @@ export function NewPayment({
                       onChange={setBulk}
                       prefix={units.length === 1 ? "₳" : undefined}
                     />
-                    <button className="pill" disabled={(parseAmount(bulk, unitInfo(bulkUnit).decimals) ?? 0n) <= 0n} onClick={applyBulk}>
+                    <button
+                      className="pill"
+                      disabled={(paymentAmount(bulk, unitInfo(bulkUnit).decimals) ?? 0n) <= 0n}
+                      onClick={applyBulk}
+                    >
                       Apply to all
                     </button>
                   </div>
@@ -309,13 +404,14 @@ export function NewPayment({
                   const other = payouts
                     .filter((x) => x.unit === unit && x.address !== p.address && x.amount)
                     .reduce((sum, x) => sum + BigInt(x.amount), 0n);
-                  const overhead = unit === "lovelace" ? fee + BigInt(payouts.filter((x) => x.unit !== "lovelace").length) * 1300000n : 0n;
+                  const overhead =
+                    unit === "lovelace" ? fee + BigInt(payouts.filter((x) => x.unit !== "lovelace").length) * 1300000n : 0n;
                   const balance = available(unit);
                   const bounds = [balance - other - overhead - (unit === "lovelace" ? KEEP_LOVELACE : 0n)];
                   if (limit?.cap) bounds.push(BigInt(limit.cap) - BigInt(limit.spent) - other - overhead);
                   if (remaining !== null) bounds.push(remaining);
                   const max = bounds.reduce((a, b) => (b < a ? b : a));
-                  const amount = parseAmount(r.amount, token.decimals);
+                  const amount = paymentAmount(r.amount, token.decimals);
                   const error =
                     r.amount.trim() && (amount === null || amount <= 0n)
                       ? "Use a positive amount with up to " + token.decimals + " decimal places."
@@ -332,7 +428,10 @@ export function NewPayment({
                         <Identicon seed={p.address} size={29} />
                         <span>
                           <b>{p.label}</b>
-                          <small>{shortAddress(p.address)}</small>
+                          <small>
+                            {shortAddress(p.address)}
+                            {r.tag && " · " + r.tag}
+                          </small>
                         </span>
                       </label>
                       {r.on && (
@@ -368,6 +467,16 @@ export function NewPayment({
                               </button>
                             )}
                           </div>
+                          {toolsOpen && (
+                            <TextField
+                              label={"Tag for " + p.label}
+                              className="mt-3"
+                              value={r.tag ?? ""}
+                              onChange={(tag) => set({ tag })}
+                              placeholder="Team, investors, marketing…"
+                              maxLength={32}
+                            />
+                          )}
                           {error && (
                             <p className="text-refused-text" role="alert">
                               {error}
@@ -375,14 +484,21 @@ export function NewPayment({
                           )}
                           <small>
                             {format(unit, balance)} held
-                            {max > 0n ? " · Up to " + format(unit, max) + (unit === "lovelace" ? " after estimated costs" : "") : ""}
+                            {max > 0n
+                              ? " · Up to " + format(unit, max) + (unit === "lovelace" ? " after estimated costs" : "")
+                              : ""}
                           </small>
                           {remaining !== null && (
                             <small>
-                              {format(unit, total!.paid)} of {format(unit, total!.total)} paid · {format(unit, remaining)} remaining
+                              {format(unit, total!.paid)} of {format(unit, total!.total)} paid · {format(unit, remaining)}{" "}
+                              remaining
                             </small>
                           )}
                           {amount && amount > 0n && usd(unit, amount, adaUsd) ? <small>{usd(unit, amount, adaUsd)}</small> : null}
+                          <details>
+                            <summary>Recipient address</summary>
+                            <code>{p.address}</code>
+                          </details>
                           {unit !== "lovelace" && (
                             <details>
                               <summary>Token identifier</summary>
@@ -397,8 +513,8 @@ export function NewPayment({
               </ul>
             </>
           )}
-          <Link className="transfer-manage" href={base + (view.payees.length?"/people#payees":"/people/recipients")}>
-            {view.payees.length?"Manage approved recipients":"Add recipients"} <ArrowRight size={15} />
+          <Link className="transfer-manage" href={base + (view.payees.length ? "/people#payees" : "/people/recipients")}>
+            {view.payees.length ? "Manage approved recipients" : "Add recipients"} <ArrowRight size={15} />
           </Link>
         </section>
         <section className="ledger-box transfer-note">
@@ -408,11 +524,14 @@ export function NewPayment({
             value={reason}
             onChange={setReason}
             placeholder="What is this payment for?"
-            hint="This appears on chain. Keep personal details out."
+            hint="This appears on the public receipt. Keep personal details out."
             maxLength={64}
             error={reasonTooLong ? "Use up to 64 bytes." : null}
           />
-          <TextField label="Link (optional)" value={link} onChange={setLink} placeholder="Invoice or report" maxLength={200} />
+          <AttachEvidence key={evidenceKey} onChange={setEvidence} publicLink={!!link.trim()} />
+          {!(evidence && (evidence === "incomplete" || evidence.kind === "link")) && (
+            <TextField label="Public link (optional)" value={link} onChange={setLink} placeholder="Public report" hint="Visible to anyone with the receipt. Keep private links out." maxLength={200} />
+          )}
         </section>
       </fieldset>
       <div className="transfer-review">
@@ -492,7 +611,9 @@ export function NewPayment({
               Check saved payments
             </Link>
           )}
+          {source && <p>Finish or close the payroll tools above before reviewing this payment.</p>}
           {complete && !enough && <p>Choose {view.threshold - signers.length} more to sign.</p>}
+          {evidence === "incomplete" && <p>Finish adding evidence or remove it to continue.</p>}
           {complete && !reason.trim() && <p>Add a reason before review.</p>}
           <Btn full className="mt-5" busy={busy} disabled={!ready || unknown} onClick={build}>
             {busy ? (
@@ -561,7 +682,8 @@ export function CheckLine({
             const left = BigInt(a.left) > 0n ? BigInt(a.left) : 0n;
             return (
               <li key={a.unit} title={money(a.unit, left).text}>
-                {moneyShort(a.unit, left).text} of the limit left this period after it{a.unit === "lovelace" ? ", fee included" : ""}
+                {moneyShort(a.unit, left).text} of the limit left this period after it
+                {a.unit === "lovelace" ? ", fee included" : ""}
                 {l ? ` · resets ${day(l.resetsAt)}` : ""}
               </li>
             );

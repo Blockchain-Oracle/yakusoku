@@ -8,6 +8,7 @@
 
 import "server-only";
 import { readTx } from "../tx-read";
+import { evidenceOfTx, paymentEvidence, type PaymentEvidence } from "../payment-evidence";
 import { itemTitle } from "../item-words";
 import { offchainServer, offchain } from "./offchain";
 import { randomUUID } from "node:crypto";
@@ -351,7 +352,7 @@ export async function getPayment(network: Network, id: string): Promise<PaymentR
   return row ?? null;
 }
 
-export type DraftInput = { payouts: (PayoutInput & { label: string })[]; signers: string[]; reason: string; link?: string };
+export type DraftInput = { evidence?: PaymentEvidence; payouts: (PayoutInput & { label: string })[]; signers: string[]; reason: string; link?: string };
 
 /** Builds the payment and stores it as collecting. Throws a Refused-like error with a label when a rule says no. */
 export async function draftPayment(
@@ -375,6 +376,9 @@ export async function draftPayment(
   if (members.length !== loaded.signers.threshold)
     return { ok: false, refusal: { label: "not enough signers", message: `Pick exactly ${loaded.signers.threshold} signers.`, fix: null } };
   input = { ...input, signers: picked };
+  const evidence = input.evidence === undefined ? undefined : paymentEvidence(input.evidence);
+  if (evidence?.kind === "link" && input.link)
+    throw new Error("Keep the link private by sending only its fingerprint.");
 
   const chain = await getChain(network);
   const from = await buildFrom(network);
@@ -393,6 +397,7 @@ export async function draftPayment(
       loaded,
       payouts: input.payouts.map((p) => ({ address: p.address, assets: { [p.unit]: BigInt(p.amount) } })),
       signers: input.signers,
+      ...(evidence ? { evidence } : {}),
       payer,
       from,
       ttlMs: chain.horizonMs,
@@ -404,6 +409,12 @@ export async function draftPayment(
       return { ok: false, refusal: r };
     }
     throw e;
+  }
+  if (evidence) {
+    const actual = evidenceOfTx(built.tx.tx);
+    if (actual?.kind !== evidence.kind || actual.sha256 !== evidence.sha256 ||
+        (await offchainServer()).resolveTxHash(built.tx.tx) !== built.tx.txHash)
+      throw new Error("The transaction did not include the selected fingerprint. No payment was created.");
   }
   const required = [...new Set(built.tx.missing.map((k) => k.keyHash))];
   const c = built.tx.collateral?.inputs[0];
@@ -587,6 +598,8 @@ export async function signPayment(network: Network, id: string, witnesses: strin
     }
     const required = p.signers as string[];
     const merged = await mergeWitness(p.tx, witnesses);
+    if (p.kind === "payment" && evidenceOfTx(p.tx) && !evidenceOfTx(merged.tx))
+      throw new Error("The signature did not preserve this payment’s evidence. Reopen the original payment.");
     const strangers = merged.added.filter((k) => !required.includes(k));
     if (strangers.length) throw new Error("This wallet isn't one of the signers picked for this payment.");
     if (merged.added.length === 0 && !required.some((k) => merged.signed.includes(k) && !(p.signed as string[]).includes(k)))
@@ -752,8 +765,29 @@ async function notifyLanded(p: PaymentRow) {
   const issued=(row?.setup as {govern?:{token?:{unit?:string;terms:{ticker:string;decimals:number}}}}|null)?.govern?.token;
   const payouts=p.payouts as (PayoutInput & {label?:string})[];
   const amount=(x:PayoutInput)=>money(x.unit,x.amount,issued?.unit===x.unit?issued.terms:undefined).text;
-  const paid=payouts.map(x=>`${x.label || shortAddress(x.address)} ${amount(x)}`).join(", ");
   const team=new Set([p.drafterKey, ...(p.signers as string[])]);
+  if(p.kind==="vesting"||p.kind==="stop"){
+    const detail=p.detail as {recipient?:string;recipientAddress?:string;schedule?:string};
+    const key=decodeAddress(detail.recipientAddress??detail.recipient??"");
+    const account=row?await loadProject(row).catch(()=>null):null;
+    for(const signer of account?.view.members??[])team.add(signer.key);
+    if(p.kind==="stop")for(const reviewer of account?.view.overseers??[])team.add(reviewer.key);
+    const id=detail.schedule??(account&&p.tx?await (await import("./vesting")).scheduleIdOfTx(account.loaded,p.tx).catch(()=>null):null);
+    const href=id?`/${p.network}/${p.project}/vesting/${id}`:`/${p.network}/sign/${p.id}`;
+    if(key?.keyPayment){
+      team.delete(key.paymentHash);
+      await notify({network:p.network as Network,recipientKey:key.paymentHash,kind:p.kind,project:p.project,item:p.id,
+        title:p.kind==="stop"?"Continuous pay stopped":"A new payment is set aside for you",
+        body:p.reason,href});
+    }
+    for(const recipientKey of team)await notify({
+      network:p.network as Network,recipientKey,kind:p.kind,project:p.project,item:p.id,href,
+      title:p.kind==="stop"?"Continuous pay stopped and the reserve returned":`${row?.name??p.project} funded a payment schedule`,
+      body:p.reason,
+    });
+    return;
+  }
+  const paid=payouts.map(x=>`${x.label || shortAddress(x.address)} ${amount(x)}`).join(", ");
   if(p.kind==="payment"||p.kind==="execute"){
     const byRecipient=new Map<string,string[]>();
     for(const x of payouts){
@@ -811,6 +845,7 @@ export function paymentView(p: PaymentRow) {
     number: p.number,
     state: p.state,
     kind: p.kind as ItemKind,
+    evidence: p.kind === "payment" && p.tx ? evidenceOfTx(p.tx) : null,
     detail: p.detail as Record<string, unknown>,
     waitsFor: (JSON.parse(p.spends || "{}") as Spends).after ?? null,
     payouts: p.payouts as (PayoutInput & { label: string })[],

@@ -61,6 +61,7 @@ export default async function PayPage({ params, searchParams }: PageProps<"/[net
     amount: string;
     /** The item's own page (its read-back, or its receipt once landed), by its title ("Mint 2"). */
     payment: { title: string; href: string } | null;
+    repeat?: string;
     sub: string;
     hash: string | null;
   };
@@ -75,6 +76,9 @@ export default async function PayPage({ params, searchParams }: PageProps<"/[net
       const who = listWords(payouts.map((x) => x.label), "and");
       return {
         key: p.id,
+        repeat: p.kind === "payment" && p.state === "confirmed" && role === "signer" && !community && !view.paused && !view.closed
+          ? base + "/pay/new?payroll=1&repeat=" + encodeURIComponent(p.id)
+          : undefined,
         at: (p.confirmedAt ?? p.updatedAt).getTime(),
         text:
           p.state === "refused"
@@ -118,14 +122,11 @@ export default async function PayPage({ params, searchParams }: PageProps<"/[net
           community ? (
             <LinkButton href={`${base}/govern`}>Proposals</LinkButton>
           ) : role === "signer" && viewer ? (
-            empty ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <LinkButton href={`${base}/deposit`}>Add money</LinkButton>
-                <Link href={base+"/pay/new"} className="pill">New payment</Link>
-              </div>
-            ) : (
-              <Link href={base+"/pay/new"} className="pill primary">New payment</Link>
-            )
+            <div className="flex flex-wrap items-center gap-2">
+              {empty && <LinkButton href={base + "/deposit"}>Add money</LinkButton>}
+              <Link href={base + "/pay/new?payroll=1"} className="pill">Run payroll</Link>
+              <Link href={base + "/pay/new"} className={cn("pill", !empty && "primary")}>New payment</Link>
+            </div>
           ) : undefined
         }
       />
@@ -217,6 +218,10 @@ export default async function PayPage({ params, searchParams }: PageProps<"/[net
                               </Link>
                             </>
                           )}
+                          {l.repeat && <>
+                            {" · "}
+                            <Link className="text-blue hover:underline" href={l.repeat}>Repeat payment</Link>
+                          </>}
                         </p>
                         <div className="mt-0.5 flex items-baseline gap-2 min-[400px]:col-start-2 min-[400px]:row-span-3 min-[400px]:row-start-1 min-[400px]:mt-0 min-[400px]:block min-[400px]:text-right">
                           <div className={l.tone === "kept" ? "t-amount text-[14px] text-ink" : "t-amount text-[14px] text-ink-3 line-through decoration-ink-3/50"}>{l.amount}</div>

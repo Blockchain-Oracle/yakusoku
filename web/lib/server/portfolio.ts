@@ -41,6 +41,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
         id: payments.id,
         slug: payments.project,
         payouts: payments.payouts,
+        detail: payments.detail,
         at: payments.confirmedAt,
         kind: payments.kind,
         number: payments.number,
@@ -157,28 +158,31 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
           }
         }
         try {
-          const { found } = await schedulesOf(row);
+          const { found, skipped } = await schedulesOf(row);
+          if (skipped) missing.push(row.name);
           for (const { view: v } of found) {
             if (v.recipient.key !== key) continue;
             const href = "/" + network + "/" + row.slug + "/vesting/" + v.id;
             const lock=v.cliff===v.end;
             const title = v.kind === "stream" ? "Continuous payment" : lock?"Timed lock":"Vesting";
             const show=(q:bigint)=>money(v.unit,q,issued.get(v.unit)).text;
-            const next=lock?v.end:Math.min(v.next??v.end,v.end);
+            const minimumHeld = v.kind === "vesting" && v.unit === "lovelace" && BigInt(v.vested) > BigInt(v.claimed) + BigInt(v.claimable);
+            const next=lock || minimumHeld ? v.end : Math.min(v.next??v.end,v.end);
             const available = BigInt(v.claimable);
             if (available > 0n) {
               totals.set(v.unit, (totals.get(v.unit) ?? 0n) + available);
               ready.push({ title, line: row.name, value: show(available), href, art: "payroll" });
             }
-            const locked = BigInt(v.total) - BigInt(v.vested);
-            if (locked > 0n) positions.push({ title, line: row.name, href, value: show(locked) + " locked", art: "payroll" });
+            const locked = BigInt(v.total) - BigInt(v.claimed) - available;
+            const heldLabel = show(locked) + (minimumHeld ? " until final unlock" : " locked");
+            if (locked > 0n) positions.push({ title, line: row.name, href, value: heldLabel, art: "payroll" });
             if (locked > 0n)
               upcoming.push({
                 title,
-                line: row.name + " · " + (lock ? "Unlocks " : v.next?"Next release ":"Ends ")+moment(next),
+                line: row.name + " · " + (lock || minimumHeld ? "Unlocks " : v.next?"Next release ":"Ends ")+moment(next),
                 at: next,
                 refreshAt:next,
-                value: show(locked) + " locked",
+                value: heldLabel,
                 href,
               });
           }
@@ -262,10 +266,18 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
       line: (names.get(r.slug) ?? r.slug) + (r.at ? " · " + moment(r.at.getTime()) : ""),
       value: money(e.unit, e.released, issued.get(e.unit)).text,
       at: r.at?.getTime(),
-      href: "/" + network + "/explore/proof?receipt=" + r.hash,
+      href: e.schedule ? `/${network}/${r.slug}/vesting/${e.schedule}#release-${r.hash}` : "/" + network + "/explore/proof?receipt=" + r.hash,
     });
   }
   for (const p of settled) {
+    if(p.kind==="stop"){
+      const d=p.detail as {recipientAddress:string;toRecipient:string;schedule:string;unit:string};
+      if(d?.recipientAddress && decodeAddress(d.recipientAddress)?.paymentHash===key && BigInt(d.toRecipient)>0n)
+        receipts.push({title:"Continuous pay stopped",art:"payroll",line:names.get(p.slug)??p.slug,
+          at:p.at?.getTime(),value:money(d.unit,d.toRecipient,issued.get(d.unit)).text,
+          href:`/${network}/${p.slug}/vesting/${d.schedule}`});
+      continue;
+    }
     if (!["payment", "execute"].includes(p.kind)) continue;
     const mine = (p.payouts as { address: string; unit: string; amount: string }[]).filter(
       (o) => decodeAddress(o.address)?.paymentHash === key,

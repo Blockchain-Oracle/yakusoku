@@ -3,6 +3,9 @@ import { ArrowLeft, ArrowUpRight, CheckCircle2, Search } from "lucide-react";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { payments, operations } from "@/lib/db/schema";
+import { CheckEvidence } from "../pay/payment-evidence";
+import { evidenceOfMetadata, evidenceOfTx } from "@/lib/payment-evidence";
+import { offchainServer } from "@/lib/server/offchain";
 import { getChain } from "@/lib/server/chain";
 import { NETWORK, explorerTx, type Network } from "@/lib/networks";
 import { clean, quantity } from "@/lib/format";
@@ -47,7 +50,8 @@ async function inspect(network: Network, hash: string) {
     if (tx.validContract !== true) return { valid: tx.validContract };
     const outputs = await provider.fetchUTxOs(hash);
     if (!outputs.length || !outputs.every((r) => r.input.txHash === hash && Number.isInteger(r.input.outputIndex))) return null;
-    return { valid: true as const, tx, outputs };
+    const metadata = await provider.get(`txs/${hash}/metadata`).catch(() => null);
+    return { valid: true as const, tx, outputs, metadata };
   } catch {
     return null;
   }
@@ -123,7 +127,7 @@ export async function Receipt({ network, input }: { network: Network; input: str
     const { db } = await getDb();
     const [[payment], [op]] = await Promise.all([
       db
-        .select({ slug: payments.project, id: payments.id })
+        .select({ slug: payments.project, id: payments.id, tx: payments.tx })
         .from(payments)
         .where(and(eq(payments.network, network), eq(payments.txHash, hash), eq(payments.state, "confirmed"))),
       db
@@ -133,9 +137,18 @@ export async function Receipt({ network, input }: { network: Network; input: str
     ]);
     return { payment, op };
   })().catch(() => null);
+  let evidence = evidenceOfMetadata(result.metadata);
+  const signed = context?.payment?.tx;
+  if (!evidence && signed && !Array.isArray(result.metadata)) {
+    try {
+      if ((await offchainServer()).resolveTxHash(signed) === hash) evidence = evidenceOfTx(signed);
+    } catch {
+      // Optional evidence must not prevent viewing a verified transfer.
+    }
+  }
   const op = context?.op;
   const claims = op?.kind === "campaign-claim" ? (op.effect as ClaimEffect) : null;
-  const release = op?.kind === "schedule" ? op.effect as import("@/lib/server/vesting").ScheduleEffect | null : null;
+  const release = op?.kind === "schedule" ? op.effect as import("@/lib/server/vesting").ScheduleEffect | import("@/lib/server/vesting").ScheduleChange | null : null;
   const outside = explorerTx(network, hash);
   const ada = (q: string) => quantity(q, 6) + " " + NETWORK[network].ada;
   return (
@@ -175,12 +188,13 @@ export async function Receipt({ network, input }: { network: Network; input: str
             </a>
           )}
         </div>
+        <CheckEvidence evidence={evidence} />
         {context?.payment && (
           <Link className="underline" href={"/" + network + "/sign/" + context.payment.id}>
             See approvals
           </Link>
         )}
-        {op && release?.area === "schedule" && (
+        {op && (release?.area === "schedule" || release?.area === "schedule-change") && (
           <Link className="back-link" href={"/" + network + "/" + op.slug + "/vesting/" + release.schedule}>
             View release schedule <ArrowUpRight size={16} />
           </Link>

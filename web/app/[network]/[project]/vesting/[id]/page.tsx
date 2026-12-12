@@ -1,18 +1,21 @@
 import { ArrowLeft, ArrowUpRight, ExternalLink, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CopyText } from "@/components/app/copy-text";
 import { Art } from "@/components/app/art";
 import { Left } from "@/components/app/live-time";
 import { ScheduleActions } from "@/components/app/vesting/schedule-actions";
 import { UnlockCalendar } from "@/components/app/vesting/unlock-calendar";
-import { money, moneyShort, moment, shortHash, possessive } from "@/lib/format";
+import { money, moment, shortHash } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { listPayments } from "@/lib/server/payments";
 import { lastFeeOf } from "@/lib/server/chain-actions";
 import { projectContext } from "@/lib/server/project";
-import { lastClaimOf, movedFrom, scheduleById, scheduleEnd, scheduleIdOfTx } from "@/lib/server/vesting";
+import { termsOfTx, scheduleById, scheduleEnd, scheduleIdOfTx } from "@/lib/server/vesting";
 import { loadProject } from "@/lib/server/accounts";
+import { ScheduleShare } from "@/components/app/vesting/schedule-share";
+import { schedulePattern } from "@/lib/schedule-path";
+import { scheduleLedger, type ScheduleEvent } from "@/lib/server/schedule-ledger";
 import { isLock } from "@/lib/item-words";
 import { shortAddress } from "@/lib/address";
 import type { AccountView, ProjectRow } from "@/lib/server/accounts";
@@ -52,20 +55,59 @@ function ScheduleLinks({ base, name }: { base: string; name: string }) {
 export default async function SchedulePage({ params }: PageProps<"/[network]/[project]/vesting/[id]">) {
   const { network: n, project, id } = await params;
   const network = n as Network;
-  if (!/^[0-9a-f]{16}$/.test(id)) notFound();
+  if (!schedulePattern.test(id) && !/^[0-9a-f]{16}$/.test(id)) notFound();
   const ctx = await projectContext(network, project);
   if (ctx.kind !== "open") return null;
   const r = await scheduleById(network, project, id);
   const base = `/${network}/${project}`;
+  if (r?.canonical && id !== r.canonical) redirect(base + "/vesting/" + r.canonical);
+  if (r && r.choices.length > 1) {
+    const payments = await listPayments(network, project);
+    return (
+      <main className="product-page release-page">
+        <ScheduleNav base={base} network={network} />
+        <header className="transfer-head">
+          <div>
+            <small>
+              {NETWORK[network].label} · {ctx.view.name}
+            </small>
+            <h1>Choose an agreement</h1>
+          </div>
+          <Art name="safe" />
+        </header>
+        <section className="ledger-box">
+          <h2>These agreements have the same terms</h2>
+          <p>Check the reason and funding output before choosing. Each agreement has its own link.</p>
+          {r.choices.map((choice) => {
+            const [hash, ix] = choice.split("-");
+            const made = payments.find((p) => p.txHash === hash && p.state === "confirmed");
+            return (
+              <Link key={choice} href={base + "/vesting/" + choice} className="browse-line mt-5 flex-wrap">
+                <span>{made?.reason ?? "View agreement"}</span>
+                <span className="back-link">
+                  {shortHash(hash)}#{ix}
+                  <ChevronRight size={16} />
+                </span>
+              </Link>
+            );
+          })}
+        </section>
+      </main>
+    );
+  }
   if (!r?.schedule) return <Gone network={network} project={project} id={id} name={ctx.view.name} row={ctx.row} view={ctx.view} />;
   const s = r.schedule.view;
   const { view } = ctx;
   const now = Date.now();
   const locked = BigInt(s.total) - BigInt(s.vested);
   // What a claim and a stop cost, from the last ones built here: a figure before the wallet shows the exact one.
-  const claimFee = lastFeeOf(network, "schedule", "claim");
-  const lastClaim = BigInt(s.claimed) > 0n ? await lastClaimOf(ctx.row, s).catch(() => null) : null;
-  const claimedByYou = !!ctx.viewer && ctx.viewer.keyHash === s.recipient.key;
+  const claimFee = s.stoppable ? null : lastFeeOf(network, "schedule", "claim");
+  const events = await scheduleLedger(network, project, r.loaded)
+    .then((l) => l.history(s.id, s.refs))
+    .catch(() => null);
+  const made = (await listPayments(network, project)).find(
+    (p) => p.kind === "vesting" && p.state === "confirmed" && p.txHash === id.split("-")[0],
+  );
   const stopFee = s.stoppable ? ((await listPayments(network, project).catch(() => [])).find((p) => p.kind === "stop")?.fee ?? null) : null;
   const lock = s.cliff === s.end;
   const kind = lock ? "Timed lock" : s.stoppable ? "Continuous pay" : "Vesting";
@@ -155,6 +197,11 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
                 <dd>{money(s.unit, s.vested).text}</dd>
               </div>
             </dl>
+            {s.recovery !== null && s.end <= now && s.recovery > now && (
+              <p>
+                <Left key={s.recovery} to={s.recovery} prefix="Recovery opens in " done="Checking recovery…" />
+              </p>
+            )}
             {next > now && (
               <p>
                 <Left
@@ -173,33 +220,8 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
                 />
               </p>
             )}
-            {lastClaim && (
-              <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-ink-2">
-                <span>
-                  {claimedByYou ? "You" : s.recipient.named ? s.recipient.label : "The recipient"} claimed{" "}
-                  <span className="whitespace-nowrap font-mono text-ink">{money(lastClaim.unit, lastClaim.quantity).text}</span> on{" "}
-                  <span suppressHydrationWarning className="whitespace-nowrap">
-                    {moment(lastClaim.at)}
-                  </span>
-                  .
-                </span>
-                <span className="inline-flex items-center gap-1.5 font-mono text-[12px]">
-                  tx <CopyText text={lastClaim.tx} label={shortHash(lastClaim.tx)} />
-                  {explorerTx(network, lastClaim.tx) && (
-                    <a
-                      href={explorerTx(network, lastClaim.tx)!}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label="On the explorer"
-                      className="text-blue hover:text-ink"
-                    >
-                      <ExternalLink className="size-3" />
-                    </a>
-                  )}
-                </span>
-              </p>
-            )}
           </section>
+          <History events={events} network={network} />
           <section className="ledger-box">
             <h2>Who controls this payment?</h2>
             <p>
@@ -209,7 +231,8 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
             </p>
             {s.recovery !== null && (
               <p>
-                From {moment(s.recovery)}, {view.name} can recover unclaimed funds.
+                From {moment(s.recovery)}, anyone can return unclaimed funds to {view.name}. The recipient can still claim until a return is
+                confirmed.
               </p>
             )}
             {s.reserve !== null && (
@@ -226,6 +249,7 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
         <aside className="release-stack">
           <section className="ledger-box schedule-preview" aria-label="What you can do here">
             <ScheduleActions
+              key={s.refs.join(",")}
               network={network}
               slug={project}
               s={s}
@@ -241,6 +265,14 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
           </section>
           <section className="ledger-box">
             <h2>Held on chain</h2>
+            {made && (
+              <>
+                <p>{made.reason}</p>
+                <Link href={"/" + network + "/sign/" + made.id} className="back-link mt-4">
+                  View approvals <ChevronRight size={15} />
+                </Link>
+              </>
+            )}
             {s.refs.map((ref) => {
               const [hash, ix] = ref.split("#");
               return (
@@ -253,6 +285,16 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
               );
             })}
           </section>
+          <ScheduleShare
+            network={network}
+            project={project}
+            name={view.name}
+            id={s.id}
+            kind={kind}
+            status={status}
+            amount={money(s.unit, s.total).text}
+            end={s.end}
+          />
         </aside>
       </div>
       <ScheduleLinks base={base} name={view.name} />
@@ -277,38 +319,19 @@ async function Gone({
 }) {
   const base = `/${network}/${project}`;
   const rows = await listPayments(network, project).catch(() => []);
-  const stop = rows.find((p) => p.kind === "stop" && p.state === "confirmed" && (p.detail as Record<string, unknown>)?.schedule === id);
+  const end = await scheduleEnd(row, id).catch(() => null);
+  const stop = rows.find((p) => p.kind === "stop" && p.state === "confirmed" && p.txHash === end?.tx);
   const d = (stop?.detail ?? {}) as Record<string, unknown>;
-  // The item that made it: its reason names what ended, and its dates say whether it was a lock.
   const { loaded } = await loadProject(row);
-  const madeOf = async (sid: string) =>
-    (
-      await Promise.all(
-        rows
-          .filter((p) => p.kind === "vesting" && p.state === "confirmed" && p.tx)
-          .map(async (p) => ((await scheduleIdOfTx(loaded, p.tx!).catch(() => null)) === sid ? p : null)),
-      )
-    ).find((p) => p !== null);
-  // A moved schedule has no item of its own: its name is on the one it was moved from (a move can follow a move).
-  let made = await madeOf(id);
-  let moved = false;
-  for (let sid = id, hops = 0; !made && hops < 3; hops++) {
-    const prev = await movedFrom(row, sid).catch(() => null);
-    if (!prev) break;
-    sid = prev;
-    made = await madeOf(sid);
-    moved = true;
-  }
-  // A moved schedule pays its recipient's new wallet: say whose it is rather than its short address.
-  const firstName = (made?.detail as { label?: string } | undefined)?.label;
-  const recipientWords = (r: unknown) =>
-    typeof r === "string" && r.includes("…") && moved && firstName ? `${possessive(firstName)} new wallet` : String(r ?? "its recipient");
+  const funding = rows.find((p) => p.kind === "vesting" && p.state === "confirmed" && p.txHash === id.split("-")[0]);
+  const made = funding?.tx && (await scheduleIdOfTx(loaded, funding.tx)) === id ? funding : null;
+  const terms = made?.tx ? await termsOfTx(loaded, made.tx) : null;
   const noun = isLock(made?.detail as Record<string, unknown> | undefined)
     ? "Timed lock"
     : (made?.detail as { stoppable?: boolean } | undefined)?.stoppable
       ? "Continuous pay"
       : "Vesting";
-  const end = stop ? null : await scheduleEnd(row, id).catch(() => null);
+
   const who = end?.to
     ? (view.payees.find((p) => p.address === end.to)?.label ?? view.members.find((m) => m.address === end.to)?.label ?? null)
     : null;
@@ -335,15 +358,16 @@ async function Gone({
       </main>
     );
   const at = stop?.confirmedAt ? new Date(stop.confirmedAt).getTime() : end?.at;
-  const status = stop
-    ? "Schedule stopped"
-    : end?.how === "moved"
-      ? "Wallet changed"
-      : end?.how === "home"
-        ? "Funds recovered"
-        : end?.how === "claimed"
-          ? "Claimed in full"
-          : "Checking final payment";
+  const status =
+    end?.how === "stopped"
+      ? "Schedule stopped"
+      : end?.how === "moved"
+        ? "Wallet changed"
+        : end?.how === "home"
+          ? "Funds recovered"
+          : end?.how === "claimed"
+            ? "Claimed in full"
+            : "Checking final payment";
   const issued = (made?.detail ?? {}) as { unit?: string; amount?: string; label?: string };
   const extraAda = end?.receivedAda && end.toRecipient.every((a) => a.unit !== "lovelace") ? end.receivedAda : null;
   return (
@@ -365,21 +389,33 @@ async function Gone({
             {at ? " · " + moment(at) : ""}
           </small>
           <h2>{made?.reason ?? "Release details"}</h2>
-          {stop ? (
+          {end?.how === "stopped" ? (
             <>
               <p>
-                {recipientWords(d.recipient)} received {money(String(d.unit ?? "lovelace"), String(d.toRecipient ?? "0")).text}. The account
-                recovered {money(String(d.unit ?? "lovelace"), String(d.home ?? "0")).text}.
+                {String(d.recipient ?? "The recipient")} earned {sum(end.toRecipient)} at the stop. The account recovered {sum(end.home)}.
+                {typeof d.topUp === "string" &&
+                  BigInt(d.topUp) > 0n &&
+                  " The signer added " + money("lovelace", d.topUp).text + " to meet the network minimum."}
               </p>
-              <Link href={"/" + network + "/sign/" + stop.id} className="back-link mt-5">
-                View stop receipt <ChevronRight size={15} />
-              </Link>
+              {stop && (
+                <Link href={"/" + network + "/sign/" + stop.id} className="back-link mt-5">
+                  View stop receipt <ChevronRight size={15} />
+                </Link>
+              )}
             </>
           ) : end?.how === "claimed" ? (
             <>
               <p>Final release{who ? " to " + who : ""}</p>
               <div className="release-amount">{sum(end.toRecipient)}</div>
-              {extraAda && <p>+ {money("lovelace", extraAda).value} ADA received with the tokens after fees</p>}
+              {end.receivedAda && !extraAda && (
+                <p>
+                  {money("lovelace", end.receivedAda).text} in the recipient output
+                  {end.fee && end.feeFromRelease
+                    ? " after the " + money("lovelace", end.fee).text + " network fee."
+                    : ". The sender paid the network fee separately."}
+                </p>
+              )}
+              {extraAda && <p>+ {money("lovelace", extraAda).value} ADA in the same output as the tokens</p>}
               {!!end.home.length && (
                 <p>
                   {sum(end.home)} returned to {name}.
@@ -393,10 +429,7 @@ async function Gone({
           ) : end?.how === "moved" ? (
             <p>The recipient changed wallets. Future payments follow the same schedule.</p>
           ) : (
-            <p>
-              The original contract no longer holds funds. We couldn’t verify the final transaction. Check activity before taking any
-              action.
-            </p>
+            <p>We couldn’t verify the current balance or final transaction. Check activity before taking any action.</p>
           )}
           {end?.to && (
             <div className="flex items-center gap-2 mt-4 flex-wrap">
@@ -404,11 +437,6 @@ async function Gone({
               {who && <Link href={base + "/people#payees"}>{who}</Link>}
               <CopyText text={end.to} label={shortAddress(end.to)} />
             </div>
-          )}
-          {end?.next && (
-            <Link href={base + "/vesting/" + end.next} className="pill primary mt-5">
-              Open current schedule <ChevronRight size={15} />
-            </Link>
           )}
           {txHash && (
             <Link href={"/" + network + "/explore/proof?receipt=" + txHash} className="pill primary mt-6">
@@ -423,6 +451,12 @@ async function Gone({
               <div>
                 <dt>Originally funded</dt>
                 <dd>{money(issued.unit ?? "lovelace", issued.amount).text}</dd>
+              </div>
+            )}
+            {terms?.reserve && (
+              <div>
+                <dt>Additional ADA reserve</dt>
+                <dd>{money("lovelace", terms.reserve).text}</dd>
               </div>
             )}
             {made && (
@@ -451,7 +485,68 @@ async function Gone({
           )}
         </aside>
       </div>
+      <History events={end?.events ?? null} network={network} />
+      <div className="mt-6">
+        <ScheduleShare
+          network={network}
+          project={project}
+          name={name}
+          id={id}
+          kind={noun}
+          status={status}
+          amount={issued.amount ? money(issued.unit ?? "lovelace", issued.amount).text : undefined}
+        />
+      </div>
       <ScheduleLinks base={base} name={name} />
     </main>
+  );
+}
+
+function History({ network, events }: { network: Network; events: ScheduleEvent[] | null }) {
+  if (events?.length === 0) return null;
+  return (
+    <section className="ledger-box mt-5">
+      <h2>Release history</h2>
+      {!events && <p>We couldn’t confirm the complete history. Check the original transaction before acting.</p>}
+      {events?.map((e) => {
+        const target = e.tx + (e.output !== undefined ? "#" + e.output : "");
+        const amount = (xs: ScheduleEvent["home"]) => xs.map((a) => money(a.unit, a.quantity).text).join(" + ");
+        return (
+          <div key={e.tx} id={"release-" + e.tx} className="scroll-mt-28 mt-4 border-t border-hairline pt-4">
+            <div className="browse-line flex-wrap">
+              <strong>
+                {e.how === "moved"
+                  ? "Wallet changed"
+                  : e.how === "home"
+                    ? "Returned to account"
+                    : e.how === "stopped"
+                      ? "Schedule stopped"
+                      : "Released"}
+              </strong>
+              <small>{moment(e.at)}</small>
+            </div>
+            {e.toRecipient.length > 0 && <p>{amount(e.toRecipient)} released from the contract</p>}
+            {e.to && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Identicon seed={e.to} size={18} />
+                <CopyText text={e.to} label={shortAddress(e.to)} />
+              </div>
+            )}
+            {e.home.length > 0 && <p>{amount(e.home)} back to the account</p>}
+            {e.receivedAda && <small className="mt-2">{money("lovelace", e.receivedAda).text} in the recipient output</small>}
+            {e.fee && (
+              <small className="mt-1">
+                Network fee {money("lovelace", e.fee).text}
+                {e.feeFromRelease ? " from the release" : ""}
+              </small>
+            )}
+            <Link href={"/" + network + "/explore/proof?receipt=" + encodeURIComponent(target)} className="back-link mt-3">
+              {shortHash(e.tx)}
+              {e.output !== undefined ? "#" + e.output : ""} <ArrowUpRight size={14} />
+            </Link>
+          </div>
+        );
+      })}
+    </section>
   );
 }

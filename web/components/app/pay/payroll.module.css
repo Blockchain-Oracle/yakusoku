@@ -1,0 +1,129 @@
+.tools {
+  min-width: 0;
+}
+.title,
+.actions,
+.inline,
+.save,
+.preview li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.title {
+  width: 100%;
+  justify-content: space-between;
+  font-size: 21px;
+  font-weight: 570;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.title[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.title + small,
+.notice {
+  margin-top: 8px;
+}
+.actions,
+.save {
+  flex-wrap: wrap;
+}
+.title + .actions {
+  margin-top: 15px;
+}
+.tools .actions button,
+.save button {
+  padding: 0 14px;
+  font-size: 13px;
+  min-height: 40px;
+  gap: 7px;
+}
+.tools .actions button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.tools .inline,
+.tools .actions .inline {
+  font-size: 13px;
+  padding: 0;
+  font-weight: 550;
+  min-height: 38px;
+}
+.inline:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--hairline);
+}
+.panel label {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.panel textarea,
+.panel select {
+  display: block;
+  width: 100%;
+  background: var(--sheet);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  color: var(--ink);
+  margin-top: 6px;
+  padding: 11px;
+  font-size: 14px;
+}
+.panel textarea,
+.panel code {
+  font: 13px/1.5 var(--font-mono, monospace);
+}
+.save {
+  align-items: end;
+}
+.save > div {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.save button {
+  min-height: 44px;
+}
+.issues {
+  color: var(--refused-text);
+  font-size: 13px;
+}
+.issues li {
+  margin-top: 5px;
+}
+.issues ol,
+.preview {
+  max-height: 245px;
+  overflow-y: auto;
+}
+.preview li {
+  justify-content: space-between;
+  padding: 9px 0;
+  border-top: 1px solid var(--hairline);
+}
+.preview li > :last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  .tools .actions button {
+    flex: 1 1 auto;
+  }
+  .save button {
+    width: 100%;
+  }
+  .preview li {
+    flex-wrap: wrap;
+  }
+  .tools .actions .inline {
+    justify-content: center;
+  }
+}

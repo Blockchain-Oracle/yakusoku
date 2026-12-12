@@ -12,6 +12,7 @@ import { Art } from "./art";
 import { ChainActionButton } from "./chain-action";
 import { PendingClaim, claimTitle } from "./pending";
 import { SignInButton } from "./ctas";
+import { WalletDocuments } from "./wallet-documents";
 
 type Inbox = Awaited<ReturnType<typeof portfolio>>;
 function List({ title, items, empty, hidden }: { title: string; items: Entry[]; empty: string; hidden: boolean }) {
@@ -137,6 +138,7 @@ export function InboxPage({
   name,
   address,
   watch,
+  documents,
   problem,
 }: {
   network: Network;
@@ -144,19 +146,36 @@ export function InboxPage({
   name: string;
   address: string;
   watch: boolean;
+  documents: boolean;
   problem: string | null;
 }) {
   const [hidden, mask] = useState(false);
   const [check, showCheck] = useState(watch);
-  const [tab, select] = useState("Overview");
-  const tabs = watch ? ["Overview", "Cards", "Receipts"] : ["Overview", "Cards", "Votes", "Membership", "Approvals", "Receipts"];
+  const [tab, select] = useState(documents ? "Documents" : "Overview");
+  const tabs = watch ? ["Overview", "Cards", "Receipts"] : ["Overview", "Cards", "Votes", "Membership", "Approvals", "Receipts", "Documents"];
   useEffect(() => {
     const active = document.querySelector<HTMLElement>('#wallet-content .inbox-tabs [aria-pressed="true"]');
     const bar = active?.parentElement;
     if (!bar || !active) return;
-    const start = active.getBoundingClientRect().left - bar.getBoundingClientRect().left;
-    if (start < 0 || start + active.offsetWidth > bar.clientWidth) bar.scrollLeft += start - (bar.clientWidth - active.offsetWidth) / 2;
-  }, [tab]);
+    const edges = () => {
+      const left = bar.scrollLeft > 1 ? "transparent, black 18px" : "black";
+      const right = bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1 ? "black calc(100% - 18px), transparent" : "black";
+      bar.style.maskImage = `linear-gradient(to right, ${left}, ${right})`;
+    };
+    const reveal = () => {
+      const start = active.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+      if (start < 18 || start + active.offsetWidth > bar.clientWidth - 18) bar.scrollLeft += start - (bar.clientWidth - active.offsetWidth) / 2;
+      edges();
+    };
+    reveal();
+    bar.addEventListener("scroll", edges, { passive: true });
+    const observer = new ResizeObserver(reveal);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      bar.removeEventListener("scroll", edges);
+    };
+  }, [tab, !!data]);
   const amounts = data?.amounts ?? [];
   const settling = !!data?.checking.length;
   const incomplete = !!data?.missing.length;
@@ -391,6 +410,23 @@ export function InboxPage({
               {!watch &&
                 (tab === "Approvals" || (tab === "Overview" && !!data.approvals.length)) &&
                 list("Needs your signature", data.approvals, "You’re up to date.")}
+              {!watch && tab === "Documents" && <WalletDocuments {...{ network, address, hidden }} />}
+              {!watch && (tab === "Overview" || tab === "Receipts") && (
+                <section className="ledger-box">
+                  <h2>Documents</h2>
+                  <button className="money-line w-full text-left" onClick={() => {
+                    select("Documents");
+                    requestAnimationFrame(() => document.getElementById("wallet-content")?.scrollIntoView({ block: "start" }));
+                  }}>
+                    <Art name="proof" className="size-11 object-contain" />
+                    <span className="min-w-0 flex-1">
+                      <b>Tax report</b>
+                      <small>Verified receipts · Detailed or Koinly CSV</small>
+                    </span>
+                    <ChevronRight size={16} />
+                  </button>
+                </section>
+              )}
               {(tab === "Overview" || tab === "Receipts") &&
                 list("Payment receipts", data.receipts, "No confirmed account payments to this address.")}
             </>

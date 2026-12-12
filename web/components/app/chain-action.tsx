@@ -60,7 +60,10 @@ export function ChainActionButton({
 }) {
   const w = useWallet();
   const router = useRouter();
-  const pending = usePending(network, slug, w.connected?.address, what);
+  // Live amounts change every second. Follow the agreement across a reload,
+  // even when another agreement had the exact same amount and recipient.
+  const pendingKey = typeof action !== "function" && action.kind === "schedule" ? "schedule/"+action.id : what;
+  const pending = usePending(network, slug, w.connected?.address, pendingKey);
   const [phase, setPhase] = useState<Phase>({ p: "idle" });
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   // One confirmation, where the person is looking: the line in place while this stays on the page;
@@ -136,7 +139,7 @@ export function ChainActionButton({
     return (
       <Recovered
         key={hash}
-        autoDone={typeof action !== "function" && action.kind === "campaign-claim"}
+        autoDone={typeof action !== "function" && (action.kind === "campaign-claim" || action.kind === "schedule")}
         network={network}
         hash={hash}
         done={() => {

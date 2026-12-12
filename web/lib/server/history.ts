@@ -10,6 +10,7 @@ import { getDb } from "../db";
 import { chainTxs, openings, payments } from "../db/schema";
 import type { Network } from "../networks";
 import type { AccountView } from "./accounts";
+import { evidenceOfTx, type PaymentEvidence } from "../payment-evidence";
 import { getChain } from "./chain";
 
 type Amount = { unit: string; quantity: string };
@@ -29,6 +30,7 @@ export type HistoryItem = {
     id: string;
     number: number;
     reason: string;
+    evidence?: PaymentEvidence | null;
     kind: string;
     /** A vesting's recipient, a stop's split, who paid a stop's fee: the line says them in words. */
     detail: { recipient?: string; label?: string; toRecipient?: string; home?: string; unit?: string; feeBy?: string; start?: number; end?: number; cardNumber?: number };
@@ -124,6 +126,7 @@ async function read(view: AccountView): Promise<HistoryItem[]> {
               id: p.id,
               number: p.number,
               reason: p.reason,
+              evidence: p.kind === "payment" && p.tx ? evidenceOfTx(p.tx) : null,
               kind: p.kind,
               detail: (({ recipient, label, toRecipient, home, unit, feeBy, start, end, cardNumber }) => ({ recipient, label, toRecipient, home, unit, feeBy, start, end, cardNumber }))(
                 (p.detail ?? {}) as Record<string, never>,

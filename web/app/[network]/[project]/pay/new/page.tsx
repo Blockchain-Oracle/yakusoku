@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { projectContext } from "@/lib/server/project";
+import { recentRuns } from "@/lib/server/payroll";
 import { adaPrice } from "@/lib/server/prices";
 import { SignInButton } from "@/components/app/ctas";
 import { NewPayment } from "@/components/app/pay/new-payment";
@@ -13,7 +14,8 @@ export default async function NewPaymentPage({ params, searchParams }: PageProps
   const network = n as Network;
   const ctx = await projectContext(n, project);
   const base = "/" + network + "/" + project;
-  const asset = (await searchParams).asset;
+  const { asset, payroll, repeat } = await searchParams;
+  const requested = typeof repeat === "string" ? repeat : undefined;
   if (ctx.kind !== "open")
     return (
       <main className="product-page">
@@ -27,7 +29,9 @@ export default async function NewPaymentPage({ params, searchParams }: PageProps
   const { view, viewer, role } = ctx;
   const community = view.mode === "community";
   const canDraft = viewer && role === "signer" && !community && !view.paused && !view.closed;
-  const rate = canDraft ? await adaPrice(network).catch(() => null) : null;
+  const [rate, recent] = canDraft
+    ? await Promise.all([adaPrice(network).catch(() => null), recentRuns(network, project, requested).catch(() => null)])
+    : [null, null];
   return (
     <main className="product-page transfer-page">
       <nav className="browse-line">
@@ -44,7 +48,7 @@ export default async function NewPaymentPage({ params, searchParams }: PageProps
           <small>
             {NETWORK[network].label} · {view.name}
           </small>
-          <h1>New payment</h1>
+          <h1>{payroll === "1" ? "Payroll run" : "New payment"}</h1>
         </div>
         <Art name="payroll" />
       </header>
@@ -55,7 +59,10 @@ export default async function NewPaymentPage({ params, searchParams }: PageProps
           you={viewer.keyHash}
           adaUsd={rate?.adaUsd ?? null}
           initialAsset={typeof asset === "string" ? asset : undefined}
-          key={viewer.keyHash + ":" + asset}
+          recent={recent}
+          payroll={payroll === "1"}
+          repeat={requested}
+          key={[network, view.marker, viewer.keyHash, asset, payroll, requested].join(":")}
         />
       ) : (
         <section className="ledger-box">

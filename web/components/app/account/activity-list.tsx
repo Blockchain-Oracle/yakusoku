@@ -1,4 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
+import { CheckEvidence } from "../pay/payment-evidence";
 import Link from "next/link";
 import { Glyph, Identicon } from "@/components/yk/bits";
 import { CopyText } from "../copy-text";
@@ -194,6 +195,7 @@ export function MovementRow({ h, view, network, checks }: { h: HistoryItem; view
         <p className="text-[14px] leading-5 text-ink">
           <Sentence h={h} view={view} network={network} />
         </p>
+        <CheckEvidence evidence={h.payment?.evidence} />
         {checks && checks.length > 0 && (
           <p className="mt-1 font-mono text-[11px] leading-[17px] text-ink-3">
             <span className="text-kept-text">✓</span> passed{" "}
