@@ -139,6 +139,12 @@ export function moment(t: number | Date): string {
   return `${day(d)}, ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
 }
 
+/** Stream earnings change every second. A minute-only deadline can understate the payout. */
+export function exactMoment(t: number): string {
+  const date = new Date(t);
+  return `${day(date)}, ${date.toISOString().slice(11, 19)} UTC`;
+}
+
 /** "14:05 UTC": the time alone, for a step on a day already named. */
 export function clock(t: number | Date): string {
   const d = typeof t === "number" ? new Date(t) : t;

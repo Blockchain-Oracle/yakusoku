@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowUpRight, Check, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { clock, day, listWords, money, moment, possessive, quantity, shortHash } from "@/lib/format";
+import { clock, day, exactMoment, listWords, money, moment, possessive, quantity, shortHash } from "@/lib/format";
 import { CopyText } from "../copy-text";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { matchSlipOutputs, payslipsFor } from "@/lib/payslip";
@@ -108,7 +108,7 @@ export function Receipt({
               <div className="text-[11px] text-ink-2">Receipt · {itemTitle(p.kind, p.number, p.detail).toLowerCase()}</div>
             </div>
             <Rule />
-            <Row l="Landed" r={landed ? moment(landed) : "—"} />
+            <Row l="Landed" r={landed ? (stop ? exactMoment(landed) : moment(landed)) : "—"} />
             <Row l="Network" r={NETWORK[network].label} />
             <Rule />
             {p.payouts.map((x, i) => (
@@ -127,6 +127,7 @@ export function Receipt({
                 {stop.address && (
                   <CopyText text={stop.address} label={shortAddress(stop.address)} className="-mt-0.5 text-[10.5px] text-ink-3" />
                 )}
+                <Row l="Earnings through" r={exactMoment(p.validUntil)} />
                 <Row l={`Back to ${view.name}`} r={money(stop.unit, stop.home).text} />
                 {stop.unit !== "lovelace" && typeof d.homeAda === "string" && (
                   <Row l="Reserve returned" r={money("lovelace", d.homeAda).text} />

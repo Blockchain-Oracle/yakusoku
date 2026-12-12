@@ -7,6 +7,7 @@ import { ArrowRight, Search } from "lucide-react";
 import { Art } from "../art";
 import { decodeAddress, shortAddress } from "@/lib/address";
 import { VestCurve } from "./curve";
+import { firstUnlock, parseCliffShare } from "@/lib/cliff";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkPaymentAction, draftVestingAction } from "@/lib/actions";
 import { duration, moment, money, moneyShort, tokenOf, possessive } from "@/lib/format";
@@ -18,6 +19,7 @@ import { SignersPick, TroubleNote, useDraftItem } from "../chain-action";
 import { Btn, TextField } from "../form";
 import { type Check, CheckLine } from "../pay/new-payment";
 import { KEEP_LOVELACE } from "@/lib/rules";
+import { ReleaseSplit } from "./release-split";
 import { UnlockCalendar } from "./unlock-calendar";
 import { ScheduleImport, ScheduleQueue } from "./schedule-batch";
 import { scheduleImport, validScheduleBatch, type ScheduleBatch } from "@/lib/schedule-batch";
@@ -137,6 +139,7 @@ function ScheduleEditor({
   const [amount, setAmount] = useState("");
   const [start, setStart] = useState(local(now + (door === "stream" ? 1 : short ? 3 : 10) * MIN));
   const [cliffOn, setCliffOn] = useState(door === "vest");
+  const [shareText, setShareText] = useState("");
   const [cliff, setCliff] = useState(local(now + (short ? 6 : 60) * MIN));
   const [end, setEnd] = useState(local(now + (short ? 20 * MIN : 30 * DAY)));
   const [stop, setStop] = useState<"nobody" | "account">(door === "stream" ? "account" : "nobody");
@@ -174,6 +177,9 @@ function ScheduleEditor({
         recovery: parse(recovery),
       };
   const who = payees.find((p) => p.address === (importing ? lines[0]?.address : recipient));
+  const custom = !stoppable && times.cliff !== null && shareText.trim() !== "";
+  const cliffBps = custom ? (parseCliffShare(shareText) ?? undefined) : undefined;
+  const release = { ...times, stoppable, cliffBps };
   const held = BigInt(view.balances.find((b) => b.unit === unit)?.quantity ?? "0");
   const theirs = who?.totals.find((x) => x.unit === unit);
   const theirLeft = theirs ? BigInt(theirs.total) - BigInt(theirs.paid) : null;
@@ -190,6 +196,14 @@ function ScheduleEditor({
     if (times.end <= Date.now()) return lock ? "Pick an unlock date in the future." : "Pick an end in the future.";
     if (times.cliff !== null && !(times.cliff > times.start && times.cliff < times.end))
       return "Pick a cliff between the start and the end.";
+    if (custom) {
+      if (cliffBps === undefined) return "Use a percentage from 0.01 to 99.99 with up to two decimal places.";
+      const small = (importing ? lines : [{ amount: q.toString() }]).findIndex((r) => !firstUnlock(BigInt(r.amount), release));
+      if (small !== -1)
+        return (
+          (importing ? "Agreement " + (small + 1) + " · " : "") + "Increase the amount or percentage so at least one base unit unlocks."
+        );
+    }
     if (!stoppable && !(times.recovery > times.end)) return "Pick a recovery date after the end.";
     if (members.length < view.threshold) return `Pick ${view.threshold} signers.`;
     return null;
@@ -205,6 +219,8 @@ function ScheduleEditor({
     times.start,
     times.end,
     times.cliff,
+    custom,
+    cliffBps,
     times.recovery,
     stoppable,
     members.length,
@@ -263,11 +279,13 @@ function ScheduleEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(payouts), signers.join(","), network, view.slug, retry, view.walletRef]);
 
-  // The share the cliff unlocks at once: what has accrued from the start by then.
+  // Sum separately rounded shares, so the preview matches the signed outputs.
   const span = times.end - times.start;
-  const atCliffShare = times.cliff !== null && span > 0 ? (times.cliff - times.start) / span : 0;
   const validDates = Number.isFinite(span) && span > 0 && (times.cliff === null || (times.start < times.cliff && times.cliff < times.end));
-  const atCliff = validDates && q && times.cliff !== null ? (q * BigInt(times.cliff - times.start)) / BigInt(span) : null;
+  const atCliff = validDates && q && (!custom || cliffBps !== undefined) ? firstUnlock(q, release) : null;
+  const atCliffShare = q && atCliff !== null ? Number((atCliff * 1_000_000n) / q) / 1_000_000 : 0;
+  const total = lines.reduce((sum, r) => sum + BigInt(r.amount), 0n);
+  const initial = lines.reduce((sum, r) => sum + (firstUnlock(BigInt(r.amount), release) ?? 0n), 0n);
   const when = (v: number) =>
     Number.isFinite(v)
       ? [inZone(v), moment(v), v > Date.now() ? `in ${duration(v - Date.now())}` : `${duration(Date.now() - v)} ago`]
@@ -296,6 +314,7 @@ function ScheduleEditor({
         unit,
         start: times.start,
         cliff: times.cliff,
+        cliffBps,
         end: times.end,
         recovery: stoppable ? times.end + 90 * DAY : times.recovery,
         stoppable,
@@ -318,6 +337,7 @@ function ScheduleEditor({
           amount: q!.toString(),
           start: times.start,
           cliff: times.cliff,
+          cliffBps,
           end: times.end,
           recovery: stoppable ? times.end + 90 * DAY : times.recovery,
           stoppable,
@@ -522,6 +542,17 @@ function ScheduleEditor({
                   {cliffOn && (
                     <TextField label="First unlock" type="datetime-local" value={cliff} onChange={setCliff} hint={when(parse(cliff))} />
                   )}
+                  {cliffOn && !stoppable && (
+                    <TextField
+                      label="First unlock (%)"
+                      value={shareText}
+                      onChange={setShareText}
+                      placeholder="Based on time elapsed"
+                      inputMode="decimal"
+                      hint="Leave blank to use time elapsed. Each recipient’s first amount rounds down to whole base units. The rest releases gradually."
+                      error={custom && cliffBps === undefined ? "Enter 0.01 to 99.99, with up to two decimal places." : null}
+                    />
+                  )}
                 </div>
               )}
               <TextField
@@ -605,8 +636,20 @@ function ScheduleEditor({
       </fieldset>
       <div className="transfer-review">
         <section className="ledger-box schedule-preview">
-          {importing && <small>First agreement · {lines.length} in this list</small>}
-          <small>{lock ? "Single unlock" : stream ? "Continuous pay" : "Vesting schedule"}</small>
+          {importing && lines.length > 0 && atCliff !== null && (
+            <div className="release-list-total">
+              <small>Total for {lines.length} {lines.length === 1 ? "agreement" : "agreements"}</small>
+              <h2>{money(unit, total, t).text}</h2>
+              <ReleaseSplit
+                first={{ label: "First unlock", value: money(unit, initial, t).text, units: initial }}
+                rest={{ label: "Gradual release", value: money(unit, total - initial, t).text, units: total - initial }}
+              />
+            </div>
+          )}
+          <small>
+            {importing && lines.length > 0 && "First agreement · "}
+            {lock ? "Single unlock" : stream ? "Continuous pay" : "Vesting schedule"}
+          </small>
           <h2>{q ? money(unit, q, t).text : "Release preview"}</h2>
           {who && (
             <p>
@@ -631,7 +674,12 @@ function ScheduleEditor({
                   height={145}
                 />
               )}
-              {atCliff !== null && atCliff > 0n && <p>{money(unit, atCliff, t).text} at the first unlock. The rest releases gradually.</p>}
+              {q !== null && atCliff !== null && atCliff > 0n && (
+                <ReleaseSplit
+                  first={{ label: "First unlock", value: money(unit, atCliff, t).text, units: atCliff }}
+                  rest={{ label: "Gradual release", value: money(unit, q - atCliff, t).text, units: q - atCliff }}
+                />
+              )}
               {q && q > 0n ? (
                 <UnlockCalendar
                   start={times.start}

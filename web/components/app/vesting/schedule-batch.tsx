@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Download, Upload } from "lucide-react";
 import { checkScheduleBatch, draftScheduleRow } from "@/app/[network]/[project]/vesting/new/batch-actions";
+import { firstUnlock } from "@/lib/cliff";
 import { shortAddress } from "@/lib/address";
 import { moment, money, tokenOf, type Token } from "@/lib/format";
 import { MAX_PAYROLL_BYTES, type PayrollPreview } from "@/lib/payroll";
 import { scheduleTemplate, remainingSchedules, scheduleProgress, type ScheduleBatch } from "@/lib/schedule-batch";
 import type { AccountView } from "@/lib/server/accounts";
+import { ReleaseSplit } from "./release-split";
 import { Btn } from "../form";
 import { TroubleNote, useDraftItem } from "../chain-action";
 
@@ -189,6 +191,7 @@ export function ScheduleQueue({ batch, view, you, clear }: { batch: ScheduleBatc
   const progress = result && scheduleProgress(batch, result.drafts);
   const index = progress?.index ?? -1;
   const row = rows[index];
+  const initial = row ? firstUnlock(BigInt(row.amount), terms) : null;
   const remaining = result && !result.pending ? remainingSchedules(batch, result.drafts) : null;
   const recipient = view.payees.find((p) => p.address === row?.address);
   const locked = progress?.blocked ? progress.current?.id : result?.pending;
@@ -303,7 +306,15 @@ export function ScheduleQueue({ batch, view, you, clear }: { batch: ScheduleBatc
             <p>{recipient?.label}</p>
             <small>{row.address}</small>
             {!lock && <p>Starts {moment(terms.start)}</p>}
-            {terms.cliff !== null && <p>First unlock {moment(terms.cliff)}</p>}
+            {terms.cliff !== null && initial !== null && (
+              <>
+                <p>First unlock {moment(terms.cliff)}</p>
+                <ReleaseSplit
+                  first={{ label: "First unlock", value: format(initial), units: initial }}
+                  rest={{ label: "Gradual release", value: format(BigInt(row.amount) - initial), units: BigInt(row.amount) - initial }}
+                />
+              </>
+            )}
             <p>
               {lock ? "Unlocks" : "Fully unlocked"} {moment(terms.end)}
             </p>

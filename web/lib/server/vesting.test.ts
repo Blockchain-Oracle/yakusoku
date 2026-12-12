@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   vestings: vi.fn(),
   streams: vi.fn(),
   origin: vi.fn(),
+  metadata: vi.fn(),
   project: vi.fn(),
   draft: vi.fn(),
 }));
@@ -21,6 +22,7 @@ vi.mock("./chain", () => ({
   getChain: async () => ({
     builder: { chain: async () => ({ params: { coinsPerUtxoSize: 4310 } }) },
     horizonMs: 240_000,
+    provider: { get: mocks.metadata },
   }),
 }));
 vi.mock("./offchain", () => ({
@@ -71,6 +73,7 @@ function display(primary: Vesting, lock?: Vesting, live = lock ? [lock, primary]
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.metadata.mockResolvedValue([]);
   mocks.project.mockResolvedValue({ loaded, view });
   mocks.streams.mockResolvedValue([]);
   // Stop immediately after checking the draft terms, before building a payment.
@@ -78,6 +81,21 @@ beforeEach(() => {
 });
 
 describe("ADA vesting balances", () => {
+  it("uses the actual start of a custom first unlock and checks the signed split", async () => {
+    const cliff = start + 30_000;
+    display(leg(9_000_000n, 9_000_000n, cliff, end), leg(3_000_000n, 3_000_000n, cliff - 1000, cliff, 1));
+    const entry = (bps: string) => [{ label: "" + 0x594b5643, json_metadata: ["yakusoku-cliff-v1", String(start), bps] }];
+    mocks.metadata.mockResolvedValue(entry("2500"));
+    expect((await schedulesOf(project, cliff)).found[0].view).toMatchObject({
+      start,
+      cliff,
+      atCliff: "3000000",
+      total: "12000000",
+      claimable: "3000000",
+    });
+    mocks.metadata.mockResolvedValue(entry("3500"));
+    expect((await schedulesOf(project, cliff)).found).toHaveLength(0);
+  });
   it("does not turn minimum ADA on an older small lock into early pay or negative claims", async () => {
     display(leg(100_000n, 1_450_000n, end - 1000, end));
     const before = await schedulesOf(project, start);

@@ -41,6 +41,7 @@ async function read(network: Network, project: string, batch: ScheduleBatch, sig
       detail.start !== terms.start ||
       detail.end !== terms.end ||
       detail.cliff !== terms.cliff ||
+      detail.cliffBps !== terms.cliffBps ||
       detail.stoppable !== terms.stoppable ||
       detail.recovery !== terms.recovery ||
       detail.reason !== terms.reason
@@ -114,6 +115,7 @@ export async function draftScheduleRow(
         start: terms.start,
         end: terms.end,
         cliff: terms.cliff,
+        cliffBps: terms.cliffBps,
         stoppable: terms.stoppable,
         recovery: terms.recovery,
         signers: terms.signers,

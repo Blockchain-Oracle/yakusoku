@@ -1512,3 +1512,16 @@ a.panel.work-row {
  .release-dates dd{text-align:left}
  .release-links{gap:10px 16px}
 }
+
+/* Keep the two release amounts legible without relying on color. */
+.release-list-total {margin-bottom:19px;border-bottom:1px dashed var(--hairline)}
+.release-split {--first:#158578;--rest:#f77735;margin:17px 0;min-width:0}
+.release-meter {height:8px;border-radius:8px;overflow:hidden;background:var(--rest);margin-bottom:12px}
+.release-meter span {display:block;height:100%;background:var(--first)}
+.release-split dl>div {display:flex;align-items:baseline;justify-content:space-between;gap:4px 15px;flex-wrap:wrap;padding:6px 0;line-height:1.4}
+.release-split dt {display:flex;align-items:baseline;gap:8px;color:var(--ink-2);font-size:14px;min-width:0;overflow-wrap:anywhere}
+.release-split dt:before {content:"";width:8px;height:8px;flex:none;border-radius:50%;background:var(--first)}
+.release-split dl>div+div dt:before {background:var(--rest)}
+.release-split dd {font-weight:570;font-size:16px;font-variant-numeric:tabular-nums;letter-spacing:-.03em;overflow-wrap:anywhere;text-align:right;margin-left:auto}
+.release-result .release-split {padding-bottom:13px;border-bottom:1px dashed var(--hairline)}
+@media print { .release-split {print-color-adjust:exact;break-inside:avoid} }

@@ -91,4 +91,25 @@ describe("Schedule review ordering", () => {
     });
     expect(results).toContainEqual(expect.objectContaining({ error: "Check the fee" }));
   });
+  it("resumes the approved cliff share and refuses a change after the first funding", async () => {
+    const terms = { ...batch.terms, cliff: 2000000000000, cliffBps: 2500 };
+    mocks.items.mockResolvedValue([
+      {
+        id: "signed",
+        state: "confirmed",
+        kind: "vesting",
+        drafterKey: signer,
+        spends: JSON.stringify({ wallet: "prior#0" }),
+        detail: { ...terms, recipient: "first", amount: "2500000", scheduleBatch: { id: batch.id, index: 0, count: 2 } },
+      },
+    ]);
+    const resume = (cliffBps?: number) =>
+      draftScheduleRow("devnet", "account", { ...batch, terms: { ...terms, cliffBps } }, signer, 1, view.walletRef, payer);
+    await resume();
+    await resume(3000);
+    expect(mocks.draft).not.toHaveBeenCalled();
+    await resume(2500);
+    expect(mocks.draft).toHaveBeenCalledTimes(1);
+    expect(mocks.draft.mock.calls[0][3]).toMatchObject({ recipient: "next", cliffBps: 2500 });
+  });
 });

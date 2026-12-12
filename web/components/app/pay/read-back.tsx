@@ -15,7 +15,7 @@ import { useMemo } from "react";
 import { Identicon } from "@/components/yk/bits";
 import { shortAddress } from "@/lib/address";
 import { CopyText } from "../copy-text";
-import { day, duration, listWords, moment, money, shortHash, tokenOf, usd, possessive } from "@/lib/format";
+import { day, duration, exactMoment, listWords, moment, money, shortHash, tokenOf, usd, possessive } from "@/lib/format";
 import type { CardRead } from "@/lib/server/cards";
 import { rulesOf } from "@/lib/rules";
 import type { AccountView } from "@/lib/server/accounts";
@@ -239,7 +239,9 @@ export function ReadBack({
             {String(det.recipient)} gets <span className="whitespace-nowrap">{money(stopUnit, stopTo).text}</span>. <span className="whitespace-nowrap">{money(stopUnit, stopHome).text}</span> comes
             home to {view.name}.
             <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">
-              {stopTo === 0n ? "No further payment is due." : "This covers earnings through the signing deadline."}{" "}
+              {stopTo === 0n ? "No further payment is due" : "This covers earnings"} through{" "}
+              <strong className="text-ink">{exactMoment(p.validUntil)}</strong>,
+              the latest this stop can land.{" "}
               {stopUnit!=="lovelace"&&typeof det.homeAda==="string"?money("lovelace",det.homeAda).text+" in reserve also returns to the account. ":"The account return includes the reserve. "}
               {typeof det.topUp==="string" && BigInt(det.topUp)>0n && feeBy+" adds "+money("lovelace",det.topUp).text+" to meet the minimum output. "}
               {scheduleHref && (

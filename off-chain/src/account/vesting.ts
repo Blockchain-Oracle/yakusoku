@@ -8,6 +8,7 @@ import {
   collateral,
   type IFetcher,
   mConStr0,
+  metadata,
   minCoin,
   output,
   type PartEntry,
@@ -87,18 +88,37 @@ export function vestingPayout(loaded: Loaded, t: VestingTerms): Payout {
   };
 }
 
-/**
- * A vesting with a cliff, as the library's linear vesting can hold it: what has
- * accrued by the cliff (the same straight line from the start a stream's cliff
- * follows) is a lock maturing on the cliff date, and the rest vests from the
- * cliff to the end. Two outputs, one promise; without a cliff, one output.
- */
-export function vestingPayouts(loaded: Loaded, t: VestingTerms & { cliff?: number | null }): Payout[] {
+/** A custom cliff breaks the relationship between elapsed time and the
+ * locked amount. Retain the plan start and requested share in the signed
+ * record. Both amounts and unlock times are enforced by the outputs. */
+export function vestingPlanPart(start: number, cliffBps: number) {
+  return metadata({ metadataLabel: 0x594b5643, value: ["yakusoku-cliff-v1", String(start), String(cliffBps)] });
+}
+
+/** Round each first unlock down to whole base units. The linear output
+ * always holds the exact remainder. Without a custom share use elapsed time. */
+export function vestingPayouts(loaded: Loaded, t: VestingTerms & { cliff?: number | null; cliffBps?: number }): Payout[] {
   const cliff = t.cliff ?? null;
+  const share = t.cliffBps;
+  if (
+    share !== undefined &&
+    (cliff === null ||
+      ![t.start, cliff, t.end, t.recovery].every(Number.isSafeInteger) ||
+      t.start <= 0 ||
+      cliff < t.start + 1000 ||
+      t.end - cliff <= 1000 ||
+      !Number.isInteger(share) ||
+      share < 1 ||
+      share > 9999)
+  )
+    throw new Refused("a vesting's dates", "Choose a valid cliff and an unlock between 0.01% and 99.99%.");
   if (cliff === null || cliff <= t.start) return [vestingPayout(loaded, t)];
   if (!(cliff < t.end)) throw new Refused("a vesting's dates", "The cliff comes before the end.");
-  const span = BigInt(t.end - t.start);
-  const atCliff = t.amounts.map((a) => ({ asset: a.asset, total: (a.total * BigInt(cliff - t.start)) / span }));
+  const numerator = share === undefined ? BigInt(cliff - t.start) : BigInt(share);
+  const denominator = share === undefined ? BigInt(t.end - t.start) : 10_000n;
+  const atCliff = t.amounts.map((a) => ({ asset: a.asset, total: (a.total * numerator) / denominator }));
+  if (share !== undefined && atCliff.some((a) => a.total < 1n))
+    throw new Refused("nothing to pay", "The first unlock must release at least one base unit of each asset.");
   const rest = t.amounts.map((a, i) => ({ asset: a.asset, total: a.total - atCliff[i]!.total }));
   const out: Payout[] = [];
   if (atCliff.some((a) => a.total > 0n))

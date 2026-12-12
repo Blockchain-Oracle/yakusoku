@@ -75,22 +75,25 @@ const encoder = new Encoder({ mapsAsObjects: false, useRecords: false, variableM
  * transaction-body key 7. Only the single-label format emitted by our payment
  * builder is accepted. A database annotation alone can never produce a match.
  */
-export function evidenceOfTx(tx: string): PaymentEvidence | null {
+export function signedMetadata(tx: string, label: number): unknown {
   try {
     const bytes = hex.decode(tx);
     const envelope = decoder.decode(bytes);
     if (!Array.isArray(envelope) || envelope.length !== 4 || envelope[2] !== true) return null;
     const [body, , , auxiliary] = envelope;
     if (!(body instanceof Map) || !(auxiliary instanceof Map) || auxiliary.size !== 1) return null;
-    const entry = auxiliary.get(evidenceLabel);
-    const evidence = readList(entry);
+    const entry = auxiliary.get(label);
     const commitment = body.get(7);
-    if (!evidence || !(commitment instanceof Uint8Array)) return null;
-    const encoded = encoder.encode(new Map([[evidenceLabel, entry]]));
+    if (entry === undefined || !(commitment instanceof Uint8Array)) return null;
+    const encoded = encoder.encode(new Map([[label, entry]]));
     const offset = bytes.length - encoded.length;
     if (offset < 0 || !encoded.every((v, i) => bytes[offset + i] === v)) return null;
-    return hex.encode(blake2b(bytes.subarray(offset), { dkLen: 32 })) === hex.encode(commitment) ? evidence : null;
+    return hex.encode(blake2b(bytes.subarray(offset), { dkLen: 32 })) === hex.encode(commitment) ? entry : null;
   } catch {
     return null;
   }
+}
+
+export function evidenceOfTx(tx: string): PaymentEvidence | null {
+  return readList(signedMetadata(tx, evidenceLabel));
 }

@@ -6,13 +6,14 @@ import { Art } from "@/components/app/art";
 import { Left } from "@/components/app/live-time";
 import { ScheduleActions } from "@/components/app/vesting/schedule-actions";
 import { UnlockCalendar } from "@/components/app/vesting/unlock-calendar";
-import { money, moment, shortHash } from "@/lib/format";
+import { exactMoment, money, moment, shortHash } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { listPayments } from "@/lib/server/payments";
 import { lastFeeOf } from "@/lib/server/chain-actions";
 import { projectContext } from "@/lib/server/project";
 import { termsOfTx, scheduleById, scheduleEnd, scheduleIdOfTx } from "@/lib/server/vesting";
 import { loadProject } from "@/lib/server/accounts";
+import { ReleaseSplit } from "@/components/app/vesting/release-split";
 import { ScheduleShare } from "@/components/app/vesting/schedule-share";
 import { schedulePattern } from "@/lib/schedule-path";
 import { scheduleLedger, type ScheduleEvent } from "@/lib/server/schedule-ledger";
@@ -369,6 +370,7 @@ async function Gone({
             ? "Claimed in full"
             : "Checking final payment";
   const issued = (made?.detail ?? {}) as { unit?: string; amount?: string; label?: string };
+  const comparable = end?.toRecipient.length === 1 && end.home.length === 1 && end.toRecipient[0].unit === end.home[0].unit;
   const extraAda = end?.receivedAda && end.toRecipient.every((a) => a.unit !== "lovelace") ? end.receivedAda : null;
   return (
     <main className="product-page transfer-page release-page">
@@ -386,17 +388,27 @@ async function Gone({
         <section className="ledger-box release-result">
           <small>
             {noun}
-            {at ? " · " + moment(at) : ""}
+            {at ? " · " + (stop ? exactMoment(at) : moment(at)) : ""}
           </small>
           <h2>{made?.reason ?? "Release details"}</h2>
           {end?.how === "stopped" ? (
             <>
-              <p>
-                {String(d.recipient ?? "The recipient")} earned {sum(end.toRecipient)} at the stop. The account recovered {sum(end.home)}.
-                {typeof d.topUp === "string" &&
-                  BigInt(d.topUp) > 0n &&
-                  " The signer added " + money("lovelace", d.topUp).text + " to meet the network minimum."}
-              </p>
+              <ReleaseSplit
+                first={{
+                  label: "Paid to " + String(d.recipient ?? who ?? "recipient"),
+                  value: sum(end.toRecipient),
+                  units: comparable ? BigInt(end.toRecipient[0].quantity) : undefined,
+                }}
+                rest={{
+                  label: "Back to account",
+                  value: sum(end.home),
+                  units: comparable ? BigInt(end.home[0].quantity) : undefined,
+                }}
+              />
+              {stop && <p>Payment covers earnings through <strong>{exactMoment(stop.validUntil)}</strong>, the signing deadline.</p>}
+              {typeof d.topUp === "string" && BigInt(d.topUp) > 0n && (
+                <p>The signer added {money("lovelace", d.topUp).text} to meet the network minimum.</p>
+              )}
               {stop && (
                 <Link href={"/" + network + "/sign/" + stop.id} className="back-link mt-5">
                   View stop receipt <ChevronRight size={15} />

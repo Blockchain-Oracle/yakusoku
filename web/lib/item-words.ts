@@ -1,7 +1,7 @@
 // What an item is called, by kind: the Pay queue, the sign route, the bell and Needs you all say it
 // the same way. A payment stays "Payment 4"; the others name what they do.
 
-import { moment, moneyShort } from "./format";
+import { exactMoment, moneyShort } from "./format";
 
 export type ItemKind = "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
 
@@ -80,7 +80,7 @@ export function itemLine(kind: string, reason: string, detail: Record<string, un
       return `${reason}. Once sent, the schedule is on chain and its recipient claims as it unlocks. ${detail.stoppable ? "The account can stop it." : "Nobody can stop it, not even the signers."}`;
     case "stop":
       return typeof detail.until === "number"
-        ? `${reason}. The recipient gets what will have vested by ${moment(detail.until)}, the latest it can land, so the split is fixed now; the rest comes home.`
+        ? `${reason}. Earnings are covered through ${exactMoment(detail.until)}, even if everyone signs earlier. The account gets the rest.`
         : `${reason}. The recipient gets what has vested; the rest comes home.`;
     case "execute":
       return `${reason}. The holders voted for exactly this; the chain refuses anything else.`;

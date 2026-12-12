@@ -1,6 +1,7 @@
 import { csv, quantity, type Token } from "./format";
 import { MAX_PAYROLL_BYTES, parsePayroll, type PayrollPreview } from "./payroll";
 import type { VestingInput } from "./server/vesting";
+import { firstUnlock, validShare } from "./cliff";
 
 type Payee = { address: string; label: string };
 type Entry = { address: string; amount: string };
@@ -8,7 +9,7 @@ export type ScheduleBatch = {
   id: string;
   rows: Entry[];
   decimals: number;
-  terms: Pick<VestingInput, "start" | "cliff" | "end" | "recovery" | "stoppable" | "unit" | "signers" | "reason">;
+  terms: Pick<VestingInput, "start" | "cliff" | "cliffBps" | "end" | "recovery" | "stoppable" | "unit" | "signers" | "reason">;
 };
 export type ScheduleDraft = {
   id: string;
@@ -93,11 +94,16 @@ export function validScheduleBatch(run: ScheduleBatch): boolean {
     Number.isSafeInteger(t.end) &&
     t.start < t.end &&
     (t.cliff === null || (Number.isSafeInteger(t.cliff) && t.cliff > t.start && t.cliff < t.end)) &&
+    validShare(t) &&
     Number.isSafeInteger(t.recovery) &&
     t.recovery > t.end &&
     run.rows.every(
       (r) =>
-        typeof r?.address === "string" && typeof r.amount === "string" && /^[1-9]\d{0,19}$/.test(r.amount) && BigInt(r.amount) < 2n ** 64n,
+        typeof r?.address === "string" &&
+        typeof r.amount === "string" &&
+        /^[1-9]\d{0,19}$/.test(r.amount) &&
+        BigInt(r.amount) < 2n ** 64n &&
+        (t.cliffBps === undefined || (firstUnlock(BigInt(r.amount), t) ?? 0n) > 0n),
     ) &&
     new Set(run.rows.map((r) => r.address)).size === run.rows.length
   );

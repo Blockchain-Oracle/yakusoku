@@ -3,6 +3,8 @@
 // linear part), "the account can stop it" is our stream. Follow each original output by reference.
 
 import "server-only";
+import { cliffLabel, planStart, validShare } from "../cliff";
+import { signedMetadata } from "../payment-evidence";
 import { legacyId, scheduleLedger, type ScheduleEnd } from "./schedule-ledger";
 import { streamTag, schedulePattern } from "../schedule-path";
 import { and, eq, sql } from "drizzle-orm";
@@ -158,7 +160,9 @@ export async function schedulesOf(
       claimable += due < available ? due : available;
     }
     if (claimed < 0n) throw new Error("Unexpected vesting balance.");
-    const realStart = lock ? lineStart(lock.vesting[0].total, v.vesting[0].total, lock.endTime, v.endTime) : v.startTime;
+    const realStart = lock
+      ? await recordedStart(identity.primary.tx_hash, lock.vesting[0].total, v.vesting[0].total, lock.endTime, v.endTime)
+      : v.startTime;
     const cliff = lock?.endTime ?? (timed ? v.endTime : null);
     const end = v.endTime;
     const key = v.beneficiary.hash;
@@ -204,6 +208,15 @@ export async function schedulesOf(
         stopNow: null,
       },
     });
+  }
+  async function recordedStart(hash: string, locked: bigint, rest: bigint, cliff: number, end: number) {
+    const entries = (await chain.provider.get("txs/" + hash + "/metadata")) as { label: string | number; json_metadata: unknown }[];
+    if (!Array.isArray(entries)) throw new Error("Could not verify the vesting plan.");
+    const plans = entries.filter((row) => Number(row.label) === cliffLabel);
+    if (!plans.length) return lineStart(locked, rest, cliff, end);
+    const start = planStart(plans[0].json_metadata, locked, rest, cliff, end);
+    if (plans.length !== 1 || start === null) throw new Error("The plan and funding outputs disagree.");
+    return start;
   }
   for (const group of groups.values()) {
     try {
@@ -353,11 +366,14 @@ export async function termsOfTx(loaded: Loaded, txCbor: string): Promise<Schedul
   const a = lin.vesting[0]!;
   const unit = a.policyId === "" ? "lovelace" : a.policyId + a.assetName;
   const atCliff = lock ? lock.vesting[0]!.total : null;
+  const plan = lock ? signedMetadata(txCbor, cliffLabel) : null;
+  const start = plan == null ? null : planStart(plan, atCliff!, a.total, lock!.endTime, lin.endTime);
+  if (plan != null && start === null) return null;
   return {
     stoppable: false,
     unit,
     total: (a.total + (atCliff ?? 0n)).toString(),
-    start: lock ? lineStart(atCliff!, a.total, lock.endTime, lin.endTime) : lin.startTime,
+    start: lock ? (start ?? lineStart(atCliff!, a.total, lock.endTime, lin.endTime)) : lin.startTime,
     cliff: lock ? lock.endTime : null,
     atCliff: atCliff?.toString() ?? null,
     end: lin.endTime,
@@ -406,6 +422,7 @@ export type VestingInput = {
   amount: string;
   start: number;
   cliff: number | null;
+  cliffBps?: number;
   end: number;
   recovery: number;
   stoppable: boolean;
@@ -414,6 +431,10 @@ export type VestingInput = {
 };
 
 function checkDates(i: VestingInput) {
+  const dates = [i.start, i.end, ...(i.cliff === null ? [] : [i.cliff]), ...(i.stoppable ? [] : [i.recovery])];
+  if (!dates.every((date) => Number.isSafeInteger(date) && date > 0 && date <= 253402300799999))
+    throw new Error("Choose valid schedule dates.");
+  if (!validShare(i)) throw new Error("Choose a first unlock between 0.01% and 99.99% on a schedule nobody can stop.");
   if (!(i.start < i.end))
     throw Object.assign(new Error("A vesting starts before it ends."), {
       label: "a vesting's dates",
@@ -439,7 +460,7 @@ export async function draftVesting(
     const { takes } = await offchain();
     if (!takes(loaded, i.unit))
       throw new Error("This account cannot take the asset back. Add it to the deposit list before funding a schedule.");
-    const { vestingPayouts, streamPayout, credentialOfAddress, assetOfUnit, scheduleOutputMinimum } = await offchain();
+    const { vestingPayouts, vestingPlanPart, streamPayout, credentialOfAddress, assetOfUnit, scheduleOutputMinimum } = await offchain();
     if (!view.payees.some((p) => p.address === i.recipient))
       throw Object.assign(new Error("A schedule pays only the account's payees."), { label: "not a payee" });
     const credential = credentialOfAddress(i.recipient);
@@ -468,6 +489,7 @@ export async function draftVesting(
           end: i.end,
           recovery: i.recovery,
           cliff: i.cliff,
+          cliffBps: i.cliffBps,
         });
     // buildPayment would otherwise raise an undersized output above the
     // approved amount. A split cliff needs enough ADA in each leg separately.
@@ -477,7 +499,12 @@ export async function draftVesting(
         const minimum = scheduleOutputMinimum(payout, params);
         if (payout.assets.lovelace >= minimum) continue;
         const leg = payouts.length === 1 ? "This schedule" : index === 0 ? "The cliff payment" : "The amount after the cliff";
-        const fix = payouts.length === 1 ? "Increase the amount." : "Change the amount or the cliff date.";
+        const fix =
+          payouts.length === 1
+            ? "Increase the amount."
+            : i.cliffBps === undefined
+              ? "Change the amount or the cliff date."
+              : "Change the amount or the first unlock percentage.";
         throw Object.assign(new Error(`${leg} needs at least ${money("lovelace", minimum).text}. ${fix}`), { label: "minimum ADA" });
       }
     }
@@ -502,6 +529,7 @@ export async function draftVesting(
     const words = `Vest ${money(i.unit, amount).text} to ${i.label}`;
     return {
       payouts,
+      parts: i.cliffBps === undefined ? [] : [vestingPlanPart(i.start, i.cliffBps)],
       check,
       spec: {
         kind: "vesting",
@@ -533,14 +561,19 @@ export async function draftStop(
   const chain = await getChain(network);
   const from = await buildFrom(network);
   const ttl = stopWindow(chain.horizonMs);
-  const { buildStreamStop } = await offchain();
+  const { buildStreamStop, dueAt } = await offchain();
   const s = r.schedule.stream;
   const built = await buildStreamStop(chain.builder, loaded, [s], picked, await payerFor(network, payerInput), from, ttl);
   const v = r.schedule.view;
   // The split, from the built bytes: the recipient's output (none when nothing has vested), and the
   // rest of what the schedule holds (its reserve too) comes home. The drafter's wallet pays the fee.
   const { readTx } = await import("../tx-read");
-  const outs = readTx((built as unknown as { tx: string }).tx).outputs;
+  const { outputs: outs, validUntil } = readTx((built as unknown as { tx: string }).tx);
+  if (validUntil === null) throw new Error("The stop has no signing deadline.");
+  // The builder aligns the validity window to ledger slots. Use the actual
+  // upper slot in both the review and the independent balance check.
+  const until = chain.builder.timeAt(validUntil);
+  const due = dueAt(s, until).get(v.unit) ?? 0n;
   const to = s.record.recipientAddress;
   const unitIn = (o: (typeof outs)[number]) =>
     v.unit === "lovelace" ? o.value.lovelace : (o.value.assets.find((a) => a.unit === v.unit)?.quantity ?? 0n);
@@ -556,7 +589,13 @@ export async function draftStop(
   const toRecipient = payouts.reduce((sum, o) => sum + unitIn(o), 0n);
   const earned = (held.get(v.unit) ?? 0n) - home;
   const topUp = (payouts[0]?.value.lovelace ?? 0n) - ((held.get("lovelace") ?? 0n) - homeAda);
-  if (home < 0n || homeAda < s.record.reserve || topUp < 0n || earned < 0n || toRecipient !== earned + (v.unit === "lovelace" ? topUp : 0n))
+  if (
+    home < 0n ||
+    homeAda < s.record.reserve ||
+    topUp < 0n ||
+    earned !== due ||
+    toRecipient !== earned + (v.unit === "lovelace" ? topUp : 0n)
+  )
     throw new Error("The stop did not reconcile with the payment and account balances.");
   const drafterName = view.members.find((m) => m.key === drafter.keyHash)?.label ?? "the drafter";
   return storeItem(
@@ -571,7 +610,7 @@ export async function draftStop(
         recipientAddress: to,
         unit: v.unit,
         total: v.total,
-        until: from + ttl,
+        until,
         toRecipient: toRecipient.toString(),
         home: home.toString(),
         homeAda: String(homeAda),
@@ -587,7 +626,7 @@ export async function draftStop(
       extra: [{ ref: refOf(s.utxo), address: s.utxo.output.address }],
       ask: v.recipient.named ? `a stop of ${possessive(v.recipient.label)} vesting` : `a stop of the vesting to ${v.recipient.label}`,
     },
-    asItem(built as never, from + ttl),
+    asItem(built as never, until),
     loaded,
     view,
   );

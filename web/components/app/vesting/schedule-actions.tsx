@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { draftStopAction } from "@/lib/actions";
 import { addressProblem, decodeAddress, shortAddress } from "@/lib/address";
-import { moment, money, moneyShort, possessive } from "@/lib/format";
+import { exactMoment, moment, money, moneyShort, possessive } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { ScheduleView } from "@/lib/server/vesting";
 import { Identicon } from "@/components/yk/bits";
@@ -270,17 +270,16 @@ export function ScheduleActions({
             <div className="space-y-3">
               {s.stopNow && (
                 <p className="text-pretty text-[13.5px] leading-5 text-ink">
-                  Drafted now, {them} gets{" "}
-                  <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.toRecipient).text}</span>: what will have
-                  vested by{" "}
+                  Estimated payment to {them} is{" "}
+                  <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.toRecipient).text}</span> for earnings through{" "}
                   <span suppressHydrationWarning className="whitespace-nowrap">
-                    {moment(s.stopNow.by)}
+                    {exactMoment(s.stopNow.by)}
                   </span>
-                  , the latest it can land. <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.home).text}</span>{" "}
+                  . About <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.home).text}</span>{" "}
                   comes home to {account}
                   {s.reserve && s.unit === "lovelace" ? ", its stream reserve included" : ""}.{" "}
                   <span className="text-ink-2">
-                    It needs {threshold} signature{threshold === 1 ? "" : "s"}; your wallet pays its network fee
+                    The draft updates both amounts for the signing deadline. It needs {threshold} signature{threshold === 1 ? "" : "s"}. Your wallet pays the network fee
                     {stopFee ? (
                       <>
                         , about <span className="whitespace-nowrap font-mono">{moneyShort("lovelace", stopFee).text}</span>
