@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ContactLabel, contactLabels } from "./contacts";
 import { TabHead } from "@/components/app/account/header";
 import { InviteControl } from "@/components/app/account/invite";
 import { Art } from "@/components/app/art";
@@ -70,6 +71,7 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
       paid.set(x.address, m);
     }
   const canInvite = role === "signer";
+  const labels = canInvite && !view.closed ? await contactLabels(network, project) : null;
   const practice =
     network === "preprod"
       ? await (await import("@/lib/server/practice")).practiceKeys(view.members.map((m) => m.key))
@@ -425,6 +427,7 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
                             );
                           })}
                         </div>
+                        {labels && <ContactLabel network={network} project={project} name={p.label} address={p.address} card={labels.get(p.address)}/>}
                       </li>
                     );
                   })}

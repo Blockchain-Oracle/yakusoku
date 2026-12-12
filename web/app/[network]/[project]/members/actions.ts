@@ -65,6 +65,26 @@ export async function membership(n: Network, p: string, form: FormData) {
             ),
           );
       });
+    } else if (action === "resend" && role === "signer") {
+      const email = read("email");
+      if (email && (!EMAIL.test(email) || email.length > 254)) throw Error("Check the email address.");
+      const code = randomBytes(32).toString("base64url");
+      const [r] = await db.update(access).set({invite:code,createdAt:new Date(),delivery:null})
+        .where(and(eq(access.network,n),eq(access.project,p),eq(access.id,read("id")),isNull(access.joinedAt),isNull(access.endedAt)))
+        .returning();
+      if (!r) throw Error(issue);
+      const href = "/" + n + "/join/member/" + code;
+      const title = "Join " + view.name + " as a " + r.role;
+      const revision = r.id + "-" + r.createdAt.getTime();
+      if (email) {
+        const body = emailBody({heading:title,lines:[r.label + ", use this new invitation with the invited wallet.",
+          appRoles[r.role as keyof typeof appRoles] + ". This role grants no signing rights."],
+          action:{href,label:"Review membership"},footer:"This link replaces the previous invitation and expires in seven days."});
+        const sent = await sendEmail({to:email,subject:title,...body,key:"access/"+revision});
+        await db.update(access).set({delivery:sent.sent?"Email accepted by Resend":"Email not sent · "+sent.reason})
+          .where(and(eq(access.id,r.id),eq(access.invite,code)));
+      }
+      await notify({network:n,project:p,recipientKey:r.keyHash,kind:"membership-invite",item:revision,href,title});
     } else if (action === "invite" && role === "signer") {
       const address = decodeAddress(read("address")),
         email = read("email"),

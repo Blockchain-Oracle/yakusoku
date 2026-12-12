@@ -83,6 +83,15 @@ export default async function Members({ params, searchParams }: PageProps<"/[net
                 {m.invite && Date.now() - m.createdAt.getTime() < 604800000 && (
                   <CopyLink path={"/" + n + "/join/member/" + m.invite} label="Copy member invite" />
                 )}
+                {m.invite && <details>
+                  <summary>Resend invitation</summary>
+                  <form action={manage} className="stack">
+                    <input type="hidden" name="id" value={m.id}/>
+                    <label>Send to email (optional)<input type="email" name="email" maxLength={254} placeholder="name@example.com"/></label>
+                    <small>The previous link will stop working. Leave the email blank to copy the new link yourself.</small>
+                    <button className="pill" name="action" value="resend">Create fresh link</button>
+                  </form>
+                </details>}
                 <details>
                   <summary>{m.joinedAt ? "Remove access" : "Cancel invitation"}</summary>
                   <form action={manage}>

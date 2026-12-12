@@ -67,6 +67,7 @@ export async function actor(network: Network, slug: string, payer?: PayerInput) 
 }
 export function canRead(row: WorkRow, view: AccountView, key: string) {
   if (row.network !== view.network || row.project !== view.slug || !key) return false;
+  if (!["invoice","delivery","contract","proposal"].includes(row.kind)) return false;
   const reviewer = row.payload as Delivery;
   if (row.owner === key) return true;
   if (row.kind === "proposal") return view.members.some(m=>m.key===key);
