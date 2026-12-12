@@ -11,7 +11,7 @@ export function EmailUpdate({
 }: {
   network: Network;
   project: string;
-  kind: "invoice" | "grant";
+  kind: "invoice" | "grant" | "receipt" | "review";
   id: string;
 }) {
   const [busy, setBusy] = useState(false),
@@ -35,7 +35,15 @@ export function EmailUpdate({
           }
         }}
       >
-        {busy ? "Sending…" : sent ? "Emailed to payee" : "Email payee a private link"}
+        {busy
+          ? "Sending…"
+          : sent
+            ? "Email sent"
+            : kind === "review"
+              ? "Email me this review"
+              : kind === "receipt"
+                ? "Email me this receipt"
+                : "Email payee a private link"}
       </button>
       {note && <p role="status">{note}</p>}
     </div>

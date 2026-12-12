@@ -1,6 +1,7 @@
 import {GrantReview} from "@/components/app/business/grant-review";
 import type {GrantPlan} from "@/lib/business";
 import {getPayment,reviewFeedback} from "@/lib/server/payments";
+import {EmailUpdate} from "@/components/app/business/email-update";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProjectColour } from "@/components/app/shell";
@@ -146,6 +147,8 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
           <a href={base+"/pay/files/"+p.detail.contractId} className="pill">Contract PDF</a>
           {typeof p.detail.contract === "string" && <code className="break-all text-xs">SHA-256 · {p.detail.contract}</code>}
         </div>}
+      {onAccount&&viewer&&p.kind==="payment"&&p.state==="collecting"&&p.signers.includes(viewer.keyHash)&&!p.signed.includes(viewer.keyHash)&&
+        <EmailUpdate network={network} project={row.project} id={p.id} kind="review"/>}
       {onAccount&&typeof p.detail.invoice==="string"&&<Link className="pill mt-4" href={base+"/pay/invoices?id="+p.detail.invoice}>Review private invoice</Link>}
       {!launch&&!reward&&onAccount&&<header className="approval-heading">
         <Art name={place==="govern"?"vote":card?"wallet":p.kind==="payment"?"payroll":"safe"}/>

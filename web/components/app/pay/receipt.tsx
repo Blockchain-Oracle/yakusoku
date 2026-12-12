@@ -5,6 +5,7 @@ import { decodeAddress, shortAddress } from "@/lib/address";
 import { clock, day, exactMoment, listWords, money, moment, possessive, quantity, shortHash } from "@/lib/format";
 import { CopyText } from "../copy-text";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
+import {EmailUpdate} from "../business/email-update";
 import { matchSlipOutputs, payslipsFor } from "@/lib/payslip";
 import { readTx } from "@/lib/tx-read";
 import { proofPath } from "@/lib/wallet-report";
@@ -484,6 +485,7 @@ export function PaymentComplete({
         <Link href={base + "/proof"}>Account rules</Link>
         <Link href={base + "/activity"}>Activity</Link>
       </nav>
+      {!!mine.length && <EmailUpdate network={network} project={view.slug} id={p.id} kind="receipt"/>}
       {onAccount && (
         <details className="ledger-box payment-signed">
           <summary>
