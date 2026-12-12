@@ -12,6 +12,7 @@ import { shortAddress } from "@/lib/address";
 import { duration, moment, money, relative, shortHash, usd, possessive } from "@/lib/format";
 import { explorerAddress, explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
+import { listPayments } from "@/lib/server/payments";
 import { ChangeSteps } from "@/components/app/change-steps";
 import { changeView, openChange } from "@/lib/server/changes";
 import { getChain } from "@/lib/server/chain";
@@ -74,7 +75,20 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
   ]);
   const { loaded } = await loadProject(ctx.row);
   const parts: Parts = await partsOf(network, ctx.row, loaded, view.payees).catch(() => ({ schedules: [], groups: [], sharedInUse: [] }));
-  const rules = rulesOf(view);
+  // A payee's total counts every send; what a stop sent home is said beside it, since the count never goes down.
+  const back = new Map<string, bigint>();
+  for (const p of await listPayments(network, project).catch(() => []))
+    if (p.kind === "stop" && p.state === "confirmed") {
+      const d = (p.detail ?? {}) as { recipientAddress?: string; unit?: string; home?: string };
+      const payee = view.payees.find((x) => x.address === d.recipientAddress);
+      if (payee && d.home) back.set(`total-${payee.key}-${d.unit ?? "lovelace"}`, (back.get(`total-${payee.key}-${d.unit ?? "lovelace"}`) ?? 0n) + BigInt(d.home));
+    }
+  const rules = rulesOf(view).map((r) => {
+    const q = back.get(r.id);
+    if (!q || !r.now) return r;
+    const unit = r.id.split("-").slice(2).join("-");
+    return { ...r, now: `${r.now} · ${money(unit, q).text} came home from stopped schedules, and still counts` };
+  });
   const change = changeView(await openChange(network, project).catch(() => null), view);
   const pendingChange = change && change.s !== "in-force" && change.s !== "lost" ? change : null;
   const base = `/${network}/${project}`;

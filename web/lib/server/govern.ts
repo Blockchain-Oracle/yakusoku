@@ -18,6 +18,7 @@ import type { Dao, DaoRef, Loaded, Payload, ProposalState, TokenTerms } from "ya
 
 type UTxO = { input: { txHash: string; outputIndex: number }; output: { amount: { unit: string; quantity: string }[] } };
 import { decodeAddress, shortAddress } from "../address";
+import { money, possessive } from "../format";
 import { bech32, hex } from "@scure/base";
 import { getDb } from "../db";
 import { projects, voters } from "../db/schema";
@@ -35,8 +36,20 @@ import { draftPaymentItem, getPayment, type PaymentRow, type Refusal, storeItem 
 
 type Json<T> = { [K in keyof T]: T[K] extends bigint ? string : T[K] extends object ? Json<T[K]> : T[K] };
 type StoredDao = { seed: DaoRef["seed"]; stakeUnit: string; terms: Json<DaoRef["terms"]> };
-type StoredToken = { seed: { txHash: string; outputIndex: number } | null; terms: Json<TokenTerms>; holders: { address: string; label: string; amount: string }[] };
-type ProposalNote = { title: string; link: string | null; by: string; at: number; ended?: { how: "executed" | "closed"; txHash: string; at: number } };
+type StoredToken = { seed: { txHash: string; outputIndex: number } | null; terms: Json<TokenTerms>; holders: { address: string; label: string; amount: string }[]; unit?: string };
+/** A counted vote: the tally spends the vote itself, so the record of who voted how is kept here. */
+type VoteNote = { owner: string; option: number; stake: string; ref?: string };
+type ProposalNote = {
+  title: string;
+  link: string | null;
+  by: string;
+  at: number;
+  /** When each step was sent: the timeline shows these, not the windows' ends. */
+  times?: { backed?: number; accepted?: number; votingEnded?: number; counted?: number };
+  votes?: VoteNote[];
+  /** Once it ends, the page keeps showing it whole: the proposal as it stood, the transaction, who signed. */
+  ended?: { how: "executed" | "closed"; txHash: string; at: number; view?: ProposalView; by?: string[]; item?: string };
+};
 export type GovernSetup = { token?: StoredToken; handout?: string; dao?: StoredDao; proposals?: Record<string, ProposalNote> };
 
 export const governOf = (row: ProjectRow) => ((row.setup ?? {}) as { govern?: GovernSetup }).govern ?? {};
@@ -55,6 +68,13 @@ async function patchGovern(network: Network, slug: string, f: (g: GovernSetup) =
   invalidate(network, slug);
   await publishApp({ kind: "project", network, project: slug });
 }
+
+/** One proposal's note, changed in place (its times, its counted votes, how it ended). */
+const patchNote = (network: Network, slug: string, id: string, f: (n: ProposalNote) => ProposalNote) =>
+  patchGovern(network, slug, (g0) => ({
+    ...g0,
+    proposals: { ...(g0.proposals ?? {}), [id]: f(g0.proposals?.[id] ?? { title: "A proposal", link: null, by: "", at: Date.now() }) },
+  }));
 
 export const daoRefOf = (d: StoredDao): DaoRef => ({
   seed: d.seed,
@@ -130,6 +150,16 @@ export type ProposalView = {
   uncounted: { ref: string; owner: string; option: number; stake: string }[];
   outcome: { winner: number | null; carries: boolean };
   execute: { id: string; state: string; signed: number; signers: number } | null;
+  /** The newest execute item that died before it landed (expired, out of date, discarded), when no live one stands. */
+  lastTry: { id: string; state: string; by: string | null } | null;
+  /** The proposer's deposit (lovelace), back to `refund` when it ends either way, and whose that is. */
+  deposit: string;
+  refundLabel: string;
+  /** Every vote: still waiting to be counted, or counted (kept from the count). */
+  voters: { owner: string; label: string; option: number; stake: string; counted: boolean }[];
+  times: { proposed: number; backed: number | null; accepted: number | null; votingEnded: number | null; counted: number | null };
+  /** Set once it has ended: how, the transaction, when, and the stewards who signed an execution. */
+  ended: { how: "executed" | "closed"; txHash: string; at: number; by: string[] } | null;
 };
 
 export type StakeView = { ref: string; owner: string; ownerLabel: string; amount: string; locks: { proposal: string; until: number }[]; delegate: string | null };
@@ -146,15 +176,96 @@ export type GovernView = {
   handoutItem: { id: string; state: string } | null;
   dao: { thresholds: ProposalView["thresholds"]; timings: { draft: number; voting: number; tally: number }; stored: number; toStore: number } | null;
   proposals: ProposalView[];
-  ended: { id: string; title: string; how: string; txHash: string; at: number }[];
+  ended: { id: string; title: string; how: string; txHash: string; at: number; pays: ProposalView["pays"]; view: ProposalView | null }[];
   stakes: StakeView[];
+  /** The token outside the account's wallet: what holders could stake and vote with. */
+  circulating: string;
   now: number;
 };
+
+type DaoStateOf = NonNullable<Awaited<ReturnType<typeof daoFor>>>["state"];
+type Off = Awaited<ReturnType<typeof offchain>>;
+type Namers = ReturnType<typeof namers>;
+
+/** Names for addresses and keys: a signer, a payee, or a holder the account named; else a short address. */
+function namers(network: Network, view: AccountView, g: GovernSetup) {
+  const holderOfKey = (k: string) => g.token?.holders.find((h) => decodeAddress(h.address)?.paymentHash === k)?.label;
+  const named = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.payees.find((p) => p.key === k)?.label ?? holderOfKey(k);
+  return {
+    label: (a: string) => view.payees.find((p) => p.address === a)?.label ?? g.token?.holders.find((h) => h.address === a)?.label ?? named(decodeAddress(a)?.paymentHash ?? "") ?? shortAddress(a),
+    /** A proposer, by their key. */
+    nameOfKey: (k: string) => named(k) ?? "a holder",
+    /** A voter, by their key: named, or the short address their key makes. */
+    keyLabel: (k: string) => named(k) ?? shortAddress(keyAddress(k, network)),
+  };
+}
+
+function proposalViewOf(off: Off, p: DaoStateOf["proposals"][number], now: number, votes: DaoStateOf["votes"], note: ProposalNote | undefined, items: PaymentRow[], n: Namers): ProposalView {
+  const b = off.phaseBounds(p.datum);
+  const o = off.outcomeOf(p.datum);
+  const DEAD = ["stale", "expired", "failed", "cancelled", "discarded", "refused"];
+  const tries = items.filter((x) => x.kind === "execute" && (x.detail as { proposal?: string }).proposal === p.id).sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+  const exec = tries.find((x) => !DEAD.includes(x.state));
+  // A refused draft never went to the stewards; the others did, and are worth saying.
+  const dead = exec ? undefined : tries.find((x) => DEAD.includes(x.state) && x.state !== "refused");
+  const th = p.datum.thresholds;
+  const uncounted = votes
+    .filter((v) => v.datum.proposal === p.id)
+    .map((v) => ({ ref: `${v.utxo.input.txHash}#${v.utxo.input.outputIndex}`, owner: v.datum.stakeOwner.hash, option: v.datum.votedOption, stake: v.datum.stake.toString() }));
+  const refundKey = decodeAddress(p.payload.refund)?.paymentHash ?? "";
+  const t = note?.times ?? {};
+  return {
+    id: p.id,
+    title: note?.title ?? "A proposal",
+    link: note?.link ?? null,
+    by: note ? n.nameOfKey(note.by) : "a holder",
+    pays: p.payload.pays.flatMap((pay) =>
+      Object.entries(pay.value)
+        .filter(([unit, q]) => q > 0n && (unit !== "lovelace" || Object.keys(pay.value).length === 1))
+        .map(([unit, q]) => ({ address: pay.address, label: n.label(pay.address), unit, amount: q.toString() })),
+    ),
+    refund: p.payload.refund,
+    phase: off.phaseOf(p.datum, now),
+    bounds: { start: p.datum.startTime, ...b },
+    thresholds: { create: th.create.toString(), cosign: th.cosign.toString(), accept: th.accept.toString(), vote: th.vote.toString(), execute: th.execute.toString() },
+    cosigned: p.datum.status.kind === "Draft" ? p.datum.status.cosigningStake.toString() : th.accept.toString(),
+    counted: { yes: (o.votes[0] ?? 0n).toString(), no: (o.votes[1] ?? 0n).toString() },
+    uncounted,
+    outcome: { winner: o.winner, carries: o.carries },
+    execute: exec ? { id: exec.id, state: exec.state, signed: (exec.signed as string[]).length, signers: (exec.signers as string[]).length } : null,
+    lastTry: dead ? { id: dead.id, state: dead.state, by: dead.closedBy ? n.keyLabel(dead.closedBy) : null } : null,
+    deposit: p.payloadUtxo?.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0",
+    refundLabel: refundKey ? n.keyLabel(refundKey) : shortAddress(p.payload.refund),
+    voters: [
+      // A count just sent is in the note while its votes are still on chain for a block: list each once.
+      ...(note?.votes ?? []).filter((v) => !v.ref || !uncounted.some((u) => u.ref === v.ref)).map((v) => ({ owner: v.owner, label: n.keyLabel(v.owner), option: v.option, stake: v.stake, counted: true })),
+      ...uncounted.map((v) => ({ owner: v.owner, label: n.keyLabel(v.owner), option: v.option, stake: v.stake, counted: false })),
+    ],
+    times: { proposed: note?.at ?? p.datum.startTime, backed: t.backed ?? null, accepted: t.accepted ?? null, votingEnded: t.votingEnded ?? null, counted: t.counted ?? null },
+    ended: null,
+  };
+}
+
+/** An ended proposal as it stood when it ended, with how it ended and who carried it out. */
+function endedView(v: ProposalView, note: ProposalNote, e: NonNullable<ProposalNote["ended"]>, n: Namers): ProposalView {
+  return {
+    ...v,
+    phase: v.phase === "missed" ? "missed" : "decided",
+    uncounted: [],
+    voters: v.voters.map((x) => ({ ...x, label: n.keyLabel(x.owner) })),
+    times: { ...v.times, ...(note.times ? { backed: note.times.backed ?? v.times.backed, accepted: note.times.accepted ?? v.times.accepted, votingEnded: note.times.votingEnded ?? v.times.votingEnded, counted: note.times.counted ?? v.times.counted } : {}) },
+    execute: e.how === "executed" ? { id: e.item ?? v.execute?.id ?? "", state: "confirmed", signed: e.by?.length ?? 0, signers: e.by?.length ?? 0 } : v.execute,
+    lastTry: null,
+    ended: { how: e.how, txHash: e.txHash, at: e.at, by: (e.by ?? []).map((k) => n.keyLabel(k)) },
+  };
+}
 
 export async function governView(network: Network, row: ProjectRow, loaded: Loaded, view: AccountView, items: PaymentRow[]): Promise<GovernView> {
   const g = governOf(row);
   const tk = await tokenFor(loaded, g);
   const units = tk?.units ?? null;
+  // The account's view names the token by its unit (every amount reads "SHEA 1,000"): kept once known.
+  if (units && g.token && g.token.unit !== units.fungible) void patchGovern(network, row.slug, (g0) => (g0.token ? { ...g0, token: { ...g0.token, unit: units.fungible } } : g0)).catch(() => {});
   const inWallet = units ? (loaded.wallet?.utxo.output.amount.find((a) => a.unit === units.fungible)?.quantity ?? "0") : "0";
   const deposits = view.ref.settings.deposits as [string, string[]][];
   const allowed = tk ? deposits.some(([p]) => p === tk.token.policy.hash) : false;
@@ -175,51 +286,21 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
   // rules only once they are swapped in: until then the switch is still doing, and its last step is the swap.
   const community = view.mode === "community" && !(open && purpose === "govern-switch" && open.s === "swap");
 
-  const label = (a: string) => view.payees.find((p) => p.address === a)?.label ?? g.token?.holders.find((h) => h.address === a)?.label ?? shortAddress(a);
+  const n = namers(network, view, g);
   const notes = g.proposals ?? {};
-  // A proposer is named by their key: a signer, a payee, or a holder the account named.
-  const nameOfKey = (k: string) =>
-    view.members.find((m) => m.key === k)?.label ??
-    view.payees.find((p) => p.key === k)?.label ??
-    g.token?.holders.find((h) => decodeAddress(h.address)?.paymentHash === k)?.label ??
-    "a holder";
   const proposals: ProposalView[] = [];
   if (d) {
-    const { phaseOf, phaseBounds, outcomeOf } = await offchain();
-    for (const p of d.state.proposals) {
-      const b = phaseBounds(p.datum);
-      const o = outcomeOf(p.datum);
-      const note = notes[p.id];
-      const exec = items.find((x) => x.kind === "execute" && (x.detail as { proposal?: string }).proposal === p.id && !["stale", "expired", "failed", "cancelled"].includes(x.state));
-      const th = p.datum.thresholds;
-      proposals.push({
-        id: p.id,
-        title: note?.title ?? "A proposal",
-        link: note?.link ?? null,
-        by: note ? nameOfKey(note.by) : "a holder",
-        pays: p.payload.pays.flatMap((pay) =>
-          Object.entries(pay.value)
-            .filter(([unit, q]) => q > 0n && (unit !== "lovelace" || Object.keys(pay.value).length === 1))
-            .map(([unit, q]) => ({ address: pay.address, label: label(pay.address), unit, amount: q.toString() })),
-        ),
-        refund: p.payload.refund,
-        phase: phaseOf(p.datum, d.now),
-        bounds: { start: p.datum.startTime, ...b },
-        thresholds: { create: th.create.toString(), cosign: th.cosign.toString(), accept: th.accept.toString(), vote: th.vote.toString(), execute: th.execute.toString() },
-        cosigned: p.datum.status.kind === "Draft" ? p.datum.status.cosigningStake.toString() : th.accept.toString(),
-        counted: { yes: (o.votes[0] ?? 0n).toString(), no: (o.votes[1] ?? 0n).toString() },
-        uncounted: d.state.votes
-          .filter((v) => v.datum.proposal === p.id)
-          .map((v) => ({ ref: `${v.utxo.input.txHash}#${v.utxo.input.outputIndex}`, owner: v.datum.stakeOwner.hash, option: v.datum.votedOption, stake: v.datum.stake.toString() })),
-        outcome: { winner: o.winner, carries: o.carries },
-        execute: exec ? { id: exec.id, state: exec.state, signed: (exec.signed as string[]).length, signers: (exec.signers as string[]).length } : null,
-      });
-    }
+    const off = await offchain();
+    for (const p of d.state.proposals) proposals.push(proposalViewOf(off, p, d.now, d.state.votes, notes[p.id], items, n));
     proposals.sort((a, b) => b.bounds.start - a.bounds.start);
   }
   const ended = Object.entries(notes)
-    .filter(([, n]) => n.ended)
-    .map(([id, n]) => ({ id, title: n.title, how: n.ended!.how, txHash: n.ended!.txHash, at: n.ended!.at }))
+    .filter(([, x]) => x.ended)
+    .map(([id, x]) => {
+      const e = x.ended!;
+      const v = e.view ? endedView(e.view, x, e, n) : null;
+      return { id, title: x.title, how: e.how, txHash: e.txHash, at: e.at, pays: v?.pays ?? [], view: v };
+    })
     .sort((a, b) => b.at - a.at);
   const stakes: StakeView[] = d
     ? d.state.stakes.map((s) => ({
@@ -260,6 +341,7 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
     proposals,
     ended,
     stakes,
+    circulating: g.token ? (BigInt(g.token.terms.supply) - BigInt(inWallet)).toString() : "0",
     now: d?.now ?? (await chainNow(network).catch(() => Date.now())),
   };
 }
@@ -289,7 +371,7 @@ export async function saveToken(network: Network, slug: string, me: { keyHash: s
   for (const h of holders) {
     const a = decodeAddress(h.address);
     if (!a || a.networkId !== NETWORK[network].networkId) throw new Error(`${shortAddress(h.address)} isn't an address on ${NETWORK[network].label}.`);
-    if (!a.keyPayment) throw new Error(`${h.label || shortAddress(h.address)}'s address is a script; holders stake from a wallet.`);
+    if (!a.keyPayment) throw new Error(`${possessive(h.label || shortAddress(h.address))} address is a script; holders stake from a wallet.`);
     if (h.amount <= 0n) throw new Error(`Give ${h.label || shortAddress(h.address)} more than nothing.`);
   }
   const total = holders.reduce((s, h) => s + h.amount, 0n);
@@ -349,7 +431,7 @@ export async function draftMint(network: Network, slug: string, drafter: { keyHa
       kind: "launch",
       detail: { ticker: terms.ticker, supply: terms.supply.toString() },
       payouts: [],
-      reason: `Mint ${terms.supply} ${terms.ticker} into the account, the whole supply, once`,
+      reason: `Mint ${money("", terms.supply, { ticker: terms.ticker, decimals: terms.decimals }).text} into the account: the whole supply, once`,
       reads: ["wallet", "control", "signers", "terms"],
       extra: [{ ref: `${g.token.seed.txHash}#${g.token.seed.outputIndex}`, address: loaded.scripts.addresses.store }],
       ask: `minting ${terms.ticker}`,
@@ -423,24 +505,37 @@ export async function draftExecute(
   if (!row) throw new Error("No such account.");
   const g = governOf(row);
   const title = g.proposals?.[id]?.title ?? "a proposal";
-  return draftPaymentItem(network, slug, drafter, { signers, voted: true }, payerInput, async (loaded, _view, from) => {
+  return draftPaymentItem(network, slug, drafter, { signers, voted: true }, payerInput, async (loaded, acct, from) => {
     const d = await daoFor(network, loaded, g);
     const p = d?.state.proposals.find((x) => x.id === id);
     if (!d || !p || !p.payloadUtxo) throw new Error("This proposal isn't on chain any more.");
-    const { phaseOf, outcomeOf, executionParts } = await offchain();
+    const off = await offchain();
+    const { phaseOf, outcomeOf, executionParts } = off;
     const chain = await getChain(network);
     const lower = chain.builder.timeAt(chain.builder.slotAt(from, "up"));
     if (phaseOf(p.datum, lower) !== "decided") throw new Error("The count isn't final yet: the tally window must pass first.");
     const o = outcomeOf(p.datum);
     if (!(o.carries && o.winner === 0)) throw new Error("This proposal didn't pass; close it instead.");
     const ex = executionParts(d.dao, p, p.payloadUtxo, lower);
+    const n = namers(network, acct, g);
+    const snapshot = proposalViewOf(off, p, lower, d.state.votes, g.proposals?.[id], [], n);
     return {
       payouts: ex.payouts,
       parts: ex.parts,
-      check: ex.payouts.flatMap((po) => Object.entries(po.assets).filter(([u, q]) => q > 0n && (u !== "lovelace" || Object.keys(po.assets).length === 1)).map(([unit, q]) => ({ address: po.address, unit, amount: q.toString(), label: shortAddress(po.address) }))),
+      check: ex.payouts.flatMap((po) => Object.entries(po.assets).filter(([u, q]) => q > 0n && (u !== "lovelace" || Object.keys(po.assets).length === 1)).map(([unit, q]) => ({ address: po.address, unit, amount: q.toString(), label: n.label(po.address) }))),
       spec: {
         kind: "execute",
-        detail: { proposal: id, title },
+        // The proposal as it stands now: once this lands the proposal is gone from the chain, and its page shows this.
+        detail: {
+          proposal: id,
+          title,
+          snapshot,
+          // The proposer's deposit comes back in the same transaction: theirs, named, never change.
+          refund: p.payload.refund,
+          refundLabel: snapshot.refundLabel,
+          // The rule that makes this payment lawful: the vote it carries out.
+          vote: { yes: snapshot.counted.yes, quorum: snapshot.thresholds.execute, unit: d.dao.ref.stakeUnit },
+        },
         reason: `Do what the holders voted: ${title}`,
         extra: [
           { ref: `${p.utxo.input.txHash}#${p.utxo.input.outputIndex}`, address: p.utxo.output.address },
@@ -454,12 +549,10 @@ export async function draftExecute(
 
 /** When an execute item lands, its proposal is recorded as executed. */
 export async function onExecuted(p: PaymentRow) {
-  const d = p.detail as { proposal?: string };
+  const d = p.detail as { proposal?: string; snapshot?: ProposalView };
   if (!d.proposal) return;
-  await patchGovern(p.network as Network, p.project, (g) => ({
-    ...g,
-    proposals: { ...(g.proposals ?? {}), [d.proposal!]: { ...(g.proposals?.[d.proposal!] ?? { title: "A proposal", link: null, by: "", at: Date.now() }), ended: { how: "executed", txHash: p.txHash, at: Date.now() } } },
-  }));
+  const at = p.confirmedAt ? new Date(p.confirmedAt).getTime() : Date.now();
+  await patchNote(p.network as Network, p.project, d.proposal, (x) => ({ ...x, ended: { how: "executed", txHash: p.txHash, at, view: d.snapshot, by: p.signed as string[], item: p.id } }));
 }
 
 // ------------------------------------------------------------------ one-wallet actions
@@ -485,7 +578,7 @@ export async function buildGovernAction(
   const row = await projectRow(network, slug);
   if (!row || row.state !== "open") throw new Error("No open account here.");
   const g = governOf(row);
-  const { loaded } = await loadProject(row, { fresh: true });
+  const { loaded, view: acct } = await loadProject(row, { fresh: true });
   const chain = await getChain(network);
   const payer = await payerFor(network, payerInput);
   const who = await payerKey(payer);
@@ -618,13 +711,17 @@ export async function buildGovernAction(
       const p = findP(a.id);
       const pos = mine.find((s) => !s.datum.locks.some((l) => l.proposalId === p.id) && s.amount >= p.datum.thresholds.cosign);
       if (!pos) throw new Error(`Co-signing needs a stake of ${p.datum.thresholds.cosign} or more that isn't already behind this proposal.`);
-      return (await off.buildCosign(chain.builder, d.dao, settings, p, pos.utxo, { wallet: payer as never, keyHash: who.keyHash }, from)) as unknown as Tx;
+      const built = (await off.buildCosign(chain.builder, d.dao, settings, p, pos.utxo, { wallet: payer as never, keyHash: who.keyHash }, from)) as unknown as Tx;
+      afterSubmit(built.txHash, () => patchNote(network, slug, p.id, (x) => ({ ...x, times: { ...x.times, backed: x.times?.backed ?? Date.now() } })));
+      return built;
     }
     case "accept": {
       const p = findP(a.id);
       if (p.datum.status.kind !== "Draft" || p.datum.status.cosigningStake < p.datum.thresholds.accept)
         throw new Error(`A draft is accepted once ${p.datum.thresholds.accept} stands behind it.`);
-      return (await off.buildAccept(chain.builder, d.dao, p, from, payer)).tx as unknown as Tx;
+      const built = (await off.buildAccept(chain.builder, d.dao, p, from, payer)).tx as unknown as Tx;
+      afterSubmit(built.txHash, () => patchNote(network, slug, p.id, (x) => ({ ...x, times: { ...x.times, accepted: Date.now() } })));
+      return built;
     }
     case "vote": {
       const p = findP(a.id);
@@ -639,26 +736,30 @@ export async function buildGovernAction(
       afterSubmit(built.txHash, () => rememberVoter(network, who.keyHash, who.address));
       return built as unknown as Tx;
     }
-    case "end-voting":
-      return (await off.buildEndVoting(chain.builder, d.dao, findP(a.id), from, payer)).tx as unknown as Tx;
+    case "end-voting": {
+      const built = (await off.buildEndVoting(chain.builder, d.dao, findP(a.id), from, payer)).tx as unknown as Tx;
+      afterSubmit(built.txHash, () => patchNote(network, slug, a.id, (x) => ({ ...x, times: { ...x.times, votingEnded: Date.now() } })));
+      return built;
+    }
     case "tally": {
       const p = findP(a.id);
-      const votes = d.state.votes.filter((v) => v.datum.proposal === p.id).slice(0, 4);
-      if (votes.length === 0) throw new Error("Every vote is counted.");
+      // Four votes fit one transaction; "count my vote" counts only the connected wallet's.
+      const votes = d.state.votes.filter((v) => v.datum.proposal === p.id && (!a.own || v.datum.stakeOwner.hash === who.keyHash)).slice(0, 4);
+      if (votes.length === 0) throw new Error(a.own ? "Your votes on this proposal are counted." : "Every vote is counted.");
       const counted = await Promise.all(
         votes.map(async (v) => ({ voteUtxo: v.utxo, ownerAddress: await voterAddress(network, v.datum.stakeOwner.hash), option: v.datum.votedOption, stake: v.datum.stake })),
       );
-      return (await off.buildTally(chain.builder, d.dao, settings, p, counted, from, payer)).tx as unknown as Tx;
+      const built = (await off.buildTally(chain.builder, d.dao, settings, p, counted, from, payer)).tx as unknown as Tx;
+      // The count spends each vote: keep who voted how, so the page lists every voter after the count.
+      const kept = votes.map((v) => ({ owner: v.datum.stakeOwner.hash, option: v.datum.votedOption, stake: v.datum.stake.toString(), ref: `${v.utxo.input.txHash}#${v.utxo.input.outputIndex}` }));
+      afterSubmit(built.txHash, () => patchNote(network, slug, p.id, (x) => ({ ...x, votes: [...(x.votes ?? []), ...kept], times: { ...x.times, counted: Date.now() } })));
+      return built;
     }
     case "close": {
       const p = findP(a.id);
       const built = await off.buildCloseProposal(chain.builder, d.dao, p, from, payer);
-      afterSubmit(built.txHash, async (txHash) =>
-        patchGovern(network, slug, (g0) => ({
-          ...g0,
-          proposals: { ...(g0.proposals ?? {}), [p.id]: { ...(g0.proposals?.[p.id] ?? { title: "A proposal", link: null, by: "", at: Date.now() }), ended: { how: "closed", txHash, at: Date.now() } } },
-        })),
-      );
+      const view = proposalViewOf(off, p, from, d.state.votes, g.proposals?.[p.id], [], namers(network, acct, g));
+      afterSubmit(built.txHash, async (txHash) => patchNote(network, slug, p.id, (x) => ({ ...x, ended: { how: "closed", txHash, at: Date.now(), view } })));
       return built as unknown as Tx;
     }
   }

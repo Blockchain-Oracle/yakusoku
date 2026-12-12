@@ -23,7 +23,9 @@ const list = (names: string[]) => (names.length <= 1 ? (names[0] ?? "") : `${nam
 export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
   const out: Rule[] = [];
   out.push(
-    v.payees.length
+    v.mode === "community"
+      ? { id: "payees", kind: "payees", script: "allowList", text: "Pays only what the holders' vote passes, exactly as it was proposed." }
+      : v.payees.length
       ? { id: "payees", kind: "payees", script: "allowList", text: `Pays only ${v.payees.length === 1 ? "one payee" : `these ${v.payees.length} payees`}: ${list(v.payees.map((p) => p.label))}.` }
       : { id: "payees", kind: "payees", script: "allowList", text: "Pays nobody yet: payees are added by a change, after the notice." },
   );
@@ -48,7 +50,8 @@ export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
         kind: "total",
         script: "accountRules",
         text: `${p.label} is paid at most ${money(t.unit, t.total).text} in all.`,
-        now: `${moneyShort(t.unit, t.paid).text} sent toward ${p.label} so far`,
+        // The chain counts every send toward the total, a schedule's reserve too; what comes back doesn't count down.
+        now: `${moneyShort(t.unit, t.paid).text} of ${moneyShort(t.unit, t.total).text} counted so far`,
       });
   out.push({
     id: "signers",
@@ -88,7 +91,7 @@ export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
 /** The overview's one-line promise under the name: who it pays and how much. */
 export function headline(v: AccountView): { sentence: string; consequence: string } {
   const cap = v.limits.find((l) => l.unit === "lovelace" && l.cap !== null) ?? v.limits.find((l) => l.cap !== null);
-  const who = v.payees.length ? `Pays only ${v.payees.length === 1 ? "one payee" : `${v.payees.length} payees`}` : "Pays nobody yet";
+  const who = v.mode === "community" ? "Pays only what the holders' vote passes" : v.payees.length ? `Pays only ${v.payees.length === 1 ? "one payee" : `${v.payees.length} payees`}` : "Pays nobody yet";
   const much = cap ? `, at most ${money(cap.unit, cap.cap!).text} every ${PERIOD(cap.interval)}` : "";
   return {
     sentence: `${who}${much}.`,

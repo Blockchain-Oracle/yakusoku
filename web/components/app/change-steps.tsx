@@ -36,10 +36,17 @@ export function ChangeSteps({
   compact?: boolean;
 }) {
   const at = ORDER.indexOf(change.s as (typeof ORDER)[number]);
-  const rows: { key: (typeof ORDER)[number]; label: string; detail: React.ReactNode }[] = [
+  const rows: { key: (typeof ORDER)[number]; label: React.ReactNode; detail: React.ReactNode }[] = [
     {
       key: "collecting",
-      label: `Signers sign change ${change.number}`,
+      label: (
+        <>
+          Signers sign{" "}
+          <Link href={`/${network}/sign/${change.id}`} className="text-blue hover:underline">
+            change {change.number}
+          </Link>
+        </>
+      ),
       detail:
         change.s === "collecting" ? (
           <Link href={`/${network}/sign/${change.id}`} className="text-blue hover:underline">
@@ -62,7 +69,7 @@ export function ChangeSteps({
                   Can apply in <Left to={change.applyAfter} done="a moment" className="font-mono text-ink" /> ·{" "}
                 </>
               )}
-              from {moment(change.applyAfter)}. The notice counts from the latest moment it could have landed, so it can run a little past the account&apos;s own.
+              Ready at {moment(change.applyAfter)}: the notice counts from the latest moment it could have landed, so it can run a little past the account&apos;s own.
             </span>
           </span>
         ) : change.s === "collecting" && change.applyAfter ? (
@@ -127,7 +134,7 @@ export function ChangeSteps({
               )}
             />
             <div className="min-w-0 flex-1 text-[13.5px] leading-5">
-              <div className={state === "next" ? "text-ink-3" : "text-ink"}>
+              <div className={state === "next" ? "text-ink-2" : "text-ink"}>
                 {r.label}
                 {state === "now" && <span className="sr-only"> (now)</span>}
               </div>

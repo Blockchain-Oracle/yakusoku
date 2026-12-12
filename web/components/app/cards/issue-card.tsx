@@ -170,7 +170,7 @@ export function IssueCard({
         onChange={setPurpose}
         placeholder="design tools, travel"
         maxLength={40}
-        hint={purpose.trim() && label.trim() ? `It reads "${label.trim()}'s ${purpose.trim()} card".` : "A short name for the card, apart from who holds it."}
+        hint={purpose.trim() && label.trim() ? `It reads "${possessive(label.trim())} ${purpose.trim()} card".` : "A short name for the card, apart from who holds it."}
       />
 
       <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[1fr_auto]">
@@ -220,8 +220,12 @@ export function IssueCard({
                         className="size-4 accent-[var(--color-blue)]"
                       />
                       <Identicon seed={p.address} size={16} />
-                      <span className="min-w-0 truncate">{p.label}</span>
-                      <span className="ml-auto shrink-0 font-mono text-[11.5px] text-ink-3">{shortAddress(p.address)}</span>
+                      {/* On a phone the address goes under the name, so the name is never cut. */}
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words">{p.label}</span>
+                        <span className="block font-mono text-[11.5px] text-ink-3 sm:hidden">{shortAddress(p.address)}</span>
+                      </span>
+                      <span className="ml-auto hidden shrink-0 font-mono text-[11.5px] text-ink-3 sm:inline">{shortAddress(p.address)}</span>
                     </label>
                   </li>
                 ))}

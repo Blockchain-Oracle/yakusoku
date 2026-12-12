@@ -7,6 +7,7 @@
 // drafter's collateral) and it did not land itself; expired when its validity has passed.
 
 import "server-only";
+import { readTx } from "../tx-read";
 import { itemTitle } from "../item-words";
 import { offchainServer, offchain } from "./offchain";
 import { randomUUID } from "node:crypto";
@@ -44,6 +45,8 @@ export type Refusal = {
   amountCopy?: string;
   /** Every other rule the typed amount breaks, the biggest overshoot first. */
   also?: string[];
+  /** The network fee the bounds took off (lovelace), so a sheet's Max uses the same figure. */
+  feeAssumed?: string;
 };
 export type CheckResult = { ok: true; after: { unit: string; left: string; cap: string | null; spent: string }[]; fee: string } | { ok: false; refusal: Refusal };
 
@@ -315,14 +318,17 @@ async function mostThatPasses(r: Refusal, loaded: Loaded, view: AccountView, p: 
   if (also.length) r.also = also.map((b) => b.broken);
 
   delete r.setAmount;
+  r.feeAssumed = fee.toString();
   const best = bounds.reduce((x, y) => (y.q < x.q ? y : x));
-  if (best.q <= 0n || best.q >= BigInt(p.amount)) return;
-  const again = await preflight(loaded, view, [{ ...p, amount: best.q.toString() }, ...beside], signers, from, est, true);
+  // Ada to the cent, down: the figure on the button is the figure the field gets.
+  const q = u === "lovelace" ? (best.q / 10_000n) * 10_000n : best.q;
+  if (q <= 0n || q >= BigInt(p.amount)) return;
+  const again = await preflight(loaded, view, [{ ...p, amount: q.toString() }, ...beside], signers, from, est, true);
   if (!again.ok) return;
-  r.setAmount = { address: p.address, unit: u, amount: best.q.toString() };
+  r.setAmount = { address: p.address, unit: u, amount: q.toString() };
   r.fixNote = `The most every rule allows now: ${best.why}.`;
   // A rule an amount fixes offers the amount; the others (add money, add an overseer) keep their own fix, with this as the other way out.
-  r.amountCopy = `${verb} ${m(best.q)}`;
+  r.amountCopy = `${verb} ${m(q)}`;
   if (r.condition?.fix?.target === "amount=max") r.condition = { ...r.condition, fix: { ...r.condition.fix, copy: r.amountCopy } };
 }
 
@@ -498,6 +504,23 @@ export async function storeItem(network: Network, slug: string, drafter: { keyHa
     after: spec.after,
     inputs: bodyRefs(built.tx as unknown as BodyRefs),
   };
+  // Who pays the fee, said once here and read by every surface (the box, the read-back, the receipt):
+  // when the drafter's wallet gets change back, it put up the inputs, so it pays the fee.
+  let detail = spec.detail;
+  if (typeof detail.feeBy !== "string") {
+    const paysTo = new Set(spec.payouts.map((x) => x.address));
+    const outs = (() => {
+      try {
+        return readTx(built.tx.tx).outputs;
+      } catch {
+        return [];
+      }
+    })();
+    if (!paysTo.has(drafter.address) && outs.some((o) => o.address === drafter.address)) {
+      const by = view.members.find((m) => m.key === drafter.keyHash)?.label ?? view.overseers.find((m) => m.key === drafter.keyHash)?.label;
+      if (by) detail = { ...detail, feeBy: by };
+    }
+  }
   const { db } = await getDb();
   const id = randomUUID().replace(/-/g, "").slice(0, 12);
   const item = await db.transaction(async (tx) => {
@@ -511,7 +534,7 @@ export async function storeItem(network: Network, slug: string, drafter: { keyHa
         number: (m?.n ?? 0) + 1,
         state: "collecting",
         kind: spec.kind,
-        detail: spec.detail,
+        detail,
         payouts: spec.payouts,
         reason: spec.reason,
         link: spec.link ?? null,

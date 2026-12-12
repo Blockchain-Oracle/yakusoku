@@ -65,9 +65,9 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
       ? `${money(s.unit, s.total).text} to ${s.recipient.label}, all at once on ${moment(s.end)}.`
       : `${money(s.unit, s.total).text} to ${s.recipient.label}, unlocking in a straight line from ${moment(s.start)} to ${moment(s.end)}.`,
     ...(s.cliff !== null && !lock ? [`Nothing before the cliff on ${moment(s.cliff)}; then ${moneyShort(s.unit, s.atCliff ?? "0").text} at once.`] : []),
-    s.stoppable ? `${possessive(view.name)} signers can stop it; what has vested by then stays ${possessive(s.recipient.label)}.` : `Nobody can stop it, not even ${possessive(view.name)} signers.`,
+    s.stoppable ? `${possessive(view.name)} signers can stop it; what has vested by then stays ${s.recipient.named ? possessive(s.recipient.label) : "the recipient's"}.` : `Nobody can stop it, not even ${possessive(view.name)} signers.`,
     s.recovery !== null ? `After ${moment(s.recovery)}, what was never claimed can come home.` : "No recovery date: the account can stop it instead.",
-    `Claiming costs ${s.recipient.label} only the network fee.`,
+    `Claiming costs ${s.recipient.named ? s.recipient.label : "the recipient"} only the network fee.`,
   ];
 
   return (
@@ -156,7 +156,7 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
           {lastClaim && (
             <p className="-mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-ink-2">
               <span>
-                {claimedByYou ? "You" : s.recipient.label} claimed <span className="whitespace-nowrap font-mono text-ink">{moneyShort(lastClaim.unit, lastClaim.quantity).text}</span> on{" "}
+                {claimedByYou ? "You" : s.recipient.named ? s.recipient.label : "The recipient"} claimed <span className="whitespace-nowrap font-mono text-ink">{moneyShort(lastClaim.unit, lastClaim.quantity).text}</span> on{" "}
                 <span suppressHydrationWarning className="whitespace-nowrap">
                   {moment(lastClaim.at)}
                 </span>
@@ -269,39 +269,51 @@ async function Gone({ network, project, id, name, row, view }: { network: Networ
             </Label>
           </div>
           {stop ? (
-            <h1 className="t-display-sm mt-3 text-balance">
-              {what}: stopped by {possessive(name)} signers.{" "}
-              <span className="text-ink-2">
-                {String(d.recipient)} got {money(String(d.unit ?? "lovelace"), String(d.toRecipient ?? "0")).text} and {money(String(d.unit ?? "lovelace"), String(d.home ?? "0")).text} came home
+            <>
+              <h1 className="t-display-sm mt-3 text-balance">
+              {what}: stopped by {possessive(name)} signers.
+              </h1>
+              <p className="mt-3 max-w-[56ch] text-pretty text-[16px] leading-6 text-ink-2">
+                {/* A headline is a summary: two places, the exact amount on hover (the receipt has it exact). */}
+                {String(d.recipient)} got{" "}
+                <span title={money(String(d.unit ?? "lovelace"), String(d.toRecipient ?? "0")).text}>{moneyShort(String(d.unit ?? "lovelace"), String(d.toRecipient ?? "0")).text}</span> and{" "}
+                <span title={money(String(d.unit ?? "lovelace"), String(d.home ?? "0")).text}>{moneyShort(String(d.unit ?? "lovelace"), String(d.home ?? "0")).text}</span> came home
                 {stop.confirmedAt ? <>, on {when(new Date(stop.confirmedAt).getTime())}</> : null}.
-              </span>
-            </h1>
+              </p>
+            </>
           ) : end?.how === "claimed" ? (
-            <h1 className="t-display-sm mt-3 text-balance">
-              {what}: claimed in full{who ? ` by ${who}` : ""}.{" "}
-              <span className="text-ink-2">
+            <>
+              <h1 className="t-display-sm mt-3 text-balance">
+              {what}: claimed in full{who ? ` by ${who}` : ""}.
+              </h1>
+              <p className="mt-3 max-w-[56ch] text-pretty text-[16px] leading-6 text-ink-2">
                 {sum(end.toRecipient)} on {when(end.at)}
                 {end.home.length ? `; its ${sum(end.home)} fee reserve came home to ${name}` : ""}.
-              </span>
-            </h1>
+              </p>
+            </>
           ) : end?.how === "moved" ? (
-            <h1 className="t-display-sm mt-3 text-balance">
-              {what}: moved to a new wallet.{" "}
-              <span className="text-ink-2">
+            <>
+              <h1 className="t-display-sm mt-3 text-balance">
+              {what}: moved to a new wallet.
+              </h1>
+              <p className="mt-3 max-w-[56ch] text-pretty text-[16px] leading-6 text-ink-2">
                 Its recipient moved it on {when(end.at)}; the same terms go on there, and the new wallet claims from now on.
-              </span>
-            </h1>
+              </p>
+            </>
           ) : end?.how === "home" ? (
-            <h1 className="t-display-sm mt-3 text-balance">
-              {what}: its recovery date passed and what was never claimed came home.{" "}
-              <span className="text-ink-2">
+            <>
+              <h1 className="t-display-sm mt-3 text-balance">
+              {what}: its recovery date passed and what was never claimed came home.
+              </h1>
+              <p className="mt-3 max-w-[56ch] text-pretty text-[16px] leading-6 text-ink-2">
                 {sum(end.home)} back to {name} on {when(end.at)}.
-              </span>
-            </h1>
+              </p>
+            </>
           ) : (
-            <h1 className="t-display-sm mt-3 text-balance">
-              {what} holds nothing now. <span className="text-ink-2">Its recipient claimed it all, or what was never claimed came home after its recovery date.</span>
-            </h1>
+            <>
+              <h1 className="t-display-sm mt-3 text-balance">{what} holds nothing now.</h1>
+              <p className="mt-3 max-w-[56ch] text-pretty text-[16px] leading-6 text-ink-2">Its recipient claimed it all, or what was never claimed came home after its recovery date.</p>
+            </>
           )}
           {end?.how === "moved" && end.next && (
             <div className="mt-5 space-y-3">

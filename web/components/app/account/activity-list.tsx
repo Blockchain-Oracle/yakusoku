@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Glyph, Identicon } from "@/components/yk/bits";
 import { CopyText } from "../copy-text";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { money, relative, shortHash } from "@/lib/format";
+import { money, possessive, relative, shortHash } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
 import type { HistoryItem } from "@/lib/server/history";
@@ -198,7 +198,7 @@ export function MovementRow({ h, view, network, checks }: { h: HistoryItem; view
         {h.fee && (
           <span className="t-amount block whitespace-nowrap text-[11.5px] text-ink-3">
             fee {money("lovelace", h.fee).text}
-            {h.payment?.detail?.feeBy ? ` · ${h.payment.detail.feeBy}'s wallet` : ""}
+            {h.payment?.detail?.feeBy ? ` · ${possessive(String(h.payment.detail.feeBy))} wallet` : ""}
           </span>
         )}
       </span>

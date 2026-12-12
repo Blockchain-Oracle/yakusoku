@@ -341,3 +341,16 @@ export const drips = pgTable(
   },
   (t) => [index("drips_by_key").on(t.network, t.keyHash, t.sentAt)],
 );
+
+/** The fee each kind of one-wallet action was last built with, per network: "About ₳ 0.35 network fee" before anyone builds one, kept across restarts. */
+export const actionFees = pgTable(
+  "action_fees",
+  {
+    network: text("network").notNull(),
+    /** "claim:", "dao-store:", "change-apply:": the action's kind and its sub-action. */
+    key: text("key").notNull(),
+    fee: bigint("fee", { mode: "bigint" }).notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.network, t.key] })],
+);

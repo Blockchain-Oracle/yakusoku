@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { PausedStrip, resumersOf } from "@/components/app/account/paused-strip";
+import { NameTokens } from "@/components/app/name-tokens";
 import { ProjectColour, ProjectTabs } from "@/components/app/shell";
 import { accountTabs } from "@/lib/account-tabs";
 import { projectContext } from "@/lib/server/project";
@@ -19,6 +20,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
   const needsMe = ctx.kind === "open" ? ctx.needsMe : 0;
   return (
     <ProjectColour color={ctx.row.color}>
+      {ctx.kind === "open" && <NameTokens tokens={ctx.view.tokens} />}
       <ProjectTabs
         operator={false}
         settingsHref={`${base}/settings`}

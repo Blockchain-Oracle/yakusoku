@@ -36,6 +36,13 @@
       "when": 1797031169492,
       "tag": "0004_s03_card_history",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797062137859,
+      "tag": "0005_s03_action_fees",
+      "breakpoints": true
     }
   ]
 }

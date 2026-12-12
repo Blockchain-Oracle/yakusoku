@@ -163,10 +163,10 @@ export default async function CardPage({ params }: PageProps<"/[network]/[projec
             <Chip tone={st.tone}>{st.text}</Chip>
             {holderIsYou && <Chip tone="accent">yours</Chip>}
           </div>
-          <h1 className="t-display-sm -mt-4 text-balance">
-            {holderIsYou ? "Your card." : `A card for ${c.label}.`}{" "}
-            <span className="text-ink-2" suppressHydrationWarning>
-              {c.state === "active"
+          {(() => {
+            // A short status stays in the heading, in grey; a long one goes under it, so the heading stays a heading.
+            const status: string =
+              (c.state === "active"
                 ? `${spendable} to spend ${c.periodLabel === "a day" ? "today" : "this period"}; the limit resets ${moment(c.resetsAt)}.`
                 : c.state === "limit"
                   ? `It has used ${thisPeriod}'s ${moneyShort("lovelace", c.cap).text}; it can pay again ${moment(c.resetsAt)}.`
@@ -191,10 +191,25 @@ export default async function CardPage({ params }: PageProps<"/[network]/[projec
                             : c.state === "frozen"
                               ? "Frozen by the account; it spends nothing until unfrozen."
                               : lost && (BigInt(lost.fees) > 0n || BigInt(lost.record) > 0n)
-                                ? `Never issued. Its first steps cost ${c.issuedBy}'s wallet ${moneyShort("lovelace", BigInt(lost.fees) + BigInt(lost.store) + BigInt(lost.record)).text}.`
-                                : "Never issued. None of its steps landed, so nothing moved."}
-            </span>
-          </h1>
+                                ? `Never issued. Its first steps cost ${possessive(c.issuedBy)} wallet ${moneyShort("lovelace", BigInt(lost.fees) + BigInt(lost.store) + BigInt(lost.record)).text}.`
+                                : "Never issued. None of its steps landed, so nothing moved.") ?? "";
+            const head = holderIsYou ? "Your card." : `A card for ${c.label}.`;
+            return status.length <= 72 ? (
+              <h1 className="t-display-sm -mt-4 text-balance">
+                {head}{" "}
+                <span className="text-ink-2" suppressHydrationWarning>
+                  {status}
+                </span>
+              </h1>
+            ) : (
+              <div className="-mt-4">
+                <h1 className="t-display-sm text-balance">{head}</h1>
+                <p suppressHydrationWarning className="mt-3 max-w-[56ch] text-pretty text-[16px] leading-6 text-ink-2">
+                  {status}
+                </p>
+              </div>
+            );
+          })()}
           {lost && (BigInt(lost.fees) > 0n || BigInt(lost.record) > 0n) && (
             <dl className="-mt-3 divide-y divide-hairline rounded-[14px] bg-raised px-4 text-[13.5px]">
               {[

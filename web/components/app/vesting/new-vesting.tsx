@@ -116,6 +116,12 @@ function NewVesting({ network, view, you, units, door, close }: { network: Netwo
 
   // The live check: the account's rules, counted for the recipient as the draft will be (with a stoppable one's reserve).
   const [check, setCheck] = useState<Check>({ state: "idle" });
+  // The fee Max leaves room for: the last check's, else the one the server's bounds assumed, else a cautious guess.
+  const [fee, setFee] = useState(1_000_000n);
+  useEffect(() => {
+    if (check.state === "ok") setFee(BigInt(check.fee));
+    else if (check.state === "refused" && check.refusal.feeAssumed) setFee(BigInt(check.refusal.feeAssumed));
+  }, [check]);
   const amountRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   const payouts = useMemo(
@@ -163,9 +169,10 @@ function NewVesting({ network, view, you, units, door, close }: { network: Netwo
   const atCliff = q && times.cliff !== null && span > 0 ? (q * BigInt(Math.round(atCliffShare * 1e6))) / 1_000_000n : null;
   const when = (v: number) => (Number.isFinite(v) ? [inZone(v), moment(v), v > Date.now() ? `in ${duration(v - Date.now())}` : `${duration(Date.now() - v)} ago`].filter(Boolean).join(" · ") : "");
   const lengths = !lock && Number.isFinite(span) && span > 0 ? `${times.cliff !== null ? `Cliff ${duration(times.cliff - times.start)} after the start · ` : ""}unlocks over ${duration(span)}` : null;
-  const fee = check.state === "ok" ? BigInt(check.fee) : 1_000_000n;
   const spare = held - (unit === "lovelace" ? KEEP_LOVELACE + fee + (stoppable ? RESERVE : 0n) : 0n);
-  const max = theirLeft !== null && theirLeft < spare ? theirLeft : spare;
+  // The same most the server's "Use" offers: the same fee, ada to the cent, down.
+  const most = theirLeft !== null && theirLeft < spare ? theirLeft : spare;
+  const max = unit === "lovelace" ? (most / 10_000n) * 10_000n : most;
   const amountHint = `${view.name} holds ${moneyShort(unit, held).text}${theirLeft !== null && who ? ` · ${moneyShort(unit, theirLeft > 0n ? theirLeft : 0n).text} left of ${possessive(who.label)} total` : ""}${units.length > 1 ? "" : ` · only ${t.ticker} here`}`;
   const sentence =
     who && q && q > 0n
@@ -254,7 +261,7 @@ function NewVesting({ network, view, you, units, door, close }: { network: Netwo
                     <Identicon seed={p.address} size={18} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-ink">{p.label}</span>
-                      {total && <span className="block truncate font-mono text-[11px] text-ink-3">{`${money(unit, total.paid).text} of ${money(unit, total.total).text} paid`}</span>}
+                      {total && <span className="block truncate font-mono text-[11px] text-ink-3">{`${money(unit, total.paid).text} of ${money(unit, total.total).text} counted`}</span>}
                     </span>
                   </label>
                 </li>
@@ -315,7 +322,7 @@ function NewVesting({ network, view, you, units, door, close }: { network: Netwo
             {view.name} can stop it: {who?.label ?? "the recipient"} keeps what has unlocked by then and the rest comes home.
           </p>
         ) : lock ? (
-          <p className="text-pretty text-[13px] leading-[19px] text-ink-2">Nobody can stop a lock, not even the signers: it is {who?.label ?? "the recipient"}&apos;s for certain on its date.</p>
+          <p className="text-pretty text-[13px] leading-[19px] text-ink-2">Nobody can stop a lock, not even the signers: it is {possessive(who?.label ?? "the recipient")} for certain on its date.</p>
         ) : (
           <fieldset>
             <legend className="t-label mb-2">Who can stop it?</legend>

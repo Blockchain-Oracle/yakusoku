@@ -31,6 +31,8 @@ export async function boot(): Promise<void> {
     getSecrets();
     const h = await getDb();
     log.info(`[yakusoku] database ready (${h.driver}${h.driver === "pglite" ? ` in ${cfg.dataDir}` : ""})`);
+    const { loadLastFees } = await import("./chain-actions");
+    await loadLastFees().catch((e) => log.warn(`[fees] none loaded: ${e instanceof Error ? e.message : String(e)}`));
 
     // S00's one job proves the queue: every 10 minutes, drop blocks that can no longer roll back.
     defineJob("blocks.prune", {

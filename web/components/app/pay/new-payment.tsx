@@ -87,6 +87,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
   const [fee, setFee] = useState(900_000n);
   useEffect(() => {
     if (check.state === "ok") setFee(BigInt(check.fee));
+    else if (check.state === "refused" && check.refusal.feeAssumed) setFee(BigInt(check.refusal.feeAssumed));
   }, [check]);
   const [phase, setPhase] = useState<Phase>({ p: "form" });
   const [problem, setProblem] = useState<{ title: string; message: string; fix: string | null; refusal?: Refusal } | null>(null);
@@ -235,7 +236,8 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                     },
                   ].filter((x): x is { q: bigint; why: string } => !!x);
                   const most = bounds.reduce((a, b) => (b.q < a.q ? b : a));
-                  const max = most.q;
+                  // Ada to the cent, down, as the server's "Use" offers it.
+                  const max = r.unit === "lovelace" ? (most.q / 10_000n) * 10_000n : most.q;
                   const t = tokenOf(r.unit);
                   const presets: { label: string; q: bigint }[] = [];
                   // What's left of their total, only while it can be paid now (else Max says the most).
@@ -249,7 +251,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                         <span className="min-w-0 flex-1">
                           <span className="block text-[14.5px] text-ink">{p.label}</span>
                           <span className="block truncate font-mono text-[11px] text-ink-3">
-                            {total ? `${money(r.unit, total.paid).text} of ${money(r.unit, total.total).text} paid` : `${p.address.slice(0, 18)}…`}
+                            {total ? `${money(r.unit, total.paid).text} of ${money(r.unit, total.total).text} counted` : `${p.address.slice(0, 18)}…`}
                           </span>
                         </span>
                       </label>

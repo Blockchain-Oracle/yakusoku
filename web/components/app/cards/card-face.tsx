@@ -42,7 +42,8 @@ export function CardFace({ c, account, className }: { c: CardView; account: stri
   return (
     <div
       className={cn(
-        "relative flex aspect-[1.586/1] w-full flex-col justify-between overflow-hidden rounded-[14px] p-4 sm:p-5",
+        // A card's shape where it fits; on the narrowest phones it grows with what it says instead of cutting it.
+        "relative flex aspect-[1.586/1] w-full flex-col justify-between gap-4 overflow-hidden rounded-[14px] p-4 max-[359px]:aspect-auto max-[359px]:min-h-[176px] sm:p-5",
         dead ? "border border-hairline bg-sunken text-ink-2" : "text-white shadow-[var(--shadow-float)]",
         className,
       )}
@@ -63,7 +64,8 @@ export function CardFace({ c, account, className }: { c: CardView; account: stri
               {account.trim().charAt(0).toUpperCase()}
             </span>
             <span className={cn("truncate", dead ? "" : "opacity-75")}>
-              {account} · card {c.number}
+              {/* The page around it names the account; the narrowest face keeps only the card. */}
+              <span className="max-[359px]:hidden">{account} · </span>card {c.number}
             </span>
           </div>
           <Chip tone={dead ? st.tone : undefined} className={cn("shrink-0", dead ? "" : "bg-white/15 text-white")}>

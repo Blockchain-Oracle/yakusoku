@@ -11,7 +11,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { governItemAction, saveTokenAction } from "@/lib/actions";
 import { addressProblem, decodeAddress } from "@/lib/address";
+import { Check, ChevronRight } from "lucide-react";
 import { money, parseAmount } from "@/lib/format";
+import { DotBar } from "@/components/yk/dots";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { GovernView } from "@/lib/server/govern";
 import { cn } from "@/lib/utils";
@@ -29,7 +31,17 @@ type Base = {
   members: { key: string; label: string; address: string | null }[];
   threshold: number;
   account: string;
+  /** The account's page ("/devnet/shea-growers"): people, items and the vote's terms link from here. */
+  base: string;
+  /** The last fee each one-wallet step was built with here (lovelace), or null before one was. */
+  fees: { seed: string | null; open: string | null; store: string | null };
 };
+
+/** "SHEA 1,000,000": the token's amounts, unit first, with separators, before and after it has a unit. */
+const tokenWords = (g: GovernView, q: string | bigint) => money(g.token?.unit ?? "", q, { ticker: g.token?.ticker ?? "", decimals: g.token?.decimals ?? 0 }).text;
+
+/** Who pays a one-wallet step, and roughly what. */
+const walletFee = (fee: string | null) => (fee ? `Network fee about ${money("lovelace", fee).text}, from your wallet.` : "Your wallet shows the network fee before you sign.");
 
 const STEP_STATE = { todo: "next", doing: "now", done: "done" } as const;
 
@@ -37,6 +49,53 @@ export function GovernSetup(p: Base) {
   const { g } = p;
   const order = ["token", "holders", "vote", "switch"] as const;
   const firstOpen = order.find((k) => g.steps[k] !== "done") ?? null;
+  // Not set up yet: the steps, and one button that starts them.
+  const [started, setStarted] = useState(g.tokenStep !== "form");
+  // A done step folds to one line: what it made, and the link to it.
+  const doneLine: Partial<Record<(typeof order)[number], React.ReactNode>> = {
+    token: g.token ? (
+      <>
+        {tokenWords(g, g.token.supply)} minted · {tokenWords(g, g.token.inWallet)} in the account
+        {g.mintItem && (
+          <>
+            {" · "}
+            <Link href={`/${p.network}/sign/${g.mintItem.id}`} className="text-blue hover:underline">
+              the mint
+            </Link>
+          </>
+        )}
+      </>
+    ) : null,
+    holders: g.token ? (
+      <>
+        {g.token.holders.map((h, i) => (
+          <span key={h.address}>
+            {i > 0 && ", "}
+            <Link href={`${p.base}/people#payees`} className="text-blue hover:underline">
+              {h.label || "a holder"}
+            </Link>{" "}
+            {tokenWords(g, h.amount)}
+          </span>
+        ))}
+        {g.handoutItem && (
+          <>
+            {" · "}
+            <Link href={`/${p.network}/sign/${g.handoutItem.id}`} className="text-blue hover:underline">
+              the payment
+            </Link>
+          </>
+        )}
+      </>
+    ) : null,
+    vote: g.dao ? (
+      <>
+        yes needs {tokenWords(g, g.dao.thresholds.execute)} to pass ·{" "}
+        <a href="#terms" className="text-blue hover:underline">
+          its terms
+        </a>
+      </>
+    ) : null,
+  };
   const titles: Record<(typeof order)[number], [string, string]> = {
     token: ["The token", "Its own token, with a closed supply: one mint, into the account, then never again."],
     holders: ["The holders' tokens", "A payment from the account gives each first holder their share."],
@@ -48,6 +107,18 @@ export function GovernSetup(p: Base) {
       {order.map((k, i) => {
         const st = g.steps[k];
         const open = k === firstOpen;
+        if (st === "done")
+          return (
+            <li key={k} className="flex items-start gap-3 rounded-[14px] border border-hairline px-5 py-3.5">
+              <span aria-hidden className="mt-[2px] grid size-5 shrink-0 place-items-center rounded-[5px] bg-ink text-on-primary">
+                <Check className="size-3" strokeWidth={3} />
+              </span>
+              <div className="min-w-0 flex-1 text-[14px] leading-5">
+                <span className="text-ink">{titles[k][0]}</span>
+                {doneLine[k] && <span className="mt-0.5 block font-mono text-[12px] text-ink-2">{doneLine[k]}</span>}
+              </div>
+            </li>
+          );
         return (
           <li key={k} className={cn("rounded-[18px] p-5 sm:p-6", open ? "bg-raised" : "border border-hairline")}>
             <div className="flex items-start gap-3">
@@ -55,7 +126,7 @@ export function GovernSetup(p: Base) {
                 aria-hidden
                 className={cn(
                   "mt-[3px] grid size-5 shrink-0 place-items-center rounded-[5px] font-mono text-[11px]",
-                  st === "done" ? "bg-ink text-on-primary" : open ? "bg-blue text-white" : "border-2 border-dot-empty text-ink-3",
+                  open ? "bg-ink text-on-primary" : "border-2 border-dot-empty text-ink-2",
                 )}
               >
                 {i + 1}
@@ -63,13 +134,19 @@ export function GovernSetup(p: Base) {
               <div className="min-w-0 flex-1">
                 <div className={cn("text-[16px] tracking-[-0.01em]", STEP_STATE[st] === "next" && !open ? "text-ink-3" : "text-ink")}>
                   {titles[k][0]}
-                  {st === "done" && <span className="ml-2 font-mono text-[11px] uppercase tracking-[0.06em] text-kept-text">done</span>}
                 </div>
                 <p className="mt-1 text-pretty text-[13.5px] leading-5 text-ink-2">{titles[k][1]}</p>
                 {open && (
                   <div className="mt-5">
                     {!p.signer ? (
-                      <p className="text-[13.5px] text-ink-3">The account&apos;s signers take this step.</p>
+                      <p className="text-[13.5px] text-ink-2">The account&apos;s signers take this step.</p>
+                    ) : k === "token" && !started ? (
+                      <div className="space-y-3">
+                        <p className="text-pretty text-[13.5px] leading-5 text-ink-2">
+                          Four steps, in order: name the token and its first holders, give them their tokens, set the vote&apos;s terms, then switch, after the account&apos;s notice. Until the switch, the signers run {p.account} as now.
+                        </p>
+                        <Btn onClick={() => setStarted(true)}>Switch this account to Community</Btn>
+                      </div>
                     ) : k === "token" ? (
                       <TokenStep {...p} />
                     ) : k === "holders" ? (
@@ -80,11 +157,6 @@ export function GovernSetup(p: Base) {
                       <SwitchStep {...p} />
                     )}
                   </div>
-                )}
-                {st === "done" && k === "token" && g.token && (
-                  <p className="mt-2 font-mono text-[12px] text-ink-3">
-                    {g.token.supply} {g.token.ticker} · {money(g.token.unit ?? "", g.token.inWallet, { ticker: g.token.ticker, decimals: g.token.decimals }).text} in the account
-                  </p>
                 )}
               </div>
             </div>
@@ -104,10 +176,11 @@ function TokenStep(p: Base) {
     return (
       <div className="space-y-3">
         <p className="text-[13.5px] leading-5 text-ink-2">
-          {g.token!.name} ({g.token!.ticker}), {g.token!.supply} in all. First a seed: ₳ 2 at the account&apos;s store, which fixes the token&apos;s policy forever.
+          {g.token!.name}, {tokenWords(g, g.token!.supply)} in all. First a ₳ 2 starter at the account&apos;s store: it fixes which token this is, for good, and comes back into the account with the mint.
         </p>
-        <ChainActionButton network={p.network} slug={p.slug} action={{ kind: "launch-seed" }} what={`Seed ${g.token!.ticker}'s policy`} sentLine="Seeded. The policy is fixed.">
-          Send the seed
+        <p className="text-[12.5px] leading-[18px] text-ink-2">One wallet, no other signatures. {walletFee(p.fees.seed)}</p>
+        <ChainActionButton network={p.network} slug={p.slug} action={{ kind: "launch-seed" }} what={`Put down ${g.token!.ticker}'s starter`} sentLine="Done. The token is fixed.">
+          Put down the ₳ 2 starter
         </ChainActionButton>
       </div>
     );
@@ -122,11 +195,11 @@ function TokenStep(p: Base) {
     );
   if (g.tokenStep === "mint")
     return g.mintItem && ["collecting", "ready", "sending"].includes(g.mintItem.state) ? (
-      <Link href={`/${p.network}/sign/${g.mintItem.id}`} className="text-[14px] text-blue hover:underline">
-        The mint waits for signatures · open
+      <Link href={`/${p.network}/sign/${g.mintItem.id}`} className="inline-flex items-center gap-1 text-[14px] text-blue hover:underline">
+        The mint waits for signatures · open <ChevronRight className="size-3.5" />
       </Link>
     ) : (
-      <ItemButton {...p} which="mint" label={`Mint ${g.token!.supply} ${g.token!.ticker}`} line="The whole supply, once, into the account. The policy refuses any second mint." />
+      <ItemButton {...p} which="mint" label={`Mint ${tokenWords(g, g.token!.supply)}`} line="The whole supply, once, into the account. The token can be minted only once; the ₳ 2 starter comes back with it." />
     );
   return null;
 }
@@ -197,8 +270,8 @@ function TokenForm({ network, slug, members, account }: Base) {
         <Btn variant="quiet" className="mt-2" onClick={() => setHolders((s) => [...s, { address: "", label: "", amount: "" }])}>
           Add a holder
         </Btn>
-        <p className="mt-2 font-mono text-[11.5px] text-ink-3">
-          {total.toString()} to holders · {sup !== null && sup >= total ? (sup - total).toString() : "0"} stays in the account
+        <p className="mt-2 font-mono text-[11.5px] text-ink-2">
+          {money("", total, { ticker, decimals: 0 }).text} to holders · {money("", sup !== null && sup >= total ? sup - total : 0n, { ticker, decimals: 0 }).text} stays
         </p>
       </fieldset>
       <TroubleNote trouble={trouble} />
@@ -216,8 +289,8 @@ function HoldersStep(p: Base) {
   const { g } = p;
   if (g.handoutItem && ["collecting", "ready", "sending"].includes(g.handoutItem.state))
     return (
-      <Link href={`/${p.network}/sign/${g.handoutItem.id}`} className="text-[14px] text-blue hover:underline">
-        The handout waits for signatures · open
+      <Link href={`/${p.network}/sign/${g.handoutItem.id}`} className="inline-flex items-center gap-1 text-[14px] text-blue hover:underline">
+        The holders&apos; payment waits for signatures · open <ChevronRight className="size-3.5" />
       </Link>
     );
   return (
@@ -225,7 +298,20 @@ function HoldersStep(p: Base) {
       {...p}
       which="handout"
       label={`Give the holders their ${g.token?.ticker ?? "tokens"}`}
-      line={`${g.token?.holders.map((h) => `${h.label || "a holder"} ${h.amount}`).join(", ")}. It goes through the payment flow, checked against every rule.`}
+      line={
+        <>
+          {g.token?.holders.map((h, i) => (
+            <span key={h.address}>
+              {i > 0 && ", "}
+              <Link href={`${p.base}/people#payees`} className="text-blue hover:underline">
+                {h.label || "a holder"}
+              </Link>{" "}
+              <span className="font-mono text-[12.5px]">{tokenWords(g, h.amount)}</span>
+            </span>
+          ))}
+          . A payment from the account, checked against every rule; the signing page shows its exact fee.
+        </>
+      }
     />
   );
 }
@@ -235,20 +321,31 @@ function HoldersStep(p: Base) {
 function VoteStep(p: Base) {
   const { g } = p;
   if (!g.dao) return <DaoForm {...p} />;
+  const part = Math.min(g.dao.stored + 1, g.dao.toStore);
   return (
     <div className="space-y-3">
-      <p className="text-[13.5px] leading-5 text-ink-2">
-        The vote is open. Its {g.dao.toStore} scripts go to the account&apos;s store once, so every later transaction stays small: {g.dao.stored} of {g.dao.toStore} published.
+      <div className="flex flex-wrap items-center gap-3">
+        <DotBar total={g.dao.toStore} filled={g.dao.stored} dot={10} gap={4} label={`${g.dao.stored} of ${g.dao.toStore} parts on chain`} />
+        <span className="font-mono text-[12px] text-ink-2">
+          {g.dao.stored} of {g.dao.toStore} parts on chain
+        </span>
+      </div>
+      <p className="text-pretty text-[13.5px] leading-5 text-ink-2">
+        Its terms are set. The vote&apos;s rules now go on chain in {g.dao.toStore} parts, once, so each vote later stays small and cheap. Each is one transaction from your wallet, no other signatures; each part&apos;s small deposit stays at the account&apos;s store while the vote runs. Holders can stake once every part is on chain.
       </p>
-      <ChainActionButton network={p.network} slug={p.slug} action={{ kind: "dao-store" }} what="Publish the vote's scripts" sentLine="Published.">
-        Publish the next scripts
+      <p className="text-[12.5px] leading-[18px] text-ink-2">{walletFee(p.fees.store)}</p>
+      <ChainActionButton network={p.network} slug={p.slug} action={{ kind: "dao-store" }} what={`Set up the vote on chain, part ${part} of ${g.dao.toStore}`} sentLine="That part is on chain.">
+        Set up the vote · part {part} of {g.dao.toStore}
       </ChainActionButton>
     </div>
   );
 }
 
-function DaoForm({ network, slug, g }: Base) {
+function DaoForm({ network, slug, g, fees }: Base) {
   const supply = BigInt(g.token?.supply ?? "1000000");
+  // What could ever vote: the holders' tokens, not what the account keeps.
+  const holders = g.token?.holders ?? [];
+  const held = holders.reduce((s, h) => s + BigInt(h.amount), 0n);
   const pct = (n: bigint) => ((supply * n) / 100n || 1n).toString();
   const short = network === "devnet";
   const [create, setCreate] = useState(pct(1n));
@@ -268,6 +365,8 @@ function DaoForm({ network, slug, g }: Base) {
         ? "Co-signing can't ask for more than accepting."
         : BigInt(execute) > supply
           ? "The quorum can't exceed the supply."
+          : held > 0n && BigInt(execute) > held
+            ? `No vote could pass: holders hold ${tokenWords(g, held)}, less than ${tokenWords(g, execute)}.`
           : [draft, voting, tally].some((x) => !(n(x) >= 1))
             ? "Each phase lasts at least a minute."
             : null;
@@ -278,14 +377,40 @@ function DaoForm({ network, slug, g }: Base) {
         <TextField label={`To co-sign a draft (${t})`} value={cosign} onChange={setCosign} inputMode="decimal" />
         <TextField label={`To accept a draft (${t} behind it)`} value={accept} onChange={setAccept} inputMode="decimal" />
         <TextField label={`To vote (${t} staked)`} value={vote} onChange={setVote} inputMode="decimal" />
-        <TextField label={`To carry a vote: the winner needs (${t})`} value={execute} onChange={setExecute} inputMode="decimal" className="sm:col-span-2" hint={`The quorum: the winning side's stake must reach this, of ${supply} in all.`} />
+        <TextField
+          label={`To pass: yes needs (${t})`}
+          value={execute}
+          onChange={setExecute}
+          inputMode="decimal"
+          className="sm:col-span-2"
+          hint={
+            held > 0n && /^\d+$/.test(execute)
+              ? `Holders hold ${tokenWords(g, held)}; the account keeps the rest. Yes passes at ${tokenWords(g, execute)}, ${Math.round(Number((BigInt(execute) * 1000n) / held) / 10)}% of what holders hold.`
+              : "The quorum: the winning side's stake must reach this."
+          }
+        />
       </div>
-      <div className="grid grid-cols-3 gap-3">
-        <TextField label="Draft (min)" value={draft} onChange={setDraft} inputMode="numeric" />
-        <TextField label="Voting (min)" value={voting} onChange={setVoting} inputMode="numeric" />
-        <TextField label="Count (min)" value={tally} onChange={setTally} inputMode="numeric" />
-      </div>
-      {short && <p className="text-[12.5px] leading-[18px] text-ink-3">Minutes, so a walk on the devnet sees a vote through; a real project picks days.</p>}
+      {(() => {
+        // One holder who could pass a vote alone is worth knowing before the vote opens.
+        const big = /^\d+$/.test(execute) ? holders.filter((h) => BigInt(h.amount) >= BigInt(execute)) : [];
+        return big.length > 0 ? (
+          <p className="rounded-md bg-waiting/10 px-3.5 py-2.5 text-[13px] leading-[19px] text-ink">
+            {big.map((h) => h.label || "A holder").join(", ")} {big.length === 1 ? "holds" : "each hold"} enough to pass a vote alone ({big.map((h) => tokenWords(g, h.amount)).join(", ")}). Raise the quorum above that if no one holder should decide.
+          </p>
+        ) : null;
+      })()}
+      <fieldset>
+        <legend className="t-label mb-2">Each phase, in minutes</legend>
+        <div className="grid grid-cols-3 gap-3">
+          <TextField label="Draft" value={draft} onChange={setDraft} inputMode="numeric" />
+          <TextField label="Voting" value={voting} onChange={setVoting} inputMode="numeric" />
+          <TextField label="Count" value={tally} onChange={setTally} inputMode="numeric" />
+        </div>
+      </fieldset>
+      {short && <p className="text-[12.5px] leading-[18px] text-ink-2">Short windows for this test network; a real project picks days.</p>}
+      <p className="text-[12.5px] leading-[18px] text-ink-2">
+        One wallet, no other signatures: opening it takes an output of only ada (₳ 3 or more) from your wallet, which holds the vote&apos;s settings. {walletFee(fees.open)}
+      </p>
       {problem && <p className="text-[12.5px] text-ink-3">{problem}</p>}
       <ChainActionButton
         network={network}
@@ -293,9 +418,9 @@ function DaoForm({ network, slug, g }: Base) {
         disabled={!!problem}
         action={{ kind: "dao-open", terms: { create, cosign, accept, vote, execute, draftMin: n(draft), votingMin: n(voting), tallyMin: n(tally) } }}
         what={`Open the ${t} vote`}
-        sentLine="The vote is open. Its scripts publish next."
+        sentLine="Terms set. The vote goes on chain next, in parts."
       >
-        Open the vote
+        Set the vote&apos;s terms
       </ChainActionButton>
     </div>
   );
@@ -310,15 +435,15 @@ function SwitchStep(p: Base) {
     <ItemButton
       {...p}
       which="switch"
-      label="Propose the switch to the holders' vote"
-      line="It drops the payee list too: each passed vote names its outputs exactly, and the chain checks them."
+      label="Propose the switch"
+      line="From then on only a passed vote moves money. It drops the payee list too: each passed vote names exactly what it pays, and the account refuses anything else."
     />
   );
 }
 
 // ---- shared ----------------------------------------------------------------------------------------
 
-function ItemButton({ network, slug, you, members, threshold, which, label, line }: Base & { which: "token-change" | "mint" | "handout" | "switch"; label: string; line: string }) {
+function ItemButton({ network, slug, you, members, threshold, which, label, line }: Base & { which: "token-change" | "mint" | "handout" | "switch"; label: string; line: React.ReactNode }) {
   const [signers, setSigners] = useState(() => (you ? defaultSigners(members, threshold, you) : []));
   const d = useDraftItem(network);
   return (

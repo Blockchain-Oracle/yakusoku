@@ -9,7 +9,7 @@ import { Check, ExternalLink, Link2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { draftPaymentAction, sendPaymentAction, signPaymentAction } from "@/lib/actions";
+import { discardPaymentAction, draftPaymentAction, sendPaymentAction, signPaymentAction } from "@/lib/actions";
 import { decodeAddress } from "@/lib/address";
 import { duration, listWords, moment, money, shortHash, possessive } from "@/lib/format";
 import { condition } from "@/lib/graph/conditions";
@@ -96,11 +96,17 @@ export function SignPanel({
         ? `Stop · ${p.detail.recipient}`
         : p.kind === "card-fund" && typeof p.detail?.cardNumber === "number"
           ? `${headAmount} to card ${p.detail.cardNumber}`
+          : p.kind === "launch" && typeof p.detail?.ticker === "string"
+            ? `Mint ${p.detail.ticker}`
+            : p.kind === "execute" && p.payouts.length
+              ? `${headAmount} · voted`
         : p.payouts.length
           ? `${headAmount} · ${forWho.replace(/^(to|in|for) /, "")}`
           : (headline?.title ?? p.reason);
   const placeName = { pay: "Pay", vesting: "Vesting", cards: "Cards", govern: "Govern" }[placeOfKind(p.kind, p.detail)];
   const left = p.validUntil - Date.now();
+  // An item with no upper bound (a mint) can be signed any time: no deadline to count down.
+  const open = left > 10 * 365 * 86_400_000;
   const isSigner = !!you && view.members.some((m) => m.key === you);
   // Only a payment is rebuilt here from its payees; any other item is drafted again where it started.
   const rebuildsHere = p.kind === "payment";
@@ -158,7 +164,7 @@ export function SignPanel({
   );
   // The signing link is this page: the same for every signer the payment names.
   const shareLink = waiting.length > 0 && (
-    <ShareLink path={`/${network}/sign/${p.id}`} label={waiting.length === 1 ? `Copy ${nameOf(waiting[0]!)}'s signing link` : "Copy the signing link"} />
+    <ShareLink path={`/${network}/sign/${p.id}`} label={waiting.length === 1 ? `Copy ${possessive(nameOf(waiting[0]!))} signing link` : "Copy the signing link"} />
   );
   const openPay = (
     <Link href={pay} className="inline-flex h-10 shrink-0 items-center justify-center rounded-md border border-hairline bg-raised px-3.5 text-[14px] text-ink hover:bg-sheet">
@@ -201,7 +207,7 @@ export function SignPanel({
     <div className="space-y-3 border-b border-hairline pb-4">
       {headParts}
       <p suppressHydrationWarning className="text-[12.5px] leading-[18px] text-ink-2">
-        {left > 0 ? `Sign by ${moment(p.validUntil)} · ${duration(left)} left` : `The signing window closed ${duration(-left)} ago. Nothing was sent.`}
+        {open ? "No signing deadline" : left > 0 ? `Sign by ${moment(p.validUntil)} · ${duration(left)} left` : `The signing window closed ${duration(-left)} ago. Nothing was sent.`}
       </p>
     </div>
   );
@@ -330,9 +336,10 @@ export function SignPanel({
         <State tone="kept" title="You signed.">
           Waiting for {waitingNames}. The last signature sends it.
         </State>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {shareLink}
           {openPay}
+          <DiscardItem network={network} id={p.id} what={itemTitle(p.kind, p.number, p.detail)} />
         </div>
         <PinnedAction until="lg">
           <BarText tone="kept" top="You signed" sub={`Waiting for ${waitingNames}`} />
@@ -374,11 +381,14 @@ export function SignPanel({
         <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? `Yours is the last signature: it sends ${itemTitle(p.kind, p.number, p.detail).toLowerCase()}.` : `${waiting.length - 1} more after you.`}</p>
       </div>
       {problemBox}
+      <div className="flex justify-center">
+        <DiscardItem network={network} id={p.id} what={itemTitle(p.kind, p.number, p.detail)} />
+      </div>
       <PinnedAction until="lg">
         <BarText
           amount={p.payouts.length > 0}
           top={barTop}
-          sub={problem?.title ?? `${p.signed.length} of ${p.signers.length} signed${left > 0 ? ` · ${duration(left)} left` : ""}`}
+          sub={problem?.title ?? `${p.signed.length} of ${p.signers.length} signed${left > 0 && !open ? ` · ${duration(left)} left` : ""}`}
           tone={problem ? (problem.tone ?? "refused") : undefined}
         />
         <Btn busy={busy} disabled={wrongWallet || beforeOnItsWay} onClick={sign}>
@@ -386,6 +396,43 @@ export function SignPanel({
         </Btn>
       </PinnedAction>
     </div>
+  );
+}
+
+/** A signer calls off an item nobody has sent: it never reaches the chain, and the place drafts it again if wanted. */
+function DiscardItem({ network, id, what }: { network: Network; id: string; what: string }) {
+  const router = useRouter();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!asking)
+    return (
+      <button onClick={() => setAsking(true)} className="h-9 rounded-[8px] px-3 text-[13px] text-ink-2 hover:bg-sunken hover:text-ink">
+        Discard it
+      </button>
+    );
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
+      Discard {what.toLowerCase()}? Nothing was sent.
+      <Btn variant="ghost" onClick={() => setAsking(false)}>
+        Keep
+      </Btn>
+      <Btn
+        variant="quiet"
+        busy={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          const r = await discardPaymentAction(network, id);
+          setBusy(false);
+          if (!r.ok) return setError(r.error);
+          router.refresh();
+        }}
+      >
+        Discard
+      </Btn>
+      {error && <span className="basis-full text-refused-text">{error}</span>}
+    </span>
   );
 }
 

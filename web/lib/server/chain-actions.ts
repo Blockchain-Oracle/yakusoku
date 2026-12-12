@@ -13,6 +13,9 @@ import type { PayerInput } from "./opening";
 import { publishApp } from "./app-events";
 import { refusal, type Refusal } from "./payments";
 import { refusalWords } from "./refusal-words";
+import { getDb } from "../db";
+import { actionFees } from "../db/schema";
+import { log } from "./log";
 
 export type ChainAction =
   | { kind: "schedule"; id: string; action: "claim" | "push" | "move"; to?: string }
@@ -31,7 +34,7 @@ export type ChainAction =
   | { kind: "accept"; id: string }
   | { kind: "vote"; id: string; option: 0 | 1 }
   | { kind: "end-voting"; id: string }
-  | { kind: "tally"; id: string }
+  | { kind: "tally"; id: string; own?: boolean }
   | { kind: "close"; id: string };
 
 export type Built = { tx: string; txHash: string; fee: string };
@@ -43,6 +46,20 @@ const g = globalThis as unknown as { __ykAfter?: Map<string, { at: number; run: 
 const actionKey = (network: Network, a: ChainAction) => `${network}:${a.kind}:${"action" in a ? String((a as { action?: unknown }).action) : ""}`;
 export function lastFeeOf(network: Network, kind: string, action: string): string | null {
   return g.__ykLastFee?.get(`${network}:${kind}:${action}`) ?? null;
+}
+/** At boot: the fees kept from before the restart, so the first box after a deploy still has a figure. */
+export async function loadLastFees() {
+  const { db } = await getDb();
+  const m = (g.__ykLastFee ??= new Map());
+  for (const r of await db.select().from(actionFees)) if (!m.has(`${r.network}:${r.key}`)) m.set(`${r.network}:${r.key}`, r.fee.toString());
+}
+function keepFee(network: Network, a: ChainAction, fee: bigint) {
+  const key = actionKey(network, a);
+  (g.__ykLastFee ??= new Map()).set(key, String(fee));
+  const sub = key.slice(network.length + 1);
+  void getDb()
+    .then(({ db }) => db.insert(actionFees).values({ network, key: sub, fee }).onConflictDoUpdate({ target: [actionFees.network, actionFees.key], set: { fee, at: new Date() } }))
+    .catch((e) => log.warn(`[fees] not kept: ${e instanceof Error ? e.message : String(e)}`));
 }
 const afters = () => (g.__ykAfter ??= new Map<string, { at: number; run: After }>());
 
@@ -65,7 +82,7 @@ export async function buildChainAction(
   if (!row) throw new Error("No such account.");
   try {
     const tx = await dispatch(network, slug, a, payer, me);
-    (g.__ykLastFee ??= new Map()).set(actionKey(network, a), String(tx.fee));
+    keepFee(network, a, BigInt(tx.fee));
     return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee) } };
   } catch (e) {
     const { view } = await loadProject(row);

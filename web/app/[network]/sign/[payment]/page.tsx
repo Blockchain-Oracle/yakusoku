@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProjectColour, ProjectTabs } from "@/components/app/shell";
 import { ReadBack } from "@/components/app/pay/read-back";
+import { NameTokens } from "@/components/app/name-tokens";
 import { Receipt } from "@/components/app/pay/receipt";
 import { SignPanel } from "@/components/app/pay/sign-panel";
 import { ActionBox } from "@/components/yk/action";
@@ -83,6 +84,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
 
   return (
     <ProjectColour color={view.color} slug={row.project}>
+      <NameTokens tokens={view.tokens} />
       <ProjectTabs operator={false} settingsHref={`${base}/settings`} tabs={accountTabs(base, ctx.needsMe, ctx.row.template, ctx.needsByPlace)} active={placeOfKind(p.kind, p.detail)} />
       <main className="mx-auto w-full max-w-[1100px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
       <div className="flex flex-wrap items-center gap-2">

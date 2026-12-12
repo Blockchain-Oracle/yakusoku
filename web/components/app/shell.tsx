@@ -297,14 +297,18 @@ export function ProjectTabs({ tabs, operator, settingsHref, active: forced }: { 
   useEffect(() => {
     const n = row.current;
     if (!n) return;
-    // On a phone the selected tab may sit past the edge: bring it in, then measure.
-    const on = n.querySelector<HTMLElement>("[aria-current=page]");
-    // The row's edges fade over 32 px: a tab under the fade counts as cut, and comes to the middle.
-    if (on && (on.offsetLeft + on.offsetWidth > n.scrollLeft + n.clientWidth - 32 || on.offsetLeft < n.scrollLeft + 32))
-      n.scrollLeft = Math.max(0, on.offsetLeft - (n.clientWidth - on.offsetWidth) / 2);
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    // On a phone the selected tab may sit past the edge: bring it in, then measure. Again on every resize
+    // (a phone turned, a window narrowed): where it sat at one width says nothing about the next.
+    const center = () => {
+      const on = n.querySelector<HTMLElement>("[aria-current=page]");
+      // The row's edges fade over 32 px: a tab under the fade counts as cut, and comes to the middle.
+      if (on && (on.offsetLeft + on.offsetWidth > n.scrollLeft + n.clientWidth - 32 || on.offsetLeft < n.scrollLeft + 32))
+        n.scrollTo({ left: Math.max(0, on.offsetLeft - (n.clientWidth - on.offsetWidth) / 2), behavior: "instant" });
+      measure();
+    };
+    center();
+    window.addEventListener("resize", center);
+    return () => window.removeEventListener("resize", center);
   }, [active]);
   return (
     <div className="sticky top-14 z-30 border-b border-hairline bg-paper/72 backdrop-blur-md">

@@ -144,3 +144,24 @@ export function QuorumMeter({ pct, quorum, yes, no, compact }: { pct: number; qu
     </div>
   );
 }
+
+/**
+ * The ballot's meter: one row of dots for the stake that could vote, yes filled from the left, no after it
+ * in a lighter ink, and a tick where yes passes (the quorum: the winning side needs that much).
+ */
+export function VoteMeter({ yes, no, of, mark, label, segments = 60 }: { yes: number; no: number; of: number; mark: number; label: string; segments?: number }) {
+  const seg = (q: number) => (q > 0 && of > 0 ? Math.max(1, Math.round((q / of) * segments)) : 0);
+  const y = Math.min(segments, seg(yes));
+  const n = Math.min(segments - y, seg(no));
+  const at = of > 0 ? Math.min(segments, Math.round((mark / of) * segments)) : 0;
+  return (
+    <div className="relative w-full" role="meter" aria-label={label} aria-valuenow={yes} aria-valuemin={0} aria-valuemax={of}>
+      <div className="grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${segments}, minmax(0, 10px))`, justifyContent: "space-between" }}>
+        {Array.from({ length: segments }, (_, i) => (
+          <span key={i} className={cn("dot-in block h-[10px] rounded-[1.5px]", i < y ? "bg-dot" : i < y + n ? "bg-ink-3" : "bg-dot-empty")} style={{ animationDelay: `${i * 10}ms` }} />
+        ))}
+      </div>
+      <span className="absolute -top-[5px] h-[20px] w-[2px] bg-ink" style={{ left: `calc(${(at / segments) * 100}% - 1px)` }} aria-hidden />
+    </div>
+  );
+}

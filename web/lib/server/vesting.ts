@@ -24,7 +24,8 @@ export type ScheduleView = {
   id: string;
   kind: "vesting" | "stream";
   stoppable: boolean;
-  recipient: { key: string; address: string | null; label: string };
+  /** named: a payee or member gave it a name; otherwise label is its short address. */
+  recipient: { key: string; address: string | null; label: string; named: boolean };
   unit: string;
   total: string;
   /** What has vested by now, what was claimed, what can be claimed now, what is still locked. */
@@ -71,6 +72,7 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
   const now = at ?? Date.now();
   const label = (key: string, address: string | null) =>
     view.payees.find((p) => p.key === key)?.label ?? view.members.find((m) => m.key === key)?.label ?? (address ? shortAddress(address) : key.slice(0, 10) + "…");
+  const named = (key: string) => Boolean(view.payees.find((p) => p.key === key)?.label ?? view.members.find((m) => m.key === key)?.label);
   const addressOf = (key: string) => view.payees.find((p) => p.key === key)?.address ?? null;
 
   const found: Found[] = [];
@@ -104,7 +106,7 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
         recipient: {
           key,
           address: addressOf(key),
-          label: label(key, addressOf(key)),
+          label: label(key, addressOf(key)), named: named(key),
         },
         unit,
         total: total.toString(),
@@ -145,7 +147,7 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
         recipient: {
           key,
           address: addressOf(key),
-          label: label(key, addressOf(key)),
+          label: label(key, addressOf(key)), named: named(key),
         },
         unit,
         total: total.toString(),
@@ -188,7 +190,7 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
         recipient: {
           key,
           address: s.record.recipientAddress,
-          label: label(key, s.record.recipientAddress),
+          label: label(key, s.record.recipientAddress), named: named(key),
         },
         unit,
         total: a.total.toString(),
@@ -446,10 +448,11 @@ export async function draftStop(network: Network, slug: string, drafter: { keyHa
         feeBy: drafterName,
       },
       payouts: [],
-      reason: `Stop ${possessive(v.recipient.label)} ${money(v.unit, v.total).text} vesting`,
+      // A recipient with no name is an address: "the ₳ 300 vesting to addr…", never "addr…'s".
+      reason: v.recipient.named ? `Stop ${possessive(v.recipient.label)} ${money(v.unit, v.total).text} vesting` : `Stop the ${money(v.unit, v.total).text} vesting to ${v.recipient.label}`,
       reads: ["wallet", "control", "signers", "terms"],
       extra: [{ ref: refOf(s.utxo), address: s.utxo.output.address }],
-      ask: `a stop of ${possessive(v.recipient.label)} vesting`,
+      ask: v.recipient.named ? `a stop of ${possessive(v.recipient.label)} vesting` : `a stop of the vesting to ${v.recipient.label}`,
     },
     asItem(built as never, from + ttl),
     loaded,
@@ -619,7 +622,9 @@ export async function lastClaimOf(row: ProjectRow, view: ScheduleView): Promise<
       const took = of(u.inputs) - of(u.outputs);
       const t = took > 0n ? ((await chain.provider.get(`txs/${hash}`).catch(() => null)) as { block_time?: number } | null) : null;
       hit = took > 0n && t?.block_time ? { tx: hash, at: t.block_time * 1000, unit: view.unit, quantity: took.toString() } : null;
-      claims.set(hash, hit);
+      // Keep only a final answer: a claim that just landed may not have its block time indexed yet, and
+      // caching that miss would hide the claim for good.
+      if (hit || took <= 0n) claims.set(hash, hit);
     }
     if (hit && (!best || hit.at > best.at)) best = hit;
   }

@@ -1,15 +1,18 @@
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { TabHead } from "@/components/app/account/header";
+import { Left } from "@/components/app/live-time";
 import { GovernSetup } from "@/components/app/govern/setup";
 import { NewProposalButton, StakeBox } from "@/components/app/govern/holders";
-import { tokenAmount } from "@/lib/format";
 import { ActionBox } from "@/components/yk/action";
-import { Chip, Glyph, Label } from "@/components/yk/bits";
-import { moment } from "@/lib/format";
+import { Chip, Glyph, Identicon, Label } from "@/components/yk/bits";
+import { listWords, moment, tokenAmount } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { Network } from "@/lib/networks";
 import { loadProject } from "@/lib/server/accounts";
+import { lastFeeOf } from "@/lib/server/chain-actions";
 import { phaseWord } from "@/lib/govern-words";
-import { governView, heldOf } from "@/lib/server/govern";
+import { governView, heldOf, type ProposalView } from "@/lib/server/govern";
 import { listPayments } from "@/lib/server/payments";
 import { freshPayments, projectContext } from "@/lib/server/project";
 
@@ -36,6 +39,38 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
     (p, i, a) => a.findIndex((x) => x.address === p.address) === i,
   );
   const voteOpen = g.steps.vote === "done";
+  const amt = (unit: string, q: string) => (tok && unit === tok.unit ? tokenAmount(tok, q) : tokenAmount({ unit, ticker: "₳", decimals: 6 }, q));
+  const paysWords = (pays: ProposalView["pays"]) => pays.map((x) => `${amt(x.unit, x.amount)} to ${x.label}`).join(", ");
+  const myStake = mine.reduce((s, x) => s + BigInt(x.amount), 0n);
+  const toPropose = g.dao ? BigInt(g.dao.thresholds.create) : 0n;
+  // The stake box is for holders: someone who holds the token or has staked it.
+  const holder = mine.length > 0 || (held !== null && BigInt(held) > 0n);
+  // Nothing staked yet: staking is the one thing to do, so it comes first on phones and is the page's primary.
+  const stakeFirst = voteOpen && holder && myStake === 0n;
+  const titles = Object.fromEntries(g.proposals.map((p) => [p.id, p.title]));
+  // Each proposal's next step, said on its row.
+  const next = (p: ProposalView): { line: string; act: string | null; to: number | null } => {
+    const yes = BigInt(p.counted.yes) + p.uncounted.filter((v) => v.option === 0).reduce((s, v) => s + BigInt(v.stake), 0n);
+    const tally = tok ? `yes ${tokenAmount(tok, yes)} of ${tokenAmount(tok, p.thresholds.execute)}` : "";
+    switch (p.phase) {
+      case "draft":
+        return { line: tok ? `${tokenAmount(tok, p.cosigned)} behind it of ${tokenAmount(tok, p.thresholds.accept)}` : "", act: "Back it", to: p.bounds.draftEnd };
+      case "missed":
+        return { line: "not enough backing", act: "Close it", to: null };
+      case "voting":
+        return { line: tally, act: "Vote", to: p.bounds.votingEnd };
+      case "closing":
+        return { line: `${p.uncounted.length} vote${p.uncounted.length === 1 ? "" : "s"} cast`, act: "Start the count", to: null };
+      case "counting":
+        return { line: `${p.uncounted.length} to count`, act: p.uncounted.length > 0 ? "Count votes" : null, to: p.bounds.tallyEnd };
+      default: {
+        const passed = p.outcome.carries && p.outcome.winner === 0;
+        if (!passed) return { line: "nothing paid", act: "Close it", to: null };
+        if (p.execute && ["collecting", "ready", "sending"].includes(p.execute.state)) return { line: `stewards signing · ${p.execute.signed} of ${p.execute.signers}`, act: "Open", to: null };
+        return { line: tally, act: role === "signer" ? "Carry it out" : null, to: null };
+      }
+    }
+  };
 
   return (
     <>
@@ -43,7 +78,21 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
         ctx={ctx}
         title="Govern."
         line={community ? "The holders vote; the stewards carry out exactly what passed." : "Hand this account to its token holders' vote."}
-        action={community && viewer && tok ? <NewProposalButton network={network} slug={project} g={g} account={view.name} balances={view.balances} payees={payees} /> : undefined}
+        action={
+          community && viewer && tok ? (
+            myStake >= toPropose && myStake > 0n ? (
+              <NewProposalButton network={network} slug={project} g={g} account={view.name} balances={view.balances} payees={payees} staked={myStake.toString()} deposit={g.proposals[0]?.deposit ?? g.ended.find((e) => e.view)?.view?.deposit ?? null} fee={lastFeeOf(network, "propose", "")} />
+            ) : (
+              // Proposing needs stake: the button waits, and says what to do first.
+              <div className="flex flex-col items-start gap-1 sm:items-end">
+                <button type="button" disabled className="inline-flex min-h-10 cursor-not-allowed items-center rounded-[10px] border border-hairline bg-raised px-4 text-[14px] text-ink-3">
+                  New proposal
+                </button>
+                <span className="text-[12px] text-ink-3">Stake {tokenAmount(tok, toPropose.toString())} first</span>
+              </div>
+            )
+          ) : undefined
+        }
       />
       <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pb-24 pt-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-10">
         <div className="min-w-0 space-y-12">
@@ -63,6 +112,8 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
                   members={view.members}
                   threshold={view.threshold}
                   account={view.name}
+                  base={base}
+                  fees={{ seed: lastFeeOf(network, "launch-seed", ""), open: lastFeeOf(network, "dao-open", ""), store: lastFeeOf(network, "dao-store", "") }}
                 />
               </div>
             </section>
@@ -77,25 +128,38 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
                 <Glyph place="govern" size={22} />
                 <p className="mt-3 max-w-[600px] text-pretty text-[15px] leading-[22px] text-ink">
                   {community ? "No proposals open." : "Proposals open once the account runs on its holders' vote."}{" "}
-                  <span className="text-ink-2">
-                    A holder with enough stake proposes a payment with its outputs sealed; holders back the draft, vote, the votes are counted, and the stewards carry out exactly what passed, in one transaction.
-                  </span>
+                  <span className="text-ink-2">A holder proposes a payment, holders vote, and the stewards carry out exactly what passed.</span>
                 </p>
               </div>
             ) : (
               <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
                 {g.proposals.map((p) => {
                   const ph = phaseWord(p);
+                  const nx = next(p);
                   return (
                     <li key={p.id}>
-                      <Link href={`${base}/govern/${p.id}`} className="flex flex-wrap items-center justify-between gap-3 py-4 hover:bg-sunken/50">
+                      <Link href={`${base}/govern/${p.id}`} className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-4 hover:bg-sunken/50">
                         <div className="min-w-0">
-                          <div className="text-[15px] text-ink">{p.title}</div>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                            <span className="text-[15px] text-ink">{p.title}</span>
+                            <Chip tone={ph.tone}>{ph.text}</Chip>
+                          </div>
+                          <div className="mt-1 text-[13px] text-ink-2">
+                            {paysWords(p.pays)} · by {p.by}
+                          </div>
                           <div className="mt-0.5 font-mono text-[11.5px] text-ink-3">
-                            by {p.by} · {p.pays.map((x) => `${tok && x.unit === tok.unit ? tokenAmount(tok, x.amount) : tokenAmount({ unit: x.unit, ticker: "₳", decimals: 6 }, x.amount)} to ${x.label}`).join(", ")}
+                            {nx.to !== null && (
+                              <>
+                                <Left to={nx.to} done="closing" refresh={false} /> left
+                                {nx.line && " · "}
+                              </>
+                            )}
+                            {nx.line}
                           </div>
                         </div>
-                        <Chip tone={ph.tone}>{ph.text}</Chip>
+                        <span className="inline-flex items-center gap-1 text-[13.5px] text-blue group-hover:underline">
+                          {nx.act ?? "Open"} <ChevronRight className="size-4" />
+                        </span>
                       </Link>
                     </li>
                   );
@@ -111,11 +175,16 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
               </Label>
               <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
                 {g.ended.map((e) => (
-                  <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-[14px]">
-                    <span className="text-ink">{e.title}</span>
-                    <span className="text-ink-3">
-                      {e.how === "executed" ? "carried out" : "closed, deposit home"} · {moment(e.at)}
-                    </span>
+                  <li key={e.id}>
+                    <Link href={`${base}/govern/${e.id}`} className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3.5 hover:bg-sunken/50">
+                      <span className="min-w-0">
+                        <span className="block text-[14.5px] text-ink">{e.title}</span>
+                        <span className="mt-0.5 block text-[13px] text-ink-2">
+                          {e.how === "executed" ? `${e.pays.length ? `${paysWords(e.pays)} · ` : ""}carried out` : "closed · nothing paid, deposit home"} · {moment(e.at)}
+                        </span>
+                      </span>
+                      <ChevronRight className="size-4 text-ink-3 group-hover:text-ink" />
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -133,18 +202,28 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
                 <p className="mt-3 border-y border-hairline py-5 text-[14px] text-ink-3">Nobody has staked yet.</p>
               ) : (
                 <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
-                  {g.stakes.map((s) => (
-                    <li key={s.ref} className="flex flex-wrap items-center justify-between gap-3 py-3 text-[14px]">
-                      <span className={s.owner === you ? "text-blue" : "text-ink"}>
-                        {s.ownerLabel}
-                        {s.owner === you && " (you)"}
-                      </span>
-                      <span className="font-mono text-[13px] text-ink-2">
-                        {tokenAmount(tok, s.amount)}
-                        {s.locks.length > 0 && <span className="ml-2 text-ink-3">· held by {s.locks.length} proposal{s.locks.length === 1 ? "" : "s"}</span>}
-                      </span>
-                    </li>
-                  ))}
+                  {[...new Set(g.stakes.map((s) => s.owner))].map((owner) => {
+                    const ss = g.stakes.filter((s) => s.owner === owner);
+                    const total = ss.reduce((a, s) => a + BigInt(s.amount), 0n);
+                    const holding = [...new Set(ss.flatMap((s) => s.locks.map((l) => titles[l.proposal] ?? "a proposal")))];
+                    const seed = view.members.find((m) => m.key === owner)?.address ?? g.token?.holders.find((h) => h.label === ss[0]!.ownerLabel)?.address ?? owner;
+                    return (
+                      <li key={owner} className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-3 py-3 text-[14px]">
+                        <Identicon seed={seed} size={16} you={owner === you} />
+                        <span className="min-w-0">
+                          <span className={owner === you ? "text-blue" : "text-ink"}>
+                            {ss[0]!.ownerLabel}
+                            {owner === you && " (you)"}
+                          </span>
+                          {holding.length > 0 && <span className="block truncate text-[12.5px] text-ink-3">held by {listWords(holding.map((h) => `“${h}”`), "and")}</span>}
+                        </span>
+                        <span className="text-right font-mono text-[13px] text-ink-2">
+                          {tokenAmount(tok, total)}
+                          {ss.length > 1 && <span className="block text-[11px] text-ink-3">in {ss.length} stakes</span>}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </section>
@@ -160,12 +239,12 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
                   ["To propose", `${tokenAmount(tok, g.dao.thresholds.create)} staked`],
                   ["To accept a draft", `${tokenAmount(tok, g.dao.thresholds.accept)} behind it`],
                   ["To vote", `${tokenAmount(tok, g.dao.thresholds.vote)} staked`],
-                  ["To carry it", `the winner reaches ${tokenAmount(tok, g.dao.thresholds.execute)}`],
-                  ["Draft · voting · count", `${g.dao.timings.draft / 60_000} · ${g.dao.timings.voting / 60_000} · ${g.dao.timings.tally / 60_000} minutes`],
+                  ["To pass", `yes reaches ${tokenAmount(tok, g.dao.thresholds.execute)}`],
+                  ["Draft · voting · count", `${g.dao.timings.draft / 60_000} · ${g.dao.timings.voting / 60_000} · ${g.dao.timings.tally / 60_000} min`],
                 ].map(([k, v]) => (
                   <div key={k} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3">
                     <dt className="text-ink-2">{k}</dt>
-                    <dd className="text-ink">{v}</dd>
+                    <dd className="font-mono text-[13px] text-ink">{v}</dd>
                   </div>
                 ))}
               </dl>
@@ -173,14 +252,18 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
           )}
         </div>
 
-        <aside className="lg:sticky lg:top-[88px] lg:self-start">
-          {voteOpen && tok ? (
+        <aside className={cn("lg:sticky lg:top-[88px] lg:self-start", stakeFirst && "order-first lg:order-last")}>
+          {voteOpen && tok && holder ? (
             <ActionBox>
-              <StakeBox network={network} slug={project} token={tok} mine={mine} now={g.now} held={held} />
+              <StakeBox network={network} slug={project} token={tok} mine={mine} now={g.now} held={held} titles={titles} toPropose={g.dao?.thresholds.create ?? null} />
             </ActionBox>
           ) : (
             <div className="rounded-[18px] border border-hairline p-5 text-[13.5px] leading-5 text-ink-2">
-              Once the vote is open, holders stake {g.token?.ticker ?? "the token"} here to propose and vote.
+              {voteOpen
+                ? `Holders stake ${g.token?.ticker ?? "the token"} here to propose and vote.${viewer ? ` Your wallet holds no ${g.token?.ticker ?? "token"}.` : ""}`
+                : g.steps.vote === "doing"
+                  ? `Once the vote is set up on chain, holders stake ${g.token?.ticker ?? "the token"} here to propose and vote.`
+                  : `Once the vote is set up, holders stake ${g.token?.ticker ?? "the token"} here to propose and vote.`}
             </div>
           )}
         </aside>

@@ -16,7 +16,7 @@ import { accountHistory, type HistoryItem } from "./history";
 import { log } from "./log";
 import { placeOfKind } from "../account-tabs";
 
-export type Role = "signer" | "overseer" | "payee" | null;
+export type Role = "signer" | "overseer" | "payee" | "holder" | null;
 
 export type ProjectContext =
   | { kind: "missing" }
@@ -52,7 +52,8 @@ export const projectContext = cache(async (networkParam: string, slug: string): 
       needsByPlace[place] = (needsByPlace[place] ?? 0) + 1;
     }
     // On an open account the chain says who is who.
-    const chainRole = v ? roleOf(view, v.keyHash) : null;
+    // On the holders' vote there is no payee list: the people it named as holders are its holders.
+    const chainRole = v ? (roleOf(view, v.keyHash) ?? (view.mode === "community" && people[v.keyHash]?.role === "payee" ? "holder" : null)) : null;
     return { kind: "open", row, view, viewer: v, role: chainRole, openPayments: open.filter((p) => p.state !== "collecting" || p.validUntil > now).length, needsMe, needsByPlace };
   } catch (e) {
     return { kind: "error", row, viewer: v, role, message: e instanceof Error ? e.message : String(e) };

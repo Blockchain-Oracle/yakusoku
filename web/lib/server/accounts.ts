@@ -8,6 +8,7 @@ import { offchainServer, offchain } from "./offchain";
 import { and, eq } from "drizzle-orm";
 import type { AccountRef, Loaded } from "yakusoku-off-chain";
 import { getDb } from "../db";
+import { nameTokens, type Token } from "../format";
 import { projects } from "../db/schema";
 import type { Network } from "../networks";
 import { getChain } from "./chain";
@@ -31,6 +32,8 @@ export type AccountView = {
   createdAt: string;
   /** The wallet's value by unit. */
   balances: { unit: string; quantity: string }[];
+  /** Tokens this account made (its governance token): ticker and decimals for every amount of it. */
+  tokens: Token[];
   /** "txHash#index" of the wallet output, or null once closed. */
   walletRef: string | null;
   members: { key: string; label: string; address: string | null }[];
@@ -125,7 +128,10 @@ async function read(row: ProjectRow, again = true): Promise<{ loaded: Loaded; vi
     }
   }
   const people = (row.people ?? {}) as Record<string, Person>;
-  const setup = (row.setup ?? {}) as { addresses?: Record<string, string> };
+  const setup = (row.setup ?? {}) as { addresses?: Record<string, string>; govern?: { token?: { unit?: string; terms: { name: string; ticker: string; decimals: number } } } };
+  const gt = setup.govern?.token;
+  const tokens: Token[] = gt?.unit ? [{ unit: gt.unit, ticker: gt.terms.ticker, decimals: gt.terms.decimals, name: gt.terms.name }] : [];
+  nameTokens(tokens);
   const addressOfKey = setup.addresses ?? {};
 
   const labelOf = (who: string, fallback: string) => people[who]?.label ?? fallback;
@@ -198,6 +204,7 @@ async function read(row: ProjectRow, again = true): Promise<{ loaded: Loaded; vi
     state: loaded.wallet ? "open" : "closed",
     createdAt: (row.openedAt ?? row.createdAt).toISOString(),
     balances,
+    tokens,
     walletRef: loaded.wallet ? `${loaded.wallet.utxo.input.txHash}#${loaded.wallet.utxo.input.outputIndex}` : null,
     members: loaded.signers.members.map((k) => ({ key: k, label: labelOf(k, "Signer"), address: addressOfKey[k] ?? null })),
     threshold: loaded.signers.threshold,
@@ -235,10 +242,11 @@ export async function allProjects(network: Network): Promise<ProjectRow[]> {
 }
 
 /** The role a key holds on an account: signer, overseer, payee, or none. */
-export function roleOf(view: AccountView, key: string | null): "signer" | "overseer" | "payee" | null {
+export function roleOf(view: AccountView, key: string | null): "signer" | "overseer" | "payee" | "holder" | null {
   if (!key) return null;
   if (view.members.some((m) => m.key === key)) return "signer";
   if (view.overseers.some((m) => m.key === key)) return "overseer";
-  if (view.payees.some((p) => p.key === key)) return "payee";
+  // On the holders' vote there is no payee list: the people it named are its holders.
+  if (view.payees.some((p) => p.key === key)) return view.mode === "community" ? "holder" : "payee";
   return null;
 }

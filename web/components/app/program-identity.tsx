@@ -10,8 +10,9 @@ export function ProgramIdentity({ name, color, sub, compact, className }: { name
     return (
       <div className={cn("flex min-w-0 items-center gap-2.5", className)}>
         <ProjectMark name={name} color={color} size={24} />
-        <span className="truncate text-[14px] text-ink">{name}</span>
-        <span className="min-w-0 truncate text-[13px] text-ink-2">{sub}</span>
+        {/* The name keeps its width (up to 60% of the row); the descriptor beside it gives way first. */}
+        <span className="max-w-[60%] shrink-0 truncate text-[14px] text-ink">{name}</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2">{sub}</span>
       </div>
     );
   return (

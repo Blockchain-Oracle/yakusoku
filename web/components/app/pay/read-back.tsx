@@ -6,7 +6,7 @@
 // a signer reads is what their wallet signs. If the bytes say anything the draft didn't, the box
 // says so and nobody should sign.
 
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { Identicon } from "@/components/yk/bits";
@@ -53,13 +53,18 @@ export function useDecoded(p: Pick<PaymentView, "tx" | "payouts"> & { detail?: R
         ...known0,
         ...(typeof p.detail?.recipientAddress === "string" ? [p.detail.recipientAddress] : []),
         ...(typeof p.detail?.address === "string" ? [p.detail.address] : []),
+        // An execution returns the proposer's deposit: theirs, not change.
+        ...(typeof p.detail?.refund === "string" ? [p.detail.refund] : []),
       ]);
       const strays = tx.outputs.filter((o) => o.address !== wallet && !known.has(o.address));
       // A wallet that gets change back put up the inputs, so it pays the fee; with none, the account does.
       // Its drafter's wallet built it, so change back to an unnamed address is the drafter's.
-      const payer = strays[0]
+      // The server said who pays when it stored the item; the bytes agree, and every surface says the same.
+      const feeBy = typeof p.detail?.feeBy === "string" ? p.detail.feeBy : null;
+      const payer = feeBy
+        ? feeBy
+        : strays[0]
         ? (view.members.find((m) => m.address === strays[0]!.address)?.label ??
-          (typeof p.detail?.feeBy === "string" ? p.detail.feeBy : null) ??
           view.members.find((m) => m.key === p.drafterKey)?.label ??
           view.overseers.find((m) => m.key === p.drafterKey)?.label ??
           null)
@@ -69,7 +74,7 @@ export function useDecoded(p: Pick<PaymentView, "tx" | "payouts"> & { detail?: R
         after,
         mismatch,
         strays,
-        feeFromAccount: strays.length === 0,
+        feeFromAccount: !feeBy && strays.length === 0,
         payer,
       };
     } catch {
@@ -133,7 +138,9 @@ export function ReadBack({
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? `${k.slice(0, 8)}…`;
   const out = new Map<string, bigint>();
   for (const x of p.payouts) out.set(x.unit, (out.get(x.unit) ?? 0n) + BigInt(x.amount));
-  const units = [...new Set(["lovelace", ...view.balances.map((b) => b.unit), ...out.keys()])];
+  // Every unit the account holds, pays, or gets from the bytes (a mint's new token has no balance yet).
+  const units = [...new Set(["lovelace", ...view.balances.map((b) => b.unit), ...out.keys(), ...(d?.after.keys() ?? [])])];
+  const unitLabel = (u: string) => (u === "lovelace" ? "Ada" : tokenOf(u).ticker);
   const fee = d?.tx?.fee ?? BigInt(p.fee);
   const left = p.validUntil - Date.now();
   // Today's balance and this period's spend are "before" only while the payment can still change
@@ -152,10 +159,18 @@ export function ReadBack({
   // that bind every transaction the signers sign: who signs, and the fee cap when the account pays it.
   // A change and a stop keep the whole list: a change alters it, a stop ends money the rules set aside.
   const spendsNothing = p.payouts.length === 0 && kind !== "change" && kind !== "stop";
-  const rules = spendsNothing ? allRules.filter((r) => r.kind === "signers" || (feeFromAccount && r.kind === "fee")) : allRules;
+  const det = p.detail ?? {};
+  // An execution is lawful because the holders passed it: that rule leads.
+  const vote = kind === "execute" && det.vote && typeof det.vote === "object" ? (det.vote as { yes: string; quorum: string; unit: string }) : null;
+  const rules = [
+    ...(vote ? [{ id: "vote", text: `Pays what the holders passed: yes ${money(vote.unit, vote.yes).text} reached the ${money(vote.unit, vote.quorum).text} it needed.` }] : []),
+    ...(spendsNothing ? allRules.filter((r) => r.kind === "signers" || (feeFromAccount && r.kind === "fee")) : allRules),
+  ];
+  const proposalHref = kind === "execute" && typeof det.proposal === "string" && peopleHref ? peopleHref.replace(/\/people$/, `/govern/${det.proposal}`) : null;
+  const refundTo = kind === "execute" && typeof det.refund === "string" ? det.refund : null;
+  const refundBack = refundTo ? (d?.tx?.outputs ?? []).filter((o) => o.address === refundTo).reduce((x, o) => x + o.value.lovelace, 0n) : 0n;
   const proofHref = peopleHref?.replace(/\/people$/, "/proof");
   const feeBy = feeFromAccount ? view.name : d?.payer ? `${possessive(d.payer)} wallet` : "the wallet that drafted it";
-  const det = p.detail ?? {};
   const stopHome = kind === "stop" && typeof det.home === "string" ? BigInt(det.home) : 0n;
   const stopUnit = typeof det.unit === "string" ? det.unit : "lovelace";
   const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) + (u === "lovelace" && feeFromAccount ? fee : 0n) - (u === stopUnit ? stopHome : 0n);
@@ -187,7 +202,7 @@ export function ReadBack({
       <div className="space-y-5 px-4 py-4 sm:px-5 sm:py-5">
         {kind === "vesting" && terms ? (
           <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
-            Lock <span className="whitespace-nowrap">{money(terms.unit, terms.total).text}</span> for {view.payees.find((x) => x.key === terms.recipientKey)?.label ?? "its recipient"} from {view.name}
+            {verb.verb} <span className="whitespace-nowrap">{money(terms.unit, terms.total).text}</span> {verb.to} {view.payees.find((x) => x.key === terms.recipientKey)?.label ?? "its recipient"} from {view.name}
             {reserve > 0n && (
               <>
                 , and <span className="whitespace-nowrap">{money("lovelace", reserve).text}</span> beside it for its claim fees
@@ -219,6 +234,11 @@ export function ReadBack({
               </span>
             ))}{" "}
             from {view.name}.{p.reason && <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">“{p.reason}”</span>}
+            {proposalHref && (
+              <Link href={proposalHref} className="mt-1 inline-flex items-center gap-1 text-[14px] tracking-normal text-blue underline-offset-[3px] hover:underline">
+                The proposal it carries out <ChevronRight className="size-3.5" />
+              </Link>
+            )}
           </p>
         ) : (
           <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
@@ -237,8 +257,9 @@ export function ReadBack({
           ).map((x, i) => (
             <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] text-ink-2">
               <Identicon seed={x.address} size={16} />
-              {nameLink(x.label, "payees", "shrink-0 text-blue")}
-              <CopyText text={x.address} label={shortAddress(x.address)} className="font-mono text-[11.5px] max-[399px]:basis-full max-[399px]:pl-6" />
+              {/* An address the account has no name for shows once: the address, with its copy button. */}
+              {x.label !== shortAddress(x.address) && nameLink(x.label, "payees", "shrink-0 text-blue")}
+              <CopyText text={x.address} label={shortAddress(x.address)} className={cn("font-mono text-[11.5px]", x.label !== shortAddress(x.address) && "max-[399px]:basis-full max-[399px]:pl-6")} />
             </li>
           ))}
         </ul>
@@ -300,19 +321,31 @@ export function ReadBack({
           </div>
         )}
 
+        {refundTo && refundBack > 0n && (
+          <div className="flex items-start gap-2.5 rounded-[12px] bg-sunken p-3.5 text-[13px] leading-5 text-ink-2">
+            <Identicon seed={refundTo} size={16} />
+            <span className="min-w-0">
+              {possessive(typeof det.refundLabel === "string" ? det.refundLabel : shortAddress(refundTo))} {money("lovelace", refundBack).text} deposit goes back to them, as the proposal promised: it was never {possessive(view.name)} money.{" "}
+              <CopyText text={refundTo} label={shortAddress(refundTo)} className="font-mono text-[11.5px] text-ink-3" />
+            </span>
+          </div>
+        )}
+
         <Section title={open ? "Before and after" : dead ? "As built, never sent" : "Before and after, as signed"}>
           {units.map((u) => {
             const now = BigInt(view.balances.find((b) => b.unit === u)?.quantity ?? "0");
             const before = open || !d?.tx ? now : builtBefore(u);
             const after = d?.after.get(u) ?? before - (out.get(u) ?? 0n);
             if (before === 0n && after === 0n) return null;
+            // A mint's wallet gets its starter's ada back from the store, beside the new token.
+            const starter = kind === "launch" && u === "lovelace" && after > before ? `${money("lovelace", after - before).text} more: the token's starter comes back from the account's store` : null;
             return (
               <Row
                 key={u}
-                label={tokenOf(u).name.charAt(0).toUpperCase() + tokenOf(u).name.slice(1)}
+                label={unitLabel(u)}
                 before={money(u, before).text}
                 after={money(u, after).text}
-                note={dead ? `${view.name} holds ${money(u, now).text} now` : usd(u, after, adaUsd)}
+                note={dead ? `${view.name} holds ${money(u, now).text} now` : (starter ?? usd(u, after, adaUsd))}
               />
             );
           })}
@@ -340,7 +373,7 @@ export function ReadBack({
           // not shown as its check; the Proof page has the rules as they stand.
           <Section title="Rules">
             <p className="text-[13px] leading-[18px] text-ink-2">
-              It passed {view.name}&rsquo;s rules when it was built; it never landed, so nothing was spent under them.{" "}
+              It passed {possessive(view.name)} rules when it was built; it never landed, so nothing was spent under them.{" "}
               {proofHref && (
                 <Link href={proofHref} className="text-blue underline-offset-[3px] hover:underline">
                   The rules as they stand now
@@ -351,7 +384,7 @@ export function ReadBack({
         ) : (
         <Section title={`All ${rules.length} rules pass`} tone="kept">
           {spendsNothing && (
-            <p className="mb-2 text-[12.5px] leading-[17px] text-ink-2">It spends nothing of {view.name}&rsquo;s, so its payee and limit rules don&rsquo;t come into it.</p>
+            <p className="mb-2 text-[12.5px] leading-[17px] text-ink-2">It spends nothing of {possessive(view.name)}, so its payee and limit rules don&rsquo;t come into it.</p>
           )}
           <ul className="space-y-1.5">
             {rules.map((r) => (
@@ -396,7 +429,9 @@ export function ReadBack({
           </ul>
           {(!p.state || p.state === "collecting") && (
             <p suppressHydrationWarning className="mt-2.5 text-[12px] leading-[17px] text-ink-3">
-              {left > 0
+              {left > 10 * 365 * 86_400_000
+                ? "No signing deadline: it can be signed whenever the signers are ready."
+                : left > 0
                 ? `Sign by ${moment(p.validUntil)} (${duration(left)} left). ${p.kind === "payment" ? "After that it can be rebuilt with the same payees." : "After that nobody can sign it, and it is drafted again from where it started."}`
                 : `The signing window closed ${duration(-left)} ago (${moment(p.validUntil)}). Nothing was sent.`}
             </p>
@@ -505,7 +540,7 @@ function ChangeBlock({ det, view, open }: { det: Record<string, unknown>; view: 
             label="Pays"
             before={words(before)}
             after={words(after)}
-            note={[added.length ? `adds ${added.map((a) => `${name(a)} · ${shortAddress(a)}`).join(", ")}` : null, removed.length ? `removes ${removed.map(name).join(", ")}` : null].filter(Boolean).join(" · ") || null}
+            note={[...added.map((a) => `adds ${name(a)}, ${shortAddress(a)}`), ...(removed.length ? [`removes ${listWords(removed.map(name), "and")}`] : [])]}
           />
         )}
         {mode && mode !== view.mode && <Row label="Who decides" before={MODE_WORDS[view.mode] ?? view.mode} after={MODE_WORDS[mode] ?? mode} />}
@@ -534,7 +569,10 @@ function Section({ title, children, tone }: { title: string; children: React.Rea
   );
 }
 
-function Row({ label, before, after, note, face }: { label: string; before?: string; after: string; note?: string | null; face?: string }) {
+function Row({ label, before, after, note, face }: { label: string; before?: string; after: string; note?: string | string[] | null; face?: string }) {
+  // The value on the row's first line, each part of its detail on a line of its own: never cut mid-phrase.
+  // A list keeps each part whole ("adds Card 4 · Kojo, addr…"); a string splits on its " · ".
+  const parts = Array.isArray(note) ? note : note ? note.split(" · ") : [];
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-hairline py-2 last:border-b-0">
       <span className="text-[13px] text-ink-2">{label}</span>
@@ -545,7 +583,8 @@ function Row({ label, before, after, note, face }: { label: string; before?: str
               <span className="whitespace-nowrap text-ink-3">{before}</span>{" "}
             </>
           )}
-          <span className="whitespace-nowrap">
+          {/* An amount never breaks; a value in words ("Glacier core team (2 of 3 signers)") wraps on a phone. */}
+          <span className={after.length > 22 ? "text-pretty" : "whitespace-nowrap"}>
             {before && <span className="text-ink-3">→ </span>}
             {face && (
               // The same face this person has on every other screen.
@@ -556,10 +595,9 @@ function Row({ label, before, after, note, face }: { label: string; before?: str
             {after}
           </span>
         </span>
-        {note && (
+        {parts.length > 0 && (
           <span className="t-amount block text-pretty text-[11.5px] text-ink-3">
-            {/* The value on the row's first line, each part of its detail on a line of its own: never cut mid-phrase. */}
-            {note.split(" · ").map((seg, i) => (
+            {parts.map((seg, i) => (
               <span key={i} className="block">
                 {seg}
               </span>

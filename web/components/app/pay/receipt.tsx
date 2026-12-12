@@ -56,13 +56,14 @@ export function Receipt({ p, view, network, scheduleHref, start }: { start?: boo
             <Rule />
             {p.payouts.map((x) => (
               <div key={`${x.address}-${x.unit}`}>
-                <Row l={x.label} r={money(x.unit, x.amount).text} />
+                {/* A payee with no name is its address: say it once, under "To". */}
+                <Row l={x.label === shortAddress(x.address) ? "To" : x.label} r={money(x.unit, x.amount).text} />
                 <CopyText text={x.address} label={shortAddress(x.address)} className="-mt-0.5 text-[10.5px] text-ink-3" />
               </div>
             ))}
             {stop && (
               <>
-                <Row l={`To ${stop.who}`} r={money(stop.unit, stop.to).text} />
+                <Row l={stop.address && stop.who === shortAddress(stop.address) ? "To the recipient" : `To ${stop.who}`} r={money(stop.unit, stop.to).text} />
                 {stop.address && <CopyText text={stop.address} label={shortAddress(stop.address)} className="-mt-0.5 text-[10.5px] text-ink-3" />}
                 <Row l={`Home to ${view.name}`} r={money(stop.unit, stop.home).text} />
               </>

@@ -12,10 +12,22 @@ const KNOWN: Record<string, Token> = {
   [USDM]: { unit: USDM, ticker: "USDM", decimals: 6, name: "USDM" },
 };
 
-/** What we know of a unit without asking the chain: ada, USDM and tUSDM; others by their name bytes. */
+/**
+ * Tokens an account made itself (its governance token): their ticker and decimals, by unit. A unit is
+ * one asset on chain for everyone, so the server and each browser keep one shared list; the account's
+ * view names them (`nameTokens`) before anything renders an amount.
+ */
+const NAMED = new Map<string, Token>();
+export function nameTokens(ts: Token[] | undefined) {
+  for (const t of ts ?? []) NAMED.set(t.unit, t);
+}
+
+/** What we know of a unit without asking the chain: ada, USDM and tUSDM, tokens an account named; others by their name bytes. */
 export function tokenOf(unit: string, extra?: Partial<Token>): Token {
   const k = KNOWN[unit];
   if (k) return k;
+  const n = NAMED.get(unit);
+  if (n) return { ...n, ...(extra?.ticker ? { ticker: clean(extra.ticker) } : {}), ...(extra?.decimals !== undefined ? { decimals: extra.decimals } : {}) };
   const name = hexToText(unit.slice(56));
   return { unit, ticker: clean(extra?.ticker ?? name ?? `${unit.slice(0, 6)}…`), decimals: extra?.decimals ?? 0, name: clean(extra?.name ?? name ?? "token") };
 }
@@ -119,6 +131,12 @@ export function day(t: number | Date, opts: { year?: boolean } = {}): string {
 export function moment(t: number | Date): string {
   const d = typeof t === "number" ? new Date(t) : t;
   return `${day(d)}, ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
+}
+
+/** "14:05 UTC": the time alone, for a step on a day already named. */
+export function clock(t: number | Date): string {
+  const d = typeof t === "number" ? new Date(t) : t;
+  return `${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
 }
 
 /** "in 12 days (1 Jan)" or "12 days ago (1 Jan)". */

@@ -60,7 +60,8 @@ export function ScheduleActions({
     const a = decodeAddress(to.trim());
     return !!a && a.networkId === NETWORK[network].networkId && a.keyPayment;
   })();
-  const who = mine ? `You are ${s.recipient.label}, its recipient` : me ? `${me.label}, a signer of ${account}` : null;
+  const them = s.recipient.named ? s.recipient.label : "the recipient";
+  const who = mine ? (s.recipient.named ? `You are ${s.recipient.label}, its recipient` : "You are its recipient") : me ? `${me.label}, a signer` : null;
 
   const claimButton = (full: boolean) => (
     <ChainActionButton
@@ -92,9 +93,12 @@ export function ScheduleActions({
           <dt className="w-16 shrink-0 text-ink-2">To</dt>
           <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             <Identicon seed={recipientAddress ?? s.recipient.key} size={16} you={mine} />
-            <Link href={peopleHref} className="text-blue underline-offset-[3px] hover:underline">
-              {s.recipient.label}
-            </Link>
+            {/* A name links to People; with none, the address alone (never twice). */}
+            {(s.recipient.named || !recipientAddress) && (
+              <Link href={peopleHref} className="text-blue underline-offset-[3px] hover:underline">
+                {s.recipient.label}
+              </Link>
+            )}
             {recipientAddress && <CopyText text={recipientAddress} label={shortAddress(recipientAddress)} className="font-mono text-[11.5px] text-ink-3" />}
           </dd>
         </div>
@@ -118,7 +122,7 @@ export function ScheduleActions({
           <>
             {claimButton(true)}
             <PinnedAction>
-              <BarText top={`Claimable ${moneyShort(s.unit, s.claimable).text}`} sub={`${possessive(s.recipient.label)} vesting`} />
+              <BarText top={`Claimable ${moneyShort(s.unit, s.claimable).text}`} sub={s.recipient.named ? `${possessive(s.recipient.label)} vesting` : "Your vesting"} />
               {claimButton(false)}
             </PinnedAction>
           </>
@@ -127,7 +131,7 @@ export function ScheduleActions({
         )
       ) : (
         <p className="text-[13.5px] leading-5 text-ink-2">
-          {s.recipient.label} claims it with their own wallet.{" "}
+          {s.recipient.named ? s.recipient.label : "The recipient"} claims it with their own wallet.{" "}
           {!w.connected && (
             <button onClick={() => w.openConnect("Connect the wallet this vests to.")} className="text-blue hover:underline">
               Is it yours? Connect
@@ -150,7 +154,7 @@ export function ScheduleActions({
           </ChainActionButton>
           {!signer && (
             <PinnedAction>
-              <BarText top={`${moneyShort(s.unit, s.claimable).text} has vested`} sub={`Anyone can send it to ${s.recipient.label}`} />
+              <BarText top={`${moneyShort(s.unit, s.claimable).text} has vested`} sub={`Anyone can send it to ${them}`} />
               <ChainActionButton
                 network={network}
                 slug={slug}
@@ -214,7 +218,7 @@ export function ScheduleActions({
             <div className="space-y-3">
               {s.stopNow && (
                 <p className="text-pretty text-[13.5px] leading-5 text-ink">
-                  Drafted now, {s.recipient.label} gets <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.toRecipient).text}</span>: what will have vested by{" "}
+                  Drafted now, {them} gets <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.toRecipient).text}</span>: what will have vested by{" "}
                   <span suppressHydrationWarning className="whitespace-nowrap">{moment(s.stopNow.by)}</span>, the latest it can land.{" "}
                   <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.home).text}</span> comes home to {account}
                   {s.reserve && s.unit === "lovelace" ? ", its fee reserve included" : ""}.{" "}
@@ -253,7 +257,7 @@ export function ScheduleActions({
                       });
                     }}
                   >
-                    Stop it
+                    Stop this schedule
                   </Btn>
                 </PinnedAction>
               )}
