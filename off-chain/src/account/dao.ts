@@ -126,8 +126,19 @@ export type Dao = ReturnType<typeof deriveDao>;
  * past it: the library bounds an action by its phase's end, which can lie beyond what the node
  * accepts. The phase's end still bounds it when it comes first.
  */
-function build(builder: TxBuilder, dao: Dao & { until?: number }, parts: PartEntry | PartEntry[], options: Parameters<TxBuilder["build"]>[1]) {
-  const placed = byReference(parts as PartEntry, dao.stored) as PartEntry[];
+async function build(builder: TxBuilder, dao: Dao & { until?: number }, parts: PartEntry | PartEntry[], options: Parameters<TxBuilder["build"]>[1]) {
+  const {params}=await builder.chain();
+  // A new proposal or vote can lengthen the locks datum beyond the ADA
+  // carried by the original stake. Preserve all assets and any larger coin.
+  const coverStake = (part:PartEntry):PartEntry => {
+    if(Array.isArray(part))return part.map(coverStake) as PartEntry;
+    const x=part as {kind?:string;output?:{address?:string;amount?:{coin?:string}}};
+    if(x?.kind!=="output"||x.output?.address!==dao.addresses.stake||!x.output?.amount?.coin)return part;
+    const minimum=minCoin(part as ReturnType<typeof output>,params);
+    if(BigInt(x.output.amount.coin)>=minimum)return part;
+    return {...x,output:{...x.output,amount:{...x.output.amount,coin:String(minimum)}}} as PartEntry;
+  };
+  const placed = coverStake(byReference(parts as PartEntry, dao.stored)) as PartEntry[];
   return builder.build(dao.until === undefined ? placed : (clampUntil(placed, dao.until) as PartEntry[]), options);
 }
 

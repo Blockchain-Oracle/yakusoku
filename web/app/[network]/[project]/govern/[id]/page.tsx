@@ -1,4 +1,7 @@
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import {Suspense} from "react";
+import {Discussion} from "@/components/app/govern/discussion";
+import {Power} from "@/components/app/govern/power";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Ballot } from "@/components/app/govern/holders";
@@ -190,6 +193,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
       </header>
       <div className="proposal-layout">
         <div className="proposal-steps">
+          <Power {...{g,base,you}} proposal={p}/>
           <ActionBox className="proposal-action">
             <Ballot
               network={network}
@@ -218,6 +222,8 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
           </section>
         </div>
         <div className="proposal-content">
+          {p.body&&<section className="ledger-box"><h2>Proposal details</h2><p className="whitespace-pre-wrap break-words mt-3">{p.body}</p>
+           <small>Provided by the proposer. The payment below shows what this vote authorizes.</small></section>}
           {!before && p.phase !== "missed" && (
             <section className="ledger-box">
               <div className="browse-line">
@@ -346,18 +352,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
             )}
           </section>
 
-          {p.link && (
-            <div className="ledger-box">
-              <a
-                href={p.link}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="inline-flex items-center gap-1 text-[14px] text-blue hover:underline"
-              >
-                Open discussion <ArrowUpRight className="size-3.5" />
-              </a>
-            </div>
-          )}
+          {p.link&&<Suspense fallback={<section className="ledger-box" role="status">Loading forum discussion…</section>}><Discussion input={p.link} {...{network,project}} proposal={p.id} signedIn={!!viewer}/></Suspense>}
         </div>
       </div>
     </main>

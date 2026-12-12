@@ -254,6 +254,7 @@ body:has(.market-page){background:var(--paper);color:var(--ink)}
  .proposal-steps,.proposal-content{display:contents}
  .proposal-action{order:1}
  .proposal-steps .ledger-box{order:3}
+ .proposal-steps .voting-power{order:0}
  .proposal-content>*{order:2}
  .proposal-content:has(.proposal-meter)>:first-child{order:0}
 }
@@ -288,3 +289,18 @@ body:has(.market-page){background:var(--paper);color:var(--ink)}
 .pool-entries label{display:grid;gap:.45rem;font-size:.9rem;font-weight:500}
 .pool-entries input{min-width:0;border:1px solid var(--line,#ccc);border-radius:12px;padding:.85rem;background:transparent;color:inherit;font:inherit}
 .pool-entries small,.pool-form p,.active-pool p{font-size:.875rem;line-height:1.6;color:var(--muted-foreground)}
+.community-overview{border-bottom:1px solid var(--hairline);padding:16px 0 24px}
+.community-overview .back-link{font-size:13px}
+.voting-power{display:grid;gap:9px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.voting-power strong{font-weight:550;letter-spacing:-.035em;font-size:24px}
+.voting-power small,.voting-power p{color:var(--ink-2)}
+.forum-thread{display:grid;gap:15px;overflow-wrap:anywhere;min-width:0}
+.forum-thread p,.forum-thread summary{font-size:14px;line-height:1.55}
+.forum-thread summary{cursor:pointer}
+.forum-thread p{white-space:pre-line;color:var(--ink-2)}
+.forum-scroll{max-height:470px;overflow-y:auto;margin-top:16px;scrollbar-gutter:stable}
+.forum-scroll article{border-top:1px solid var(--hairline);padding:14px 8px 14px 0}
+.forum-scroll article p{margin-top:9px}
+.forum-reply>*+*{margin-top:14px}
+.forum-reply label,.forum-reply textarea{display:block;width:100%}
+.forum-reply textarea{border:1px solid var(--hairline);border-radius:10px;padding:10px;min-height:120px;margin-top:8px}

@@ -193,6 +193,7 @@ export function TransactionReview({
                 <strong>{money("lovelace", built.seedDeposit).text}</strong>
               </div>
             )}
+            {built.stakeReserve&&<div className="tx-item"><span>Additional ADA held with the stake</span><strong>{money("lovelace",built.stakeReserve).text}</strong></div>}
             {built.scriptDeposit && (
               <div className="tx-item">
                 <span>Held with scripts</span>
@@ -255,7 +256,7 @@ export function TransactionReview({
               <div className="tx-item">
                 <span>Total from wallet</span>
                 <strong>
-                  {money("lovelace", BigInt(built.seedDeposit ?? built.scriptDeposit ?? deposit?.q ?? "0") + BigInt(built.fee)).text}
+                  {money("lovelace", BigInt(built.seedDeposit ?? built.scriptDeposit ?? deposit?.q ?? "0") + BigInt(built.stakeReserve??"0")+BigInt(built.fee)).text}
                 </strong>
               </div>
             )}

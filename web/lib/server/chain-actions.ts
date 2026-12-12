@@ -32,7 +32,7 @@ export type ChainAction =
   | { kind: "dao-store" }
   | { kind: "stake"; amount: string }
   | { kind: "unstake"; ref: string }
-  | { kind: "propose"; pays: { address: string; unit: string; amount: string; label: string }[]; title: string; link: string }
+  | { kind: "propose"; pays: { address: string; unit: string; amount: string; label: string }[]; title: string; body?:string; link: string }
   | { kind: "cosign"; id: string }
   | { kind: "accept"; id: string }
   | { kind: "vote"; id: string; option: 0 | 1 }
@@ -40,7 +40,7 @@ export type ChainAction =
   | { kind: "tally"; id: string; own?: boolean }
   | { kind: "close"; id: string };
 
-export type Built = { release?:import("./vesting").ScheduleEffect; scheduleChange?:import("./vesting").ScheduleChange; tx: string; txHash: string; fee: string; ruleChange?:import("./changes").RuleReview; scriptDeposit?:string;seedDeposit?:string; member?:{title:string;kind:import("yakusoku-off-chain").MembershipAction["kind"];amount:string;certificate?:string}; rewards?: {name:string; title:string; unit:string; paid:string}[] };
+export type Built = { stakeReserve?:string; release?:import("./vesting").ScheduleEffect; scheduleChange?:import("./vesting").ScheduleChange; tx: string; txHash: string; fee: string; ruleChange?:import("./changes").RuleReview; scriptDeposit?:string;seedDeposit?:string; member?:{title:string;kind:import("yakusoku-off-chain").MembershipAction["kind"];amount:string;certificate?:string}; rewards?: {name:string; title:string; unit:string; paid:string}[] };
 
 
 const g = globalThis as unknown as { __ykLastFee?: Map<string, string> };
@@ -96,7 +96,7 @@ export async function buildChainAction(
     }
     await prepareOperation(network,slug,tx.txHash,a.kind,tx.effect);
     keepFee(network, a, BigInt(tx.fee));
-    return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee),
+    return { ok: true, built: { stakeReserve:tx.stakeReserve,tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee),
       release:tx.effect?.area==="schedule"?tx.effect:undefined,
       scheduleChange:tx.effect?.area==="schedule-change"?tx.effect:undefined, ruleChange:tx.ruleChange,rewards: tx.rewards,member:tx.member,scriptDeposit,seedDeposit } };
   } catch (e) {
@@ -110,7 +110,7 @@ export async function buildChainAction(
   }
 }
 
-type Tx = { tx: string; txHash: string; fee: bigint; ruleChange?:Built["ruleChange"]; effect?:Effect; member?:Built["member"]; rewards?:Built["rewards"] };
+type Tx = { stakeReserve?:string;tx: string; txHash: string; fee: bigint; ruleChange?:Built["ruleChange"]; effect?:Effect; member?:Built["member"]; rewards?:Built["rewards"] };
 
 async function dispatch(network: Network, slug: string, a: ChainAction, payer: PayerInput, me: Me): Promise<Tx> {
   switch (a.kind) {

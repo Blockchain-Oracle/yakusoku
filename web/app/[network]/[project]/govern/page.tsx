@@ -1,3 +1,4 @@
+import {CommunitySummary,Power} from "@/components/app/govern/power";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { TabHead } from "@/components/app/account/header";
@@ -56,7 +57,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
     const tally = tok ? `yes ${tokenAmount(tok, yes)} of ${tokenAmount(tok, p.thresholds.execute)}` : "";
     switch (p.phase) {
       case "draft":
-        return { line: tok ? `${tokenAmount(tok, p.cosigned)} behind it of ${tokenAmount(tok, p.thresholds.accept)}` : "", act: "Back it", to: p.bounds.draftEnd };
+        return { line: tok ? `${tokenAmount(tok, p.cosigned)} behind it of ${tokenAmount(tok, p.thresholds.accept)}` : "", act: BigInt(p.cosigned)>=BigInt(p.thresholds.accept)?"Open voting":"Back it", to: p.bounds.draftEnd };
       case "missed":
         return { line: "not enough backing", act: "Close it", to: null };
       case "voting":
@@ -96,7 +97,9 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
           ) : undefined
         }
       />
+      {community&&<div className="desk pt-6"><CommunitySummary {...{view,g,base}}/></div>}
       <main className="desk grid flex-1 grid-cols-1 gap-10 pt-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-10">
+        {community&&<div className="lg:hidden"><Power {...{g,base,you}}/></div>}
         <div className="min-w-0 space-y-12">
           {!community && (
             <section aria-labelledby="setup">
@@ -135,7 +138,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
               </div>
             ) : (
               <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
-                {g.proposals.map((p) => {
+                {[...g.proposals].sort((a,b)=>Number(b.phase==="voting")-Number(a.phase==="voting")||a.bounds.votingEnd-b.bounds.votingEnd).map((p) => {
                   const ph = phaseWord(p);
                   const nx = next(p);
                   return (
@@ -258,7 +261,8 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
           )}
         </div>
 
-        <aside className={cn("lg:sticky lg:top-[88px] lg:self-start", stakeFirst && "order-first lg:order-last")}>
+        <aside id="positions" className={cn("min-w-0 lg:sticky lg:top-[88px] lg:self-start scroll-mt-24", stakeFirst && !g.proposals.length && "order-first lg:order-last")}>
+          {community&&<div className="hidden lg:block mb-5"><Power {...{g,base,you}}/></div>}
           {voteOpen && tok && holder ? (
             <ActionBox>
               <StakeBox network={network} slug={project} token={tok} mine={mine} now={g.now} held={held} titles={titles} toPropose={g.dao?.thresholds.create ?? null} />

@@ -155,6 +155,7 @@ function NewProposal({ network, slug, g, account, balances, payees, staked, depo
   const tokT = { unit: tok.unit ?? "", ticker: tok.ticker, decimals: tok.decimals };
   const [title, setTitle] = useState("");
   const [link, setLink] = useState("");
+  const [body,describe]=useState("");
   const [rows, setRows] = useState<Row[]>([{ address: payees[0]?.address ?? "", name: payees[0]?.label ?? "", unit: "lovelace", amount: "" }]);
   const parsed = rows.map((r) => ({
     ...r,
@@ -187,6 +188,9 @@ function NewProposal({ network, slug, g, account, balances, payees, staked, depo
     <>
       <SheetScroll>
         <TextField label="Title" value={title} onChange={setTitle} placeholder="Pay the indexer grant" maxLength={120} />
+        <label className="grid gap-2 text-sm">Proposal details
+        <textarea value={body} onChange={e=>describe(e.target.value)} maxLength={4000} rows={5} className="rounded-xl border border-hairline p-3" placeholder="What will this payment fund? How will holders know it worked?"/>
+        <small>Published on the proposal page. Only the payment terms are enforced on chain.</small></label>
         <TextField label="Discussion link (optional)" value={link} onChange={setLink} placeholder="https://forum…" />
         <fieldset className="min-w-0">
           <legend className="t-label mb-2">What it pays, exactly</legend>
@@ -269,7 +273,7 @@ function NewProposal({ network, slug, g, account, balances, payees, staked, depo
             slug={slug}
             className="min-w-0 flex-1"
             disabled={!!problem}
-            action={{ kind: "propose", title: title.trim(), link: link.trim(), pays: parsed.map((r) => ({ address: r.address.trim(), unit: r.unit, amount: (r.q ?? 0n).toString(), label: label(r) })) }}
+            action={{ kind: "propose", title: title.trim(),body:body.trim(), link: link.trim(), pays: parsed.map((r) => ({ address: r.address.trim(), unit: r.unit, amount: (r.q ?? 0n).toString(), label: label(r) })) }}
             what={`Propose: ${title.trim()}`}
             connect="Connect the wallet that staked."
             sentLine="Proposed. It opens as a draft for holders to back."

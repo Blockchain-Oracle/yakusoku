@@ -40,7 +40,9 @@ import {validateBudgets,type Budget} from "../launch-budget";
 type StoredToken = { budgets?:Budget[]; seed: { txHash: string; outputIndex: number } | null; terms: Json<TokenTerms>; holders: { address: string; label: string; amount: string }[]; unit?: string };
 /** A counted vote: the tally spends the vote itself, so the record of who voted how is kept here. */
 type VoteNote = { owner: string; option: number; stake: string; ref?: string };
+import {discussionLink} from "../governance-power";
 type ProposalNote = {
+  body?:string;
   title: string;
   link: string | null;
   by: string;
@@ -139,6 +141,7 @@ function tokenFor(loaded: Loaded, g: GovernSetup) {
 type StepState = "todo" | "doing" | "done";
 
 export type ProposalView = {
+  body?:string;
   id: string;
   title: string;
   link: string | null;
@@ -223,6 +226,7 @@ function proposalViewOf(off: Off, p: DaoStateOf["proposals"][number], now: numbe
   return {
     id: p.id,
     title: note?.title ?? "A proposal",
+    body: note?.body,
     link: note?.link ?? null,
     by: note ? n.nameOfKey(note.by) : "a holder",
     pays: p.payload.pays.flatMap((pay) =>
@@ -596,14 +600,20 @@ export type GovernanceEffect = {area:"govern"} & (
   | {type:"seed";index:number}
   | {type:"open";dao:StoredDao}
   | {type:"voter";who:NonNullable<Me>}
-  | {type:"proposal";who:NonNullable<Me>;id:string;title:string;link:string|null;names:Record<string,string>}
+  | {type:"proposal";who:NonNullable<Me>;id:string;title:string;body?:string;link:string|null;names:Record<string,string>}
   | {type:"time";id:string;field:"backed"|"accepted"|"votingEnded"}
   | {type:"count";id:string;votes:VoteNote[]}
   | {type:"close";id:string;view:ProposalView}
 );
-type Tx = { tx: string; txHash: string; fee: bigint; effect?: GovernanceEffect };
-function withEffect(raw:unknown,effect:GovernanceEffect): Tx {
+type Tx = { stakeReserve?:string;tx: string; txHash: string; fee: bigint; effect?: GovernanceEffect };
+import {readTx as readVoteTx} from "../tx-read";
+function withEffect(raw:unknown,effect:GovernanceEffect,stake?:UTxO): Tx {
   const {tx,txHash,fee}=raw as Tx;
+  if(stake){
+    const before=BigInt(stake.output.amount.find(a=>a.unit==="lovelace")?.quantity??"0");
+    const after=readVoteTx(tx).outputs.find(o=>o.address===(stake.output as {address?:string}).address)?.value.lovelace;
+    if(after&&after>before)return {tx,txHash,fee,effect,stakeReserve:String(after-before)};
+  }
   return {tx,txHash,fee,effect};
 }
 
@@ -614,7 +624,7 @@ export async function applyGovernanceEffect(network:Network,slug:string,txHash:s
     case "voter": return rememberVoter(network,e.who.keyHash,e.who.address);
     case "proposal":
       await rememberVoter(network,e.who.keyHash,e.who.address);
-      return patchNote(network,slug,e.id,n=>({...n,title:e.title,link:e.link,by:e.who.keyHash,at,names:e.names}));
+      return patchNote(network,slug,e.id,n=>({...n,title:e.title,body:e.body,link:e.link,by:e.who.keyHash,at,names:e.names}));
     case "time": return patchNote(network,slug,e.id,n=>({...n,times:{...n.times,[e.field]:n.times?.[e.field]??at}}));
     case "count": return patchNote(network,slug,e.id,n=>({...n,
       votes:[...(n.votes??[]),...e.votes.filter(v=>!n.votes?.some(x=>x.ref===v.ref))],
@@ -737,6 +747,10 @@ export async function buildGovernAction(
         throw new Error("Proposals open once the holders' rules are swapped in: anyone can swap them on the Govern tab.");
       const title = a.title.trim().slice(0, 120);
       if (!title) throw new Error("Give the proposal a title.");
+      const link=discussionLink(a.link);
+      const body=a.body?.trim();
+      if(body&&body.length>4000)throw Error("Shorten the proposal to 4,000 characters.");
+      if(a.link.trim()&&!link)throw Error("Use a public HTTPS discussion link without login details.");
       if (a.pays.length === 0) throw new Error("Say what the proposal pays.");
       const byAddress = new Map<string, Record<string, bigint>>();
       for (const p of a.pays) {
@@ -761,14 +775,14 @@ export async function buildGovernAction(
       const r = await off.buildPropose(chain.builder, loaded, d.dao, settings, pos.utxo, { wallet: payer as never, keyHash: who.keyHash }, payload, from, 2 * 60_000);
       const names = Object.fromEntries(a.pays.filter(x=>x.label?.trim()&&!x.label.includes("…"))
         .map(x=>[decodeAddress(x.address.trim())?.bech32??x.address.trim(),x.label.trim().slice(0,40)]));
-      return withEffect(r.tx,{area:"govern",type:"proposal",who,id:r.id,title,link:a.link.trim()||null,names});
+      return withEffect(r.tx,{area:"govern",type:"proposal",who,id:r.id,title,body,link,names},pos.utxo);
     }
     case "cosign": {
       const p = findP(a.id);
       const pos = mine.find((s) => !s.datum.locks.some((l) => l.proposalId === p.id) && s.amount >= p.datum.thresholds.cosign);
       if (!pos) throw new Error(`Co-signing needs a stake of ${p.datum.thresholds.cosign} or more that isn't already behind this proposal.`);
       const built = (await off.buildCosign(chain.builder, d.dao, settings, p, pos.utxo, { wallet: payer as never, keyHash: who.keyHash }, from)) as unknown as Tx;
-      return withEffect(built,{area:"govern",type:"time",field:"backed",id:p.id});
+      return withEffect(built,{area:"govern",type:"time",field:"backed",id:p.id},pos.utxo);
     }
     case "accept": {
       const p = findP(a.id);
@@ -787,7 +801,7 @@ export async function buildGovernAction(
             : `Voting needs a stake of ${p.datum.thresholds.vote} or more that hasn't proposed, co-signed or voted on this proposal. Stake again from your wallet to vote with more.`,
         );
       const built = await off.buildVote(chain.builder, d.dao, settings, p, pos.utxo, { wallet: payer as never, keyHash: who.keyHash }, a.option, from);
-      return withEffect(built,{area:"govern",type:"voter",who});
+      return withEffect(built,{area:"govern",type:"voter",who},pos.utxo);
     }
     case "end-voting": {
       const built = (await off.buildEndVoting(chain.builder, d.dao, findP(a.id), from, payer)).tx as unknown as Tx;
