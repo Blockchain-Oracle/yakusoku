@@ -43,8 +43,15 @@ export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
         now: `${moneyShort(l.unit, l.spent).text} used${l.unit === "lovelace" ? " (fees included)" : ""}, ${moneyShort(l.unit, left > 0n ? left : 0n).text} left · resets ${l.resetsAt > now ? `in ${duration(l.resetsAt - now)} (${day(l.resetsAt).replace(/ /g, "\u00a0")})` : "now"}`,
       });
     }
-    for (const t of l.tiers)
-      out.push({ id: `tier-${l.unit}-${t.over}`, kind: "tier", script: "accountRules", text: `Past ${money(l.unit, t.over).text} ${WITHIN(l.interval)}, the overseers sign too.` });
+    if(l.tiers.length) {
+      const tiers=[...l.tiers].sort((a,b)=>Number(BigInt(a.over)-BigInt(b.over)));
+      const first=tiers[0]!;
+      const conditions=tiers.map(t=>t.needs==="overseers"
+        ? "the overseers co-sign above "+money(l.unit,t.over).text
+        : t.needs+" of "+v.members.length+" sign above "+money(l.unit,t.over).text);
+      const start=first.needs==="overseers"?"":"up to "+money(l.unit,first.over).text+", "+v.threshold+" of "+v.members.length+" sign, then ";
+      out.push({id:"tier-"+l.unit+"-"+first.over,kind:"tier",script:"accountRules",text:"Every "+PERIOD(l.interval)+", "+start+conditions.join(" and ")+"."});
+    }
   }
   for (const p of v.payees)
     for (const t of p.totals)

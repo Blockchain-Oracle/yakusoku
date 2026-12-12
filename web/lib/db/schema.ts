@@ -158,6 +158,10 @@ export const projects = pgTable(
     keys: jsonb("keys").notNull().default(sql`'[]'::jsonb`),
     color: text("color"),
     logo: text("logo"),
+    brandOf: text("brand_of"),
+    brand: jsonb("brand").$type<{name:string; description:string; links:Record<string,string>}>(),
+    accountLabel: text("account_label"),
+    archived: boolean("archived").notNull().default(false),
     leadKey: text("lead_key").notNull(),
     state: text("state").notNull().default("opening"), // opening | open | abandoned
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

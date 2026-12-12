@@ -90,7 +90,7 @@ export function NewPayment({
     setProblem(null);
     setRows((old) => ({ ...old, [address]: { ...(old[address] ?? { unit: defaultUnit, on: false, amount: "" }), ...patch } }));
   };
-  const enough = signers.length === view.threshold;
+
   const [overseers, setOverseers] = useState<string[]>([]);
   const [contract, attachContract] = useState<File>();
   const [reason, setReason] = useState("");
@@ -169,7 +169,17 @@ export function NewPayment({
     });
   };
   const complete = removed.length === 0 && payouts.length > 0 && payouts.every((p) => p.amount !== "" && BigInt(p.amount) > 0n);
-  const picked = [...signers, ...overseers];
+  const crossed=view.limits.flatMap(l=>{
+    const paid=payouts.reduce((total,p)=>p.unit===l.unit&&p.amount?total+BigInt(p.amount):total,0n);
+    const extra=l.unit==="lovelace"&&payouts.length?fee+BigInt(payouts.filter(p=>p.unit!=="lovelace").length)*1300000n:0n;
+    return paid+extra>0n?l.tiers.filter(t=>BigInt(l.spent)+paid+extra>BigInt(t.over)):[];
+  });
+  const tierNeeded=crossed.some(t=>t.needs==="overseers");
+  const minimum=Math.max(view.threshold,...crossed.filter(t=>t.needs!=="overseers").map(t=>Number(t.needs)));
+  const required=Math.min(minimum,view.members.length);
+  const selectedSigners=signers.slice(0,required);
+  const enough = selectedSigners.length >= minimum;
+  const picked = [...selectedSigners, ...overseers];
 
   // The live check, a moment after typing stops. The latest answer wins.
   const seq = useRef(0);
@@ -200,12 +210,6 @@ export function NewPayment({
     JSON.stringify(view.limits),
     retry,
   ]);
-
-  // A tier past which the overseers must sign, crossed by this payment.
-  const tierNeeded = view.limits.some((l) => {
-    const out = payouts.filter((p) => p.unit === l.unit && p.amount).reduce((s, p) => s + BigInt(p.amount), 0n);
-    return out > 0n && l.tiers.some((t) => t.needs === "overseers" && BigInt(l.spent) + out > BigInt(t.over));
-  });
 
   // Past the overseers' line, the overseers sign too: picked for the person, who can still untick.
   useEffect(() => {
@@ -543,7 +547,8 @@ export function NewPayment({
       <div className="transfer-review">
         <fieldset disabled={busy} className="ledger-box">
           <h2>Approvals</h2>
-          {view.threshold === 1 ? (
+          {minimum>view.threshold&&<p className="text-sm">This period’s spending brings the approval requirement to {minimum} signers, including you.</p>}
+          {required === 1 ? (
             <div className="transfer-signer">
               <Identicon seed={w.connected?.keyHash === you ? w.connected.address : you} size={28} />
               <div>
@@ -554,9 +559,9 @@ export function NewPayment({
           ) : (
             <SignersPick
               members={view.members}
-              threshold={view.threshold}
+              threshold={required}
               you={you}
-              value={signers}
+              value={selectedSigners}
               onChange={setSigners}
               label="Choose signers"
             />
@@ -618,7 +623,7 @@ export function NewPayment({
             </Link>
           )}
           {source && <p>Finish or close the payroll tools above before reviewing this payment.</p>}
-          {complete && !enough && <p>Choose {view.threshold - signers.length} more to sign.</p>}
+          {complete && !enough && <p>Choose {minimum - selectedSigners.length} more to sign.</p>}
           {evidence === "incomplete" && <p>Finish adding evidence or remove it to continue.</p>}
           {complete && !reason.trim() && <p>Add a reason before review.</p>}
           <Btn full className="mt-5" busy={busy} disabled={!ready || unknown} onClick={build}>

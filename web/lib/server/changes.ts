@@ -62,7 +62,7 @@ export type ChangeDetail = {
   /** What started it, so its place can show it: a card, the governance setup. */
   recipients?: DraftPayee[];
   priorPayees?: string[];
-  purpose?: {kind:"spending-limit"} | {kind:"signers"} | {kind:"minswap"} | {kind:"recipients"} | {kind:"membership";season:string;name:string} | { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
+  purpose?: {kind:"operating-mode"} | {kind:"spending-limit"} | {kind:"signers"} | {kind:"minswap"} | {kind:"recipients"} | {kind:"membership";season:string;name:string} | { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
   /**
    * What the change puts in force, frozen when it is drafted: the rules and depositors the new
    * terms list, their mode, and the ref the project moves to. Its state is judged against this,
@@ -139,6 +139,12 @@ export async function draftChange(
   if (!loaded.signers.members.includes(drafter.keyHash)) throw new Error("Only the account's signers propose changes.");
   if (loaded.signers.pending) throw Error("Finish the pending signer change first.");
   if (loaded.terms.pending) throw new Error("A change to the terms is already waiting its notice. Apply it first.");
+  if(detail.purpose?.kind==="operating-mode"){
+    const next=detail.terms?.mode?.kind;
+    if(view.closed||view.paused||view.mode==="community"||!next||next==="community"||next===view.mode)
+      throw Error("Refresh this account before changing who runs it.");
+    if(view.noticeMs<=0)throw Error("Changing how this account runs requires a notice period.");
+  }
   if(detail.adaCap){
     const limit=view.limits.find(a=>a.unit==="lovelace");
     if(!limit || view.paused || view.closed || view.mode==="community")throw Error("Open an active team or company with a spending period.");
@@ -151,6 +157,8 @@ export async function draftChange(
     const change=detail.signerSet;
     if(view.closed||view.paused||view.mode==="community")throw Error("Use an active team or company.");
     if(change.members.length>12||new Set(change.members).size!==change.members.length||!Number.isSafeInteger(change.threshold)||change.threshold<1||change.threshold>change.members.length)throw Error("Choose distinct wallets and a threshold from 1 to the number of signers.");
+    if(view.limits.some(l=>l.tiers.some(t=>t.needs!=="overseers"&&Number(t.needs)>change.members.length)))
+      throw Error("The signer list would be too small to meet a spending tier.");
     if(change.members.some(k=>loaded.control.record.overseers.includes(k)))throw Error("An overseer must be independent of the signers.");
     if(sortedJoin(change.previous)!==sortedJoin(loaded.signers.members))throw Error("The signers changed. Refresh before continuing.");
     if(change.threshold===loaded.signers.threshold&&sortedJoin(change.members)===sortedJoin(loaded.signers.members))throw Error("The signer list and threshold are unchanged.");
@@ -323,7 +331,7 @@ export async function adoptChanges(row: ProjectRow, loaded: Loaded): Promise<boo
   }
   await db
     .update(projects)
-    .set({ ref: ref as never, people, keys:[...keys], setup: { ...setup, ...(d.signerSet?{addresses:{...(setup as {addresses?:Record<string,string>}).addresses,...d.signerSet.addresses}}:{}), adopted: [...(setup.adopted ?? []), item.id] } })
+    .set({ ref: ref as never, people, keys:[...keys], ...(d.terms?.mode?{template:d.terms.mode.kind}:{}), setup: { ...setup, ...(d.signerSet?{addresses:{...(setup as {addresses?:Record<string,string>}).addresses,...d.signerSet.addresses}}:{}), adopted: [...(setup.adopted ?? []), item.id] } })
     .where(and(eq(projects.network, network), eq(projects.slug, row.slug)));
   invalidate(network, row.slug);
   await publishApp({ kind: "project", network, project: row.slug });

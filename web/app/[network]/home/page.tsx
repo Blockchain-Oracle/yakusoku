@@ -55,6 +55,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
   const cards = mine.length && v ? await accountCards(network, mine, v.keyHash).catch(() => null) : [];
   const accessible = cards?.filter(c=>c.lovelace!==null)??[];
   const totalAda=accessible.reduce((sum,c)=>sum+BigInt(c.lovelace!),0n);
+  const groups=mine.reduce((m,p)=>{const k=p.brandOf??p.slug;m.set(k,[...(m.get(k)??[]),p]);return m},new Map<string,typeof mine>());
   return (
     <main className="desk desk-start stack">
       <div className="desk-row">
@@ -132,8 +133,14 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
       </div>
       {(!all || !cards) && <p role="status">Account data is incomplete. Refresh to check balances.</p>}
       {mine.length > 0 ? (
-        <div className="desk-grid">
-          {mine.map((p) => {
+        <div className="stack">
+        {[...groups.entries()].map(([group,accounts])=>{
+          const balances=accessible.filter(c=>accounts.some(p=>p.slug===c.slug));
+          return <section key={group}>
+          {(accounts.length>1||accounts[0]?.brandName!==accounts[0]?.name)&&<div className="desk-row mb-3"><h2 className="text-xl">{accounts[0]?.brandName}</h2>
+          {balances.length===accounts.length&&<small>{shortAmount("lovelace",balances.reduce((n,c)=>n+BigInt(c.lovelace!),0n)).text} · {accounts.length===1?"1 account":accounts.length+" accounts"}</small>}</div>}
+          <div className="desk-grid">
+          {accounts.map((p) => {
             const c = cards?.find((c) => c.slug === p.slug);
             return (
               <Link className="panel account-card" href={base + "/" + p.slug} key={p.slug}>
@@ -142,7 +149,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
                   <span>
                     {p.name}
                     <small>
-                      {template[p.template] ?? p.template} · {p.role}
+                      {p.label || template[p.template] || p.template} · {p.role}
                       {c?.paused ? " · Paused" : ""}
                     </small>
                   </span>
@@ -172,6 +179,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
               </Link>
             );
           })}
+          </div></section>})}
         </div>
       ) : v && all ? (
         <Link href={base + "/new"} className="panel work-row">

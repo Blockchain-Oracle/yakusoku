@@ -659,3 +659,13 @@ export async function changeSpendingCap(network:string,project:string,before:str
     return draftChange(n,project,await drafterOf(payer),{what,settings:{},purpose:{kind:"spending-limit"},adaCap:{before,after:String(cap)}},signers,payer);
   })
 }
+
+export async function changeMode(network:string,project:string,mode:"team"|"company",signers:string[],payer:PayerInput){
+  return item(async()=>{
+    const n=net(network);
+    if((await signedIn()).network!==n||!["team","company"].includes(mode))throw Error("Choose Team or Company on this network.");
+    const {draftChange}=await import("./server/changes");
+    const what="Switch to "+(mode==="team"?"Team":"Company")+" after notice. Keep the current approvals, spending rules and recipients";
+    return draftChange(n,project,await drafterOf(payer),{what,settings:{},purpose:{kind:"operating-mode"},terms:{mode:{kind:mode}}},signers,payer);
+  });
+}

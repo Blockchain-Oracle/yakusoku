@@ -91,7 +91,10 @@ export async function setupOf(d: Draft, network: Network): Promise<AccountSetup>
         asset: assetOf(l.unit),
         interval: PERIOD_MS[l.period],
         cap: l.cap.trim() ? parseAmount(l.cap, 6)! : null,
-        tiers: l.overseersOver.trim() ? [{ over: parseAmount(l.overseersOver, 6)!, needs: "overseers" as const }] : [],
+        tiers: [
+          ...(l.membersOver?.trim()?[{over:parseAmount(l.membersOver,6)!,needs:{members:l.requiredMembers??d.threshold+1}}]:[]),
+          ...(l.overseersOver.trim() ? [{ over: parseAmount(l.overseersOver, 6)!, needs: "overseers" as const }] : []),
+        ],
       })),
       payees: d.payees
         .filter((p) => p.total.trim())

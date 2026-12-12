@@ -372,14 +372,13 @@ export async function draftPayment(
   const { loaded, view } = await loadProject(row, { fresh: true });
   if (!loaded.signers.members.includes(drafter.keyHash)) throw new Error("Only the account's signers draft payments.");
   if (!input.signers.includes(drafter.keyHash)) throw new Error("You sign a payment you draft: pick yourself.");
-  // Exactly the threshold of signers (the body names each, so every one must sign), plus the
-  // overseers when a tier needs them.
+  // Every named signer must sign. A spending tier may raise the minimum above the account floor.
   const picked = [...new Set(input.signers)];
   const members = picked.filter((k) => loaded.signers.members.includes(k));
   const overseers = loaded.control.record.overseers;
   if (picked.some((k) => !loaded.signers.members.includes(k) && !overseers.includes(k))) throw new Error("Only the account's signers and overseers sign its payments.");
-  if (members.length !== loaded.signers.threshold)
-    return { ok: false, refusal: { label: "not enough signers", message: `Pick exactly ${loaded.signers.threshold} signers.`, fix: null } };
+  if (members.length < loaded.signers.threshold)
+    return { ok: false, refusal: { label: "not enough signers", message: `Pick at least ${loaded.signers.threshold} signers.`, fix: null } };
   input = { ...input, signers: picked };
   if (contract && (input.payouts.length !== 1 || input.evidence || request || run))
     throw Error("Attach a contract to one recipient in a separate payment.");
@@ -1049,8 +1048,8 @@ export async function draftPaymentItem(
   const members = picked.filter((k) => loaded.signers.members.includes(k));
   const overseers = loaded.control.record.overseers;
   if (picked.some((k) => !loaded.signers.members.includes(k) && !overseers.includes(k))) throw new Error("Only the account's signers and overseers sign for it.");
-  if (members.length !== loaded.signers.threshold)
-    return { ok: false, refusal: { label: "not enough signers", message: `Pick exactly ${loaded.signers.threshold} signers.`, fix: null } };
+  if (members.length < loaded.signers.threshold)
+    return { ok: false, refusal: { label: "not enough signers", message: `Pick at least ${loaded.signers.threshold} signers.`, fix: null } };
 
   const chain = await getChain(network);
   const from = await buildFrom(network);

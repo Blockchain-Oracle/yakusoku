@@ -7,7 +7,7 @@ import {balanceSeries} from "@/lib/balance";
 import { MovementRow, type Check } from "@/components/app/account/activity-list";
 import { ProposalCard } from "@/components/app/account/proposal-card";
 import { VerifyAll, VerifyScript, VerifyStatus } from "@/components/app/account/verify";
-import { ProjectMark } from "@/components/app/shell";
+import { Identity } from "@/components/app/account/identity";
 import { CopyText } from "@/components/app/copy-text";
 import { Amount, Chip, Identicon, Tick } from "@/components/yk/bits";
 import { PromiseRow } from "@/components/yk/promise-row";
@@ -142,9 +142,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
 
   return (
     <main className="mx-auto w-full max-w-[766px] flex-1 px-4 pt-10 sm:px-8 sm:pt-14">
-      <div className="flex items-center gap-2.5 text-[13px] text-ink-2">
-        <ProjectMark name={view.name} color={view.color} size={18} /> {view.name}
-      </div>
+      <Identity row={ctx.row}/>
       <h1 className="t-display-sm mt-3 text-balance">
         {pendingChange ? (
           <>

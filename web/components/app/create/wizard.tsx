@@ -855,6 +855,22 @@ function LimitsStep({ draft, update, p, network, adaUsd }: StepProps & { network
                   />
                 </div>
               </div>
+              {draft.template==="company"&&(draft.signers.length>draft.threshold||l.membersOver)&&(
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                 <TextField label="More signers above" value={l.membersOver??""} mono prefix={ticker} inputMode="decimal" placeholder="No extra approvals"
+                  hint={"Total spent per "+PERIOD_WORD[l.period]+(l.unit==="lovelace"?", including fees.":".")}
+                  onChange={(v)=>set(i,{membersOver:v,requiredMembers:l.requiredMembers&&l.requiredMembers>draft.threshold&&l.requiredMembers<=draft.signers.length?l.requiredMembers:draft.threshold+1})}
+                  error={p(`limits.${i}.membersOver`)}/>
+                 <label className="text-[13px] text-ink-2">Required above this amount
+                  <select className="mt-1.5 block w-full rounded-xl border border-hairline bg-transparent px-3 py-3 text-base text-ink" value={l.requiredMembers??draft.threshold+1}
+                   onChange={e=>set(i,{requiredMembers:Number(e.target.value)})}>
+                    {draft.signers.map((_,idx)=>idx+1).filter(n=>n>draft.threshold).map(n=><option key={n} value={n}>{n} of {draft.signers.length} signers</option>)}
+                  </select>
+                 </label>
+                </div>
+              )}
+              {draft.template==="company"&&draft.signers.length===draft.threshold&&!l.membersOver&&
+                <p className="mt-4 text-sm text-ink-2">Everyone already signs each payment. For approval tiers, set a lower minimum under People.</p>}
               {draft.overseers.length > 0 && (
                 <TextField
                   className="mt-4"
@@ -1044,14 +1060,18 @@ export function sentences(d: Draft, adaUsd: number | null = null): { text: strin
     const cap = parseAmount(l.cap, 6);
     if (cap !== null) out.push({ text: `At most ${amt(l.unit, cap)} every ${PERIOD_WORD[l.period]}.`, step: "limits" });
     const over = parseAmount(l.overseersOver, 6);
-    if (over !== null && d.overseers.length)
+    const line=parseAmount(l.membersOver??"",6);
+    if(line!==null){
+      const higher=l.requiredMembers??d.threshold+1;
+      out.push({text:`Every ${PERIOD_WORD[l.period]}, ${d.threshold} of ${d.signers.length} sign up to ${amt(l.unit,line)}, then ${higher} of ${d.signers.length}${over!==null?" with overseer approval above "+amt(l.unit,over):""}.`,step:"limits"});
+    } else if (over !== null && d.overseers.length)
       out.push({ text: `Past ${amt(l.unit, over)} in a period, the overseers sign too.`, step: "limits" });
   }
   for (const p of d.payees) {
     const t = parseAmount(p.total, 6);
     if (t !== null) out.push({ text: `${p.label || "A payee"} is paid at most ${amt("lovelace", t)} in all.`, step: "payees" });
   }
-  out.push({ text: `${d.threshold} of ${d.signers.length} sign every payment: ${names(d.signers)}.`, step: "people" });
+  out.push({ text: `At least ${d.threshold} of ${d.signers.length} sign every payment: ${names(d.signers)}.`, step: "people" });
   if (d.overseers.length)
     out.push({
       text: `${names(d.overseers)} ${d.overseers.length === 1 ? "oversees" : "oversee"}: co-${d.overseers.length === 1 ? "signs" : "sign"} large payments, ${d.overseers.length === 1 ? "approves" : "approve"} changes and can pause the account.`,

@@ -18,6 +18,8 @@ export type DraftLimit = {
   /** Whole units; empty means no cap. */
   cap: string;
   /** Over this much in a period (whole units), the overseers must approve too; empty means never. */
+  membersOver?:string;
+  requiredMembers?:number;
   overseersOver: string;
 };
 
@@ -187,6 +189,16 @@ export function draftProblems(d: Draft, network: Network, step?: Step): Problems
   if (want("limits")) {
     if (!Number.isFinite(d.noticeDays) || d.noticeDays < 0 || d.noticeDays > 60) p.noticeDays = "From 0 to 60 days.";
     d.limits.forEach((l, i) => {
+      const cap=parseAmount(l.cap,6), higher=parseAmount(l.membersOver??"",6);
+      const oversight=parseAmount(l.overseersOver,6);
+      if(l.membersOver?.trim()){
+        const required=l.requiredMembers??d.threshold+1;
+        if(d.template!=="company"||!Number.isSafeInteger(required)||required<=d.threshold||required>d.signers.length)
+          p[`limits.${i}.membersOver`]="Choose a higher threshold within your current signer list.";
+        else if(higher===null||higher<=0n||(cap!==null&&higher>=cap)) p[`limits.${i}.membersOver`]="Choose an amount above zero and below the cap.";
+        else if(oversight!==null&&oversight<higher)p[`limits.${i}.overseersOver`]="Set this at or above the additional signer threshold.";
+      }
+      if(oversight!==null&&cap!==null&&oversight>=cap)p[`limits.${i}.overseersOver`]="The co-signature threshold must be below the cap.";
       if (l.cap.trim() && parseAmount(l.cap, 6) === null) p[`limits.${i}.cap`] = "An amount, or leave it empty for no cap.";
       if (l.overseersOver.trim() && parseAmount(l.overseersOver, 6) === null) p[`limits.${i}.overseersOver`] = "An amount, or leave it empty.";
       if (l.overseersOver.trim() && d.overseers.length === 0) p[`limits.${i}.overseersOver`] = "Add an overseer first (step 3).";

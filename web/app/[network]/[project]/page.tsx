@@ -19,6 +19,7 @@ import { NETWORK, type Network } from "@/lib/networks";
 import { headline, rulesOf, KEEP_LOVELACE } from "@/lib/rules";
 import { needsYou } from "@/lib/server/home";
 import { pricedBalances, adaPrice } from "@/lib/server/prices";
+import { OperatingMode } from "@/components/app/account/operating-mode";
 import { projectContext, projectHistory, refusalsOf, slotsFor } from "@/lib/server/project";
 
 export default async function Overview({ params }: PageProps<"/[network]/[project]">) {
@@ -99,6 +100,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
        </div>
        <div><strong>Who can move money?</strong><p>{who}</p>
         <div className="flex flex-wrap gap-4"><Link className="back-link" href={base+"/people"}>Signers and limits</Link>
+        {role==="signer"&&<Link className="back-link" href={base+"/profile"}>Account settings</Link>}
         {(role==="signer"||access)&&<Link className="back-link" href={base+"/members"}>App members{access?" · "+access.role:""}</Link>}</div>
        </div>
        <div>
@@ -133,7 +135,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
             <LimitLine key={l.unit} {...l} />
           ))}
           {viewer && (role==="overseer" || role==="signer") && <PaymentControl key={String(view.paused)} view={view} you={viewer.keyHash}/>}
-          {viewer&&role==="signer"&&!community&&!view.closed&&!view.paused&&<SpendingCap view={view} you={viewer.keyHash}/>}
+          {viewer&&role==="signer"&&!community&&!view.closed&&!view.paused&&<><SpendingCap view={view} you={viewer.keyHash}/><OperatingMode view={view} you={viewer.keyHash}/></>}
           {!view.limits.some((l) => l.cap !== null) && (
             <small className="balance-policy">
               {view.mode === "community"

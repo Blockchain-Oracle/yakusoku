@@ -30,7 +30,7 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
         .from(profiles)
         .where(eq(profiles.userId, v.userId))
     : [];
-  const mine = v ? (await switcherProjects(network, v.keyHash)).filter((p) => p.role) : [];
+  const mine = v ? (await switcherProjects(network, v.keyHash,true)).filter((p) => p.role) : [];
   const base = "/" + network;
   return (
     <main className="desk desk-start stack">
@@ -74,7 +74,7 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
                     <ProjectMark slug={p.slug} name={p.name} color={p.color} size={36} />
                     <span className="grow">
                       {p.name}
-                      <small>{p.role}</small>
+                      <small>{p.role}{p.archived?" · Archived":""}{p.label?" · "+p.label:""}</small>
                     </span>
                     <ChevronRight size={16} />
                   </Link>
@@ -83,7 +83,8 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
                       Agent connections
                     </Link>
                   )}
-                  {p.role === "signer" && <Logo network={network} slug={p.slug} name={p.name} exists={!!p.logo} />}
+                  {p.role === "signer" && p.state==="open" && <Link className="pill mb-3" href={base+"/"+p.slug+"/profile"}>Account settings</Link>}
+                  {p.role === "signer" && p.brandOf===p.slug && <Logo network={network} slug={p.slug} name={p.name} exists={!!p.logo} />}
                 </div>
               ))}
             </section>

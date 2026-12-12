@@ -10,9 +10,9 @@ import { loadProject, projectRow } from "./accounts";
 import { openChange } from "./changes";
 import { placeOfKind } from "../account-tabs";
 
-export type MyProject = { dao:boolean; token:boolean; logo:string|null; slug: string; name: string; color: string | null; role: "signer" | "overseer" | "holder" | "payee" | "member" | null; state: string; template: string; purpose: string };
+export type MyProject = { brandOf?:string; brandName?:string; label?:string; archived?:boolean; dao:boolean; token:boolean; logo:string|null; slug: string; name: string; color: string | null; role: "signer" | "overseer" | "holder" | "payee" | "member" | null; state: string; template: string; purpose: string };
 
-export async function switcherProjects(network: Network, keyHash: string | null): Promise<MyProject[]> {
+export async function switcherProjects(network: Network, keyHash: string | null, includeArchived = false): Promise<MyProject[]> {
   const { db } = await getDb();
   const rows = await db.select().from(projects).where(and(eq(projects.network, network), inArray(projects.state, ["open", "opening"])));
   const memberships=new Set(keyHash?(await db.select({project:projectAccess.project}).from(projectAccess).where(and(
@@ -24,6 +24,7 @@ export async function switcherProjects(network: Network, keyHash: string | null)
         (await db.select({ project: cards.project }).from(cards).where(and(eq(cards.network, network), eq(cards.holderKey, keyHash), eq(cards.state, "issued")))).map((c) => c.project),
       )
     : new Set<string>();
+  const bySlug = new Map(rows.map(r=>[r.slug,r]));
   return rows
     .map((r) => {
       const people = (r.people ?? {}) as Record<string, { role: string }>;
@@ -35,9 +36,10 @@ export async function switcherProjects(network: Network, keyHash: string | null)
       else if (held.has(r.slug)) role = "holder";
       else if (keyHash && ((r.keys as string[]) ?? []).includes(keyHash)) role = "payee";
       const g = (r.setup as {govern?:{dao?:unknown;token?:unknown}}|null)?.govern;
-      return { slug: r.slug, name: r.name, logo:r.logo, dao:!!g?.dao, token:!!g?.token, color: r.color, role, state: r.state, template: r.template, purpose: setup.purpose ?? "" };
+      const root=(r.brandOf?bySlug.get(r.brandOf):null)??r;
+      return { slug: r.slug, name: r.name, logo:root.logo, brandOf:root.slug,brandName:root.brand?.name??root.name, label:r.accountLabel??undefined,archived:r.archived, dao:!!g?.dao, token:!!g?.token, color: r.color, role, state: r.state, template: r.template, purpose: setup.purpose ?? "" };
     })
-    .filter((p) => p.state === "open" || p.role);
+    .filter((p) => (includeArchived || !p.archived) && (p.state === "open" || p.role));
 }
 
 export type NeedsYou = {

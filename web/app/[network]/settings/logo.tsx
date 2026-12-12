@@ -38,7 +38,7 @@ export function Logo({ network, slug, name, exists }: { network: string; slug: s
           }}
         />
       </label>
-      {exists && <button onClick={() => upload(null)}>Remove</button>}
+      {exists && <button type="button" onClick={() => upload(null)}>Remove</button>}
       <span role="status">{message}</span>
     </div>
   );
