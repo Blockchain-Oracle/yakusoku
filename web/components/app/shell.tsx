@@ -170,6 +170,7 @@ export function Footer({ networks }: { networks: NetworkChoice[] }) {
         <Link href={base + "/explore"}>Explore</Link>
         <Link href={base + "/map"}>Product map</Link>
         <Link href={base + "/settings"}>Settings</Link>
+        <a href="/docs">Docs</a>
         <Link href="/status">Status</Link>
         <NetworkPill networks={networks} />
         <ThemeToggle />

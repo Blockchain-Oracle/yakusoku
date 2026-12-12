@@ -199,6 +199,10 @@ export function Landing({network}: {network: Network}) {
             </a>
           </div>
         </section>
+        <div className="flex flex-wrap items-center justify-center gap-4 px-5 pb-10 text-sm text-ink-2">
+          <a href="/docs" className="underline underline-offset-4">Read the guides</a>
+          <span>Built with Mesh and Demeter on Cardano</span>
+        </div>
       </main>
     </div>
   )

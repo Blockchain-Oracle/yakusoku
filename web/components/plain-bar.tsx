@@ -23,6 +23,7 @@ export function PlainFooter({ status = false }: { status?: boolean }) {
       <nav aria-label="More">
         <Link href="/preprod/home">Accounts</Link>
         <Link href="/preprod/explore">Explore</Link>
+        <a href="/docs">Docs</a>
         {status ? (
           <a href="https://demeter.run" target="_blank" rel="noreferrer">
             Public network data by Demeter

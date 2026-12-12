@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+@custom-variant dark (&:is(.dark *));
+:root,
+.dark,
+#nd-sidebar,
+.dark #nd-sidebar {
+  --color-fd-background: var(--raised);
+  --color-fd-card: var(--sheet);
+  --color-fd-foreground: var(--ink);
+  --color-fd-secondary: var(--paper);
+  --color-fd-muted: var(--sunken);
+  --color-fd-muted-foreground: var(--ink-2);
+  --color-fd-popover: var(--sheet);
+  --color-fd-popover-foreground: var(--ink);
+  --color-fd-primary: var(--accent);
+  --color-fd-primary-foreground: var(--on-primary);
+  --color-fd-accent: var(--accent-tint);
+  --color-fd-accent-foreground: var(--ink);
+  --color-fd-border: var(--hairline);
+  --color-fd-ring: var(--accent);
+}
+.guide-foot,
+.guide-actions,
+.guide-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.guide-wordmark {
+  font-size: 21px;
+  letter-spacing: -1px;
+  font-weight: 650;
+}
+.guide-foot,
+.guide-actions {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.guide-actions a:hover,
+.guide-foot a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.guide-article h1 {
+  font-size: clamp(33px, 4vw, 54px);
+  letter-spacing: -0.05em;
+  line-height: 1.07;
+  text-wrap: balance;
+}
+.guide-article h2 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  scroll-margin-top: 90px;
+  margin-top: 1.7em;
+  margin-bottom: 0.55em;
+}
+.guide-article section {
+  line-height: 1.72;
+  color: var(--ink-2);
+}
+.guide-article :is(h2, strong) {
+  color: var(--ink);
+}
+.guide-article section a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.guide-article img {
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  width: 100%;
+}
+.guide-article img[src$="member-review-redeem.webp"] {
+  max-width: 325px;
+  margin-inline: auto;
+}

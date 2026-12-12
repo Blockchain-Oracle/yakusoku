@@ -1,6 +1,6 @@
 // Runs before every request (Next 16 renamed middleware to proxy). Three jobs, all off by default:
 //   ROOT_DOMAIN (e.g. yakusoku.ink): the bare domain is the landing, app. is the console, www. folds
-//     into the bare domain and docs. opens the landing until the docs site exists (D42). Other hosts
+//     into the bare domain and docs. serves the guides. Other hosts
 //     (localhost, the Coolify sslip name) keep serving everything, unchanged.
 //   ACCESS_PASSPHRASE: people see /gate until they type it; machines keep the open paths below.
 //   NOINDEX=1: every response asks search engines not to index (hosted previews).
@@ -21,7 +21,13 @@ function hostRoute(request: NextRequest): NextResponse | null {
   const { pathname, search } = request.nextUrl;
   const go = (to: string, path: string, status: 307 | 308) => NextResponse.redirect(`https://${to}${path}${search}`, status);
   if (host === `www.${root}`) return go(root, pathname, 308);
-  if (host === `docs.${root}`) return go(root, "/", 307);
+  const docs = /^\/(?:docs(?:\/|$)|llms(?:-full)?\.txt$|llms\.mdx\/|guides\/)/.test(pathname);
+  if (host === `docs.${root}`) {
+    if (pathname === "/") return go(host, "/docs", 307);
+    if (docs || pathname === "/api/search" || OPEN.some((r) => r.test(pathname)) || /\.[a-z0-9]+$/i.test(pathname)) return null;
+    return go(`app.${root}`, pathname, 307);
+  }
+  if (docs && (host === root || host === `app.${root}`)) return go(`docs.${root}`, pathname, 307);
   if (host === root && ![...LANDING, ...OPEN].some((r) => r.test(pathname))) return go(`app.${root}`, pathname, 307);
   if (host === `app.${root}` && pathname === "/") return go(`app.${root}`, "/preprod/home", 307);
   return null;

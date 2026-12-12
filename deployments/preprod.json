@@ -89,7 +89,7 @@
     "milestone": {
       "hash": "6eaaf964b3f924b8e547add6af946fcf5b8276e2972ce5ea7480b397",
       "plutusVersion": "V3",
-      "address": null,
+      "address": "addr_test1xph247tyk0ujfw89g7kadtu5dl84hqnku2tjee02wjqt89aam7xhtflytc0npqwtur4r4nd469d5j2rwtsn6rhrnmp5svpnv6e",
       "policyId": null,
       "parameters": {
         "a": "55c1b15ffce63299d37422159a05be30af1e193d1d4190e4b1f9cacf"
@@ -100,8 +100,8 @@
     "airdrop": {
       "hash": "2d9d3e5886dcd5d82f844404e709fbc1450a4423e6053908e8dad630",
       "plutusVersion": "V3",
-      "address": null,
-      "policyId": null,
+      "address": "addr_test1xqke60jcsmwdtkp0s3zqfecfl0q52zjyy0nq2wggarddvv9am7xhtflytc0npqwtur4r4nd469d5j2rwtsn6rhrnmp5sx04mkh",
+      "policyId": "2d9d3e5886dcd5d82f844404e709fbc1450a4423e6053908e8dad630",
       "parameters": {
         "a": "55c1b15ffce63299d37422159a05be30af1e193d1d4190e4b1f9cacf"
       },
@@ -112,7 +112,7 @@
       "hash": "866001eeb360144bea68bb446f22e3cd7ab2eac4f8ead9201b126a44",
       "plutusVersion": "V3",
       "address": null,
-      "policyId": null,
+      "policyId": "866001eeb360144bea68bb446f22e3cd7ab2eac4f8ead9201b126a44",
       "parameters": {
         "a": "55c1b15ffce63299d37422159a05be30af1e193d1d4190e4b1f9cacf"
       },
@@ -178,7 +178,7 @@
       "hash": "90db89def03241bb7b025595a88602469aca8a08e4d03e1e15773088",
       "plutusVersion": "V3",
       "address": null,
-      "policyId": null,
+      "policyId": "90db89def03241bb7b025595a88602469aca8a08e4d03e1e15773088",
       "parameters": {
         "a": "55c1b15ffce63299d37422159a05be30af1e193d1d4190e4b1f9cacf"
       },

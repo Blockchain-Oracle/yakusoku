@@ -125,6 +125,8 @@ async function main() {
     account: s.addresses.control,
     wallet: s.addresses.wallet,
     stream: s.addresses.stream,
+    milestone: s.addresses.milestone,
+    airdrop: s.addresses.airdrop,
     vesting: s.addresses.vesting,
     claims: s.addresses.claims,
     homebound: s.addresses.homebound,
@@ -133,7 +135,7 @@ async function main() {
     signers: s.addresses.signers,
     terms: s.addresses.terms,
   };
-  const minting = new Set(["account", "signers", "terms", "wallet", "claims"]);
+  const minting = new Set(["account", "signers", "terms", "wallet", "claims", "airdrop", "points", "bondAdmin"]);
   const scripts: Record<string, ScriptDeployment> = {};
   for (const [name, script] of Object.entries(s.scripts)) {
     if (!script) continue; // a Community account has no payee list
@@ -175,16 +177,16 @@ function writeReadmeTable(d: Deployment) {
   const end = `<!-- deployments:${d.network}:end -->`;
   const explorer = d.network === "mainnet" ? "https://cardanoscan.io" : "https://preprod.cardanoscan.io";
   const rows = Object.entries(d.scripts).map(([name, x]) => {
-    const where = x.address ? `[${x.address.slice(0, 20)}…](${explorer}/address/${x.address})` : "–";
+    const where = x.address ? `[${x.address}](${explorer}/address/${x.address})` : "–";
     const ref = x.referenceScript ? `[${x.referenceScript.txHash.slice(0, 10)}…#${x.referenceScript.index}](${explorer}/transaction/${x.referenceScript.txHash})` : "–";
-    return `| \`${name}\` | \`${x.hash}\` | ${where} | ${ref} | ${x.sizeBytes ?? "–"} |`;
+    return `| \`${name}\` | \`${x.hash}\` | ${x.policyId ? "Yes" : "–"} | ${where} | ${ref} | ${x.sizeBytes ?? "–"} |`;
   });
   const table = [
     start,
     `Applied to the \`${ACCOUNT}\` account (control policy \`${Object.values(d.accounts)[0]?.a ?? "–"}\`), written by \`just -f off-chain/Justfile deploy ${d.network}\` at commit \`${d.commit?.slice(0, 7)}\`.`,
     "",
-    "| Script | Hash | Address | Reference script | Bytes |",
-    "|---|---|---|---|---|",
+    "| Script | Hash | Hash is policy ID | Address | Reference script | Bytes |",
+    "|---|---|---|---|---|---|",
     ...rows,
     end,
   ].join("\n");
