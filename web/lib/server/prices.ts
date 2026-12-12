@@ -1,11 +1,12 @@
 import "server-only";
 import { type Network } from "../networks";
+import {reserveQuote} from "./minswap";
 import { tokenOf, type Token } from "../format";
 
 const base = "https://agg-api.minswap.org/aggregator";
 // DexScreener represents ADA as the quote (address 0x), not a "lovelace" base token.
 const MIN = "29d222ce763455e3d7a09a665ce554f00ac89d2e99a1a83d267170c64d494e";
-type Source = "Minswap" | "DexScreener";
+type Source = "Minswap V2 pool" | "Minswap" | "DexScreener";
 export type Price = { adaUsd: number; source: Source; at: number };
 type AssetPrice = { usd: number | null; logo?: string; source: Source; at: number; decimals?: number };
 type Pair = {
@@ -110,6 +111,10 @@ export async function pricedBalances(network: Network, balances: { unit: string;
     network,
     balances.map((b) => b.unit),
   );
+  if(network!=="mainnet"&&ada)await Promise.all(tokens.filter(t=>balances.some(b=>b.unit===t.unit)).map(async t=>{
+   const current=await reserveQuote(network,t.unit,t.decimals).catch(()=>null);
+   if(current)prices.set(t.unit,{usd:current.adaPerToken*ada.adaUsd,decimals:t.decimals,source:"Minswap V2 pool",at:ada.at});
+  }));
   return balances.map(({ unit, quantity }) => {
     const quote = prices.get(unit);
     const registered=tokens.find(t=>t.unit===unit);

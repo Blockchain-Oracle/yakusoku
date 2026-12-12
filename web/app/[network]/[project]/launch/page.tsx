@@ -1,4 +1,9 @@
 import Link from "next/link";
+import { categories } from "@/lib/launch-budget";
+import { Suspense } from "react";
+import { marketTerms, reserveQuote } from "@/lib/server/minswap";
+import { PoolAccess, PoolForm } from "@/components/app/discover/pool-access";
+import { TokenSnapshot } from "@/components/app/discover/token-snapshot";
 import { ArrowLeft, ArrowUpRight, ArrowRight } from "lucide-react";
 import { projectContext, freshPayments } from "@/lib/server/project";
 import { loadProject } from "@/lib/server/accounts";
@@ -47,6 +52,9 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
   const signer = role === "signer",
     token = g.token;
   const published = g.tokenStep === "done";
+  const pool = published && token?.unit && signer && view.mode !== "community" ? await marketTerms(view, token.unit) : null;
+  const active = published && token?.unit ? await reserveQuote(network, token.unit, token.decimals).catch(() => undefined) : null;
+  const draft = items.find((x) => x.kind === "pool" && ["collecting", "ready", "sending", "confirmed"].includes(x.state));
   const canAct = signer || (role === "overseer" && !!g.allowChange && g.tokenStep === "allow");
   const canEdit = signer && (!token || !token.seeded);
   const edit = canEdit && (!token || (await searchParams).edit === "1");
@@ -84,7 +92,14 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
           <small className="market-flag">
             {NETWORK[network].label} · {view.name}
           </small>
-          <h1>{title}</h1><p>Manage the supply, see who holds it and track <Link className="underline" href={base+"/vesting"}>vesting and locks</Link>.</p>
+          <h1>{title}</h1>
+          <p>
+            Manage the supply, see who holds it and track{" "}
+            <Link className="underline" href={base + "/vesting"}>
+              vesting and locks
+            </Link>
+            .
+          </p>
           <p>
             {edit
               ? "Set the supply and initial allocation. You can introduce voting later."
@@ -95,6 +110,17 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
         </div>
         <Art name="launch" />
       </div>
+      {published && token?.unit && !edit && (
+        <Suspense
+          fallback={
+            <div className="ledger-box mb-6" role="status">
+              Checking current token balances and unlocks…
+            </div>
+          }
+        >
+          <TokenSnapshot {...{ view, token, row, active }} />
+        </Suspense>
+      )}
       {edit ? (
         <LaunchPlan {...{ network, slug, contacts }} initial={token} />
       ) : (!canAct && !published) || !token ? (
@@ -106,6 +132,81 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
       ) : (
         <div className="launch-layout">
           <div className="launch-main">
+            {!!token.budgets?.length && (
+              <section className="ledger-box stack">
+                <h2>Allocation plan</h2>
+                <p>Planned amounts at launch. Check current distribution and schedules before funding an allocation.</p>
+                {token.budgets.map((b) => {
+                  const vest = b.category === "team" || b.category === "investor";
+                  const href = vest
+                    ? base + "/vesting/new?asset=" + token.unit + "&allocation=" + b.category
+                    : b.category === "pool"
+                      ? "#pool"
+                      : base + "/campaigns?new=1&allocation=" + b.category;
+                  return (
+                    <div className="browse-line" key={b.category}>
+                      <div>
+                        <strong>
+                          {categories[b.category]} · {quantity(b.amount, token.decimals)} {token.ticker}
+                        </strong>
+                        {vest && (
+                          <p>
+                            {b.share}% at {b.cliff}, then linear to {b.end} · UTC
+                          </p>
+                        )}
+                      </div>
+                      {published && signer && view.mode !== "community" && (
+                        <Link className="back-link" href={href}>
+                          {vest ? "Review schedule" : b.category === "pool" ? "View pool" : "Review campaign"}
+                        </Link>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+            {!active && pool && viewer && token.unit && (
+              <section id="pool" className="ledger-box stack">
+                <h2>Minswap V2 · ADA / {token.ticker}</h2>
+                {active === undefined ? (
+                  <p>Pool data is unavailable. Refresh before creating a pair.</p>
+                ) : draft ? (
+                  <Link href={`/${network}/sign/${draft.id}`} className="back-link">
+                    Check pool transaction
+                  </Link>
+                ) : !pool.ready ? (
+                  <>
+                    <p>
+                      Allow this account to pay the factory and pool contracts and receive this pair’s LP tokens. This changes the list
+                      of permitted destinations. Creating a pool requires a separate payment.
+                    </p>
+                    <details>
+                      <summary>Check contract addresses</summary>
+                      <p className="break-all">Factory · {pool.factoryAddress}</p>
+                      <p className="break-all">Pool · {pool.poolAddress}</p>
+                      <p className="break-all">LP · {pool.lpUnit}</p>
+                    </details>
+                    {view.pending.terms ? (
+                      <Link className="back-link" href={base + "/people"}>
+                        Check pending change
+                      </Link>
+                    ) : (
+                      <PoolAccess view={view} you={viewer.keyHash} unit={token.unit} />
+                    )}
+                  </>
+                ) : (
+                  <PoolForm
+                    planned={token.budgets?.find((b) => b.category === "pool")?.amount}
+                    view={view}
+                    you={viewer.keyHash}
+                    unit={token.unit}
+                    ticker={token.ticker}
+                    decimals={token.decimals}
+                    available={token.inWallet}
+                  />
+                )}
+              </section>
+            )}
             <section className="ledger-box">
               <div className="browse-line">
                 <h2>{step}</h2>
@@ -141,7 +242,7 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
                     {token.holders.map((h) => (
                       <li key={h.address}>
                         <div className="browse-line">
-                          <span>{shortHash(h.address)}</span>
+                          <span>{h.label || shortHash(h.address)}</span>
                           <strong>
                             {quantity(h.amount, token.decimals)} {token.ticker}
                           </strong>
@@ -176,17 +277,19 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
               <section className="ledger-box">
                 <h2>Project tools</h2>
                 {signer && view.mode !== "community" && token.unit && BigInt(token.inWallet) > 0n && (
-                  <><Link className="browse-account" href={base + "/pay/new?asset=" + encodeURIComponent(token.unit)}>
-                    Send {token.ticker} <ArrowRight size={16} />
-                  </Link>
-                  <Link className="browse-account" href={base+"/vesting/new?asset="+encodeURIComponent(token.unit)}>
-                    Schedule {token.ticker} <ArrowRight size={16} />
-                  </Link></>
+                  <>
+                    <Link className="browse-account" href={base + "/pay/new?asset=" + encodeURIComponent(token.unit)}>
+                      Send {token.ticker} <ArrowRight size={16} />
+                    </Link>
+                    <Link className="browse-account" href={base + "/vesting/new?asset=" + encodeURIComponent(token.unit)}>
+                      Schedule {token.ticker} <ArrowRight size={16} />
+                    </Link>
+                  </>
                 )}
                 {[
                   ["/vesting", "Vesting & locks"],
                   ["/campaigns", "Reward campaigns"],
-                  ["/govern", "Governance"],
+                  ...(view.mode === "community" ? [["/govern", "Governance"]] : []),
                   ["/proof", "Public proof"],
                 ].map(([route, label]) => (
                   <Link key={route} className="browse-account" href={base + route}>
@@ -196,7 +299,13 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
               </section>
             )}
           </div>
-          <Allocation ticker={token.ticker} total={BigInt(token.supply)} decimals={token.decimals} assigned={assigned} />
+          <Allocation
+            budgets={token.budgets}
+            ticker={token.ticker}
+            total={BigInt(token.supply)}
+            decimals={token.decimals}
+            assigned={assigned}
+          />
         </div>
       )}
     </main>

@@ -79,7 +79,7 @@ function bodyRefs(tx: BodyRefs): { ref: string; address: string }[] {
 }
 
 /** Kinds of item, each approved together by the signers and sent by the last signature. */
-export type ItemKind = "grant" | "release" | "recovery" | "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
+export type ItemKind = import("../item-words").ItemKind;
 
 const refOf = (u: { input: { txHash: string; outputIndex: number } }) => `${u.input.txHash}#${u.input.outputIndex}`;
 const parseRef = (r: string) => ({ txHash: r.split("#")[0]!, outputIndex: Number(r.split("#")[1]) });

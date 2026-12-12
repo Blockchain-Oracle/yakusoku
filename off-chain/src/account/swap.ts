@@ -12,6 +12,7 @@ import { fullRecipientAllowListScript, walletDatumToData, walletUpdatePermission
 import { type AccountRef, fromStore, STORED } from "./create.js";
 import { WALLET_TOKEN, toData } from "./data.js";
 import { type AccountScripts, deriveAccount, named, scriptAddress, type Script, type ScriptSettings } from "./scripts.js";
+import type {StoredScripts} from "./refs.js";
 import type { Loaded } from "./state.js";
 
 const UNIT = mConStr0([]);
@@ -61,7 +62,7 @@ export function walletRules(loaded: Loaded) {
   return { spenders: loaded.wallet.datum.spenders.map(resolve), depositors: loaded.wallet.datum.depositors.map(resolve) };
 }
 
-export async function buildRuleSwap(builder: TxBuilder, loaded: Loaded, next: AccountScripts, payer: Payer): Promise<BuiltTx> {
+export async function buildRuleSwap(builder: TxBuilder, loaded: Loaded, next: AccountScripts, payer: Payer, stored?:StoredScripts): Promise<BuiltTx> {
   if (!loaded.wallet || !loaded.stored.wallet) throw new Error("The account's wallet is closed or its script store is missing");
   const terms = loaded.terms.record;
   const wanted = (xs: Script[]) =>
@@ -82,7 +83,7 @@ export async function buildRuleSwap(builder: TxBuilder, loaded: Loaded, next: Ac
 
   const witness = (x: Script) => {
     const key = STORED.find((k) => old.scripts[k].hash === x.hash);
-    const ref = key ? loaded.stored[key] : undefined;
+    const ref = stored?.get(x.hash)?.input ?? (key ? loaded.stored[key] : undefined);
     return ref ? fromStore(x, ref) : { code: x.code, version: x.version };
   };
   const { spenders, depositors } = loaded.wallet.datum;

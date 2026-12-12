@@ -1,3 +1,4 @@
+import {governOf} from "@/lib/server/govern";
 import { openingContacts } from "@/lib/server/opening";
 import Link from "next/link";
 import { ArrowLeft, Plus, ArrowUpRight } from "lucide-react";
@@ -34,6 +35,9 @@ export default async function Campaigns({ params, searchParams }: PageProps<"/[n
   const address = typeof search.address === "string" ? search.address.trim() : (viewer?.address ?? "");
   const problem = address ? addressProblem(address, network, { key: true }) : null;
   const operator = role === "signer" && !!viewer;
+  const token=governOf(ctx.row).token;
+  const budget=token?.budgets?.find(b=>(b.category==="airdrop"||b.category==="campaign")&&b.category===search.allocation);
+  const planned=token?.unit&&budget?{unit:token.unit,label:budget.category==="airdrop"?"Airdrop":"Campaign",amount:budget.amount}:undefined;
   const create = search.new === "1" && operator;
   const data = await campaignView(
     network,
@@ -120,7 +124,7 @@ export default async function Campaigns({ params, searchParams }: PageProps<"/[n
         </div>
       ) : create ? (
         <CampaignBuilder
-          key={network + slug + viewer.keyHash}
+          key={network + slug + viewer.keyHash+String(search.allocation)} planned={planned}
           contacts={await openingContacts(viewer, network).catch(() => [])}
           network={network}
           slug={slug}

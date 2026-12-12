@@ -2,6 +2,9 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "../db";
 import { payments, operations } from "../db/schema";
+import {reserveQuote} from "./minswap";
+import { holdings } from "./token-distribution";
+import { decodeAddress } from "../address";
 import { quantity } from "../format";
 import { itemTitle } from "../item-words";
 import type { Network } from "../networks";
@@ -10,7 +13,7 @@ import { governOf, governView, type ProposalView } from "./govern";
 import { listPayments } from "./payments";
 import type { ClaimEffect } from "./campaigns";
 
-export type Listing = { name: string; slug: string; color: string | null; signer: boolean; dao: boolean };
+export type Listing = { logo?:string|null; name: string; slug: string; color: string | null; signer: boolean; dao: boolean };
 export type Issue = {
   project: Listing;
   name: string;
@@ -21,6 +24,8 @@ export type Issue = {
   id: string;
   hash: string;
   distributed: boolean;
+  wallets: number|null;
+  adaPerToken:number|null;
 };
 export type Decision = {
   project: Listing;
@@ -42,6 +47,7 @@ export async function directory(network: Network, key?: string) {
     slug: row.slug,
     name: row.name,
     color: row.color,
+    logo:row.logo,
     dao: !!governOf(row).dao,
     signer: !!key && (row.people as Record<string, { role: string }>)?.[key]?.role === "signer",
   }));
@@ -84,9 +90,27 @@ export async function issues(network: Network, { accounts, rows }: Awaited<Retur
       at: mint.at?.getTime() ?? 0,
       id: mint.id,
       hash: mint.hash,
+      wallets: null,
+      adaPerToken:null,
       distributed: !!handout && settled.some((x) => x.slug === row.slug && x.id === handout),
     });
   }
+  // Keep the board bounded. Older issues still have a dedicated distribution page.
+  const recent=issued.sort((a,b)=>b.at-a.at).slice(0,10);
+  await Promise.all(recent.map(async entry=>{
+    if(!entry.unit)return;
+    const row=rows.find(x=>x.slug===entry.project.slug);
+    const token=row && governOf(row).token;
+    if(!token)return;
+    const [current,pair]=await Promise.all([holdings(network,entry.unit,String(token.terms.supply)).catch(()=>null),reserveQuote(network,entry.unit,token.terms.decimals).catch(()=>null)]);
+    if(pair)entry.adaPerToken=pair.adaPerToken;
+    if(!current)return;
+    entry.wallets=new Set(current.flatMap(h=>{
+      const a=decodeAddress(h.address);
+      return a?.keyPayment?[a.paymentHash]:[];
+    })).size;
+    if(entry.wallets>0)entry.distributed=true;
+  }));
   return { issued: issued.sort((a, b) => b.at - a.at), plans };
 }
 

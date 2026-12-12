@@ -101,6 +101,7 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
   }
   if (!r?.schedule) return <Gone network={network} project={project} id={id} name={ctx.view.name} row={ctx.row} view={ctx.view} />;
   const s = r.schedule.view;
+  const ownLock=s.recipient.key===r.loaded.scripts.scripts.home.hash;
   const canManage=ctx.viewer?.keyHash===s.recipient.key||(s.stoppable&&ctx.role==="signer");
   const supported=s.stoppable?network==="devnet":canManage&&s.state!=="recoverable";
   const delivery=supported?await deliveryPlan(network,project,id):null;
@@ -231,6 +232,7 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
           <History events={events} network={network} />
           <section className="ledger-box">
             <h2>Who controls this payment?</h2>
+            {ownLock?<p>The account owns this lock. From {moment(s.recovery??s.end)}, anyone can return the tokens and the ADA held with them to {view.name}. The transaction cannot redirect them to another wallet.</p>:<>
             <p>
               {s.stoppable
                 ? view.name + " can end the schedule. The recipient keeps everything earned before it stops."
@@ -242,6 +244,7 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
                 confirmed.
               </p>
             )}
+            </>}
             {s.reserve !== null && (
               <p>
                 The contract also holds {money("lovelace", s.reserve).text}. The final claim releases this reserve to the recipient. If the

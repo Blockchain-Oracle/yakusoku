@@ -1,3 +1,5 @@
+import {governOf} from "@/lib/server/govern";
+import {quantity} from "@/lib/format";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Art } from "@/components/app/art";
@@ -22,13 +24,16 @@ export default async function SchedulePage({ params, searchParams }: PageProps<"
         </Link>
       </main>
     );
-  const { mode, asset } = await searchParams;
+  const { mode, asset,allocation } = await searchParams;
   const door = mode === "stream" || mode === "lock" ? mode : "vest";
   const { view, viewer, role } = ctx;
   const units = [
     ...new Set(["lovelace", ...view.balances.map((b) => b.unit), ...view.deposits.flatMap((d) => d.names.map((name) => d.policy + name))]),
   ];
   const unit = typeof asset === "string" ? asset : "lovelace";
+  const token=governOf(ctx.row).token;
+  const plan=token?.unit===unit&&door==="vest"&&(allocation==="team"||allocation==="investor")?token.budgets?.find(b=>b.category===allocation):null;
+  const preset=plan&&token&&plan.cliff&&plan.end&&plan.share?{amount:quantity(plan.amount,token.terms.decimals).replace(/,/g,""),cliff:Date.parse(plan.cliff+"T00:00:00Z"),end:Date.parse(plan.end+"T00:00:00Z"),share:plan.share}:undefined;
   const available = view.balances.some((b) => b.unit === unit && BigInt(b.quantity) > 0n);
   return (
     <main className="product-page transfer-page">
@@ -81,7 +86,7 @@ export default async function SchedulePage({ params, searchParams }: PageProps<"
         </section>
       ) : (
         <NewVesting
-          key={viewer.keyHash + project + door + unit}
+          key={viewer.keyHash + project + door + unit+String(allocation)} preset={preset}
           network={network}
           view={view}
           you={viewer.keyHash}

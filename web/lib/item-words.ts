@@ -3,7 +3,7 @@
 
 import { exactMoment, moneyShort } from "./format";
 
-export type ItemKind = "grant" | "release" | "recovery" | "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
+export type ItemKind = "grant" | "release" | "recovery" | "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "pool" | "execute";
 
 const NOUN: Record<ItemKind, string> = {
   grant: "Milestone grant", release: "Tranche release", recovery: "Grant return",
@@ -17,6 +17,7 @@ const NOUN: Record<ItemKind, string> = {
   "card-wallet": "Card wallet",
   "card-fund": "Funding",
   launch: "Mint",
+  pool: "Pool",
   execute: "Voted payment",
 };
 
@@ -45,6 +46,7 @@ export function isLock(detail: Record<string, unknown> | null | undefined) {
 
 /** How an item's outputs read: "Pay ₳ 25 to Abena", "Vest ₳ 300 to Kojo", "Lock ₳ 300 for Kojo". */
 export function payoutVerb(kind: string | undefined, detail?: Record<string, unknown> | null): { verb: string; to: string } {
+  if(kind==="pool")return {verb:"Fund",to:"for"};
   if(kind==="grant")return {verb:"Set aside",to:"for"};
   if (kind === "vesting") return isLock(detail) ? { verb: "Lock", to: "for" } : { verb: "Vest", to: "to" };
   return kind === "card-fund" ? { verb: "Move", to: "to" } : { verb: "Pay", to: "to" };
@@ -140,6 +142,7 @@ export function landedVerb(kind: string | undefined) {
       return "Funded";
     case "campaign":
       return "Funded";
+    case "pool": return "Funded";
     case "launch":
       return "Minted";
     case "execute":

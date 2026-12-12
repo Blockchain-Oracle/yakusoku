@@ -29,6 +29,9 @@ export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
       ? { id: "payees", kind: "payees", script: "allowList", text: `Pays only ${v.payees.length === 1 ? "one payee" : `these ${v.payees.length} payees`}: ${list(v.payees.map((p) => p.label))}.` }
       : { id: "payees", kind: "payees", script: "allowList", text: "Pays nobody yet: payees are added by a change, after the notice." },
   );
+  if(v.contracts?.length&&v.mode!=="community"){
+    out[0]!.text="Approved recipients include "+list([...v.payees.map(p=>p.label),...v.contracts.map(c=>c.label)])+".";
+  }
   for (const l of v.limits) {
     if (l.cap !== null) {
       const left = BigInt(l.cap) - BigInt(l.spent);

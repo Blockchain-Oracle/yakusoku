@@ -36,7 +36,8 @@ import { draftPaymentItem, getPayment, listPayments, type PaymentRow, type Refus
 
 type Json<T> = { [K in keyof T]: T[K] extends bigint ? string : T[K] extends object ? Json<T[K]> : T[K] };
 type StoredDao = { seed: DaoRef["seed"]; stakeUnit: string; terms: Json<DaoRef["terms"]> };
-type StoredToken = { seed: { txHash: string; outputIndex: number } | null; terms: Json<TokenTerms>; holders: { address: string; label: string; amount: string }[]; unit?: string };
+import {validateBudgets,type Budget} from "../launch-budget";
+type StoredToken = { budgets?:Budget[]; seed: { txHash: string; outputIndex: number } | null; terms: Json<TokenTerms>; holders: { address: string; label: string; amount: string }[]; unit?: string };
 /** A counted vote: the tally spends the vote itself, so the record of who voted how is kept here. */
 type VoteNote = { owner: string; option: number; stake: string; ref?: string };
 type ProposalNote = {
@@ -168,7 +169,7 @@ export type StakeView = { ref: string; owner: string; ownerLabel: string; amount
 
 export type GovernView = {
   mode: string;
-  token: { name: string; ticker: string; decimals: number; supply: string; description?:string; url?:string; logo?:string; unit: string | null; holders: { address: string; label: string; amount: string }[]; seeded: boolean; inWallet: string } | null;
+  token: { name: string; ticker: string; decimals: number; supply: string; description?:string; url?:string; logo?:string; unit: string | null; budgets?:Budget[]; holders: { address: string; label: string; amount: string }[]; seeded: boolean; inWallet: string } | null;
   steps: { token: StepState; holders: StepState; vote: StepState; switch: StepState };
   /** Where the token step stands, in detail. */
   tokenStep: "form" | "seed" | "allow" | "mint" | "done";
@@ -322,7 +323,7 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
     // "switching" while an applied switch waits for its swap: the page keeps the setup open on that last step.
     mode: community ? "community" : view.mode === "community" ? "switching" : view.mode,
     token: g.token
-      ? { description:g.token.terms.description,url:g.token.terms.url,logo:g.token.terms.logo,name: g.token.terms.name, ticker: g.token.terms.ticker, decimals: g.token.terms.decimals, supply: g.token.terms.supply, unit: units?.fungible ?? null, holders: g.token.holders, seeded: !!g.token.seed, inWallet }
+      ? { description:g.token.terms.description,url:g.token.terms.url,logo:g.token.terms.logo,name: g.token.terms.name, ticker: g.token.terms.ticker, decimals: g.token.terms.decimals, supply: g.token.terms.supply, unit: units?.fungible ?? null, budgets:g.token.budgets, holders: g.token.holders, seeded: !!g.token.seed, inWallet }
       : null,
     steps: {
       token: tokenStep === "done" ? "done" : tokenStep === "form" ? "todo" : "doing",
@@ -354,7 +355,7 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
 
 // ------------------------------------------------------------------ setup: forms and items
 
-export type TokenInput = { name: string; ticker: string; decimals: number; supply: string; description?: string; url?:string; logo?:string; holders: { address: string; label: string; amount: string }[] };
+export type TokenInput = { budgets?:Budget[]; name: string; ticker: string; decimals: number; supply: string; description?: string; url?:string; logo?:string; holders: { address: string; label: string; amount: string }[] };
 
 /** Saves the token's terms and its first holders; the seed follows as a one-wallet action. */
 export async function saveToken(network: Network, slug: string, me: { keyHash: string }, input: TokenInput) {
@@ -390,10 +391,12 @@ export async function saveToken(network: Network, slug: string, me: { keyHash: s
     if (h.amount <= 0n) throw new Error(`Give ${h.label || shortAddress(h.address)} more than nothing.`);
   }
   const total = holders.reduce((s, h) => s + h.amount, 0n);
-  if (total > supply) throw new Error("The holders' tokens add up to more than the supply.");
+  const problem=validateBudgets(input.budgets??[],total,supply,Date.now());
+  if(problem)throw Error(problem);
+  const budgets=(input.budgets??[]).map(({category,amount,cliff,share,end})=>category==="team"||category==="investor"?{category,amount,cliff,share,end}:{category,amount});
   await patchGovern(network, slug, (g0) => {
     if(g0.token?.seed)throw new Error("The token identity is already on chain. Reopen the launch to continue.");
-    return {...g0,token:{seed:null,terms:{name,ticker,decimals,supply:supply.toString(),description,url,logo},
+    return {...g0,token:{budgets,seed:null,terms:{name,ticker,decimals,supply:supply.toString(),description,url,logo},
       holders:holders.map(h=>({...h,amount:h.amount.toString()}))}};
   });
 }

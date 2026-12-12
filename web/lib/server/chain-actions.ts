@@ -23,7 +23,7 @@ export type ChainAction =
   | { kind: "campaign-claim"; ids:string[]; address:string }
   | { kind: "schedule"; id: string; action: "claim" | "push" | "move" | "recover"; to?: string }
   | { kind: "change-apply" }
-  | { kind: "change-swap" }
+  | { kind: "change-swap"; publish?:boolean }
   | { kind: "card-step"; card: string; step: "seeds" | "records" }
   | { kind: "card-pay"; card: string; payouts: { address: string; lovelace: string }[] }
   | { kind: "card-revoke"; card: string }
@@ -46,7 +46,7 @@ export type Built = { release?:import("./vesting").ScheduleEffect; scheduleChang
 const g = globalThis as unknown as { __ykLastFee?: Map<string, string> };
 
 /** The fee the last action of this kind was built with on this network: "About ₳ 0.35 network fee" before anyone builds one. */
-const actionKey = (network: Network, a: ChainAction) => `${network}:${a.kind}:${"action" in a ? String((a as { action?: unknown }).action) : ""}`;
+const actionKey = (network: Network, a: ChainAction) => `${network}:${a.kind}:${a.kind==="change-swap"&&a.publish?"publish":"action" in a ? String((a as { action?: unknown }).action) : ""}`;
 export function lastFeeOf(network: Network, kind: string, action: string): string | null {
   return g.__ykLastFee?.get(`${network}:${kind}:${action}`) ?? null;
 }
@@ -87,7 +87,7 @@ export async function buildChainAction(
         throw new Error("The reservation deposit could not be verified. Refresh the token plan.");
       seedDeposit=String(output.value.lovelace);
     }
-    if(a.kind==="campaign-store" || (a.kind==="member" && a.step==="store")){
+    if((a.kind==="change-swap"&&a.publish)||a.kind==="campaign-store" || (a.kind==="member" && a.step==="store")){
       const {readTx}=await import("../tx-read");
       const body=readTx(tx.tx);
       const scripts=body.outputs.filter(o=>o.script);
@@ -137,7 +137,7 @@ async function dispatch(network: Network, slug: string, a: ChainAction, payer: P
     }
     case "change-swap": {
       const { buildSwapTx } = await import("./changes");
-      return (await buildSwapTx(network, slug, payer)) as Tx;
+      return (await buildSwapTx(network, slug, payer,a.publish)) as Tx;
     }
     case "card-step":
     case "card-pay":

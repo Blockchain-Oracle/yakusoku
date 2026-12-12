@@ -55,7 +55,7 @@ const inZone = (t: number) =>
         timeZoneName: "short",
       });
 
-type Props = { network: Network; view: AccountView; you: string; units: string[]; door: VestingDoor; initialUnit: string };
+type Props = { network: Network; view: AccountView; you: string; units: string[]; door: VestingDoor; initialUnit: string; preset?:{amount:string;cliff:number;end:number;share:string} };
 export function NewVesting(props: Props) {
   // Local dates depend on the browser time zone. Hydrate before suggesting dates.
   const [now, setNow] = useState<number | null>(null);
@@ -123,6 +123,7 @@ function ScheduleEditor({
   units,
   door,
   initialUnit,
+  preset,
   now,
   saveBatch,
   storageProblem,
@@ -136,14 +137,14 @@ function ScheduleEditor({
   const [mode, setMode] = useState<VestingDoor>(door);
   const [recipient, setRecipient] = useState("");
   const [unit, setUnit] = useState(initialUnit);
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(preset?.amount??"");
   const [start, setStart] = useState(local(now + (door === "stream" ? 1 : short ? 3 : 10) * MIN));
   const [cliffOn, setCliffOn] = useState(door === "vest");
-  const [shareText, setShareText] = useState("");
-  const [cliff, setCliff] = useState(local(now + (short ? 6 : 60) * MIN));
-  const [end, setEnd] = useState(local(now + (short ? 20 * MIN : 30 * DAY)));
+  const [shareText, setShareText] = useState(preset?.share??"");
+  const [cliff, setCliff] = useState(local(preset?.cliff??now + (short ? 6 : 60) * MIN));
+  const [end, setEnd] = useState(local(preset?.end??now + (short ? 20 * MIN : 30 * DAY)));
   const [stop, setStop] = useState<"nobody" | "account">(door === "stream" ? "account" : "nobody");
-  const [recovery, setRecovery] = useState(local(now + (short ? 20 * MIN : 30 * DAY) + 90 * DAY));
+  const [recovery, setRecovery] = useState(local((preset?.end??now + (short ? 20 * MIN : 30 * DAY)) + 90 * DAY));
   const [members, setSigners] = useState(() => (view.members.length === view.threshold ? view.members.map((m) => m.key) : [you]));
   const signers = [...members, ...overseers];
   const [reason, setReason] = useState("");

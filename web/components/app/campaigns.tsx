@@ -19,6 +19,7 @@ import { ChainActionButton, TroubleNote, useDraftItem } from "./chain-action";
 type Base = { network: Network; slug: string };
 type View = Awaited<ReturnType<typeof campaignView>>;
 export function CampaignBuilder({
+  planned,
   network,
   slug,
   ready,
@@ -33,11 +34,12 @@ export function CampaignBuilder({
   Pick<AccountView, "members" | "overseers" | "threshold" | "balances" | "tokens"> & {
     ready: boolean;
     me: string;
+    planned?:{unit:string;label:string;amount:string};
     contacts: RewardContact[];
   }) {
   const { draft, busy, trouble } = useDraftItem(network);
   const [title, setTitle] = useState("");
-  const [unit, setUnit] = useState("lovelace");
+  const [unit, setUnit] = useState(planned?.unit??"lovelace");
   const [input, setInput] = useState<RecipientInput>({
     chosen: [],
     amount: "",
@@ -106,6 +108,7 @@ export function CampaignBuilder({
     >
       <section className="ledger-box campaign-form">
         <h2>Who earned a reward?</h2>
+        {planned&&<p>{planned.label} allocation at launch · {money(planned.unit,planned.amount,tokens.find(t=>t.unit===planned.unit)).text}. Review prior distributions and the current balance before funding.</p>}
         <label>
           Campaign name
           <input maxLength={72} value={title} required onChange={(e) => setTitle(e.target.value)} />

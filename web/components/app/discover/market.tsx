@@ -12,13 +12,31 @@ const norm = (s: string) => s.trim().toLowerCase();
 
 export function Issues({ network, issued }: { network: string; issued: Issue[] }) {
   const [query, search] = useState("");
-  const rows = issued.filter((i) => norm([i.name, i.ticker, i.project.name, i.unit ?? "", i.hash].join(" ")).includes(norm(query)));
+  const [state, filter] = useState("all");
+  const [order, sort] = useState("Newest");
+  const rows = issued
+    .filter(
+      (i) => state === "all" || (state === "pool" ? i.adaPerToken !== null : state === "distributed" ? i.distributed : !i.distributed),
+    )
+    .filter((i) => norm([i.name, i.ticker, i.project.name, i.unit ?? "", i.hash].join(" ")).includes(norm(query)))
+    .sort((a, b) => (order === "Most holders" ? (b.wallets ?? -1) - (a.wallets ?? -1) : b.at - a.at));
   return (
     <>
       <div className="browse-line">
-        <h2>Issued tokens</h2>
+        <h2>Issued tokens · {rows.length}</h2>
+        <select aria-label="Distribution" value={state} className="pill" onChange={(e) => filter(e.target.value)}>
+          <option value="all">All launches</option>
+          <option value="pool">Pool found</option>
+          <option value="distributed">Distributed</option>
+          <option value="treasury">No distribution recorded</option>
+        </select>
+        <select aria-label="Order tokens" value={order} className="pill" onChange={(e) => sort(e.target.value)}>
+          <option>Newest</option>
+          <option>Most holders</option>
+        </select>
         <Find label="Find token or policy" query={query} change={search} />
       </div>
+      {issued.length > 10 && <p>Live pool and holder checks cover the ten newest issues. Open an older issue for current balances.</p>}
       {rows.length ? (
         <div className="issued-table">
           <div className="issue-head">
@@ -31,19 +49,28 @@ export function Issues({ network, issued }: { network: string; issued: Issue[] }
             <details key={i.hash}>
               <summary>
                 <div className="issue-name">
-                  <ProjectMark name={i.ticker} color={i.project.color} size={42} />
+                  <ProjectMark name={i.ticker} logo={i.project.logo} slug={i.project.slug} color={i.project.color} size={42} />
                   <div>
                     <b>{i.name}</b>
                     <small>
                       {i.ticker} · {i.project.name}
                     </small>
+                    {i.adaPerToken !== null && (
+                      <small>{i.adaPerToken.toLocaleString("en-US", { maximumSignificantDigits: 5 })} ADA · Minswap V2</small>
+                    )}
                   </div>
                 </div>
                 <div>
                   <b>{i.supply}</b>
                   <small>{i.ticker}</small>
                 </div>
-                <div>{i.distributed ? "Sent to holders" : "In treasury at issuance"}</div>
+                <div>
+                  {i.wallets !== null
+                    ? i.wallets + " holder wallet" + (i.wallets === 1 ? "" : "s")
+                    : i.distributed
+                      ? "Distribution confirmed"
+                      : "In treasury at issuance"}
+                </div>
                 <div>{i.at ? moment(i.at) : "Confirmed"}</div>
                 <ChevronRight size={16} />
               </summary>
@@ -70,9 +97,11 @@ export function Issues({ network, issued }: { network: string; issued: Issue[] }
                   <Link href={"/" + network + "/" + i.project.slug + "/vesting"}>
                     <LockKeyhole size={15} /> Vesting & locks
                   </Link>
-                  <Link href={"/" + network + "/" + i.project.slug + "/govern"}>
-                    Holders & rules <ArrowUpRight size={15} />
-                  </Link>
+                  {i.project.dao && (
+                    <Link href={"/" + network + "/" + i.project.slug + "/govern"}>
+                      Governance <ArrowUpRight size={15} />
+                    </Link>
+                  )}
                 </div>
               </div>
             </details>
@@ -166,7 +195,8 @@ export function Pools({ pairs, unavailable }: Awaited<ReturnType<typeof marketPo
   }
   const rows = pairs
     .filter(
-      (p) => (scope === "All pools" || stars.includes(p.unit)) && norm([p.name, p.symbol, p.unit, p.dex].join(" ")).includes(norm(query)),
+      (p) =>
+        (scope === "All pools" || stars.includes(p.unit)) && norm([p.name, p.symbol, p.unit, p.dex].join(" ")).includes(norm(query)),
     )
     .sort((a, b) =>
       sort === "Liquidity"

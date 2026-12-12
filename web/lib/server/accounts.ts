@@ -50,6 +50,7 @@ export type AccountView = {
   mode: string;
   /** Each asset's rules: period length, cap, what is spent this period and when it resets. */
   limits: { unit: string; interval: number; cap: string | null; spent: string; resetsAt: number; tiers: { over: string; needs: string }[] }[];
+  contracts?:{address:string;label:string}[];
   payees: { address: string; label: string; key: string; totals: { unit: string; total: string; paid: string }[] }[];
   deposits: { policy: string; names: string[] }[];
   pending: { signers: { members: string[]; threshold: number } | null; terms: boolean; applyAfter: number | null };
@@ -133,6 +134,14 @@ async function read(row: ProjectRow, again = true): Promise<{ loaded: Loaded; vi
   const setup = (row.setup ?? {}) as { addresses?: Record<string, string>; govern?: { token?: { unit?: string; terms: { name: string; ticker: string; decimals: number } } } };
   const gt = setup.govern?.token;
   const tokens: Token[] = gt?.unit ? [{ unit: gt.unit, ticker: gt.terms.ticker, decimals: gt.terms.decimals, name: gt.terms.name }] : [];
+  if(gt?.unit){
+    const {dexConfig,lpName}=await import("./minswap");
+    const config=await dexConfig(network);
+    const name=lpName(gt.unit);
+    if(config&&ref.settings.deposits.some(([policy,names])=>policy===config.hashes.authen&&names.includes(name))){
+      tokens.push({unit:config.hashes.authen+name,ticker:"LP",name:"ADA / "+gt.terms.ticker+" Minswap V2",decimals:0});
+    }
+  }
   nameTokens(tokens);
   const addressOfKey = setup.addresses ?? {};
 
@@ -159,7 +168,7 @@ async function read(row: ProjectRow, again = true): Promise<{ loaded: Loaded; vi
     };
   });
 
-  const payeeAddresses = ref.settings.payees ?? [];
+  const payeeAddresses = (ref.settings.payees ?? []).filter(address=>people[address]?.role!=="contract");
   const { deserializeAddress } = await offchainServer();
   const payees = payeeAddresses.map((address) => {
     const d = deserializeAddress(address);
@@ -223,6 +232,7 @@ async function read(row: ProjectRow, again = true): Promise<{ loaded: Loaded; vi
     mode: terms.mode.kind,
     limits,
     payees,
+    contracts:(ref.settings.payees??[]).filter(a=>people[a]?.role==="contract").map(address=>({address,label:people[address]!.label})),
     deposits: ref.settings.deposits.map(([policy, names]) => ({ policy, names })),
     pending: {
       signers: loaded.signers.pending,

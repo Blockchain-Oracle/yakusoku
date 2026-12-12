@@ -22,7 +22,7 @@ import type { CardRead } from "@/lib/server/cards";
 import { rulesOf } from "@/lib/rules";
 import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView } from "@/lib/server/payments";
-import { readTx } from "@/lib/tx-read";
+import {readTx, matchesPool, type PoolReview} from "@/lib/tx-read";
 import { cn } from "@/lib/utils";
 import { itemTitle, payoutVerb } from "@/lib/item-words";
 import type { ScheduleTerms } from "@/lib/server/vesting";
@@ -62,6 +62,8 @@ export function useDecoded(p: Pick<PaymentView, "tx" | "payouts"> & { detail?: R
            !tx.mint.some(m=>m.unit===issuance.unit&&m.quantity===supply))
           mismatch="The issued quantity, token identity or receiving account disagrees with the saved plan.";
       }
+      if(p.detail?.pool&&!matchesPool(tx,p.detail.pool as PoolReview))
+        mismatch="The pool reserves, LP mint or treasury lock disagree with the proposed terms.";
       const payeeAddrs = new Set(p.payouts.map((x) => x.address));
       const known = new Set([
         ...payeeAddrs,
@@ -179,6 +181,7 @@ export function ReadBack({
   // A change and a stop keep the whole list: a change alters it, a stop ends money the rules set aside.
   const spendsNothing = p.payouts.length === 0 && kind !== "change" && kind !== "stop";
   const det = p.detail ?? {};
+  const pool=det.pool as PoolReview|undefined;
   const issuance=det.issuance as {name:string;decimals:number;unit:string;metadata:string;reserve:string;returned:string}|undefined;
   // An execution is lawful because the holders passed it: that rule leads.
   const vote = kind === "execute" && det.vote && typeof det.vote === "object" ? (det.vote as { yes: string; quorum: string; unit: string }) : null;
@@ -194,7 +197,7 @@ export function ReadBack({
   const group=kind==="stop"&&Array.isArray(det.stops)?stopLines(det):[];
   const stopHome = kind === "stop" && typeof det.home === "string" ? BigInt(det.home) : 0n;
   const stopUnit = typeof det.unit === "string" ? det.unit : "lovelace";
-  const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) + (u === "lovelace" && feeFromAccount ? fee : 0n) - (group.length?group.reduce((n,line)=>n+BigInt(u==="lovelace"?line.homeAda:u===line.unit?line.home:"0"),0n):u === stopUnit ? stopHome : u==="lovelace" && kind==="stop" ? BigInt(String(det.homeAda??0)) : 0n) - (kind==="launch"?(u==="lovelace"?BigInt(issuance?.returned??"2000000"):d?.tx?.mint.find(m=>m.unit===u)?.quantity??0n):0n);
+  const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) - (pool&&u==="lovelace"?BigInt(pool.carried):0n) + (u === "lovelace" && feeFromAccount ? fee : 0n) - (group.length?group.reduce((n,line)=>n+BigInt(u==="lovelace"?line.homeAda:u===line.unit?line.home:"0"),0n):u === stopUnit ? stopHome : u==="lovelace" && kind==="stop" ? BigInt(String(det.homeAda??0)) : 0n) - (kind==="launch"?(u==="lovelace"?BigInt(issuance?.returned??"2000000"):d?.tx?.mint.find(m=>m.unit===u)?.quantity??0n):0n);
   // A stop: what its recipient gets, from the bytes; what comes home, from the schedule it spends.
   const stopTo =
     kind === "stop" && typeof det.recipientAddress === "string"
@@ -343,6 +346,12 @@ export function ReadBack({
             </Link>
           </Section>
         )}
+        {kind==="pool"&&pool&&<Section title="Minswap V2 pool and LP lock"><dl>
+          <Row label="Trading reserves" after={money("lovelace",pool.ada).text+" + "+money(pool.unit,pool.tokens,{ticker:pool.ticker,decimals:pool.decimals}).text} note="0.30% fee on either side"/>
+          <Row label="Held in the pool" after="4.5 ADA" note="Separate from trading reserves"/>
+          <Row label="Locked for this treasury" after={BigInt(pool.lp).toLocaleString("en-US")+" LP"} note={"Unlocks "+exactMoment(pool.unlock)+". No early withdrawal."}/>
+          </dl><details className="mt-3 break-all text-xs"><summary>Verify pool and LP details</summary><p>Pool · {pool.address}</p><p>Factory · {pool.factory}</p><p>LP · {pool.lpUnit}</p><p>Lock · {pool.lock}</p><p>Return script · {pool.home}</p></details>
+        </Section>}
         {kind==="launch"&&issuance&&<Section title="Token issuance"><dl>
           <Row label="Fixed supply" after={money(issuance.unit,String(det.supply),{ticker:String(det.ticker),decimals:issuance.decimals}).text} note={issuance.name+" · "+issuance.decimals+" decimal places"}/>
           <Row label="Project account" after={shortAddress(view.addresses.wallet)} note={"Receives the full supply and the "+money("lovelace",issuance.returned).text+" deposit"}/>
@@ -387,7 +396,7 @@ export function ReadBack({
             // A mint's wallet gets its starter's ada back from the store, beside the new token.
             const starter = kind === "launch" && u === "lovelace" && after > before ? `${money("lovelace", after - before).text} reservation returned to the project` : null;
             // A token never travels alone: each output carrying one holds a little ada too, the chain's minimum.
-            const ride = u === "lovelace" && p.payouts.some((x) => x.unit !== "lovelace") ? paidOut("lovelace") - (out.get("lovelace") ?? 0n) : 0n;
+            const ride = !pool && u === "lovelace" && p.payouts.some((x) => x.unit !== "lovelace") ? paidOut("lovelace") - (out.get("lovelace") ?? 0n) : 0n;
             const rides = ride > 0n ? `${money("lovelace", ride).text} goes with the tokens: each payee's share carries a little ada, as the chain requires` : null;
             return (
               <Row

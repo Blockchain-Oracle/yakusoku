@@ -172,3 +172,30 @@ export function chainCost(txs: { txHash: string; tx: string }[], home: string): 
   }
   return { fees, deposits, locked };
 }
+
+export type PoolReview = {
+ unit:string;lpUnit:string;address:string;factory:string;lock:string;home:string;
+ unlock:number;ada:string;tokens:string;lp:string;ticker:string;decimals:number;carried:string;
+};
+export function matchesPool(tx:ReadTx,d:PoolReview){
+ try{
+  const find=(address:string)=>tx.outputs.filter(x=>x.address===address);
+  const datum=(out:ReadOutput)=>list(decoder.decode(fromHex(out.inlineDatum!)));
+  const quantity=(out:ReadOutput,unit:string)=>out.value.assets.find(x=>x.unit===unit)?.quantity;
+  const policy=d.lpUnit.slice(0,56),name=d.lpUnit.slice(56);
+  const max=9223372036854775807n;
+  const minted=(unit:string,q:bigint)=>tx.mint.some(x=>x.unit===unit&&x.quantity===q);
+  if(tx.mint.length!==3||!minted(policy+"4d5346",1n)||!minted(policy+"4d5350",1n)||!minted(d.lpUnit,max))return false;
+  const factories=find(d.factory),pool=find(d.address),lock=find(d.lock);
+  if(factories.length!==2||pool.length!==1||lock.length!==1)return false;
+  if(factories.some(x=>quantity(x,policy+"4d5346")!==1n)||hex(datum(factories[0]!)[1])!==name||hex(datum(factories[1]!)[0])!==name)return false;
+  const p=pool[0]!,l=lock[0]!,f=datum(p),v=datum(l);
+  const lp=BigInt(d.lp),ada=BigInt(d.ada),tokens=BigInt(d.tokens);
+  if(lp<=0n||p.value.lovelace!==ada+4500000n||quantity(p,d.unit)!==tokens||quantity(p,policy+"4d5350")!==1n||quantity(p,d.lpUnit)!==max-lp)return false;
+  if(list(f[2]).map(hex).join("")!==d.unit||big(f[3])!==lp+10n||big(f[4])!==ada||big(f[5])!==tokens||big(f[6])!==30n||big(f[7])!==30n)return false;
+  const lockAsset=list(list(v[2])[0]);
+  return quantity(l,d.lpUnit)===lp&&list(v[2]).length===1&&hex(lockAsset[0])+hex(lockAsset[1])===d.lpUnit&&big(lockAsset[2])===lp&&
+   [v[0],v[1]].every(x=>(x as {tag:number}).tag===122&&hex(list(x)[0])===d.home)&&
+   Number(v[3])===d.unlock-1&&Number(v[4])===d.unlock&&Number(v[5])===d.unlock+1000;
+ }catch{return false}
+}

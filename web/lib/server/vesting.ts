@@ -168,6 +168,7 @@ export async function schedulesOf(
     const cliff = lock?.endTime ?? (timed ? v.endTime : null);
     const end = v.endTime;
     const key = v.beneficiary.hash;
+    const returnsHome=v.beneficiary.kind==="script"&&key===loaded.scripts.scripts.home.hash;
     const state: ScheduleView["state"] =
       !timed && now < realStart
         ? "scheduled"
@@ -189,8 +190,8 @@ export async function schedulesOf(
         recipient: {
           key,
           address: addressOf(key),
-          label: label(key, addressOf(key)),
-          named: named(key),
+          label: returnsHome?view.name+" treasury":label(key, addressOf(key)),
+          named: returnsHome||named(key),
         },
         unit,
         total: total.toString(),
@@ -392,7 +393,7 @@ function lineStart(atCliff: bigint, rest: bigint, cliff: number, end: number) {
 }
 
 export function fundsSchedule(p: { kind: string; detail: unknown }) {
-  return p.kind === "vesting" || (p.kind === "release" && (p.detail as { vested?: boolean })?.vested === true);
+  return p.kind==="pool"||p.kind === "vesting" || (p.kind === "release" && (p.detail as { vested?: boolean })?.vested === true);
 }
 
 export async function scheduleById(network: Network, slug: string, id: string) {

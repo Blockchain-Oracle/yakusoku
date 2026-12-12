@@ -85,7 +85,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   const membership=p.kind==="membership"||purpose?.kind==="membership";
   const reward=membership||p.kind==="campaign";
   const place=placeOfKind(p.kind,p.detail);
-  const launch=p.kind==="launch"||purpose?.kind==="govern-token"||p.detail.govern==="handout";
+  const launch=p.kind==="pool"||purpose?.kind==="minswap"||p.kind==="launch"||purpose?.kind==="govern-token"||p.detail.govern==="handout";
   const product=reward?"rewards":launch?"launch":place==="govern"?"governance":undefined;
   const issued=p.detail.membership as import("@/lib/server/memberships").Terms | undefined;
   const memberHref=base+"/membership"+(purpose?.season?"?season="+purpose.season:typeof p.detail.seasonId==="string"?"?season="+p.detail.seasonId:p.state==="confirmed"?"?season="+p.id:"");
@@ -149,7 +149,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       {scheduleHref && p.state==="confirmed" && <Link className="pill primary my-3" href={scheduleHref}>View release schedule <ArrowRight size={16}/></Link>}
       {launch&&(onAccount||p.state==="confirmed")&&<header className="approval-heading">
         <Art name="launch"/>
-        <div><h1>{p.kind==="change"?"Accept the token policy":p.kind==="apply"?"Apply the token policy":p.kind==="launch"?(p.state==="confirmed"?"Issued ":"Issue ")+String(p.detail.ticker):"Initial distribution"}</h1>
+        <div><h1>{p.kind==="pool"?(p.state==="confirmed"?"Pool created":"Create pool and lock LP"):purpose?.kind==="minswap"?"Approve pool permissions":p.kind==="change"?"Accept the token policy":p.kind==="apply"?"Apply the token policy":p.kind==="launch"?(p.state==="confirmed"?"Issued ":"Issue ")+String(p.detail.ticker):"Initial distribution"}</h1>
         <p>{NETWORK[network].label} · {p.state==="confirmed"?"Transaction receipt":view.name}</p></div>
         {p.state==="confirmed"&&<Link href={base+"/launch"} className="pill primary">Continue to token <ArrowRight size={16}/></Link>}
       </header>}

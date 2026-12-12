@@ -60,7 +60,7 @@ export type ChangeDetail = {
   /** What started it, so its place can show it: a card, the governance setup. */
   recipients?: DraftPayee[];
   priorPayees?: string[];
-  purpose?: {kind:"recipients"} | {kind:"membership";season:string;name:string} | { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
+  purpose?: {kind:"minswap"} | {kind:"recipients"} | {kind:"membership";season:string;name:string} | { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
   /**
    * What the change puts in force, frozen when it is drafted: the rules and depositors the new
    * terms list, their mode, and the ref the project moves to. Its state is judged against this,
@@ -75,7 +75,7 @@ export type ChangeState =
   | { s: "collecting"; item: PaymentRow; applyAfter: number }
   | { s: "waiting"; item: PaymentRow; applyAfter: number }
   | { s: "apply"; item: PaymentRow; needsOverseers: boolean; overseers: string[]; overseerThreshold: number }
-  | { s: "swap"; item: PaymentRow }
+  | { s: "swap"; item: PaymentRow; publish:boolean }
   | { s: "in-force"; item: PaymentRow }
   | { s: "lost"; item: PaymentRow };
 
@@ -239,7 +239,20 @@ async function stateOf(loaded: Loaded, item: PaymentRow, row: ProjectRow): Promi
     ? sortedJoin(loaded.wallet.datum.spenders.map((e) => e.scriptHash)) === sortedJoin(target.rules) &&
       sortedJoin(loaded.wallet.datum.depositors.map((e) => e.scriptHash)) === sortedJoin(target.depositors)
     : true;
-  return running ? { s: "in-force", item } : { s: "swap", item };
+  if(running)return {s:"in-force",item};
+  // A full recipient-list replacement plus a new deposit list can exceed
+  // the ledger size limit. Publish the incoming deposit rule once, and
+  // resolve it by its approved hash before building the permissions update.
+  const changesBoth=loaded.wallet&&
+    sortedJoin(loaded.wallet.datum.spenders.map(e=>e.scriptHash))!==sortedJoin(target.rules)&&
+    sortedJoin(loaded.wallet.datum.depositors.map(e=>e.scriptHash))!==sortedJoin(target.depositors);
+  let publish=false;
+  if(changesBoth&&!loaded.stored.depositList){
+   const {storedScripts}=await offchain();
+   const stored=await storedScripts((await getChain(row.network as Network)).provider,loaded.scripts.addresses.store);
+   publish=target.depositors.some(hash=>!stored.has(hash));
+  }
+  return {s:"swap",item,publish};
 }
 
 /**
@@ -329,7 +342,7 @@ export async function draftApply(network: Network, slug: string, drafter: { keyH
 }
 
 /** Swap the wallet's rules for the terms in force: anyone. */
-export async function buildSwapTx(network: Network, slug: string, payerInput: PayerInput) {
+export async function buildSwapTx(network: Network, slug: string, payerInput: PayerInput,publish=false) {
   const row = await projectRow(network, slug);
   if (!row) throw new Error("No such account.");
   const { loaded } = await loadProject(row, { fresh: true });
@@ -337,8 +350,16 @@ export async function buildSwapTx(network: Network, slug: string, payerInput: Pa
   if (!st || st.s !== "swap") throw new Error("The wallet already runs the terms in force.");
   const { next } = await nextOf(loaded, row.ref, st.item.detail as unknown as ChangeDetail);
   const chain = await getChain(network);
-  const { buildRuleSwap } = await offchain();
-  const tx=await buildRuleSwap(chain.builder, loaded, next.scripts, await payerFor(network, payerInput));
+  const {buildRuleSwap,buildStoreScripts,storedScripts}=await offchain();
+  const store=loaded.scripts.addresses.store;
+  const refs=await storedScripts(chain.provider,store);
+  const deposit=next.scripts.scripts.depositList;
+  if(publish!==st.publish)throw Error("Refresh the steps. The account’s stored rules changed.");
+  if(publish){
+   if(!loaded.terms.record.depositors.includes(deposit.hash)||refs.has(deposit.hash))throw Error("Check the approved deposit rule before publishing.");
+   return buildStoreScripts(chain.builder,store,[deposit],await payerFor(network,payerInput));
+  }
+  const tx=await buildRuleSwap(chain.builder, loaded, next.scripts, await payerFor(network, payerInput),refs);
   const change=reviewChange(loaded,row.name,String((st.item.detail as ChangeDetail).what??st.item.reason),"swap");
   const {readTx}=await import("../tx-read");
   const body=readTx(tx.tx);
@@ -352,6 +373,7 @@ export function changeView(c: ChangeState | null, view: AccountView) {
   const d = c.item.detail as unknown as ChangeDetail;
   return {
     s: c.s,
+    publish: c.s==="swap"&&c.publish,
     id: c.item.id,
     number: c.item.number,
     what: d.what,
