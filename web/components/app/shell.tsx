@@ -168,6 +168,7 @@ export function Footer({ networks }: { networks: NetworkChoice[] }) {
       <nav aria-label="More">
         <Link href={base + "/home"}>Accounts</Link>
         <Link href={base + "/explore"}>Explore</Link>
+        <Link href={base + "/map"}>Product map</Link>
         <Link href={base + "/settings"}>Settings</Link>
         <Link href="/status">Status</Link>
         <NetworkPill networks={networks} />

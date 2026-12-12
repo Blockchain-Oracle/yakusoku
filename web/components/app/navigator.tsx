@@ -36,6 +36,7 @@ export function Navigator({ projects, current }: { projects: SwitcherProject[]; 
     { href: base + "/new", label: "New account", detail: "Choose who can approve payments", art: "safe" },
     { href: base+"/explore/rewards#memberships",label:"Membership seasons",detail:"Refundable deposits, rewards and vouchers",art:"medal" },
     { href: base + "/home#drafts", label: "Account drafts", detail: "Resume an account opening", art: "proof" },
+    { href: base + "/map", label: "Product map", detail: "Find project tools, rewards and public records", art: "proof" },
     { href: base + "/settings", label: "Settings", detail: "Profile and preferences", art: "wallet" },
   ];
   const local = projects.find((p) => p.slug === current);

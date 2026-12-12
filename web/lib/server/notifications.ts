@@ -3,6 +3,7 @@
 // Settings also gets each new row by email (D-MAIL), sent after the row exists so the bell never waits.
 
 import "server-only";
+import {category} from "../preferences";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { getDb } from "../db";
 import { notifications, profiles } from "../db/schema";
@@ -37,10 +38,10 @@ export async function notify(n: {
 async function emailNotification(id: number, n: Parameters<typeof notify>[0]) {
   const { db } = await getDb();
   const rows = await db
-    .select({ email: profiles.notifyEmail })
+    .select({ email: profiles.notifyEmail, muted:profiles.mutedEmail })
     .from(profiles)
     .where(and(eq(profiles.network, n.network), eq(profiles.keyHash, n.recipientKey)));
-  const to = [...new Set(rows.map((r) => r.email).filter((e): e is string => Boolean(e)))];
+  const to = [...new Set(rows.filter(r=>!r.muted.includes(category(n.kind))).map((r) => r.email).filter((e): e is string => Boolean(e)))];
   if (!to.length) return;
   const title = clean(n.title, 160);
   const { text, html } = emailBody({

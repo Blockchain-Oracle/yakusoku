@@ -1,3 +1,7 @@
+import { Preferences } from "./preferences";
+import { getDb } from "@/lib/db";
+import { profiles } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { SignInButton } from "@/components/app/ctas";
 import { CopyButton } from "@/components/app/copy-text";
 import { ArrowLeft, ArrowUpRight, ChevronRight } from "lucide-react";
@@ -13,10 +17,19 @@ import { emailFrom } from "@/lib/server/email";
 
 export const metadata = { title: "Profile and settings" };
 
-export default async function ProfilePage({ params }: PageProps<"/[network]/settings">) {
+export default async function ProfilePage({ params, searchParams }: PageProps<"/[network]/settings">) {
   const network = (await params).network as Network;
   const session = await viewer();
   const v = session?.network === network ? session : null;
+  const notice = (await searchParams).preferences;
+  const [details] = v
+    ? await (
+        await getDb()
+      ).db
+        .select({ avatar: profiles.avatar, handle: profiles.handle })
+        .from(profiles)
+        .where(eq(profiles.userId, v.userId))
+    : [];
   const mine = v ? (await switcherProjects(network, v.keyHash)).filter((p) => p.role) : [];
   const base = "/" + network;
   return (
@@ -37,8 +50,9 @@ export default async function ProfilePage({ params }: PageProps<"/[network]/sett
                 <div>
                   <span className="network-tag">{v.wallet ?? "Connected wallet"}</span>
                   <h2>{chosenName(v) ?? "My wallet"}</h2>
+                  {details?.handle && <p>@{details.handle}</p>}
                 </div>
-                <Art name="wallet" />
+                <Art name={details?.avatar ?? "wallet"} />
               </div>
               <div className="p-6">
                 <div className="desk-row">
@@ -55,33 +69,42 @@ export default async function ProfilePage({ params }: PageProps<"/[network]/sett
               <h2>Your accounts</h2>
               {mine.length === 0 && <p>No accounts yet on {NETWORK[network].label}.</p>}
               {mine.map((p) => (
-                <div key={p.slug}><Link className="work-row" href={base + "/" + p.slug}>
-                  <ProjectMark slug={p.slug} name={p.name} color={p.color} size={36} />
-                  <span className="grow">
-                    {p.name}
-                    <small>{p.role}</small>
-                  </span>
-                  <ChevronRight size={16} />
-                </Link>
-                {p.role==="signer" && network!=="mainnet" && <Link className="pill" href={base+"/"+p.slug+"/agents"}>Agent connections</Link>}
-                {p.role==="signer" && <Logo network={network} slug={p.slug} name={p.name} exists={!!p.logo}/>}</div>
+                <div key={p.slug}>
+                  <Link className="work-row" href={base + "/" + p.slug}>
+                    <ProjectMark slug={p.slug} name={p.name} color={p.color} size={36} />
+                    <span className="grow">
+                      {p.name}
+                      <small>{p.role}</small>
+                    </span>
+                    <ChevronRight size={16} />
+                  </Link>
+                  {p.role === "signer" && network !== "mainnet" && (
+                    <Link className="pill" href={base + "/" + p.slug + "/agents"}>
+                      Agent connections
+                    </Link>
+                  )}
+                  {p.role === "signer" && <Logo network={network} slug={p.slug} name={p.name} exists={!!p.logo} />}
+                </div>
               ))}
             </section>
           </div>
-          <section className="panel">
-            <h2 className="mb-6">Personal details</h2>
-            <ProfileForm
-              key={v.keyHash}
-              name={chosenName(v) ?? ""}
-              email={v.notifyEmail ?? ""}
-              placeholder={v.wallet?.replace(/\s*\(test\)$/, "") ?? "Your name"}
-              emailFrom={emailFrom()}
-            />
-          </section>
+          <div className="stack">
+            <section className="panel">
+              <h2 className="mb-6">Personal details</h2>
+              <ProfileForm
+                key={v.keyHash}
+                name={chosenName(v) ?? ""}
+                email={v.notifyEmail ?? ""}
+                placeholder={v.wallet?.replace(/\s*\(test\)$/, "") ?? "Your name"}
+                emailFrom={emailFrom()}
+              />
+            </section>
+            <Preferences network={network} notice={typeof notice === "string" ? notice : undefined} />
+          </div>
         </div>
       ) : (
         <section className="panel welcome-panel">
-          <Art name="wallet" />
+          <Art name={details?.avatar ?? "wallet"} />
           <div>
             <h2>Sign in with your wallet</h2>
             <p>Set a display name and manage your notifications.</p>

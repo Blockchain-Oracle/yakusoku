@@ -131,10 +131,14 @@ export const profiles = pgTable("profiles", {
   address: text("address").notNull(),
   network: text("network").notNull(),
   wallet: text("wallet"),
-  /** Optional, for notifications (S05 sends; until then a preview). */
+  handle:text("handle"),
+  telegram:text("telegram"),
+  avatar:text("avatar"),
+  mutedEmail:jsonb("muted_email").$type<string[]>().notNull().default([]),
+  /** Optional email used for delivery of notification categories selected in Settings. */
   notifyEmail: text("notify_email"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+},t=>[uniqueIndex("profile_handle").on(t.network,t.handle)]);
 
 /** A project's account: what re-derives it (seeds and settings) and the words people gave it. */
 export const projects = pgTable(
