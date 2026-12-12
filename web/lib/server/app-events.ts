@@ -6,7 +6,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { getDb, notifySql, type Db } from "../db";
-import { payAgreements, schedulePlans, cards, voters, operations, actionFees, chainCursor, chainTxs, drips, invites, notifications, openings, payments, projects } from "../db/schema";
+import { projectAccess, payAgreements, schedulePlans, cards, voters, operations, actionFees, chainCursor, chainTxs, drips, invites, notifications, openings, payments, projects } from "../db/schema";
 import { CHANNEL, type LiveEvent } from "../live/bus";
 import { ChainError } from "yakusoku-off-chain/provider";
 import { availability, forgetChain, getChain } from "./chain";
@@ -78,7 +78,7 @@ async function sameDevnet(
     stale = !!seed && !(await onChain(seed));
   }
   await db.transaction(async (tx) => {
-    if (stale) for (const t of [payAgreements, schedulePlans, notifications, invites, payments, chainTxs, openings, projects, drips, actionFees, operations, cards, voters]) await tx.delete(t).where(eq(t.network, "devnet"));
+    if (stale) for (const t of [projectAccess, payAgreements, schedulePlans, notifications, invites, payments, chainTxs, openings, projects, drips, actionFees, operations, cards, voters]) await tx.delete(t).where(eq(t.network, "devnet"));
     await tx
       .insert(chainCursor)
       .values({ network: "devnet", hash: firstHash, height: tip.height, slot: 0, time: tip.time, status: "live" })

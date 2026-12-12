@@ -1,3 +1,4 @@
+import { accessFor } from "@/lib/server/access";
 import Link from "next/link";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
 import { projectContext } from "@/lib/server/project";
@@ -29,7 +30,7 @@ export default async function StatementPage({ params, searchParams }: PageProps<
       <header>
         <h1>Account statement</h1>
       </header>
-      {ctx.role === "signer" || ctx.role === "overseer" ? (
+      {ctx.role === "signer" || ctx.role === "overseer" || (await accessFor(network,project,ctx.viewer?.keyHash))?.role==="bookkeeper" ? (
         <StatementDesk
           key={ctx.viewer?.keyHash + ":" + initial.from + ":" + initial.through}
           initial={initial}
@@ -39,7 +40,7 @@ export default async function StatementPage({ params, searchParams }: PageProps<
       ) : (
         <section className="ledger-box">
           <h2>Private account documents</h2>
-          <p className="mb-4">Open this page with a current signer or overseer wallet. A payee can find their own receipts in My wallet.</p>
+          <p className="mb-4">Open this page with a current signer, overseer or bookkeeper wallet. A payee can find their own receipts in My wallet.</p>
           {ctx.viewer ? (
             <Link className="pill" href={"/" + network + "/explore/wallet?view=documents"}>
               My documents

@@ -18,7 +18,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ netw
   if (!isNetwork(network) || !availability(network).open) return hidden();
   const me = await viewer(request.headers);
   if (!me || me.network !== network || !belongsTo(network, me.keyHash, me.address))
-    return fail("Sign in with an account signer or overseer wallet.", 401);
+    return fail("Sign in with a signer, overseer or bookkeeper wallet.", 401);
   const q = new URL(request.url).searchParams;
   const format = q.get("format") ?? "preview";
   if (

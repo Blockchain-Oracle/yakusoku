@@ -1,6 +1,6 @@
 import "server-only";
 import { type Network } from "../networks";
-import { tokenOf } from "../format";
+import { tokenOf, type Token } from "../format";
 
 const base = "https://agg-api.minswap.org/aggregator";
 // DexScreener represents ADA as the quote (address 0x), not a "lovelace" base token.
@@ -105,16 +105,17 @@ export async function assetPrices(network: Network, units: string[]) {
   return result;
 }
 
-export async function pricedBalances(network: Network, balances: { unit: string; quantity: string }[], ada: Price | null) {
+export async function pricedBalances(network: Network, balances: { unit: string; quantity: string }[], ada: Price | null, tokens:Token[]=[]) {
   const prices = await assetPrices(
     network,
     balances.map((b) => b.unit),
   );
   return balances.map(({ unit, quantity }) => {
     const quote = prices.get(unit);
-    const token = tokenOf(unit, { decimals: quote?.decimals });
+    const registered=tokens.find(t=>t.unit===unit);
+    const token = registered ?? tokenOf(unit, { decimals: quote?.decimals });
     const rate = unit === "lovelace" ? ada?.adaUsd : quote?.usd;
-    const amount = rate == null ? null : (Number(quantity) * rate) / 10 ** token.decimals;
+    const amount = rate == null || (unit!=="lovelace"&&!registered&&quote?.decimals===undefined) ? null : (Number(quantity) * rate) / 10 ** token.decimals;
     return { unit, quantity, token, logo: quote?.logo, amount, source: quote?.source ?? ada?.source, at: quote?.at ?? ada?.at };
   });
 }

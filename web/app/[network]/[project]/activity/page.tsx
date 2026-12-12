@@ -1,3 +1,4 @@
+import { accessFor } from "@/lib/server/access";
 import Link from "next/link";
 import { FileText, Download } from "lucide-react";
 import { TabHead } from "@/components/app/account/header";
@@ -22,7 +23,7 @@ export default async function ActivityPage({ params }: PageProps<"/[network]/[pr
         line="Follow the money in and out of this account. Open a statement to reconcile a period."
         action={
           <div className="flex flex-wrap gap-2">
-            {(ctx.role === "signer" || ctx.role === "overseer") && (
+            {(ctx.role === "signer" || ctx.role === "overseer" || (await accessFor(network,project,ctx.viewer?.keyHash))?.role==="bookkeeper") && (
               <Link className="pill primary inline-flex items-center gap-2" href={`/${network}/${project}/activity/statement`}>
                 <FileText size={16} /> Account statement
               </Link>

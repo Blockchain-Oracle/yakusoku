@@ -1,3 +1,4 @@
+import { accessFor } from "@/lib/server/access";
 import { Areas } from "@/components/app/workspace";
 import { Balance, LimitLine, Queue } from "@/components/app/treasury";
 import { BalanceChart } from "@/components/app/account/balance-chart";
@@ -58,8 +59,8 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
     refusalsOf(network, project),
   ]);
   const adaUsd = price?.adaUsd ?? null;
-  const assets=await pricedBalances(network,view.balances,price);
-  const quoted=assets.filter(a=>a.amount!==null);
+  const access=await accessFor(network,project,viewer?.keyHash);
+  const assets=await pricedBalances(network,view.balances,price,view.tokens);
   const rules = rulesOf(view);
   const words = headline(view);
   const opened = ctx.row.openedAt?.getTime() ?? ctx.row.createdAt.getTime();
@@ -76,14 +77,39 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
 
   const held = view.setAside.filter((s) => s.count > 0);
   const hasMissing = view.setAside.some((s) => s.unavailable);
+  const community = view.mode==="community";
+  const aside = await pricedBalances(network,held.flatMap(h=>h.quantity),price,view.tokens);
+  const allPrices = [...assets,...aside];
+  const amounts = allPrices.flatMap(a=>a.amount===null?[]:[a.amount]);
+  const displayTotal = amounts.length ? "≈ $"+amounts.reduce((s,a)=>s+a,0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}) : "No price yet";
+  const who = community ? "Token holders vote on payments. Stewards execute approved decisions." :
+    view.members.length===1 ? view.members[0].label+" is the only signer. Every payment needs their approval." :
+    view.threshold+" of "+view.members.length+" signers must approve each payment. "+view.members.map(m=>m.label).join(", ")+" can sign.";
   const canReview = role === "signer" || role === "overseer";
   return (
     <main className="desk stack account-body">
       <h1 className="sr-only">{view.name} overview</h1>
+      <section className="panel treasury-facts">
+       <div>
+        <small>{amounts.length!==allPrices.length||hasMissing?"Priced holdings only":"Total held"}{held.length?" · Includes funds set aside":""}</small>
+        <h2>{displayTotal}</h2>
+        {price&&<small>{NETWORK[network].test?"Test ADA at mainnet price · ":""}{price.source} · {new Date(price.at).toISOString().slice(11,16)} UTC</small>}
+       </div>
+       <div><strong>Who can move money?</strong><p>{who}</p>
+        <div className="flex flex-wrap gap-4"><Link className="back-link" href={base+"/people"}>Signers and limits</Link>
+        {(role==="signer"||access)&&<Link className="back-link" href={base+"/members"}>App members{access?" · "+access.role:""}</Link>}</div>
+       </div>
+       <div>
+        {access?.role==="proposer"&&!view.closed&&!view.paused&&!community?
+          <Link className="pill primary" href={base+"/members"}>Propose payment</Link>:
+          <><strong>{view.closed?"Closed":view.paused?"Payments paused":"How to add money"}</strong>
+          {!view.closed&&<p>Share the <Link className="underline" href={base+"/deposit"}>deposit address or QR code</Link> with the sender.</p>}</>}
+       </div>
+      </section>
       <div className="desk-pair">
         <section className="panel treasury-balance">
           <div className="desk-row">
-            <strong>Account balance</strong>
+            <strong>Treasury balance</strong>
             <small>
               {view.mode === "community"
                 ? "Community"
@@ -95,13 +121,12 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
             </small>
           </div>
           <Balance amount={ada.toString()} network={network} price={adaUsd} />
-          {price && <small>{price.source} · {new Date(price.at).toISOString().slice(11,16)} UTC · ${price.adaUsd.toFixed(4)} per ADA</small>}
+          {price && <small>${price.adaUsd.toFixed(4)} per ADA</small>}
           {assets.filter(a=>a.unit!=="lovelace").map(a=>
             <div key={a.unit} className="desk-row mt-3" title={money(a.unit,a.quantity,a.token).text}>
               <span>{a.logo&&<img className="inline size-5 rounded-full mr-2" src={a.logo} alt=""/>}{moneyShort(a.unit,a.quantity,a.token).text}</span>
               <small>{a.amount===null?"No price yet":"≈ $"+a.amount.toFixed(2)}</small>
             </div>)}
-          {assets.length>1 && quoted.length>0 && <p>{assets.length===quoted.length?"Total":"Priced assets only"} ≈ ${quoted.reduce((s,a)=>s+a.amount!,0).toLocaleString("en",{minimumFractionDigits:2,maximumFractionDigits:2})}</p>}
           {view.limits.map((l) => (
             <LimitLine key={l.unit} {...l} />
           ))}
@@ -109,7 +134,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
             <small className="balance-policy">
               {view.mode === "community"
                 ? "Payments follow holder votes"
-                : view.threshold + " of " + view.members.length + " signatures required"}{" "}
+                : view.members.length===1?"One signature required":view.threshold + " of " + view.members.length + " signatures required"}{" "}
               · No period cap
             </small>
           )}
@@ -121,7 +146,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
         {canReview ? (
           <Queue
             network={network}
-            needs={mine}
+            needs={mine} price={adaUsd}
             empty={
               <div className="clear-queue">
                 <Art name={empty ? "safe" : "proof"} />
@@ -151,9 +176,15 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
         )}
       </div>
       <section className="panel">
-        <h2>Who can move money?</h2>
-        <p>{view.mode==="community"?"Token holders vote on payments.":view.members.length===1?view.members[0].label+" is the only signer and must approve each payment.":view.threshold+" of "+view.members.length+" signers must approve payments. "+view.members.map(m=>m.label).join(", ")+" can sign."} <Link className="underline" href={base+"/people"}>Review roles and limits</Link></p>
-        <p>Anyone can <Link className="underline" href={base+"/deposit"}>add money</Link> using the account address or QR code. Payroll payments use this balance.</p>
+        <div className="desk-row"><h2>How this account works</h2><Link className="back-link" href={base+"/proof"}>View public rules <ArrowUpRight size={15}/></Link></div>
+        <p>{community?"A successful vote sets the payment destination.":view.payees.length+" approved recipient"+(view.payees.length===1?"":"s")+" can receive payments. App members cannot sign transactions."}
+        {view.overseers.length>0?" "+view.overseerThreshold+" of "+view.overseers.length+" overseers must review rule changes.":""}</p>
+        <p>Balances, transactions and spending limits are public. Invitation emails and pay agreements stay private.</p>
+        <div className="flex flex-wrap gap-4 mt-3">
+        <Link className="back-link" href={base+"/activity"}>Activity</Link>
+        {(canReview||access?.role==="bookkeeper")&&<Link className="back-link" href={base+"/activity/statement"}>Account statement</Link>}
+        {access?.role==="proposer"&&<Link className="back-link" href={base+"/members"}>Your proposals</Link>}
+        </div>
       </section>
       <section className="panel">
         <div className="desk-row">

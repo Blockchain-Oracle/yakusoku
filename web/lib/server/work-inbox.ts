@@ -24,7 +24,7 @@ export async function pendingWork(network: Network, key: string): Promise<NeedsY
     );
   const result: NeedsYou[] = [];
   const candidates = data.filter(({ row }) => {
-    if (row.kind === "invoice") return true;
+    if (row.kind === "invoice" || row.kind==="proposal") return true;
     const d = row.payload as Delivery;
     return (d.reviewers.includes(key) || d.arbiter === key) && d.deadline > Date.now();
   });
@@ -36,6 +36,18 @@ export async function pendingWork(network: Network, key: string): Promise<NeedsY
       .catch(() => null);
     if (!view) continue;
     for (const { row, state } of candidates.filter((d) => d.row.project === project)) {
+      const proposal = row.kind==="proposal";
+      if(proposal){
+        if(!view.members.some(m=>m.key===key))continue;
+        const data = row.payload as import("./access").Proposal;
+        result.push({
+          id:row.id,project,projectName:view.name,projectColor:view.color,number:0,kind:"proposal",place:"pay",
+          reason:data.author+" proposes paying "+data.label,payouts:[{unit:"lovelace",amount:data.amount,label:data.label}],
+          signed:0,needed:view.threshold,validUntil:0,state:"review",signedBy:[],caps:[],
+          step:{href:"/"+network+"/"+project+"/members#"+row.id,button:"Review proposal"}
+        });
+        continue;
+      }
       const invoice = row.kind === "invoice",
         a = row.payload as Invoice,
         d = row.payload as Delivery;

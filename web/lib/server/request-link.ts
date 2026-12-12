@@ -1,7 +1,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import { requests } from "../db/schema";
 import type { Db } from "../db";
-export type RequestLink = { id: string; revision: number; override?: boolean };
+export type RequestLink = { id: string; revision: number; override?: boolean; proposal?: boolean };
 export async function linkRequest(tx: Pick<Db, "update">, network: string, project: string, request: RequestLink, payment: string) {
   const [linked] = await tx
     .update(requests)

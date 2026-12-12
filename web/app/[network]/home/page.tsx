@@ -1,5 +1,6 @@
 import { ArrowUpRight, ChevronRight, FilePenLine } from "lucide-react";
 import Link from "next/link";
+import {usd as quoteAda, moneyShort as shortAmount} from "@/lib/format";
 import { Suspense } from "react";
 import { SignInButton } from "@/components/app/ctas";
 import { ProjectMark } from "@/components/app/shell";
@@ -51,6 +52,8 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
   const opening = new Set(drafts?.map((d) => (d.draft as Draft).slug));
   const mine = all?.filter((p) => p.role && !(p.state === "opening" && opening.has(p.slug))) ?? [];
   const cards = mine.length && v ? await accountCards(network, mine, v.keyHash).catch(() => null) : [];
+  const accessible = cards?.filter(c=>c.lovelace!==null)??[];
+  const totalAda=accessible.reduce((sum,c)=>sum+BigInt(c.lovelace!),0n);
   return (
     <main className="desk desk-start stack">
       <div className="desk-row">
@@ -60,6 +63,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
             {NETWORK[network].label}
           </span>
           <h1>Your accounts</h1>
+          {!!accessible.length&&<p className="mt-2 text-ink-2">{shortAmount("lovelace",totalAda).text} across {accessible.length} {accessible.length===1?"account":"accounts"} {quoteAda("lovelace",totalAda,price?.adaUsd??null)??""} · ADA only{NETWORK[network].test?" · Test balances":""}</p>}
         </div>
         <div className="desk-actions">
           <Link href={base + "/explore/wallet"}>Inbox</Link>
@@ -73,7 +77,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
       </div>
       <div className="desk-pair home-pair">
         {v ? (
-          <Queue network={network} needs={needs}>
+          <Queue network={network} needs={needs} price={price?.adaUsd??null}>
             {drafts
               ?.filter((d) => d.state === "deploying" || d.state === "lapsed")
               .map((d) => (

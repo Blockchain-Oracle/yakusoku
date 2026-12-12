@@ -2,19 +2,22 @@
 // role, and what needs that key now (payments waiting for its signature).
 
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, isNotNull } from "drizzle-orm";
 import { getDb } from "../db";
-import { cards, payments, projects } from "../db/schema";
+import { cards, payments, projects,projectAccess } from "../db/schema";
 import type { Network } from "../networks";
 import { loadProject, projectRow } from "./accounts";
 import { openChange } from "./changes";
 import { placeOfKind } from "../account-tabs";
 
-export type MyProject = { dao:boolean; token:boolean; logo:string|null; slug: string; name: string; color: string | null; role: "signer" | "overseer" | "holder" | "payee" | null; state: string; template: string; purpose: string };
+export type MyProject = { dao:boolean; token:boolean; logo:string|null; slug: string; name: string; color: string | null; role: "signer" | "overseer" | "holder" | "payee" | "member" | null; state: string; template: string; purpose: string };
 
 export async function switcherProjects(network: Network, keyHash: string | null): Promise<MyProject[]> {
   const { db } = await getDb();
   const rows = await db.select().from(projects).where(and(eq(projects.network, network), inArray(projects.state, ["open", "opening"])));
+  const memberships=new Set(keyHash?(await db.select({project:projectAccess.project}).from(projectAccess).where(and(
+    eq(projectAccess.network,network),eq(projectAccess.keyHash,keyHash),isNull(projectAccess.endedAt),isNotNull(projectAccess.joinedAt)
+  ))).map(x=>x.project):[]);
   // A card's holder belongs to the account too: they spend from it, within the card's rules.
   const held = keyHash
     ? new Set(
@@ -28,6 +31,7 @@ export async function switcherProjects(network: Network, keyHash: string | null)
       let role: MyProject["role"] = null;
       if (keyHash && people[keyHash]?.role === "signer") role = "signer";
       else if (keyHash && people[keyHash]?.role === "overseer") role = "overseer";
+      else if (memberships.has(r.slug)) role="member";
       else if (held.has(r.slug)) role = "holder";
       else if (keyHash && ((r.keys as string[]) ?? []).includes(keyHash)) role = "payee";
       const g = (r.setup as {govern?:{dao?:unknown;token?:unknown}}|null)?.govern;

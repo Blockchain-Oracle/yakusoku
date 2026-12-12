@@ -52,11 +52,13 @@ export function LimitLine({
 
 export function Queue({
   needs,
+  price=null,
   network,
   empty,
   children,
 }: {
   needs: NeedsYou[] | null;
+  price?:number|null;
   network: Network;
   empty?: React.ReactNode;
   children?: React.ReactNode;
@@ -79,14 +81,17 @@ export function Queue({
       ) : (
         needs.map((n) => {
           const remaining = n.validUntil - Date.now();
+          const paying = !n.step&&n.kind==="payment"&&n.payouts.length>0;
+          const lead = paying ? n.payouts.length===1 ? "Pay "+n.payouts[0].label : "Pay "+n.payouts.length+" people" : "";
           return (
             <Link className="work-row" key={n.id} href={n.step?.href ?? "/" + network + "/sign/" + n.id}>
               <i>{n.step ? <Clock3 size={18} /> : <UsersRound size={18} />}</i>
               <span>
-                {n.reason || itemTitle(n.kind, n.number, n.detail)}
+                {lead || n.reason || itemTitle(n.kind, n.number, n.detail)}
+                {paying&&n.reason&&<small>{n.reason}</small>}
                 <small>
                   {n.projectName} · {n.step?.button ?? n.signed + " of " + n.needed + " signed"}
-                  {n.state==="review" ? "" : remaining > 0 ? " · " + duration(remaining) + " left" : " · Check expiry"}
+                  {n.state==="review"||!n.validUntil ? "" : remaining > 0 ? " · " + duration(remaining) + " left" : " · Check expiry"}
                 </small>
                 {!!n.signedBy.length && <small>Signed by {n.signedBy.map((s) => s.label).join(", ")}</small>}
                 {n.caps.map((c) => (
@@ -95,8 +100,9 @@ export function Queue({
               </span>
               <strong>
                 {n.payouts.map((p, i) => (
-                  <span key={i} className="block" title={p.label}>
-                    {money(p.unit, p.amount).text}
+                  <span key={i} className="block" title={p.label+" · "+money(p.unit,p.amount).text}>
+                    {moneyShort(p.unit,p.amount).text}
+                    {p.unit==="lovelace"&&price&&<small>{usd(p.unit,p.amount,price)}</small>}
                   </span>
                 ))}
               </strong>

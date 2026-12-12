@@ -417,7 +417,7 @@ export async function draftPayment(
   if(request){
     const x=input.payouts[0],out=readTx(built.tx.tx).outputs[0];
     const amount=x.unit==="lovelace"?out?.value.lovelace:out?.value.assets.find(a=>a.unit===x.unit)?.quantity;
-    if(!out||out.address!==x.address||amount!==BigInt(x.amount))throw Error("The network minimum changes this payout. Ask for a revised invoice.");
+    if(!out||out.address!==x.address||amount!==BigInt(x.amount))throw Error("The network minimum changes this payout. Ask for a revised amount.");
   }
   if (run) {
     const outputs = readTx(built.tx.tx).outputs;
@@ -457,7 +457,7 @@ export async function draftPayment(
         project: slug,
         number: (m?.n ?? 0) + 1,
         state: "collecting",
-        detail: request ? { invoice: request.id } : run ? {payRun:evidence!.sha256} : {},
+        detail: request?.proposal ? {proposal:request.id} : request ? { invoice: request.id } : run ? {payRun:evidence!.sha256} : {},
         payouts: input.payouts.map((p) => ({ address: p.address, label: p.label, unit: p.unit, amount: p.amount })),
         reason: input.reason,
         link: input.link ?? null,

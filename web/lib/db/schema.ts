@@ -445,3 +445,22 @@ export const payCycles=pgTable("pay_cycles",{
   payment:text("payment").notNull().references(()=>payments.id,{onDelete:"cascade"}),
   rate:jsonb("rate").$type<{adaUsd:number;source:string;at:number}>(),
 },t=>[primaryKey({columns:[t.agreement,t.due]}),index("pay_cycles_payment").on(t.payment)]);
+
+// App access is separate from the account's on-chain signer and recipient lists.
+export const projectAccess = pgTable("project_access", {
+  id: text("id").primaryKey(),
+  network: text("network").notNull(),
+  project: text("project").notNull(),
+  keyHash: text("key_hash").notNull(),
+  label: text("label").notNull(),
+  role: text("role").notNull(),
+  createdBy: text("created_by").notNull(),
+  invite: text("invite").unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  joinedAt: timestamp("joined_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  delivery: text("delivery"),
+}, t => [
+  uniqueIndex("active_project_access").on(t.network,t.project,t.keyHash).where(sql`${t.endedAt} is null`),
+  index("access_by_wallet").on(t.network,t.keyHash)
+]);

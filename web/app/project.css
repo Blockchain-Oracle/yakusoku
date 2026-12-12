@@ -135,3 +135,21 @@
     display: none;
   }
 }
+
+.treasury-facts {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 0.85fr;
+  gap: 24px;
+  align-items: center;
+}
+.treasury-facts h2 { font-size: clamp(26px, 2.25vw, 36px); letter-spacing: -.04em; line-height: 1.3; }
+.treasury-facts p { margin: 4px 0 8px; }
+.treasury-facts small { display:block; margin-top: 6px; }
+.treasury-facts .desk-actions { justify-content: flex-start; }
+@media (max-width: 1000px) {
+  .treasury-facts { grid-template-columns: 1fr 1.3fr; }
+  .treasury-facts > div:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 650px) {
+  .treasury-facts { grid-template-columns: 1fr; gap:16px; }
+}

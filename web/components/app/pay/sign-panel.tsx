@@ -112,7 +112,7 @@ export function SignPanel({
   const open = left > 10 * 365 * 86_400_000;
   const isSigner = !!you && view.members.some((m) => m.key === you);
   // Only a payment is rebuilt here from its payees; any other item is drafted again where it started.
-  const rebuildsHere = p.kind === "payment" && !p.detail?.invoice && !p.detail?.payRun && p.detail?.govern!=="handout";
+  const rebuildsHere = p.kind === "payment" && !p.detail?.invoice && !p.detail?.payRun && !p.detail?.proposal && p.detail?.govern!=="handout";
   const again = origin ?? { href: pay, cta: `Draft it again in ${placeName}`, line: `Draft it again in ${placeName}; everyone signs the new one.` };
 
   const sign = async () => {

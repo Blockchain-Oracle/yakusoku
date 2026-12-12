@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import type { Loaded } from "yakusoku-off-chain";
 import { getDb } from "../db";
 import { openings, operations } from "../db/schema";
+import {accessFor} from "./access";
 import { loadProject, roleOf, type AccountView, type ProjectRow } from "./accounts";
 import { getChain } from "./chain";
 import { offchainServer } from "./offchain";
@@ -167,7 +168,8 @@ async function describe(
 // transfers to the same script and never relies on the 50-row Activity feed.
 export async function statement(row: ProjectRow, viewer: string, range: Period): Promise<Statement | null> {
   const { loaded, view } = await loadProject(row, { fresh: true });
-  if (!["signer", "overseer"].includes(roleOf(view, viewer) ?? "")) return null;
+  const appAccess=!["signer", "overseer"].includes(roleOf(view, viewer) ?? "");
+  if(appAccess && (await accessFor(view.network,view.slug,viewer))?.role!=="bookkeeper")return null;
   const network = view.network,
     account = view.addresses.wallet,
     marker = view.marker;
@@ -294,6 +296,7 @@ export async function statement(row: ProjectRow, viewer: string, range: Period):
     ...journal(cursor, closing, changes.reverse(), labels),
   };
   const fresh = await loadProject(row, { fresh: true });
+  if(appAccess && (await accessFor(view.network,view.slug,viewer))?.role!=="bookkeeper")return null;
   requirePayment(fresh.view.walletRef === view.walletRef && roleOf(fresh.view, viewer) === roleOf(view, viewer));
   return { ...data, fingerprint: createHash("sha256").update(JSON.stringify(data)).digest("hex") };
 }

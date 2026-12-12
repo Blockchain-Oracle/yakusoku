@@ -58,6 +58,7 @@ export function canRead(row: WorkRow, view: AccountView, key: string) {
   if (row.network !== view.network || row.project !== view.slug || !key) return false;
   const reviewer = row.payload as Delivery;
   if (row.owner === key) return true;
+  if (row.kind === "proposal") return view.members.some(m=>m.key===key);
   if (row.kind !== "invoice" && (reviewer.reviewers.includes(key) || reviewer.arbiter === key)) return true;
   return row.kind !== "delivery" && [...view.members, ...view.overseers].some((m) => m.key === key);
 }

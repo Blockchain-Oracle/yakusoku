@@ -178,6 +178,7 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
       />
       <main className="desk people-grid">
         <div className="people-roles">
+          <Link className="work-row" href={base+"/members"}><span>App members<small>Proposers, bookkeepers and viewers have no signing rights.</small></span></Link>
           <section className="ledger-box people-authority">
             <Art name={community ? "vote" : "safe"} />
             <div>
