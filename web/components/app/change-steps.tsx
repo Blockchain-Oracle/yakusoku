@@ -43,7 +43,7 @@ export function ChangeSteps({
         <>
           Approve{" "}
           <Link href={`/${network}/sign/${change.id}`} className="text-blue hover:underline">
-            change {change.number}
+            {change.purpose?.kind==="signers"?"new signing authority":"proposed rules"}
           </Link>
         </>
       ),
@@ -115,7 +115,7 @@ export function ChangeSteps({
 
   return (
     <ol className={cn("space-y-3", compact && "space-y-2")} aria-label={`Change ${change.number}: ${change.what}`}>
-      {rows.map((r, i) => {
+      {rows.filter(r=>r.key!=="swap" || change.purpose?.kind!=="signers").map((r, i) => {
         const state = i < at || change.s === "in-force" ? "done" : i === at ? "now" : "next";
         return (
           <li key={r.key} aria-current={state==="now"?"step":undefined} className="relative flex gap-3">
@@ -162,7 +162,7 @@ function ApplyNow({ network, slug, change, you, overseer }: { network: Network; 
   if (!overseer || !you) return <span>Waiting for {change.overseers.join(" or ")} to apply it.</span>;
   if (change.overseerThreshold <= 1)
     return (
-      <ChainActionButton network={network} slug={slug} action={{ kind: "change-apply" }} what={`Apply change ${change.number} as an overseer`} sentLine="Applied.">
+      <ChainActionButton network={network} slug={slug} action={{ kind: "change-apply" }} what={change.purpose?.kind==="signers"?"Apply the new signing authority":"Apply the approved rules"} sentLine="Applied.">
         Apply it as an overseer
       </ChainActionButton>
     );

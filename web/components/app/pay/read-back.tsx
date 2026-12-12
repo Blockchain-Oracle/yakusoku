@@ -579,6 +579,7 @@ const MODE_WORDS: Record<string, string> = { team: "its signers", company: "its 
 
 /** A change item: the terms before and after, its notice, and who applies it once the notice is over. */
 function ChangeBlock({ det, view, until }: { det: Record<string, unknown>; view: AccountView; until:number }) {
+  const signerSet=det.signerSet as {threshold:number;members:string[];previous:string[];addresses:Record<string,string>} | undefined;
   const settings = (det.settings ?? {}) as { payees?: string[] | null; deposits?:[string,string[]][] };
   const people = (det.people ?? {}) as Record<string, { label: string }>;
   const mode = ((det.terms as { mode?: { kind: string } } | undefined)?.mode?.kind ?? null) as string | null;
@@ -595,6 +596,13 @@ function ChangeBlock({ det, view, until }: { det: Record<string, unknown>; view:
     <Section title="What changes">
       {det.previousBuild===true&&<p className="mt-3">This account uses an earlier contract. Approval also replaces the rule for receiving project payments. Campaigns tied to the earlier contract keep their original terms.</p>}
       <dl>
+        {signerSet && <div className="border-b border-hairline py-3">
+          <dt className="text-sm font-medium">New signing authority · {signerSet.threshold} of {signerSet.members.length}</dt>
+          {signerSet.members.map(key=><dd key={key} className="mt-2">
+            {people[key]?.label ?? view.members.find(m=>m.key===key)?.label ?? "Signer"}
+            <code className="block break-all text-xs">{signerSet.addresses[key] ?? view.members.find(m=>m.key===key)?.address ?? key}</code>
+          </dd>)}
+        </div>}
         {(det.recipients as import("@/lib/draft").DraftPayee[]|undefined)?.map(r=><div key={r.address} className="border-b border-hairline py-3">
           <dt className="font-medium">{r.label}</dt>
           <dd className="break-all font-mono text-xs my-2">{r.address}</dd>

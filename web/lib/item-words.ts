@@ -72,7 +72,7 @@ export function itemLine(kind: string, reason: string, detail: Record<string, un
     case "release": return detail.ruling ? "The arbiter releases this tranche against the submitted evidence." : "The selected reviewers release this tranche against the submitted evidence.";
     case "recovery": return "Return the remaining tranches and reserve to the account.";
     case "change":
-      return `A change to the account's terms: ${reason}. Once sent, it waits the account's notice before anyone can apply it.`;
+      return `${reason}. The account’s notice period must pass before this takes effect.`;
     case "apply":
       return `Puts a change in force now that its notice has passed: ${String(detail.what ?? reason)}.`;
     case "card-wallet":
