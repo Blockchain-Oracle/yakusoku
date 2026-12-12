@@ -3,10 +3,11 @@
 
 import { moment, moneyShort } from "./format";
 
-export type ItemKind = "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
+export type ItemKind = "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
 
 const NOUN: Record<ItemKind, string> = {
   payment: "Payment",
+  campaign: "Campaign",
   vesting: "Vesting",
   stop: "Stop",
   change: "Change",
@@ -56,7 +57,7 @@ export function vestingWords(kind: string | undefined, detail: unknown): string 
 
 /** Whether an item moves money out of the account (its read-back leads with who gets what). */
 export function movesMoney(kind: string) {
-  return kind === "payment" || kind === "vesting" || kind === "card-fund" || kind === "execute" || kind === "stop";
+  return kind === "campaign" || kind === "payment" || kind === "vesting" || kind === "card-fund" || kind === "execute" || kind === "stop";
 }
 
 /** The one line above the read-back: what signing this does, in words. */
@@ -70,6 +71,8 @@ export function itemLine(kind: string, reason: string, detail: Record<string, un
       return `${reason}. The card is its own small wallet; its holder spends alone, within its limit, and any one signer can revoke it.`;
     case "card-fund":
       return `${reason}: ada moves from the account into the card's wallet, where its limit applies.`;
+    case "campaign":
+      return `${reason}. The published list opens for claims after its review window.`;
     case "launch":
       return `${reason}. It can happen once, into the account, and never again: no one can mint more.`;
     case "vesting":
@@ -100,6 +103,8 @@ export function landedHeadline(kind: string, account: string) {
       return "The card's wallet is on chain.";
     case "card-fund":
       return `${account} funded the card.`;
+    case "campaign":
+      return `Campaign funded by ${account}`;
     case "launch":
       return "The token is minted, once.";
     default:
@@ -120,6 +125,8 @@ export function landedVerb(kind: string | undefined) {
     case "apply":
       return "Applied";
     case "card-fund":
+      return "Funded";
+    case "campaign":
       return "Funded";
     case "launch":
       return "Minted";

@@ -105,7 +105,7 @@ export function SignPanel({
         : p.payouts.length
           ? `${headAmount} · ${forWho.replace(/^(to|in|for) /, "")}`
           : (headline?.title ?? p.reason);
-  const placeName = { pay: "Pay", vesting: "Vesting", cards: "Cards", govern: "Govern" }[placeOfKind(p.kind, p.detail)];
+  const placeName = { campaigns: "Rewards", pay: "Pay", vesting: "Vesting", cards: "Cards", govern: "Govern" }[placeOfKind(p.kind, p.detail)];
   const left = p.validUntil - Date.now();
   // An item with no upper bound (a mint) can be signed any time: no deadline to count down.
   const open = left > 10 * 365 * 86_400_000;

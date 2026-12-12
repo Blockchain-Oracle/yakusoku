@@ -21,7 +21,7 @@ import { termsOfTx } from "@/lib/server/vesting";
 import { getChain } from "@/lib/server/chain";
 import { offchainServer } from "@/lib/server/offchain";
 import { backfillCardNumbers, cardReadOf } from "@/lib/server/cards";
-import { moneyShort, possessive } from "@/lib/format";
+import { money, moment, moneyShort, possessive } from "@/lib/format";
 
 export const metadata = { title: "Sign" };
 
@@ -56,7 +56,8 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   const scheduleHref = p.kind === "stop" && typeof p.detail.schedule === "string" ? `${base}/vesting/${p.detail.schedule}` : undefined;
   // Where an item that isn't a plain payment is drafted again: the page it was started from.
   const purpose = (p.detail.purpose ?? (p.detail.target as { purpose?: unknown } | undefined)?.purpose) as { kind?: string; card?: string } | undefined;
-  const origin =
+  const campaign=p.kind==="campaign" ? p.detail.campaign as import("@/lib/server/campaigns").Campaign : null;
+  const origin = campaign?{href:base+"/campaigns?new=1",cta:"Return to campaign funding",line:"Review the campaign before asking for new signatures."}:
     card && p.kind === "card-wallet"
       ? card.neverIssued
         ? { href: card.issueAgainHref, cta: "Issue the card again", line: "Issue the card again with the same terms; the signers sign the new card's wallet." }
@@ -73,7 +74,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   // One word per state, the same as Pay's: "paid" for the end, neutral for what moved no money.
   const chip: { tone: "kept" | "waiting" | "refused" | "ink"; text: string } =
     p.state === "confirmed"
-      ? { tone: "kept", text: movesMoney(p.kind) ? (p.kind === "vesting" ? "locked" : p.kind === "stop" ? "stopped" : "paid") : "on chain" }
+      ? { tone: "kept", text: movesMoney(p.kind) ? (p.kind === "campaign" ? "funded" : p.kind === "vesting" ? "locked" : p.kind === "stop" ? "stopped" : "paid") : "on chain" }
       : p.state === "collecting"
         ? { tone: "waiting", text: `signing · ${p.signed.length} of ${p.signers.length}` }
         : p.state === "ready" || p.state === "sending"
@@ -91,6 +92,21 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         <Label>{itemTitle(p.kind, p.number, p.detail)}</Label>
         <Chip tone={chip.tone}>{chip.text}</Chip>
       </div>
+      {campaign&&(onAccount||p.state==="confirmed")&&<section className="ledger-box my-6">
+        <h2 className="text-xl">{campaign.title}</h2>
+        <p>Claims open {moment(campaign.opens)} and end {moment(campaign.ends)}.</p>
+        <details className="mt-4" open={onAccount&&p.state==="collecting"}>
+          <summary className="cursor-pointer">Public list · {campaign.entries.length} recipients</summary>
+          <div className="mt-2 max-h-80 overflow-y-auto">
+          {campaign.entries.map(entry=><div className="money-line" key={entry.address}>
+            <code className="min-w-0 break-all text-xs">{entry.address}</code>
+            <strong className="ml-auto whitespace-nowrap">{money(campaign.unit,entry.amount,view.tokens.find(t=>t.unit===campaign.unit)).text}</strong>
+          </div>)}
+          </div>
+          <p>Entitlement root</p><code className="break-all text-xs">{campaign.root}</code>
+        </details>
+        {p.state==="confirmed"&&<Link href={base+"/campaigns"} className="inline-block mt-4 underline">Check a reward</Link>}
+      </section>}
       {!onAccount && p.state === "confirmed" ? (
         <div className="mt-6 max-w-[560px]">
           <h1 className="t-display-sm text-balance">{landedHeadline(p.kind, view.name)}</h1>

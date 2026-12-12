@@ -65,10 +65,10 @@ export function InboxPage({network,data,name,address,watch,problem}:{network:Net
       <div className="inbox-stack">
         {data ? <>
           <nav aria-label="Wallet views" className="inbox-tabs">{tabs.filter(t=>!watch||t!=="Approvals").map(t=><button key={t} onClick={()=>select(t)} aria-pressed={tab===t}>{t}</button>)}</nav>
-          {incomplete&&<div className="ledger-box" role="status">Some schedules could not be read for {data.missing.join(", ")}. <button onClick={()=>location.reload()} className="underline">Check again</button></div>}
+          {incomplete&&<div className="ledger-box" role="status">Some rewards or schedules could not be read for {data.missing.join(", ")}. <button onClick={()=>location.reload()} className="underline">Check again</button></div>}
           {tab==="Overview"&&<>
-            {list("Ready to claim",data.ready,incomplete?"No claims found in the accounts we could check.":"No schedules have money ready for this address.")}
-            {list("Coming up",data.upcoming,incomplete?"Some schedules are unavailable.":"No upcoming releases for this address.")}
+            {list("Ready to claim",data.ready,incomplete?"No claims found in the accounts we could check.":"No rewards or releases are ready for this address.")}
+            {list("Coming up",data.upcoming,incomplete?"Some rewards or schedules are unavailable.":"No upcoming releases for this address.")}
           </>}
           {tab==="Cards"&&list("Spending cards",data.cards,"No cards issued to this address.")}
           {!watch&&(tab==="Approvals"||tab==="Overview"&&!!data.approvals.length)&&list("Needs your signature",data.approvals,"You’re up to date.")}

@@ -30,7 +30,8 @@ export const projectContext = cache(async (networkParam: string, slug: string): 
   const network = networkParam as Network;
   const row = await projectRow(network, slug);
   if (!row || row.state === "abandoned") return { kind: "missing" };
-  const v = await viewer();
+  const user = await viewer();
+  const v = user?.network === network ? user : null;
   const people = (row.people ?? {}) as Record<string, { role: string }>;
   const role: Role = v ? ((people[v.keyHash]?.role as Role) ?? (((row.keys as string[]) ?? []).includes(v.keyHash) ? "payee" : null)) : null;
   if (row.state === "opening") return { kind: "opening", row, viewer: v, role };

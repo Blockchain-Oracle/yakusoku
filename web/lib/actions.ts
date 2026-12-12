@@ -404,7 +404,7 @@ export async function buildActionAction(network: string, slug: string, action: i
   const r = await run(async () => {
     const v = await viewer();
     const { buildChainAction } = await import("./server/chain-actions");
-    return buildChainAction(net(network), slug, action, payer, v ? { keyHash: v.keyHash, address: v.address } : null);
+    return buildChainAction(net(network), slug, action, payer, v?.network===network ? { keyHash: v.keyHash, address: v.address } : null);
   });
   if (r.ok && !r.value.ok) return { ok: false as const, error: r.value.refusal.message, refusal: r.value.refusal };
   return r.ok ? { ok: true as const, value: (r.value as { built: { tx: string; txHash: string; fee: string } }).built } : r;
@@ -494,5 +494,13 @@ export async function draftExecuteAction(network: string, slug: string, id: stri
   return item(async () => {
     const { draftExecute } = await import("./server/govern");
     return draftExecute(net(network), slug, await drafterOf(payer), id, signers, payer);
+  });
+}
+
+export async function draftCampaignAction(network:string,slug:string,input:import("./server/campaigns").CampaignInput,payer:PayerInput) {
+  return item(async()=>{
+    const {draftCampaign}=await import("./server/campaigns");
+    if((await signedIn()).network!==network)throw new Error("Sign in on this account’s network.");
+    return draftCampaign(net(network),slug,await drafterOf(payer),input,payer);
   });
 }

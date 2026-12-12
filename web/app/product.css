@@ -119,3 +119,12 @@ button:not(:disabled){cursor:pointer}
 body:has(.market-page) {background:radial-gradient(ellipse 580px 380px at 70% 280px,#4a2319,transparent),var(--paper);color:var(--ink)}
 .market-page .connect-wallet {background:#ff682b;color:#181715}
 @media(max-width:600px){.place-intro{flex-direction:column-reverse;align-items:start}.place-intro img{width:110px}.place-intro p{font-size:15px}.product-page .money-line{font-size:13px;gap:7px}}
+.reward-grid {display:grid;grid-template-columns:minmax(230px, .78fr) minmax(0,1.55fr);align-items:start;gap:24px}
+.funding-form {grid-template-columns:minmax(0,1.5fr) minmax(275px,1fr)}
+.campaign-form {display:grid;gap:18px;min-width:0}
+.campaign-form label {font-weight:550}
+.campaign-form :is(input:not([type=checkbox]),select,textarea) {display:block;width:100%;margin-top:7px;padding:11px 12px;border:1px solid var(--hairline);border-radius:12px;background:var(--paper);font-size:15px;font-weight:400;color:var(--ink)}
+.campaign-form textarea {font:13px/1.6 Plex,monospace;resize:vertical}
+.claim-check {display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+.claim-check input {width:18px;height:18px;flex-shrink:0;accent-color:var(--ink)}
+@media(max-width:760px){.reward-grid{grid-template-columns:minmax(0,1fr);gap:18px}.campaign-form :is(input,select,textarea){font-size:16px}}

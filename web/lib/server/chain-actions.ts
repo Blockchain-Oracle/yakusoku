@@ -18,6 +18,8 @@ import { actionFees } from "../db/schema";
 import { log } from "./log";
 
 export type ChainAction =
+  | { kind: "campaign-store" }
+  | { kind: "campaign-claim"; ids:string[]; address:string }
   | { kind: "schedule"; id: string; action: "claim" | "push" | "move"; to?: string }
   | { kind: "change-apply" }
   | { kind: "change-swap" }
@@ -92,6 +94,14 @@ type Tx = { tx: string; txHash: string; fee: bigint; effect?:Effect };
 
 async function dispatch(network: Network, slug: string, a: ChainAction, payer: PayerInput, me: Me): Promise<Tx> {
   switch (a.kind) {
+    case "campaign-store": {
+      const {publishCampaignScript}=await import("./campaigns");
+      return publishCampaignScript(network,slug,payer,me?.keyHash);
+    }
+    case "campaign-claim": {
+      const {claimCampaigns}=await import("./campaigns");
+      return claimCampaigns(network,slug,a.ids,a.address,payer);
+    }
     case "schedule": {
       const { buildScheduleTx } = await import("./vesting");
       return (await buildScheduleTx(network, slug, a.id, a.action, payer, me?.keyHash ?? null, a.to)) as Tx;

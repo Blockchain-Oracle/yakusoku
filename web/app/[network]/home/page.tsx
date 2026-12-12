@@ -21,7 +21,7 @@ import { accountCards, liveExample, needsYou, switcherProjects, type AccountCard
 import { myDrafts } from "@/lib/server/opening";
 import type { Draft } from "@/lib/draft";
 
-const PLACE_LABEL: Record<NeedsYou["place"], string> = { pay: "Pay", vesting: "Vesting", cards: "Cards", govern: "Govern", proof: "Proof" };
+const PLACE_LABEL: Record<NeedsYou["place"], string> = { campaigns:"Rewards", pay: "Pay", vesting: "Vesting", cards: "Cards", govern: "Govern", proof: "Proof" };
 
 export const metadata = { title: "Home" };
 

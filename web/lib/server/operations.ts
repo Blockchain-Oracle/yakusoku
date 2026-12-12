@@ -12,7 +12,7 @@ import { offchainServer } from "./offchain";
 import type { GovernanceEffect } from "./govern";
 import type { CardEffect } from "./cards";
 
-export type Effect = GovernanceEffect | CardEffect;
+export type Effect = GovernanceEffect | CardEffect | import("./campaigns").ClaimEffect;
 const key = (network:Network,hash:string) => and(eq(operations.network,network),eq(operations.hash,hash));
 
 export async function prepareOperation(network:Network,project:string,hash:string,kind:string,effect?:Effect) {

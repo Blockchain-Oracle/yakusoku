@@ -46,7 +46,7 @@ export type NeedsYou = {
   /** The item's own detail (a card's items carry the card's number for their title). */
   detail?: unknown;
   /** The account's place the item belongs to (a card's payee change lives on Cards). */
-  place: "pay" | "vesting" | "cards" | "govern" | "proof";
+  place: "campaigns" | "pay" | "vesting" | "cards" | "govern" | "proof";
   reason: string;
   payouts: { label: string; unit: string; amount: string }[];
   signed: number;

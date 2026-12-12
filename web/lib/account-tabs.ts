@@ -6,7 +6,8 @@ import type { TabDef } from "@/components/app/shell";
  * Govern), so the place it was opened for is one click from the overview.
  */
 /** Which place an item belongs to: where its tab is lit and its count shows. */
-export function placeOfKind(kind: string, detail?: unknown): "pay" | "vesting" | "cards" | "govern" {
+export function placeOfKind(kind: string, detail?: unknown): "pay" | "vesting" | "cards" | "govern" | "campaigns" {
+  if (kind === "campaign") return "campaigns";
   // A change lives where it started: a card's payee change on Cards, the vote's setup on Govern.
   const d = detail as { purpose?: { kind?: string }; govern?: string } | null | undefined;
   const purpose = d?.purpose?.kind;
@@ -26,6 +27,7 @@ export function accountTabs(base: string, needsMe: number, template?: string, by
   return [
     { key: "overview", label: "Overview", href: base },
     ...places,
+    { key: "campaigns", place: "campaigns", label: "Rewards", href: `${base}/campaigns`, count: byPlace.campaigns || undefined },
     { key: "people", label: "People", href: `${base}/people` },
     { key: "proof", label: "Proof", href: `${base}/proof`, place: "proof" },
     { key: "activity", label: "Activity", href: `${base}/activity` },

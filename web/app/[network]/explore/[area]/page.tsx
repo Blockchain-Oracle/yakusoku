@@ -34,17 +34,22 @@ export default async function Explore({params,searchParams}:Props){
     const address=watch?raw.trim():me?.address??"";
     const problem=watch?addressProblem(address,network,{key:true}):null;
     const key=problem?null:decodeAddress(address)?.paymentHash;
-    const data=key?await portfolio(network,key,!watch&&me?.keyHash===key):null;
+    const data=key?await portfolio(network,key,!watch&&me?.keyHash===key,address):null;
     if(area==="wallet")return <InboxPage key={address+String(watch)} {...{network,address,watch,data,problem}} name={me?chosenName(me)??me.wallet??"":""}/>;
+    const projects=(await allProjects(network)).filter(row=>row.state==="open");
     return <main className="product-page">
-      <div className="place-intro"><div><h1>Rewards</h1><p>Check scheduled releases to your wallet across {NETWORK[network].label} projects.</p>
+      <div className="place-intro"><div><h1>Rewards</h1><p>Find campaign rewards and scheduled releases across {NETWORK[network].label} projects.</p>
         <Link className="connect-wallet" href={base+"/explore/wallet"}>Check a wallet <ArrowUpRight size={16}/></Link></div><Art name="gift" /></div>
-      {data&&<section className="ledger-box"><h2>Releases</h2>
+      {data&&<section className="ledger-box"><h2>Your rewards and releases</h2>
         {!!data.missing.length&&<p>Unavailable for {data.missing.join(", ")}.</p>}
         {[...data.ready,...data.upcoming].map((s,i)=><Link className="money-line" key={s.href+i} href={s.href}><b>{s.line}</b><span className="ml-auto">{s.value}</span><ChevronRight size={14}/></Link>)}
-        {!data.ready.length&&!data.upcoming.length&&<p>No releases found in the accounts checked.</p>}
+        {!data.ready.length&&!data.upcoming.length&&<p>No rewards or releases found in the accounts checked.</p>}
       </section>}
-      <section className="ledger-box"><h2>Campaigns and airdrops</h2><p>Campaign claims are not available in this application yet. A scheduled release is separate from a campaign reward.</p></section>
+      <section className="ledger-box"><h2>Reward campaigns</h2>
+        <p>Choose a project to check an address, collect rewards or fund a campaign.</p>
+        {projects.map(row=><Link key={row.slug} className="money-line" href={base+"/"+row.slug+"/campaigns"+(watch&&!problem?"?address="+encodeURIComponent(address):"")}><b>{row.name}</b><span className="ml-auto">See campaigns</span><ChevronRight size={14}/></Link>)}
+        {!projects.length&&<p>No open accounts on this network. <Link className="underline" href={base+"/new"}>Open an account</Link></p>}
+      </section>
     </main>
   }
   const {db}=await getDb();
