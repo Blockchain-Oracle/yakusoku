@@ -194,11 +194,12 @@ export async function decideProposal(n: Network, p: string, id: string, signers:
         .returning();
       if (!changed) throw Error(issue);
     } else {
-      const active = await accessFor(n, p, r.owner);
+      const agent=a.access.startsWith("agent/")?await (await import("@/lib/server/agents")).byAgent(a.access.slice(6)):null;
+      const delegated=!!agent&&agent.network===n&&agent.project===p&&agent.keyHash===r.owner;
+      const active = delegated?null:await accessFor(n, p, r.owner);
       const recipient = view.payees.find((x) => x.address === a.address);
       if (
-        active?.id !== a.access ||
-        active?.role !== "proposer" ||
+        (!delegated && (active?.id !== a.access || active?.role !== "proposer")) ||
         !recipient ||
         signers.includes(recipient.key) ||
         signers.includes(r.owner)

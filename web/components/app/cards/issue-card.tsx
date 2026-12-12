@@ -29,6 +29,7 @@ export function IssueCard({
   you,
   firstCard,
   from,
+  agent,
   ended = [],
 }: {
   network: Network;
@@ -37,6 +38,7 @@ export function IssueCard({
   firstCard: boolean;
   from?: CardDraft | null;
   /** Card wallets that take no more money (revoked, never issued). */
+  agent?:{address:string;label:string};
   ended?: string[];
 }) {
   const w = useWallet();
@@ -54,13 +56,13 @@ export function IssueCard({
   const shared = listed && payees.length > 0 ? payees : null;
   // "Issue it again" starts from the card that never finished: its holder, limit, payees and their names.
   const known = (a: string) => payees.some((p) => p.address === a);
-  const [holder, setHolder] = useState(from?.holder ?? "");
-  const [label, setLabel] = useState(from?.label ?? "");
+  const [holder, setHolder] = useState(agent?.address ?? from?.holder ?? "");
+  const [label, setLabel] = useState(agent?.label ?? from?.label ?? "");
   // What the card is for, apart from who holds it: "Kojo" holds the "travel" card.
-  const [purpose, setPurpose] = useState(from?.purpose ?? "");
+  const [purpose, setPurpose] = useState(agent?"Agent allowance":from?.purpose ?? "");
   const [cap, setCap] = useState(from ? String(Number(BigInt(from.cap)) / 1e6) : "200");
   const [period, setPeriod] = useState<Period>(from?.period ?? "month");
-  const [pays, setPays] = useState<"account" | "any" | "these">(from ? (from.payees ? "these" : "any") : shared ? "account" : "these");
+  const [pays, setPays] = useState<"account" | "any" | "these">(agent?"these":from ? (from.payees ? "these" : "any") : shared ? "account" : "these");
   const [picked, setPicked] = useState<string[]>(from?.payees?.filter(known) ?? []);
   const [other, setOther] = useState(from?.payees?.filter((a) => !known(a)).join("\n") ?? "");
   // Names for pasted addresses, so the holder pays "Abena", not six characters.
@@ -121,7 +123,7 @@ export function IssueCard({
           cap: lovelace!.toString(),
           period,
           until: untilMs,
-          payees: pays === "these" ? these : pays,
+          payees: pays === "these" ? these : pays === "account" ? (shared??[]).map(p=>p.address) : pays,
           names: pays === "these" ? Object.fromEntries(extra.filter((a) => names[a]?.trim()).map((a) => [a, names[a].trim()])) : {},
           signers,
         },

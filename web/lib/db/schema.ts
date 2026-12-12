@@ -464,3 +464,24 @@ export const projectAccess = pgTable("project_access", {
   uniqueIndex("active_project_access").on(t.network,t.project,t.keyHash).where(sql`${t.endedAt} is null`),
   index("access_by_wallet").on(t.network,t.keyHash)
 ]);
+
+// Agents bind a single payment key to a project. A client grant never doubles as a wallet key.
+export const projectAgents=pgTable("project_agents",{
+ id:text("id").primaryKey(),network:text("network").notNull(),project:text("project").notNull(),
+ name:text("name").notNull(),address:text("address").notNull(),keyHash:text("key_hash").notNull(),
+ sealed:text("sealed"),createdBy:text("created_by").notNull(),createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull(),
+ revokedAt:timestamp("revoked_at",{withTimezone:true}),
+},t=>[uniqueIndex("agent_identity").on(t.network,t.keyHash)]);
+export const agentClients=pgTable("agent_clients",{
+ id:text("id").primaryKey(),agent:text("agent").notNull().references(()=>projectAgents.id),
+ label:text("label").notNull(),scope:text("scope").notNull(),
+ card:text("card"), approvedBy:text("approved_by").notNull(),createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull(),
+ lastUse:timestamp("last_use",{withTimezone:true}),expires:timestamp("expires",{withTimezone:true}).notNull(),revokedAt:timestamp("revoked_at",{withTimezone:true}),
+ clientId:text("client_id").notNull(),redirect:text("redirect").notNull(),challenge:text("challenge").notNull(),codeHash:text("code_hash").unique(),tokenHash:text("token_hash").unique(),
+});
+export const agentEvents=pgTable("agent_events",{
+ id:text("id").primaryKey(),client:text("client").notNull().references(()=>agentClients.id),
+ agent:text("agent").notNull().references(()=>projectAgents.id),operation:text("operation").notNull(),input:jsonb("input").notNull(),
+ request:text("request"),state:text("state").notNull(),detail:text("detail").notNull(),txHash:text("tx_hash"),
+ createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull(),
+},t=>[uniqueIndex("agent_request").on(t.agent,t.request)]);

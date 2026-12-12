@@ -13,13 +13,15 @@ export const metadata = { title: "Issue a card" };
 
 export default async function IssueCardPage({ params, searchParams }: PageProps<"/[network]/[project]/cards/new">) {
   const { network: n, project } = await params;
-  const fromId = (await searchParams).from;
+  const {from:fromId,agent}=await searchParams;
   const network = n as Network;
   const ctx = await projectContext(network, project);
   if (ctx.kind !== "open") return null;
   const base = `/${network}/${project}`;
   const row = ctx.role === "signer" ? await projectRow(network, project) : null;
   const loaded = row ? (await loadProject(row)).loaded : null;
+  const candidate=row&&typeof agent==="string"?await (await import("@/lib/server/agents")).byAgent(agent):null;
+  const holder=candidate&&candidate.project===project&&candidate.network===n?{address:candidate.address,label:candidate.name}:undefined;
   const firstCard = loaded ? !loaded.stored.allowanceAdmin : false;
   const ended = loaded ? await endedCardAddresses(network, project, loaded) : [];
   const from = row && typeof fromId === "string" ? await cardDraftFrom(network, project, fromId) : null;
@@ -55,7 +57,7 @@ export default async function IssueCardPage({ params, searchParams }: PageProps<
           )}
           <div className="mt-10">
             {ctx.role === "signer" && ctx.viewer ? (
-              <IssueCard network={network} view={ctx.view} you={ctx.viewer.keyHash} firstCard={firstCard} from={from} ended={ended} />
+              <IssueCard agent={holder} network={network} view={ctx.view} you={ctx.viewer.keyHash} firstCard={firstCard} from={from} ended={ended} />
             ) : ctx.viewer ? (
               <p className="text-[15px] leading-[22px] text-ink-2">Only {possessive(ctx.view.name)} signers issue cards.</p>
             ) : (

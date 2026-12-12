@@ -349,7 +349,7 @@ export function ProjectTabs({
     forced ??
     tabs.slice(1).find((t) => t.href === pathname || pathname.startsWith(t.href + "/"))?.key ??
     (pathname === base ? "overview" : undefined);
-  if (pathname===base+"/campaigns"||pathname===base+"/membership"||pathname===base+"/launch"||pathname.startsWith(base+"/vesting/")||pathname===base+"/people/recipients"||pathname===base+"/pay/new"||pathname.startsWith(base+"/govern/")) return null;
+  if (pathname===base+"/agents"||pathname.startsWith(base+"/agents/")||pathname===base+"/campaigns"||pathname===base+"/membership"||pathname===base+"/launch"||pathname.startsWith(base+"/vesting/")||pathname===base+"/people/recipients"||pathname===base+"/pay/new"||pathname.startsWith(base+"/govern/")) return null;
   const section=sectionFor(forced ? base+"/"+forced : pathname,current??{});
   const isTreasury=section.key==="treasury";
   const visible=tabs.filter(t=>t.key==="activity" || (isTreasury && !["govern","campaigns"].includes(t.key)) || (section.key==="launch" && t.key==="vesting"));

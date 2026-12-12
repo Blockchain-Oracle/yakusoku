@@ -87,7 +87,8 @@ function payeesFor(input: CardInput["payees"], view: AccountView, network: Netwo
   if (input === "account") {
     const listed = view.ref.settings.payees;
     if (listed && listed.length === 0) throw new Error(`${view.name} lists no payees yet: pick who the card may pay.`);
-    return listed ? [...listed] : null;
+    if(!listed||!view.payees.length)throw Error("Pick the recipients this card may pay.");
+    return view.payees.map(p=>p.address);
   }
   const list = [...new Set(input.map((a) => a.trim()).filter(Boolean))];
   if (list.length === 0) throw new Error("Name at least one payee, or let the card pay the account's payees.");
@@ -681,6 +682,7 @@ export async function buildCardAction(
   a: Extract<ChainAction, { kind: "card-step" | "card-pay" | "card-revoke" }>,
   payerInput: PayerInput,
   me: { keyHash: string; address: string } | null,
+  hosted?: Awaited<ReturnType<typeof payerFor>>,
 ): Promise<{ tx: string; txHash: string; fee: bigint; effect:CardEffect }> {
   const row = await projectRow(network, slug);
   const c0 = await cardRow(network, slug, a.card);
@@ -706,7 +708,8 @@ export async function buildCardAction(
   if (!live) throw new Error("The card's wallet isn't on chain: it was revoked, or isn't issued yet.");
   const chain = await getChain(network);
   const from = await buildFrom(network);
-  const payer = await payerFor(network, payerInput);
+  const payer = hosted ?? await payerFor(network, payerInput);
+  if (hosted && (a.kind!=="card-pay" || await hosted.getChangeAddress()!==me.address)) throw Error("Use the agent wallet assigned to this card.");
 
   if (a.kind === "card-pay") {
     if (c.holderKey !== me.keyHash) throw new Error("Only the card's holder pays with it.");

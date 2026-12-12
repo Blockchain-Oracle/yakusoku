@@ -63,6 +63,7 @@ export default async function ProfilePage({ params }: PageProps<"/[network]/sett
                   </span>
                   <ChevronRight size={16} />
                 </Link>
+                {p.role==="signer" && network!=="mainnet" && <Link className="pill" href={base+"/"+p.slug+"/agents"}>Agent connections</Link>}
                 {p.role==="signer" && <Logo network={network} slug={p.slug} name={p.name} exists={!!p.logo}/>}</div>
               ))}
             </section>
