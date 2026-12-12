@@ -329,7 +329,7 @@ export function PaymentComplete({
       <article className={styles.paper} aria-labelledby="payment-receipt">
         <header className={styles.banner}>
           <svg className={styles.art} aria-hidden="true" viewBox="0 0 430 190" preserveAspectRatio="xMaxYMid slice" fill="none">
-            <g transform="translate(438 210) rotate(-26)" stroke="#ffe6c8" strokeWidth="1.15">
+            <g transform="translate(438 210) rotate(-26)" stroke="#e6efff" strokeWidth="1.15">
               {Array.from({ length: 41 }, (_, i) => (
                 <ellipse key={i} cx={-i * 2} rx={54 + i * 10} ry={32 + i * 6} opacity={0.85 - i * 0.02} />
               ))}
@@ -340,7 +340,7 @@ export function PaymentComplete({
             Paid
           </div>
           <div className={styles.kicker}>
-            <Mark color="#ff5017" />
+            <Mark color="#3668e8" />
             Payment #{p.number} <i /> {NETWORK[network].label}
             {NETWORK[network].test && <span>Test assets</span>}
           </div>

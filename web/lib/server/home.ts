@@ -10,7 +10,7 @@ import { loadProject, projectRow } from "./accounts";
 import { openChange } from "./changes";
 import { placeOfKind } from "../account-tabs";
 
-export type MyProject = { slug: string; name: string; color: string | null; role: "signer" | "overseer" | "holder" | "payee" | null; state: string; template: string; purpose: string };
+export type MyProject = { dao:boolean; token:boolean; logo:string|null; slug: string; name: string; color: string | null; role: "signer" | "overseer" | "holder" | "payee" | null; state: string; template: string; purpose: string };
 
 export async function switcherProjects(network: Network, keyHash: string | null): Promise<MyProject[]> {
   const { db } = await getDb();
@@ -30,7 +30,8 @@ export async function switcherProjects(network: Network, keyHash: string | null)
       else if (keyHash && people[keyHash]?.role === "overseer") role = "overseer";
       else if (held.has(r.slug)) role = "holder";
       else if (keyHash && ((r.keys as string[]) ?? []).includes(keyHash)) role = "payee";
-      return { slug: r.slug, name: r.name, color: r.color, role, state: r.state, template: r.template, purpose: setup.purpose ?? "" };
+      const g = (r.setup as {govern?:{dao?:unknown;token?:unknown}}|null)?.govern;
+      return { slug: r.slug, name: r.name, logo:r.logo, dao:!!g?.dao, token:!!g?.token, color: r.color, role, state: r.state, template: r.template, purpose: setup.purpose ?? "" };
     })
     .filter((p) => p.state === "open" || p.role);
 }

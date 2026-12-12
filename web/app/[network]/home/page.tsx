@@ -133,7 +133,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
             return (
               <Link className="panel account-card" href={base + "/" + p.slug} key={p.slug}>
                 <div className="account-id">
-                  <ProjectMark size={46} name={p.name} color={p.color} />
+                  <ProjectMark size={46} slug={p.slug} name={p.name} color={p.color} />
                   <span>
                     {p.name}
                     <small>

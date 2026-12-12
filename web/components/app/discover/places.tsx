@@ -118,7 +118,7 @@ export async function Places({
   const chain = view === "cardano";
   const net = network === "preprod" ? "preprod" : "mainnet";
   const path = "/" + network + "/explore/governance";
-  const ordered = [...accounts].sort((a, b) => Number(b.dao) - Number(a.dao));
+  const ordered = accounts.filter(a=>a.dao);
   return (
     <main className="product-page forum-page">
       <Landscape />

@@ -20,7 +20,7 @@ export function placeOfKind(kind: string, detail?: unknown): "pay" | "vesting" |
 
 export function accountTabs(base: string, needsMe: number, template?: string, byPlace: Partial<Record<string, number>> = {}): TabDef[] {
   // Each place badges its own waiting steps: a card's steps count on Cards, not Pay.
-  const pay: TabDef = { key: "pay", label: "Pay", href: `${base}/pay`, place: "pay", count: Object.keys(byPlace).length ? byPlace.pay || undefined : needsMe };
+  const pay: TabDef = { key: "pay", label: "Payments", href: `${base}/pay`, place: "pay", count: Object.keys(byPlace).length ? byPlace.pay || undefined : needsMe };
   const vesting: TabDef = { key: "vesting", label: "Vesting", href: `${base}/vesting`, place: "vesting", count: byPlace.vesting || undefined };
   const cards: TabDef = { key: "cards", label: "Cards", href: `${base}/cards`, place: "cards", count: byPlace.cards || undefined };
   const govern: TabDef = { key: "govern", label: "Govern", href: `${base}/govern`, place: "govern", count: byPlace.govern || undefined };

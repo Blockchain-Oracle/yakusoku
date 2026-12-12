@@ -231,7 +231,7 @@ export function RewardDirectory({
                   .filter((p) => p.signer)
                   .map((p) => (
                     <Link key={p.slug} className="money-line" href={"/" + network + "/" + p.slug + "/membership?new=1"}>
-                      <ProjectMark name={p.name} color={p.color} size={32} />
+                      <ProjectMark slug={p.slug} name={p.name} color={p.color} size={32} />
                       <span className="flex-1">{p.name}</span>
                       <Plus size={16} />
                     </Link>
@@ -291,7 +291,7 @@ export function RewardDirectory({
                 (scope === "manage" ? "?new=1" : watch && !problem ? "?address=" + encodeURIComponent(address) : "")
               }
             >
-              <ProjectMark name={p.name} color={p.color} size={36} />
+              <ProjectMark slug={p.slug} name={p.name} color={p.color} size={36} />
               <span className="flex-1">
                 <b>{p.name}</b>
                 <small>{p.count ? p.count + " funded " + (p.count === 1 ? "campaign" : "campaigns") : "No campaigns yet"}</small>

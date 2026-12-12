@@ -2,15 +2,15 @@
   --font-geist-sans: Inter, system-ui, sans-serif;
   --font-geist-mono: Plex, ui-monospace, monospace;
   --font-doto: var(--font-geist-mono);
-  --brand: #ff5017;
+  --brand: #3668e8;
   --gutter: clamp(22px, 5.5vw, 110px);
 }
 :root:not(.dark) {
   --paper:#f7f7f5; --raised:#fff; --sheet:#fff; --sunken:#f0f1ed; --hairline:#e3e4df;
   --ink:#161715; --ink-2:#64665f; --ink-3:#64665f; --ink-faint:#777972;
-  --accent:#b7370b; --accent-tint:#ffede2; --kept-text:#06784a; --refused:#bc321c;
+  --accent:#204d9c; --accent-tint:#edf4ff; --kept-text:#06784a; --refused:#bc321c;
 }
-body {font: 400 14px/1.5 Inter, sans-serif; letter-spacing:-.022em; background:radial-gradient(ellipse 720px 670px at 50% 340px,#ffede2a8,transparent 80%) no-repeat,var(--paper)}
+body {font: 400 14px/1.5 Inter, sans-serif; letter-spacing:-.022em; background:radial-gradient(ellipse 720px 670px at 50% 340px,#edf4ffa8,transparent 80%) no-repeat,var(--paper)}
 .dark body, body:has(.front) {background:var(--paper)}
 .front {--panel:var(--sheet); --soft:var(--sunken);--fg:var(--ink);--muted:var(--ink-2);--accent:var(--brand);--line:var(--hairline); background:var(--paper); line-height:normal}
 .dark .front :is(.rail,.btn.light:hover) {background:var(--sheet)}
@@ -58,18 +58,18 @@ button:not(:disabled){cursor:pointer}
   flex-direction: column;
   justify-content: space-between;
   color: #fff;
-  box-shadow: 0 21px 28px -17px #9b410f70,inset 0 1px #fff4;
+  box-shadow: 0 21px 28px -17px #204d9c70,inset 0 1px #fff4;
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: radial-gradient(ellipse at 100% 80%, #ff672a, transparent 64%),linear-gradient(125deg, #171715 30%, #33302c 69%, #f05219);
+  background: radial-gradient(ellipse at 100% 80%, #3668e8, transparent 64%),linear-gradient(125deg, #171715 30%, #33302c 69%, #3668e8);
 }
 .walletCard:before {
   content: '';
   position: absolute;
   z-index: -1;
   inset: -38% -65% -70% 30%;
-  background: repeating-radial-gradient(ellipse, #fff4ef61, #ffa38230 1px, transparent 2px, transparent 6px);
+  background: repeating-radial-gradient(ellipse, #fff4ef61, #89b7ff30 1px, transparent 2px, transparent 6px);
   transform: rotate(-49deg);
   border-radius: 50%;
 }
@@ -121,7 +121,7 @@ button:not(:disabled){cursor:pointer}
 .claim-check input {width:18px;height:18px;flex-shrink:0;accent-color:var(--ink)}
 @media(max-width:760px){.reward-grid{grid-template-columns:minmax(0,1fr);gap:18px}.campaign-form :is(input,select,textarea){font-size:16px}}
 
-.walletCard h2 span {font-size:24px;color:#ffdfcd;white-space:nowrap}
+.walletCard h2 span {font-size:24px;color:#e6efff;white-space:nowrap}
 .walletCard code {color:white}
 .walletCard button {min-height:32px;display:grid;place-items:center}
 .wallet-switch {display:flex;align-items:center;padding:4px;border:1px solid var(--hairline);border-radius:40px;background:var(--paper)}
@@ -131,9 +131,9 @@ button:not(:disabled){cursor:pointer}
 .wallet-batch .money-line input {width:19px;height:19px;accent-color:var(--ink);cursor:pointer}
 .wallet-batch+.wallet-batch {padding-top:10px;border-top:1px solid var(--hairline);margin-top:18px}
 .wallet-batch button {border-radius:999px}
-.wallet-vote {display:flex;align-items:center;justify-content:space-between;gap:12px;background:radial-gradient(ellipse at 80% 50%,#fed6ad,transparent 53%),#fff0dc;border:1px solid #f8dbbd;color:#171715;padding:22px 24px;border-radius:20px;overflow-wrap:anywhere}
+.wallet-vote {display:flex;align-items:center;justify-content:space-between;gap:12px;background:radial-gradient(ellipse at 80% 50%,#e6efff,transparent 53%),#edf4ff;border:1px solid #e6efff;color:#171715;padding:22px 24px;border-radius:20px;overflow-wrap:anywhere}
 .wallet-vote .art {width:25%;height:123px;object-fit:contain}
-.wallet-vote small {font:500 11px Plex,monospace;letter-spacing:.07em;color:#983009;text-transform:uppercase}
+.wallet-vote small {font:500 11px Plex,monospace;letter-spacing:.07em;color:#204d9c;text-transform:uppercase}
 .wallet-vote h2 {margin:12px 0 4px}
 .wallet-vote span {display:flex;align-items:center;gap:8px;margin-top:17px;font-size:14px;font-weight:550}
 .wallet-vote:hover span {text-decoration:underline}
@@ -163,7 +163,7 @@ button:not(:disabled){cursor:pointer}
 
 .recovery {max-width:640px}
 .recovery .ledger-box {padding:0;overflow:hidden}
-.recovery-art {display:grid;place-items:center;background:radial-gradient(ellipse at 53% 100%,#ffbb7b,transparent 68%),#fff1da;min-height:190px}
+.recovery-art {display:grid;place-items:center;background:radial-gradient(ellipse at 53% 100%,#89b7ff,transparent 68%),#edf4ff;min-height:190px}
 .recovery-art .art {width:152px;height:152px;object-fit:contain;filter:drop-shadow(0 16px 15px #733d211c)}
 .recovery-body {padding:clamp(21px,5vw,40px)}
 .recovery-body h1 {margin-top:9px;font-size:clamp(31px,4vw,39px)}

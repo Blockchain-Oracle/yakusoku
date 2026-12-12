@@ -60,7 +60,7 @@
   margin-bottom: 9px;
 }
 .top small svg {
-  color: #f45119;
+  color: #3668e8;
 }
 .top span {
   background: #d5f7e8;
@@ -80,8 +80,8 @@
   min-width: 0;
 }
 .identity {
-  --ink-2: #ffebdd;
-  --ink-3: #ffebdd;
+  --ink-2: #edf4ff;
+  --ink-3: #edf4ff;
   --hairline: #ffffff3b;
   --ink: white;
   --sheet: #ffffff27;
@@ -89,8 +89,8 @@
   color: #fff;
   padding: 22px 26px 20px;
   background:
-    radial-gradient(ellipse at right bottom, #f45114 0%, #a8320a69 27%, transparent 70%),
-    linear-gradient(113deg, #191a18 13%, #35231f 56%, #9d3008);
+    radial-gradient(ellipse at right bottom, #3668e8 0%, #204d9c69 27%, transparent 70%),
+    linear-gradient(113deg, #191a18 13%, #35231f 56%, #204d9c);
 }
 .identity code {
   color: white;
@@ -142,8 +142,8 @@
   width: 34px;
   height: 34px;
   border-radius: 100%;
-  background: #ffe4d6;
-  color: #a12b00;
+  background: #e6efff;
+  color: #204d9c;
 }
 .entry {
   scroll-margin-top: 105px;
@@ -152,7 +152,7 @@
   margin-top: 12px;
 }
 .entry:target {
-  box-shadow: 0 0 0 2px #ff622b;
+  box-shadow: 0 0 0 2px #3668e8;
 }
 .row strong {
   font-size: 17px;

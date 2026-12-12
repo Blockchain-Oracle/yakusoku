@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Glyph, Identicon } from "@/components/yk/bits";
 import { CopyText } from "../copy-text";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { money, possessive, relative, shortHash } from "@/lib/format";
+import { moneyShort, money, possessive, relative, shortHash } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
 import type { HistoryItem } from "@/lib/server/history";
@@ -50,7 +50,7 @@ export function describe(h: HistoryItem, view: AccountView): string {
     if (h.payment?.kind === "recovery") return `Unreleased funds and reserve returned to the account${item}.`;
     if (h.payment?.kind === "vesting") return `${isLock(d) ? "Locked for" : "Vested to"} ${d?.label ?? (d?.recipient ? name(d.recipient) : "its recipient")}${item}.`;
     if (h.payment?.kind === "stop"&&Array.isArray(h.payment.detail?.stops)) return `Stopped ${h.payment.detail.stops.length} streams together${item}.`;
-    if (h.payment?.kind === "stop") return `Stopped ${vestingOf(d?.recipient)}; ${money(d?.unit ?? "lovelace", d?.home ?? "0").text} came home${item}.`;
+    if (h.payment?.kind === "stop") return `Stopped ${vestingOf(d?.recipient ? (whoIs(d.recipient,view,"").label || d.label || shortAddress(d.recipient)) : d?.label)}; ${money(d?.unit ?? "lovelace", d?.home ?? "0").text} came home${item}.`;
     // A mint's reason says the same thing again: its title is enough.
     if (h.payment?.kind === "launch") return `Minted ${mintedOf(h) ?? "its token"} into the account · ${itemTitle("launch", h.payment.number, h.payment.detail)}.`;
     const to = h.paid.map((p) => `${whoIs(p.address, view, "").label ?? p.label ?? shortAddress(p.address)} ${money(p.unit, p.quantity).text}`).join(", ");
@@ -123,7 +123,7 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
   if (h.kind === "payment" && h.payment?.kind === "stop")
     return (
       <>
-        Stopped {vestingOf(d?.recipient)}; the rest came home{item}.
+        Stopped {vestingOf(d?.recipient ? (whoIs(d.recipient,view,"").label || d.label || shortAddress(d.recipient)) : d?.label)}; the rest came home{item}.
       </>
     );
   if (h.kind === "payment" && h.payment?.kind === "launch")
@@ -155,13 +155,13 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
 
 /** The money a movement moved: in with +, out with −; exact, in mono, right-aligned. */
 /** What the movement did to the account, unit by unit: a payment's figure includes its network fee, so the list adds up to the balance. */
-function amountOf(h: HistoryItem): string[] {
+function amountOf(h: HistoryItem, format = moneyShort): string[] {
   // A payment shows what left; a stop and a mint what came in (the schedule's money home, the new token).
   const out = h.kind === "payment" && h.payment?.kind !== "stop" && h.payment?.kind !== "launch" && h.payment?.kind !== "recovery";
   const moved = h.delta.filter((d) => (out ? BigInt(d.quantity) < 0n : BigInt(d.quantity) > 0n));
   return moved.map((d) => {
     const q = BigInt(d.quantity);
-    return `${q < 0n ? "−" : "+"}\u2009${money(d.unit, q < 0n ? -q : q).text}`;
+    return `${q < 0n ? "−" : "+"}\u2009${format(d.unit, q < 0n ? -q : q).text}`;
   });
 }
 
@@ -229,8 +229,8 @@ export function MovementRow({ h, view, network, checks }: { h: HistoryItem; view
         </p>
       </div>
       <span className="pt-px text-right">
-        {amountOf(h).map((a) => (
-          <span key={a} className="t-amount block whitespace-nowrap text-[13.5px] text-ink">
+        {amountOf(h).map((a,i) => (
+          <span key={i} title={amountOf(h,money)[i]} className="t-amount block whitespace-nowrap text-[13.5px] text-ink">
             {a}
           </span>
         ))}

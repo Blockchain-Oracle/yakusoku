@@ -150,7 +150,7 @@ body:has(.desk) {
 }
 .profile-id,
 .wallet-door {
-  background: radial-gradient(ellipse at 85% 28%, #873519 0%, #37251b 37%, #1c1a18 77%);
+  background: radial-gradient(ellipse at 85% 28%, #204d9c 0%, #37251b 37%, #1c1a18 77%);
   color: white;
 }
 .profile-id {
@@ -196,7 +196,7 @@ body:has(.desk) {
   display: inline-block;
   width: 6px;
   height: 6px;
-  box-shadow: 0 0 0 3px #ff501719;
+  box-shadow: 0 0 0 3px #3668e819;
 }
 .live-dot {
   margin-right: 7px;
@@ -264,7 +264,7 @@ body:has(.desk) {
 }
 .focus-head:has(.art),
 .open-hero {
-  background: radial-gradient(ellipse 65% 170% at 76% 110%, #ffa36266, transparent), color-mix(in srgb, var(--sheet), #ff9052 13%);
+  background: radial-gradient(ellipse 65% 170% at 76% 110%, #89b7ff66, transparent), color-mix(in srgb, var(--sheet), #89b7ff 13%);
 }
 .focus-head button,
 .connect-box button[aria-label="Close"] {
@@ -684,7 +684,7 @@ body:has(.desk) {
   margin-bottom: 5px;
 }
 .wallet-door h2 small {
-  color: #eee3dc;
+  color: #edf4ff;
   font-size: 14px;
   margin-top: 6px;
   font-family: Inter, sans-serif;
@@ -786,7 +786,7 @@ a.panel.work-row {
   color: var(--ink);
 }
 .treasury-balance {
-  background: radial-gradient(ellipse 93% 97% at right top, #ffa36352, transparent), var(--sheet);
+  background: radial-gradient(ellipse 93% 97% at right top, #89b7ff52, transparent), var(--sheet);
   min-height: 255px;
 }
 .treasury-balance .desk-figure {
@@ -994,7 +994,7 @@ a.panel.work-row {
   height: 118px;
   width: 118px;
   object-fit: contain;
-  filter: drop-shadow(0 9px 9px #81390218);
+  filter: drop-shadow(0 9px 9px #204d9c18);
 }
 .start-preview > div:last-child,
 .editor-content {
@@ -1358,7 +1358,7 @@ a.panel.work-row {
 /* A receipt has one public proof, regardless of who opens it. */
 .completed-payment{max-width:980px;overflow-wrap:anywhere}
 .payment-record{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(30px,6vw,86px);align-items:start;margin:56px 0 30px}
-.payment-result .art{height:100px;width:108px;object-fit:contain;margin:-10px 0 20px -8px;filter:drop-shadow(0 10px 10px #9a410b19)}
+.payment-result .art{height:100px;width:108px;object-fit:contain;margin:-10px 0 20px -8px;filter:drop-shadow(0 10px 10px #204d9c19)}
 .payment-caption,.payment-tools,.payment-paths,.payment-signed summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .payment-caption{font:11px/1.45 var(--font-mono,monospace);color:var(--ink-2);text-transform:uppercase;letter-spacing:.045em}
 .payment-caption i{height:7px;width:7px;border-radius:100%;background:var(--kept-text,#298551)}
@@ -1367,7 +1367,7 @@ a.panel.work-row {
 .payment-value{font-size:clamp(34px,4.2vw,56px);font-weight:560;letter-spacing:-.055em;margin:26px 0 14px;line-height:1.14}
 .payment-value span{font-size:.58em;letter-spacing:-.04em}
 .payment-value small{font-size:14px;font-weight:450;letter-spacing:0;display:block;line-height:1.55;margin-top:6px}
-.payment-reason{border-left:2px solid #ff6433;padding:2px 0 2px 13px}
+.payment-reason{border-left:2px solid #3668e8;padding:2px 0 2px 13px}
 .payment-tools{margin-top:28px;gap:8px}
 .payment-tools .pill{font-size:14px;padding-inline:16px}
 .payment-tools .pill:last-child{width:42px;padding:0;justify-content:center}
@@ -1399,8 +1399,8 @@ a.panel.work-row {
 .people-grid .ledger-box h2,.recipient-compose h2{font-weight:565;font-size:20px;letter-spacing:-.035em;line-height:1.22}
 .people-grid .ledger-box p,.recipient-compose .ledger-box p{font-size:14px;line-height:1.55;margin-top:8px}
 .people-grid .ledger-box>ul>li:last-child{padding-bottom:0}
-.people-authority{display:flex;align-items:center;gap:18px;background:radial-gradient(ellipse at 8% 70%,#ff853c38,transparent 65%),var(--sheet)}
-.people-authority .art{width:23%;height:98px;object-fit:contain;filter:drop-shadow(0 9px 9px #8e411428)}
+.people-authority{display:flex;align-items:center;gap:18px;background:radial-gradient(ellipse at 8% 70%,#89b7ff38,transparent 65%),var(--sheet)}
+.people-authority .art{width:23%;height:98px;object-fit:contain;filter:drop-shadow(0 9px 9px #204d9c28)}
 .people-authority small,.people-notice small{font:11px/1.4 Plex,monospace;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2);margin-bottom:8px}
 .people-notice .back-link{margin-top:16px}
 .people-grid .invite-trigger{font-size:13px;min-height:35px;padding:0 14px}
@@ -1443,9 +1443,9 @@ a.panel.work-row {
 .schedule-doors .ledger-box h2{font-size:20px;letter-spacing:-.04em}
 .schedule-doors .ledger-box p{font-size:14px;line-height:1.55;margin-top:10px}
 .schedule-modes button{text-align:left;padding:15px;border-radius:18px;background:var(--sheet);border:1px solid var(--hairline);font-size:15px;font-weight:550;line-height:1.25}
-.schedule-modes button[aria-pressed=true]{background:linear-gradient(110deg,#ff783c19,transparent),var(--sheet);border-color:var(--accent);box-shadow:inset 0 0 0 .5px var(--accent)}
-.schedule-modes .art{width:55px;height:55px;object-fit:contain;filter:drop-shadow(0 5px 4px #90351418);margin-bottom:14px}
-.schedule-preview{background:radial-gradient(ellipse at 66% -15%,#ff853c32,transparent 65%),var(--sheet)}
+.schedule-modes button[aria-pressed=true]{background:linear-gradient(110deg,#3668e819,transparent),var(--sheet);border-color:var(--accent);box-shadow:inset 0 0 0 .5px var(--accent)}
+.schedule-modes .art{width:55px;height:55px;object-fit:contain;filter:drop-shadow(0 5px 4px #204d9c18);margin-bottom:14px}
+.schedule-preview{background:radial-gradient(ellipse at 66% -15%,#89b7ff32,transparent 65%),var(--sheet)}
 .schedule-preview h2{font-size:28px;letter-spacing:-.05em;line-height:1.18;margin-block:8px}
 .schedule-preview p{margin:10px 0}
 .schedule-editor .schedule-pick{margin-top:15px;max-height:270px;overflow:auto}
@@ -1474,8 +1474,8 @@ a.panel.work-row {
  .schedule-modes button{display:flex;align-items:center;gap:13px;font-size:15px;padding:9px 15px}
  .schedule-modes .art{width:32px;height:32px;margin:0}
 }
-.wallet-date{display:grid;align-content:center;justify-items:center;min-width:44px;height:44px;line-height:1.06;font-size:18px;font-weight:550;border-radius:11px;background:#fff6ed;color:#3c261a;border:1px solid #ffcfaa;font-variant-numeric:tabular-nums}
-.wallet-date span{text-transform:uppercase;font-size:11px;font-weight:600;color:#b44212;margin-bottom:2px}
+.wallet-date{display:grid;align-content:center;justify-items:center;min-width:44px;height:44px;line-height:1.06;font-size:18px;font-weight:550;border-radius:11px;background:#edf4ff;color:#3c261a;border:1px solid #89b7ff;font-variant-numeric:tabular-nums}
+.wallet-date span{text-transform:uppercase;font-size:11px;font-weight:600;color:#204d9c;margin-bottom:2px}
 
 /* A release links the original agreement to the recipient and its final output. */
 .release-page {overflow-wrap:anywhere}
@@ -1484,13 +1484,13 @@ a.panel.work-row {
 .release-stack {display:grid;gap:18px;min-width:0}
 .release-page .ledger-box{min-width:0}
 .release-page .ledger-box h2{font-weight:570}
-.release-page .schedule-preview {background:radial-gradient(ellipse at 90% 0%,#ff72252b,transparent 68%),var(--sheet)}
+.release-page .schedule-preview {background:radial-gradient(ellipse at 90% 0%,#3668e82b,transparent 68%),var(--sheet)}
 .release-state{font-size:12px;line-height:1.5;color:var(--ink);border-radius:18px;padding:4px 11px;background:var(--sunken)}
 .release-summary {display:flex;flex-wrap:wrap;gap:20px;margin:25px 0}
 .release-summary>div{flex:1 1 auto}
 .release-summary strong,.release-amount{font-family:inherit;font-variant-numeric:tabular-nums;display:block;font-size:19px;font-weight:565;line-height:1.18;letter-spacing:-.038em;margin-top:5px}
 .release-amount{font-size:clamp(31px,4vw,42px);letter-spacing:-.055em}
-.release-result{background:radial-gradient(ellipse at 83% -20%,#ff872d35,transparent 65%),var(--sheet)}
+.release-result{background:radial-gradient(ellipse at 83% -20%,#89b7ff35,transparent 65%),var(--sheet)}
 .release-result h2 {margin:9px 0 32px}
 .release-dates{margin-top:20px}
 .release-dates>div{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;column-gap:12px;row-gap:6px;padding:15px 0;border-top:1px solid var(--hairline)}
@@ -1515,7 +1515,7 @@ a.panel.work-row {
 
 /* Keep the two release amounts legible without relying on color. */
 .release-list-total {margin-bottom:19px;border-bottom:1px dashed var(--hairline)}
-.release-split {--first:#158578;--rest:#f77735;margin:17px 0;min-width:0}
+.release-split {--first:#158578;--rest:#3668e8;margin:17px 0;min-width:0}
 .release-meter {height:8px;border-radius:8px;overflow:hidden;background:var(--rest);margin-bottom:12px}
 .release-meter span {display:block;height:100%;background:var(--first)}
 .release-split dl>div {display:flex;align-items:baseline;justify-content:space-between;gap:4px 15px;flex-wrap:wrap;padding:6px 0;line-height:1.4}
@@ -1537,7 +1537,7 @@ a.panel.work-row {
 .work-grid{display:grid;grid-template-columns:minmax(0,1.57fr) minmax(0,1fr);align-items:start;gap:20px}
 .work-page .ledger-box{min-width:0;margin:0}
 .work-aside,.work-form,.work-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:17px}
-.work-aside{background:radial-gradient(ellipse at 94% -8%,#ff70262a,transparent 60%),var(--sheet)}
+.work-aside{background:radial-gradient(ellipse at 94% -8%,#3668e82a,transparent 60%),var(--sheet)}
 .work-form label{display:grid;gap:7px;font-size:14px;font-weight:520;min-width:0}
 .work-form input:not([type=checkbox]),.work-form select,.work-form textarea{font-size:16px;font-weight:420;width:100%;min-width:0;max-width:100%;background:var(--sunken);padding:11px 12px;border:1px solid var(--hairline);border-radius:13px;color:var(--ink);box-sizing:border-box}
 .work-form input[type=file]::file-selector-button{cursor:pointer;font-weight:560;margin-right:10px}
@@ -1554,12 +1554,12 @@ a.work-rowline:hover strong,.work-page summary,.work-aside a:not(.pill),.work-li
 .work-paper dl>div{margin:0;padding:15px 0;align-items:baseline;border-bottom:1px solid var(--hairline)}
 .work-paper dd{max-width:70%;text-align:right;margin-left:auto;font-size:15px;white-space:pre-line}
 .work-page code{font-size:12px;line-height:1.55;word-break:break-all}
-.work-total {padding:25px;position:relative;overflow:hidden;background:repeating-radial-gradient(ellipse at 116% 105%,transparent 0 10px,#ffe4c529 11px,transparent 12px 15px),linear-gradient(118deg,#211e1b 13%,#683223 62%,#ff651b);color:white;border-radius:20px}
+.work-total {padding:25px;position:relative;overflow:hidden;background:repeating-radial-gradient(ellipse at 116% 105%,transparent 0 10px,#e6efff29 11px,transparent 12px 15px),linear-gradient(118deg,#211e1b 13%,#683223 62%,#3668e8);color:white;border-radius:20px}
 .work-total strong{display:block;font-size:clamp(29px,4vw,45px);letter-spacing:-.05em;font-variant-numeric:tabular-nums}
-.work-total small,.work-total>span:not(.work-state){font-size:13px;color:#ffe8d4}
-.work-state{display:inline-flex;border-radius:20px;font-size:12px;line-height:1.3;font-weight:550;padding:5px 10px;color:#773100;background:#ffe8c8}
+.work-total small,.work-total>span:not(.work-state){font-size:13px;color:#e6efff}
+.work-state{display:inline-flex;border-radius:20px;font-size:12px;line-height:1.3;font-weight:550;padding:5px 10px;color:#773100;background:#e6efff}
 .work-state[data-status=Paid],.work-state[data-status=Approved]{background:#c8f5e5;color:#01543d}
-.work-state[data-status=Declined],.work-state[data-status=Overdue]{background:#ffe2da;color:#91270b}
+.work-state[data-status=Declined],.work-state[data-status=Overdue]{background:#edf4ff;color:#204d9c}
 .work-total .work-state{float:right}
 .work-page .work-error{color:var(--accent);font-weight:530}
 .work-page details[open]>summary{margin-bottom:12px}
@@ -1572,7 +1572,7 @@ a.work-rowline:hover strong,.work-page summary,.work-aside a:not(.pill),.work-li
 .work-page .work-stack .work-rowline{align-items:start}
 .work-page .work-stack .work-rowline>div{min-width:0}
 .work-stack .work-rowline a{font-size:14px;color:var(--accent)}
-.work-page .work-stack section[data-current=true]{border-color:#ed813f}
+.work-page .work-stack section[data-current=true]{border-color:#89b7ff}
 .work-page details>p{margin:8px 0}
 .grant-review {overflow-wrap:anywhere}
 .grant-review h2 {margin-bottom:16px}

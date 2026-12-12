@@ -671,7 +671,7 @@ export function WalletButton() {
         onClick={() => w.openConnect()}
         disabled={!online}
         title={online ? undefined : "You're offline. Connect when you're back."}
-        aria-label={wrong ? `${wrong.name} is on the wrong network` : w.session ? "Reconnect your wallet" : undefined}
+        aria-label={wrong ? `${wrong.name} is on the wrong network` : w.session ? "Wallet · "+w.session.name : undefined}
         className={cn(
           "connect-wallet relative disabled:cursor-not-allowed disabled:opacity-50",
           // A phone has room for one square here, as a connected wallet's mark takes: the words go, a waiting dot says something needs you.
@@ -690,7 +690,7 @@ export function WalletButton() {
             <span className="hidden sm:inline">{wrong.name} ·</span> Wrong network
           </span>
         ) : w.session ? (
-          <span className="max-[399px]:hidden">Reconnect</span>
+          <span className="max-[399px]:hidden">{w.session.name}</span>
         ) : (
           <>
             <Wallet size={17} aria-hidden />{" "}

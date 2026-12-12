@@ -84,7 +84,7 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
           <small className="market-flag">
             {NETWORK[network].label} · {view.name}
           </small>
-          <h1>{title}</h1>
+          <h1>{title}</h1><p>Manage the supply, see who holds it and track <Link className="underline" href={base+"/vesting"}>vesting and locks</Link>.</p>
           <p>
             {edit
               ? "Set the supply and initial allocation. You can introduce voting later."

@@ -1,0 +1,137 @@
+.project-mark {
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  flex: none;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--project) 64%, white), var(--project));
+  color: white;
+}
+.project-mark :is(svg, img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.product-nav .wordmark span,
+.product-nav .drafts-tool {
+  display: none;
+}
+.product-nav .wordmark svg {
+  width: 28px;
+}
+.project-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border-left: 1px solid var(--hairline);
+  padding-left: 14px;
+}
+.project-switch b {
+  font-weight: 580;
+  max-width: clamp(96px, 12vw, 210px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.project-switch > svg {
+  flex-shrink: 0;
+}
+.switch-list {
+  max-height: min(72vh, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+}
+.product-nav .product-links {
+  flex: 1;
+  gap: clamp(14px, 1.4vw, 26px);
+  font-size: 13px;
+  margin: 0 12px;
+}
+.product-links .personal-start {
+  margin-left: auto;
+}
+.product-nav .connect-wallet {
+  max-width: 154px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.product-nav .connect-wallet span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.product-nav .connect-wallet > svg {
+  flex-shrink: 0;
+}
+.product-menu {
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+}
+.local-links nav a[href] {
+  display: inline-flex !important;
+}
+.local-links nav {
+  max-width: 100%;
+}
+.local-links > button {
+  flex: none;
+}
+@media (max-width: 1230px) {
+  .product-nav .product-links {
+    display: none;
+  }
+  .product-nav .menu-tool {
+    display: grid;
+  }
+  .product-tools {
+    margin-left: auto;
+  }
+}
+@media (max-width: 660px) {
+  .project-switch {
+    padding-left: 6px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .project-switch .project-mark {
+    display: none;
+  }
+  .product-nav .wordmark svg {
+    width: 22px;
+  }
+  .product-nav {
+    padding-inline: 12px;
+  }
+  .product-tools .tool-button {
+    width: 33px;
+    height: 33px;
+  }
+  .product-tools .signed-wallet {
+    padding: 3px;
+  }
+  .product-tools .signed-wallet > span:not(:first-child),
+  .product-tools .signed-wallet > svg:last-child {
+    display: none;
+  }
+  .product-nav .connect-wallet {
+    max-width: 100px;
+  }
+  .project-switch b {
+    max-width: 27vw;
+  }
+  .local-links {
+    gap: 5px;
+  }
+  .desk-head > .desk-row:first-child {
+    gap: 6px;
+  }
+  .desk-head > .desk-row:first-child .back-link {
+    display: none;
+  }
+  .desk-head .title-row {
+    margin-top: 12px;
+  }
+}
+@media (max-width: 375px) {
+  .product-tools > button[aria-label^="Search"] {
+    display: none;
+  }
+}

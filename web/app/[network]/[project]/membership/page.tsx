@@ -53,7 +53,7 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
           {id || create ? "Memberships" : "Campaigns"}
         </Link>
         <Link href={base}>
-          <ProjectMark name={view.name} color={ctx.row.color} size={26} />
+          <ProjectMark slug={view.slug} name={view.name} color={ctx.row.color} size={26} />
           {view.name} <ArrowUpRight size={14} />
         </Link>
       </div>

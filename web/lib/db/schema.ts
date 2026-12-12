@@ -153,6 +153,7 @@ export const projects = pgTable(
     /** Key hashes on the account (signers, overseers) and payee keys, for Home's list. */
     keys: jsonb("keys").notNull().default(sql`'[]'::jsonb`),
     color: text("color"),
+    logo: text("logo"),
     leadKey: text("lead_key").notNull(),
     state: text("state").notNull().default("opening"), // opening | open | abandoned
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

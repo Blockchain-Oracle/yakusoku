@@ -56,7 +56,7 @@
 }
 .front a:focus-visible,
 .front button:focus-visible {
-  outline: 3px solid #ff8d5c;
+  outline: 3px solid #89b7ff;
   outline-offset: 3px;
 }
 .front button svg,
@@ -169,11 +169,11 @@
   background: var(--line);
 }
 .front .btn.orange {
-  background: #d73900;
+  background: #3668e8;
   color: #fff;
 }
 .front .btn.orange:hover:not(:disabled) {
-  background: #c13400;
+  background: #204d9c;
   filter: none;
 }
 .front .btn.light {
@@ -470,7 +470,7 @@
   margin-top: 29px;
 }
 .front .explainGrid a:hover footer {
-  color: #db3b00;
+  color: #3668e8;
 }
 .front .hero h1 {
   letter-spacing: -0.024em;
@@ -767,7 +767,7 @@
   font-size: 17px;
 }
 .front .entryDoors a:hover {
-  color: #da400b;
+  color: #3668e8;
 }
 @media (max-width: 790px) {
   .front .entryDoors {

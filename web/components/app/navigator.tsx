@@ -42,7 +42,7 @@ export function Navigator({ projects, current }: { projects: SwitcherProject[]; 
   const actions = projects
     .filter((p) => p.slug === current || (query.trim() && p.role))
     .flatMap((p) =>
-      areas.map(([key, label, info, art]) => ({
+      areas.filter(([key])=>key!=="govern"||p.dao).map(([key, label, info, art]) => ({
         href: base + "/" + p.slug + "/" + key,
         label,
         detail: p.name + " · " + info,

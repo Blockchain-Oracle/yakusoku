@@ -10,7 +10,7 @@ export function Mark({ color = 'currentColor' }: { color?: string }) {
 export function YakusokuMark({ compact, href="/" }: { compact?: boolean; href?: string }) {
   return (
     <Link href={href} className="wordmark" aria-label="Yakusoku home">
-      <Mark color="#ff5017" />
+      <Mark color="#3668e8" />
       <span className={compact ? "max-sm:hidden" : ""}>Yakusoku</span>
     </Link>
   );

@@ -1,6 +1,7 @@
 import { SignInButton } from "@/components/app/ctas";
 import { CopyButton } from "@/components/app/copy-text";
 import { ArrowLeft, ArrowUpRight, ChevronRight } from "lucide-react";
+import { Logo } from "./logo";
 import { ProfileForm } from "@/components/app/profile-form";
 import { Art } from "@/components/app/art";
 import { ProjectMark } from "@/components/app/shell";
@@ -54,14 +55,15 @@ export default async function ProfilePage({ params }: PageProps<"/[network]/sett
               <h2>Your accounts</h2>
               {mine.length === 0 && <p>No accounts yet on {NETWORK[network].label}.</p>}
               {mine.map((p) => (
-                <Link className="work-row" key={p.slug} href={base + "/" + p.slug}>
-                  <ProjectMark name={p.name} color={p.color} size={36} />
+                <div key={p.slug}><Link className="work-row" href={base + "/" + p.slug}>
+                  <ProjectMark slug={p.slug} name={p.name} color={p.color} size={36} />
                   <span className="grow">
                     {p.name}
                     <small>{p.role}</small>
                   </span>
                   <ChevronRight size={16} />
                 </Link>
+                {p.role==="signer" && <Logo network={network} slug={p.slug} name={p.name} exists={!!p.logo}/>}</div>
               ))}
             </section>
           </div>

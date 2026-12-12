@@ -23,20 +23,20 @@ export function Landscape() {
     <svg className="landscape" viewBox="0 0 1400 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
         <linearGradient id="sunset" x2="0" y2="1">
-          <stop stopColor="#efc49e" />
-          <stop offset="1" stopColor="#fff4d7" />
+          <stop stopColor="#89b7ff" />
+          <stop offset="1" stopColor="#edf4ff" />
         </linearGradient>
         <filter id="paper">
           <feTurbulence type="fractalNoise" baseFrequency=".48" numOctaves="3" stitchTiles="stitch" />
         </filter>
       </defs>
       <path fill="url(#sunset)" d="M0 0H1400V320H0Z" />
-      <circle cx="960" cy="133" r="96" fill="#fb541c" />
+      <circle cx="960" cy="133" r="96" fill="#3668e8" />
       {[
-        ["#e3a87f", 153, 62],
-        ["#d98e65", 191, 86],
-        ["#ab6548", 224, 78],
-        ["#8a4c36", 262, 93],
+        ["#89b7ff", 153, 62],
+        ["#6994db", 191, 86],
+        ["#4273ba", 224, 78],
+        ["#204d9c", 262, 93],
         ["#563327", 286, 76],
         ["#2b2922", 312, 91],
       ].map(([color, y, a], i) => (
@@ -66,10 +66,10 @@ export function Terrain() {
     <svg viewBox="0 0 1100 360" className="terrain" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <linearGradient id="laser">
-          <stop stopColor="#f35a19" stopOpacity="0" />
-          <stop offset=".44" stopColor="#fc7621" stopOpacity=".04" />
-          <stop offset=".62" stopColor="#fc7621" stopOpacity=".6" />
-          <stop offset="1" stopColor="#ff5400" />
+          <stop stopColor="#3668e8" stopOpacity="0" />
+          <stop offset=".44" stopColor="#3668e8" stopOpacity=".04" />
+          <stop offset=".62" stopColor="#3668e8" stopOpacity=".6" />
+          <stop offset="1" stopColor="#3668e8" />
         </linearGradient>
       </defs>
       {Array.from({ length: 49 }, (_, i) => (

@@ -56,7 +56,7 @@ export default async function Campaigns({ params, searchParams }: PageProps<"/[n
           {create ? "Campaigns" : "All rewards"}
         </Link>
         <Link href={"/" + network + "/" + slug}>
-          <ProjectMark name={view.name} color={ctx.row.color} size={26} />
+          <ProjectMark slug={view.slug} name={view.name} color={ctx.row.color} size={26} />
           {view.name} <ArrowUpRight size={14} />
         </Link>
       </div>
@@ -72,7 +72,7 @@ export default async function Campaigns({ params, searchParams }: PageProps<"/[n
                   ? "· " + shortAddress(viewer.address)
                   : "· Public view"}
           </div>
-          <h1>{create ? "Fund a campaign" : "Reward campaigns"}</h1>
+          <h1>{create ? "Fund a campaign" : "Reward campaigns"}</h1>{!create && <p>See what you can earn from campaigns, airdrops and <Link className="underline" href={"/"+network+"/"+slug+"/membership"}>membership</Link>.</p>}
           {create ? (
             <p>Set the budget, publish the recipient list and choose when claims close.</p>
           ) : (

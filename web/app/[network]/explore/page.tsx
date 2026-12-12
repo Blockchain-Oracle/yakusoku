@@ -49,7 +49,7 @@ export default async function Explore({ params, searchParams }: PageProps<"/[net
         {!shown.length && <p>{term ? "No accounts match this search." : "No accounts have opened on this network."}</p>}
         {shown.map((p) => (
           <Link key={p.slug} className="work-row" href={"/" + network + "/" + p.slug}>
-            <ProjectMark name={p.name} color={p.color} size={38} />
+            <ProjectMark slug={p.slug} name={p.name} color={p.color} size={38} />
             <span className="grow">
               {p.name}
               <small>{p.purpose || p.slug}</small>

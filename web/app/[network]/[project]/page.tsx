@@ -11,11 +11,11 @@ import { LinkButton } from "@/components/app/ctas";
 import { Named, peopleOf } from "@/components/yk/named";
 import { PromiseRow } from "@/components/yk/promise-row";
 import { balanceSeries } from "@/lib/balance";
-import { money } from "@/lib/format";
+import { moneyShort, money } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import { headline, rulesOf, KEEP_LOVELACE } from "@/lib/rules";
 import { needsYou } from "@/lib/server/home";
-import { adaPrice } from "@/lib/server/prices";
+import { pricedBalances, adaPrice } from "@/lib/server/prices";
 import { projectContext, projectHistory, refusalsOf, slotsFor } from "@/lib/server/project";
 
 export default async function Overview({ params }: PageProps<"/[network]/[project]">) {
@@ -58,6 +58,8 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
     refusalsOf(network, project),
   ]);
   const adaUsd = price?.adaUsd ?? null;
+  const assets=await pricedBalances(network,view.balances,price);
+  const quoted=assets.filter(a=>a.amount!==null);
   const rules = rulesOf(view);
   const words = headline(view);
   const opened = ctx.row.openedAt?.getTime() ?? ctx.row.createdAt.getTime();
@@ -93,11 +95,13 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
             </small>
           </div>
           <Balance amount={ada.toString()} network={network} price={adaUsd} />
-          {view.balances
-            .filter((b) => b.unit !== "lovelace")
-            .map((b) => (
-              <small key={b.unit}>{money(b.unit, b.quantity).text}</small>
-            ))}
+          {price && <small>{price.source} · {new Date(price.at).toISOString().slice(11,16)} UTC · ${price.adaUsd.toFixed(4)} per ADA</small>}
+          {assets.filter(a=>a.unit!=="lovelace").map(a=>
+            <div key={a.unit} className="desk-row mt-3" title={money(a.unit,a.quantity,a.token).text}>
+              <span>{a.logo&&<img className="inline size-5 rounded-full mr-2" src={a.logo} alt=""/>}{moneyShort(a.unit,a.quantity,a.token).text}</span>
+              <small>{a.amount===null?"No price yet":"≈ $"+a.amount.toFixed(2)}</small>
+            </div>)}
+          {assets.length>1 && quoted.length>0 && <p>{assets.length===quoted.length?"Total":"Priced assets only"} ≈ ${quoted.reduce((s,a)=>s+a.amount!,0).toLocaleString("en",{minimumFractionDigits:2,maximumFractionDigits:2})}</p>}
           {view.limits.map((l) => (
             <LimitLine key={l.unit} {...l} />
           ))}
@@ -147,6 +151,11 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
         )}
       </div>
       <section className="panel">
+        <h2>Who can move money?</h2>
+        <p>{view.mode==="community"?"Token holders vote on payments.":view.members.length===1?view.members[0].label+" is the only signer and must approve each payment.":view.threshold+" of "+view.members.length+" signers must approve payments. "+view.members.map(m=>m.label).join(", ")+" can sign."} <Link className="underline" href={base+"/people"}>Review roles and limits</Link></p>
+        <p>Anyone can <Link className="underline" href={base+"/deposit"}>add money</Link> using the account address or QR code. Payroll payments use this balance.</p>
+      </section>
+      <section className="panel">
         <div className="desk-row">
           <h2>Set aside</h2>
           <Link className="back-link" href={base + "/proof#addresses"}>
@@ -190,7 +199,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
       <section className="manage">
         <h2>Manage {view.name}</h2>
         {purpose && <p>{purpose}</p>}
-        <Areas base={base} />
+        <Areas base={base} dao={view.mode==="community"} />
       </section>
       <section className="panel">
         <div className="desk-row">

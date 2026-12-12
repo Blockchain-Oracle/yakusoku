@@ -73,8 +73,8 @@
   box-shadow: inset 0 0 0 1px var(--hairline);
 }
 .tabs button[aria-pressed="true"] {
-  background: #ffe5d4;
-  color: #822b09;
+  background: #e6efff;
+  color: #204d9c;
   box-shadow: none;
 }
 .filters form {
@@ -101,8 +101,8 @@
 .cover {
   border-radius: 17px;
   background:
-    repeating-radial-gradient(ellipse at 110% 109%, transparent 0 12px, #ffe4c532 13px, transparent 14px 18px),
-    linear-gradient(115deg, #1a1919 5%, #56291d 55%, #cd4305 90%, #ff7834);
+    repeating-radial-gradient(ellipse at 110% 109%, transparent 0 12px, #e6efff32 13px, transparent 14px 18px),
+    linear-gradient(115deg, #1a1919 5%, #132f62 55%, #3668e8 90%, #3668e8);
   color: #fff;
   padding: 23px 25px 19px;
   font-size: 13px;
@@ -126,7 +126,7 @@
 }
 .title {
   margin-top: 24px;
-  color: #ffe2c9;
+  color: #e6efff;
   font-size: 14px;
 }
 .balance {
@@ -140,7 +140,7 @@
 .balance span {
   font-size: 55%;
   letter-spacing: -0.025em;
-  color: #ffdbc3;
+  color: #e6efff;
 }
 .totals {
   padding: 16px 15px 13px;
@@ -177,7 +177,7 @@
 .export {
   display: grid;
   gap: 14px;
-  background: radial-gradient(ellipse at 95% -20%, #ff76352b, transparent 60%), var(--raised);
+  background: radial-gradient(ellipse at 95% -20%, #3668e82b, transparent 60%), var(--raised);
 }
 .export > .line {
   border-top: 1px solid var(--hairline);
@@ -260,8 +260,8 @@
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  background: #ffe7d6;
-  color: #963705;
+  background: #e6efff;
+  color: #204d9c;
   border-radius: 50%;
 }
 .who > span[data-kind="credit"] {
@@ -314,7 +314,7 @@
   color: var(--ink-2);
 }
 .desk .error {
-  color: var(--refused-text, #ae3920);
+  color: var(--refused-text, #204d9c);
 }
 @media (max-width: 1000px) {
   .totals {

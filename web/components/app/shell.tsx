@@ -5,6 +5,8 @@ import * as Popover from "@radix-ui/react-popover";
 import * as MenuList from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Areas } from "./workspace";
+import { available, sectionFor, type ProjectFeatures } from "@/lib/project-nav";
+import { ProjectSwitcher } from "./project-switcher";
 import { Art } from "./art";
 import { Bell, Check, ChevronDown, ArrowLeft, ArrowUpRight, FilePenLine, Globe2, Layers3, Menu, X, Plus, Settings } from "lucide-react";
 import Link from "next/link";
@@ -25,7 +27,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { useOnline } from "@/lib/use-online";
 import { useWallet, WalletButton } from "./wallet";
 
-export type SwitcherProject = { slug: string; name: string; color: string | null; role: string | null };
+export type SwitcherProject = ProjectFeatures & { logo?: string | null; slug: string; name: string; color: string | null; role: string | null };
 export type NetworkChoice = { network: Network; open: boolean; reason: string | null };
 
 /** An account's pages in its own colour: the cover band, the tabs and the grain behind them. */
@@ -47,26 +49,19 @@ export function ProjectColour({ color, slug, product, children }: { color: strin
   );
 }
 
-/** An account's mark: its initial in a tile of its own colour (Cardano blue when it set none). */
-export function ProjectMark({ name, color, size = 28 }: { name: string; color?: string | null; size?: number }) {
-  return (
-    <span
-      data-project
-      className="inline-grid shrink-0 place-items-center font-medium text-white"
-      style={{
-        ...projectVars(color),
-        width: size,
-        height: size,
-        borderRadius: Math.round(size * 0.24),
-        background: "linear-gradient(135deg, color-mix(in srgb, var(--project) 65%, white), var(--project) 85%)",
-        fontSize: size * 0.46,
-        letterSpacing: "-0.04em",
-      }}
-      aria-hidden
-    >
-      {(name.trim()[0] ?? "·").toUpperCase()}
-    </span>
-  );
+export function ProjectMark({ name, color, slug, logo, size = 28 }: { name:string; color?:string|null; slug?:string; logo?:string|null; size?:number }) {
+  const projects = useContext(Directory);
+  const image = logo ?? (slug && projects.find(p=>p.slug===slug)?.logo);
+  const seed=Array.from(slug||name).reduce((v,c)=>Math.imul(v^c.charCodeAt(0),16777619),2166136261);
+  return <span className="project-mark" style={{...projectVars(color),width:size,height:size,borderRadius:size*.28}} aria-hidden>
+    {image ? <img alt="" src={image} referrerPolicy="no-referrer"/> :
+      <svg viewBox="0 0 40 40" fill="currentColor">
+        {Array.from({length:9},(_,i)=> (i===4 || (seed>>i)&1) && <g key={i}>
+          <circle cx={8+i%3*6} cy={10+Math.floor(i/3)*10} r="3.1"/>
+          {i%3!==2 && <circle cx={32-i%3*6} cy={10+Math.floor(i/3)*10} r="3.1"/>}
+        </g>)}
+      </svg>}
+  </span>
 }
 
 /** How long the follower needs for `blocks`: it reads about 60 headers a second at Demeter's free rate. */
@@ -94,34 +89,23 @@ export function TopBar({
   const route = useParams<{ project?: string }>();
   const pageAccount = usePageAccount();
   const current = route.project ?? pageAccount?.slug;
-  const active = (pathname.includes("/sign/")?pageAccount?.product:null) ?? ((pathname.endsWith("/campaigns")||pathname.endsWith("/membership"))
-    ? "rewards"
-    : pathname.endsWith("/launch")?"launch": pathname.includes("/govern")
-      ? "governance"
-      : pathname.endsWith("/proof")
-        ? "proof"
-        : current || pathname.endsWith("/new")
-          ? "treasury"
-          : null);
   const [mobile, setMobile] = useState(false);
-  const links = sections.map((p) => {
-    const href = placePath(w.network, p.key);
-    return (
-      <Link
-        key={p.key}
-        onClick={() => setMobile(false)}
-        href={href}
-        aria-current={active === p.key || pathname === href ? "page" : undefined}
-      >
-        <Art name={p.art} />
-        {p.name}
-      </Link>
-    );
-  });
+  const project=projects.find(p=>p.slug===current);
+  const root="/"+w.network;
+  const active = pageAccount?.product ?? (project ? sectionFor(pathname,project).key : null);
+  const top = project ? available(project).map(s=>({key:s.key,name:s.label,art:s.art,href:root+"/"+project.slug+(s.path?"/"+s.path:"")})) :
+    sections.filter(s=>!["wallet","proof"].includes(s.key)).map(s=>({...s,href:placePath(w.network,s.key)}));
+  const personal = sections.filter(s=>["wallet","proof"].includes(s.key)).map(s=>({...s,href:placePath(w.network,s.key)}));
+  const links = [...top,...personal].map((p,i)=>
+    <Link key={p.key} className={i===top.length?"personal-start":undefined} onClick={()=>setMobile(false)}
+      href={p.href} aria-current={active===p.key || (!project && pathname===p.href)?"page":undefined}>
+      <Art name={p.art}/>{p.name}
+    </Link>);
   return (
     <header className="product-bar">
       <div className="product-nav">
-        <YakusokuMark href={"/" + w.network} />
+        <YakusokuMark href={root} />
+        {!closed && <ProjectSwitcher projects={projects} current={project} root={root}/>}
         {!closed && (
           <nav className="product-links" aria-label="Products">
             {links}
@@ -190,7 +174,7 @@ export function Footer({ networks }: { networks: NetworkChoice[] }) {
         <ThemeToggle />
       </nav>
       <Link href={base + "/explore/proof"}>
-        <Globe2 size={15} /> Public proof
+        <Globe2 size={15} /> Explorer
       </Link>
     </footer>
   );
@@ -366,82 +350,33 @@ export function ProjectTabs({
     tabs.slice(1).find((t) => t.href === pathname || pathname.startsWith(t.href + "/"))?.key ??
     (pathname === base ? "overview" : undefined);
   if (pathname===base+"/campaigns"||pathname===base+"/membership"||pathname===base+"/launch"||pathname.startsWith(base+"/vesting/")||pathname===base+"/people/recipients"||pathname===base+"/pay/new"||pathname.startsWith(base+"/govern/")) return null;
-  const mine = accounts.filter((p) => p.role);
-  const visible = tabs.filter((t) => !["people", "campaigns"].includes(t.key) || active === t.key || t.count);
+  const section=sectionFor(forced ? base+"/"+forced : pathname,current??{});
+  const isTreasury=section.key==="treasury";
+  const visible=tabs.filter(t=>t.key==="activity" || (isTreasury && !["govern","campaigns"].includes(t.key)) || (section.key==="launch" && t.key==="vesting"));
+  const title=active==="activity"?"Activity":section.label;
   return (
     <div className="desk desk-head">
       <div className="desk-row">
-        <Link href={"/" + network + "/home"} className="back-link">
-          <ArrowLeft size={16} />
-          All accounts
-        </Link>
-        <span className="network-tag">
-          {NETWORK[network].label} · {current?.role ?? "Public view"}
-        </span>
+        <span className="network-tag">{name} · {NETWORK[network].label} · {current?.role ?? "Public view"}</span>
+        <Link href={"/" + network + "/home"} className="back-link">All accounts <ArrowUpRight size={14}/></Link>
       </div>
       <div className="desk-row title-row">
-        <MenuList.Root>
-          <MenuList.Trigger className="account-title" aria-label={"Switch account · " + name}>
-            <ProjectMark name={name} color={color} size={46} />
-            <span>{name}</span>
-            <ChevronDown size={19} />
-          </MenuList.Trigger>
-          <MenuList.Portal>
-            <MenuList.Content className="float-menu" align="start" sideOffset={10} collisionPadding={12}>
-              <MenuList.Label>Your accounts</MenuList.Label>
-              {mine.map((p) => (
-                <MenuList.Item asChild key={p.slug}>
-                  <Link href={"/" + network + "/" + p.slug}>
-                    <ProjectMark name={p.name} color={p.color} size={34} />
-                    <span>
-                      {p.name}
-                      <small>{p.role}</small>
-                    </span>
-                    {current?.slug === p.slug && <Check size={16} />}
-                  </Link>
-                </MenuList.Item>
-              ))}
-              <MenuList.Separator />
-              <MenuList.Item asChild>
-                <Link href={"/" + network + "/home"}>
-                  <Layers3 size={16} />
-                  All accounts
-                </Link>
-              </MenuList.Item>
-              <MenuList.Item asChild>
-                <Link href={"/" + network + "/new"}>
-                  <Plus size={16} />
-                  New account
-                </Link>
-              </MenuList.Item>
-            </MenuList.Content>
-          </MenuList.Portal>
-        </MenuList.Root>
-        {ready && (
-          <div className="desk-actions">
-            {pathname !== base + "/deposit" && (
-              <Link className="pill" href={base + "/deposit"}>
-                Deposit
-              </Link>
-            )}
-            {community ? (
-              <Link className="pill primary" href={base + "/govern"}>
-                Proposals <ArrowUpRight size={16} />
-              </Link>
-            ) : (
-              current?.role === "signer" &&
-              active !== "pay" && (
-                <Link className="pill primary" href={base + "/pay/new"}>
-                  Plan payment <ArrowUpRight size={16} />
-                </Link>
-              )
-            )}
-          </div>
-        )}
+        <div>
+          <h1>{title}</h1>
+          <p className="mt-2 text-ink-2">{active==="activity"?"Everything that happened in this project, newest first, with its receipts.":section.purpose}</p>
+        </div>
+        {ready && isTreasury && <div className="desk-actions">
+          {pathname!==base+"/deposit" && <Link className="pill" href={base+"/deposit"}>Add money</Link>}
+          {community ? <Link className="pill primary" href={base+"/govern"}>Proposals <ArrowUpRight size={16}/></Link> :
+            current?.role==="signer" && <Link className="pill primary" href={base+"/pay/new"}>Send <ArrowUpRight size={16}/></Link>}
+        </div>}
       </div>
       {ready && (
         <div className="local-links">
           <nav aria-label="Account">
+            {section.key==="payroll" && [["payroll","People"],["payroll/run","Pay run"],["pay/invoices","Invoices"],["pay/milestones","Milestones"],["vesting","Schedules"]].map(([url,label])=>
+              <Link key={url} href={base+"/"+url} aria-current={pathname===base+"/"+url?"page":undefined}>{label}</Link>)}
+            {section.key==="launch" && <Link href={base+"/launch"}>Token overview</Link>}
             {visible.map((t) => (
               <Link key={t.key} data-area={t.key} href={t.href} aria-current={active === t.key ? "page" : undefined}>
                 {t.label}
@@ -462,7 +397,7 @@ export function ProjectTabs({
                     <X size={17} />
                   </Dialog.Close>
                 </div>
-                <Areas base={base} close={() => setOpen(false)} />
+                <Areas dao={current?.dao} base={base} close={() => setOpen(false)} />
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>

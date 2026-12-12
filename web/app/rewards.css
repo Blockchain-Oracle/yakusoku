@@ -23,7 +23,7 @@
   justify-content: space-between;
 }
 .reward-stage {
-  background: radial-gradient(ellipse at 76% 77%, #ffbd80, transparent 65%), #fff0da;
+  background: radial-gradient(ellipse at 76% 77%, #89b7ff, transparent 65%), #edf4ff;
   border-radius: 24px;
   color: #161715;
   padding: 20px 6%;
@@ -46,7 +46,7 @@
 .reward-stage > .art {
   width: 25%;
   margin-right: 3%;
-  filter: drop-shadow(0 22px 11px #923b1420);
+  filter: drop-shadow(0 22px 11px #204d9c20);
 }
 .reward-stage .reward-label {
   color: #5b4435;
@@ -123,7 +123,7 @@
   padding: 11px 14px;
 }
 .project-rewards {
-  background: radial-gradient(ellipse at 78% 78%, #ffd077, transparent 60%), #fff2d1;
+  background: radial-gradient(ellipse at 78% 78%, #89b7ff, transparent 60%), #e6efff;
   min-height: 202px;
   padding: 16px 4%;
 }
@@ -204,7 +204,7 @@
 .reward-receipt[data-focused="true"],
 .reward-receipt:target {
   border-color: var(--brand);
-  box-shadow: 0 0 0 4px #ff501715;
+  box-shadow: 0 0 0 4px #3668e815;
 }
 .reward-receipt code {
   display: block;
@@ -455,7 +455,7 @@
   height: 76px;
   width: 76px;
   object-fit: contain;
-  filter: drop-shadow(0 9px 6px #9a410b19);
+  filter: drop-shadow(0 9px 6px #204d9c19);
 }
 .approval-heading div {
   flex: 1;

@@ -22,7 +22,7 @@ export function Allocation({ ticker, decimals, total, assigned }: { ticker: stri
       <div
         className="token-donut"
         style={{
-          background: total <= 0n ? "var(--hairline)" : "conic-gradient(#ff682b " + Math.min(fraction, 100) + "%, #737bea 0%, #b1bafa)",
+          background: total <= 0n ? "var(--hairline)" : "conic-gradient(#3668e8 " + Math.min(fraction, 100) + "%, #737bea 0%, #b1bafa)",
         }}
       >
         <div>

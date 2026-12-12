@@ -46,7 +46,7 @@
   border-radius: 16px;
   min-width: 0;
   padding: 16px;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--sheet), #ff721e 9%), var(--sheet));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--sheet), #3668e8 9%), var(--sheet));
 }
 .caption { font-size: 13px; color: var(--ink-2); }
 .code { margin: 5px 0 9px; }

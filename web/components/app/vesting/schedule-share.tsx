@@ -149,8 +149,8 @@ async function paintCard({
   const ink = "#161715";
   const muted = "#57564f";
   const glow = ctx.createRadialGradient(926, 178, 20, 926, 178, 570);
-  glow.addColorStop(0, "#ffac76");
-  glow.addColorStop(0.55, "#ffe2ce");
+  glow.addColorStop(0, "#89b7ff");
+  glow.addColorStop(0.55, "#e6efff");
   glow.addColorStop(1, "#f7f7f5");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -160,7 +160,7 @@ async function paintCard({
       h = k * art.naturalHeight;
     ctx.drawImage(art, 902 - w / 2, 271 - h / 2, w, h);
   }
-  ctx.fillStyle = "#ff5017";
+  ctx.fillStyle = "#3668e8";
   ctx.beginPath();
   ctx.roundRect(58, 52, 52, 52, 14);
   ctx.fill();

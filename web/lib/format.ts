@@ -81,7 +81,7 @@ export function moneyShort(unit: string, q: bigint | string | number, extra?: Pa
   const v = toBig(q);
   const rounded = ((v < 0n ? v - step / 2n : v + step / 2n) / step) * step;
   const short = quantity(rounded, t.decimals, 2);
-  const value = /\.\d$/.test(short) ? `${short}0` : short;
+  const value = rounded===0n && v!==0n ? (v<0n?"−":"")+"<0.01" : short.includes(".") ? (/\.\d$/.test(short) ? short+"0":short) : short+".00";
   return { unit: t.ticker, value, text: unit === "lovelace" ? `₳\u00a0${value}` : `${t.ticker}\u00a0${value}` };
 }
 
@@ -98,9 +98,9 @@ export function parseAmount(text: string, decimals: number): bigint | null {
 export function usd(unit: string, q: bigint | string | number, adaUsd: number | null): string | null {
   const t = tokenOf(unit);
   const n = Number(toBig(q)) / 10 ** t.decimals;
-  if (unit === TUSDM || unit === USDM) return `≈\u00a0$${n.toLocaleString("en", { maximumFractionDigits: 2 })}`;
+
   if (unit !== "lovelace" || adaUsd === null) return null;
-  return `≈\u00a0$${(n * adaUsd).toLocaleString("en", { maximumFractionDigits: n * adaUsd < 10 ? 2 : 0 })}`;
+  return `≈\u00a0$${(n * adaUsd).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export const shortHash = (h: string) => (h.length > 16 ? `${h.slice(0, 8)}…${h.slice(-6)}` : h);

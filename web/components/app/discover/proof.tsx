@@ -25,8 +25,8 @@ export function CheckReceipt({ network, input = "" }: { network: Network; input?
       <Art name="proof" />
       <div>
         <small>{NETWORK[network].label} · Public record</small>
-        <h1>Verify a receipt</h1>
-        <p>Check the destination and amount on Cardano. No wallet needed.</p>
+        <h1>Explorer</h1><p>Check any account, payment or token yourself, without a wallet.</p>
+
         <form action={path} role="search" key={input}>
           <Search size={18} />
           <input

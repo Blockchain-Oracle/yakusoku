@@ -47,7 +47,7 @@ export function CardFace({ c, account, className }: { c: CardView; account: stri
         dead ? "border border-hairline bg-sunken text-ink-2" : "text-white shadow-[var(--shadow-float)]",
         className,
       )}
-      style={dead ? undefined : { background: "radial-gradient(ellipse at 108% 85%, #ff5318 0%, #74381f 24%, #1a1918 72%)" }}
+      style={dead ? undefined : { background: "radial-gradient(ellipse at 108% 85%, #3668e8 0%, #74381f 24%, #1a1918 72%)" }}
     >
       {!dead && (
         <div

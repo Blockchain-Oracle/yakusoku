@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { UsersRound, ChevronRight, Clock3, CheckCheck } from "lucide-react";
-import { money, usd, duration, day } from "@/lib/format";
+import { moneyShort, money, usd, duration, day } from "@/lib/format";
 import { itemTitle } from "@/lib/item-words";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { NeedsYou } from "@/lib/server/home";
@@ -10,10 +10,10 @@ export function Balance({ amount, network, price }: { amount: string | null; net
   const estimate = usd("lovelace", amount, price);
   return (
     <div>
-      <div className="desk-figure">
-        {money("lovelace", amount).value} <span>{NETWORK[network].ada}</span>
+      <div className="desk-figure" title={money("lovelace",amount).text}>
+        {moneyShort("lovelace", amount).value} <span>{NETWORK[network].ada}</span>
       </div>
-      {estimate && <small>Estimated {estimate}</small>}
+      {estimate ? <small>{estimate}{NETWORK[network].test?" · Test ADA at the mainnet price":""}</small> : <small>USD price unavailable</small>}
     </div>
   );
 }
@@ -37,13 +37,13 @@ export function LimitLine({
     <div className="limit-line">
       <div className="desk-row">
         <span>Spent this period</span>
-        <strong>{money(unit, total > used ? total - used : 0n).text} left</strong>
+        <strong>{moneyShort(unit, total > used ? total - used : 0n).text} left</strong>
       </div>
       <div className="meter">
         <div style={{ width: pct + "%" }} />
       </div>
       <small>
-        {money(unit, spent).text} of {money(unit, cap).text}
+        {moneyShort(unit, spent).text} of {moneyShort(unit, cap).text}
         {resetsAt && resetsAt > Date.now() ? " · Resets " + day(resetsAt) : ""}
       </small>
     </div>
