@@ -306,7 +306,10 @@ async function mostThatPasses(r: Refusal, loaded: Loaded, view: AccountView, p: 
   }
   const bal = BigInt(view.balances.find((b) => b.unit === u)?.quantity ?? "0");
   const keep = u === "lovelace" ? KEEP_LOVELACE : 0n;
-  bounds.push({ label: "not enough", q: bal - keep - extra, why: keep ? `what ${view.name} holds, less the ${m(keep)} it keeps as its deposit` : `what ${view.name} holds`, broken: `More than ${view.name} holds: ${m(bal)}`, over: a + fee - bal });
+  // The account pays its own network fee, so the balance bound leaves room for it, as the sheets' Max does.
+  const less = [keep ? `the ${m(keep)} it keeps as its deposit` : "", fee ? `the ${m(fee)} network fee` : "", extra ? `the ${m(extra)} reserve beside it` : ""].filter(Boolean);
+  const lessWords = less.length <= 1 ? (less[0] ?? "") : `${less.slice(0, -1).join(", ")} and ${less.at(-1)}`;
+  bounds.push({ label: "not enough", q: bal - keep - fee - extra, why: less.length ? `what ${view.name} holds, less ${lessWords}` : `what ${view.name} holds`, broken: `More than ${view.name} holds: ${m(bal)}`, over: a + fee - bal });
 
   const also = bounds.filter((b) => b.over > 0n && b.label !== r.label).sort((x, y) => (y.over > x.over ? 1 : y.over < x.over ? -1 : 0));
   if (also.length) r.also = also.map((b) => b.broken);

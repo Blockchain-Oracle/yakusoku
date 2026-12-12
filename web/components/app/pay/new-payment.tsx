@@ -228,7 +228,11 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                   const bounds = [
                     capLeft !== null && { q: capLeft - feePart, why: feePart ? "what's left of the limit, less the network fee it counts" : "what's left of the limit" },
                     theirLeft !== null && { q: theirLeft, why: `what's left of ${possessive(p.label)} total` },
-                    { q: bal - keep, why: keep ? `what ${view.name} holds, less the ${moneyShort(r.unit, keep).text} it keeps as its deposit` : `what ${view.name} holds` },
+                    // The account pays its own network fee: the balance bound leaves room for it.
+                    {
+                      q: bal - keep - feePart,
+                      why: keep ? `what ${view.name} holds, less the ${moneyShort(r.unit, keep).text} it keeps as its deposit${feePart ? " and the network fee" : ""}` : `what ${view.name} holds`,
+                    },
                   ].filter((x): x is { q: bigint; why: string } => !!x);
                   const most = bounds.reduce((a, b) => (b.q < a.q ? b : a));
                   const max = most.q;

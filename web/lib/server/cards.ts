@@ -11,7 +11,7 @@ import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { CardRef, CardTerms, Loaded, LoadedCard } from "yakusoku-off-chain";
 import { addressProblem, decodeAddress, shortAddress } from "../address";
 import { getDb } from "../db";
-import { cards, payments } from "../db/schema";
+import { cards, payments, projects } from "../db/schema";
 import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
 import { publishApp } from "./app-events";
@@ -199,6 +199,15 @@ export async function cardRows(network: Network, slug: string): Promise<CardRow[
   return db.select().from(cards).where(and(eq(cards.network, network), eq(cards.project, slug))).orderBy(desc(cards.number));
 }
 
+/** Card wallets that take no more money: revoked, or never issued. A new card never offers to pay them,
+ *  though a revoked card stays on the account's payee list until a change of the rules takes it off. */
+export async function endedCardAddresses(network: Network, slug: string, loaded: Loaded): Promise<string[]> {
+  const ended = (await cardRows(network, slug)).filter((c) => c.state === "revoked" || c.state === "abandoned");
+  if (ended.length === 0) return [];
+  const { deriveCard } = await offchain();
+  return ended.map((c) => deriveCard(loaded.scripts, refOf(c.ref as StoredRef)).address);
+}
+
 /** Marks the issue steps that have landed; a plan past its window with steps still to go lapses. */
 async function refreshSteps(c: CardRow): Promise<CardRow> {
   if (c.state !== "planned") return c;
@@ -279,6 +288,8 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
   const c = await refreshSteps(c0);
   const ref = c.ref as StoredRef;
   const { scripts, live } = await cardFor(network, loaded, c);
+  // Cards revoked before their payee name said so get it the first time they are read.
+  if (c.state === "revoked") await markRevokedPayee(network, row.slug, scripts.address).catch(() => {});
   const now = await chainNow(network).catch(() => Date.now());
   const interval = ref.terms.interval;
   const periodEnd = (Math.floor(now / interval) + 1) * interval;
@@ -709,9 +720,27 @@ export async function buildCardAction(
     await record(c.id, { txHash, at: Date.now(), kind: "revoke", payouts: [], by: me.keyHash, home });
     const { db } = await getDb();
     await db.update(cards).set({ state: "revoked", revokedBy: me.keyHash, revokedAt: new Date(), updatedAt: new Date() }).where(eq(cards.id, c.id));
+    await markRevokedPayee(network, slug, (await cardFor(network, loaded, c)).scripts.address);
     invalidate(network, slug);
   });
   return built as never;
+}
+
+/**
+ * A revoked card stays on the account's payee list until a change of the rules takes it off: its name
+ * there says so ("Card 3 · Kojo, travel · revoked"), on Proof, in Pay and in every rule sentence.
+ */
+async function markRevokedPayee(network: Network, slug: string, address: string): Promise<void> {
+  const { db } = await getDb();
+  const [p] = await db.select({ people: projects.people }).from(projects).where(and(eq(projects.network, network), eq(projects.slug, slug))).limit(1);
+  const people = (p?.people ?? {}) as Record<string, { label: string; role?: string }>;
+  const it = people[address];
+  if (!it || it.label.endsWith(" · revoked")) return;
+  await db
+    .update(projects)
+    .set({ people: { ...people, [address]: { ...it, label: `${it.label} · revoked` } } })
+    .where(and(eq(projects.network, network), eq(projects.slug, slug)));
+  invalidate(network, slug);
 }
 
 async function record(id: string, e: HistoryEntry) {

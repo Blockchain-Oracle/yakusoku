@@ -129,7 +129,7 @@ export function ReadBack({
   const kind = p.kind ?? "payment";
   const verb = payoutVerb(kind, p.detail as Record<string, unknown> | undefined);
   const slip = kind === "payment" || kind === "execute" ? "Payslip" : "Read-back";
-  const rules = rulesOf(view);
+  const allRules = rulesOf(view);
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? `${k.slice(0, 8)}…`;
   const out = new Map<string, bigint>();
   for (const x of p.payouts) out.set(x.unit, (out.get(x.unit) ?? 0n) + BigInt(x.amount));
@@ -148,6 +148,12 @@ export function ReadBack({
       .filter((o) => p.payouts.some((x) => x.address === o.address))
       .reduce((sum, o) => sum + (u === "lovelace" ? o.value.lovelace : (o.value.assets.find((a) => a.unit === u)?.quantity ?? 0n)), 0n);
   const feeFromAccount = d?.feeFromAccount ?? true;
+  // An item that moves none of the account's money (a card's wallet, its seeds) meets only the rules
+  // that bind every transaction the signers sign: who signs, and the fee cap when the account pays it.
+  // A change and a stop keep the whole list: a change alters it, a stop ends money the rules set aside.
+  const spendsNothing = p.payouts.length === 0 && kind !== "change" && kind !== "stop";
+  const rules = spendsNothing ? allRules.filter((r) => r.kind === "signers" || (feeFromAccount && r.kind === "fee")) : allRules;
+  const proofHref = peopleHref?.replace(/\/people$/, "/proof");
   const feeBy = feeFromAccount ? view.name : d?.payer ? `${possessive(d.payer)} wallet` : "the wallet that drafted it";
   const det = p.detail ?? {};
   const stopHome = kind === "stop" && typeof det.home === "string" ? BigInt(det.home) : 0n;
@@ -258,9 +264,9 @@ export function ReadBack({
         {card && (
           <Section title="The card, from its record">
             <dl>
-              <Row label="Holder" after={card.label} note={`${shortAddress(card.holderAddress)} · pays alone, with one signature`} />
+              <Row label="Holder" face={card.holderAddress} after={card.label} note={`${shortAddress(card.holderAddress)} · pays alone, with one signature`} />
               <Row label="Limit" after={`${money("lovelace", card.cap).text} ${card.periodLabel}`} note="network fees count toward it" />
-              <Row label="Pays" after={card.payees ? `only ${listWords(card.payees.map((x) => x.label), "and")}` : "any address"} note={card.payees ? card.payees.map((x) => shortAddress(x.address)).join(", ") : null} />
+              <Row label="Pays" face={card.payees?.length === 1 ? card.payees[0]!.address : undefined} after={card.payees ? `only ${listWords(card.payees.map((x) => x.label), "and")}` : "any address"} note={card.payees ? card.payees.map((x) => shortAddress(x.address)).join(", ") : null} />
               <Row label="Ends" after={card.until ? day(card.until, { year: true }) : "no end date"} note={card.until ? "it spends nothing after" : "it runs until revoked"} />
               <Row label="Revoked by" after={`any one of ${possessive(view.name)} signers`} note="everything in it comes home" />
               {kind === "card-wallet" && (
@@ -329,12 +335,29 @@ export function ReadBack({
           <Row label="Network fee" after={money("lovelace", fee).text} note={feeFromAccount ? `paid by ${view.name} · at most ${money("lovelace", view.maxFee).text}` : `paid by ${feeBy}`} />
         </Section>
 
-        <Section title={dead ? `Passed all ${rules.length} rules when built` : `All ${rules.length} rules pass`} tone={dead ? undefined : "kept"}>
+        {dead ? (
+          // Today's rules are not the ones it was built under if a change landed since, so they are
+          // not shown as its check; the Proof page has the rules as they stand.
+          <Section title="Rules">
+            <p className="text-[13px] leading-[18px] text-ink-2">
+              It passed {view.name}&rsquo;s rules when it was built; it never landed, so nothing was spent under them.{" "}
+              {proofHref && (
+                <Link href={proofHref} className="text-blue underline-offset-[3px] hover:underline">
+                  The rules as they stand now
+                </Link>
+              )}
+            </p>
+          </Section>
+        ) : (
+        <Section title={`All ${rules.length} rules pass`} tone="kept">
+          {spendsNothing && (
+            <p className="mb-2 text-[12.5px] leading-[17px] text-ink-2">It spends nothing of {view.name}&rsquo;s, so its payee and limit rules don&rsquo;t come into it.</p>
+          )}
           <ul className="space-y-1.5">
             {rules.map((r) => (
               <li key={r.id} className="flex items-start gap-2 text-[13px] leading-[18px] text-ink-2">
                 {/* A statement, not a control: a plain tick, no box. */}
-                <Check className={cn("mt-[2px] size-3.5 shrink-0", dead ? "text-ink-3" : "text-kept-text")} strokeWidth={2.25} aria-hidden />
+                <Check className="mt-[2px] size-3.5 shrink-0 text-kept-text" strokeWidth={2.25} aria-hidden />
                 {r.text}
               </li>
             ))}
@@ -342,6 +365,7 @@ export function ReadBack({
           {kind === "change" && <p className="mt-2.5 text-[12px] leading-[17px] text-ink-2">These are the rules in force now. What the change alters is above; it takes effect only once applied.</p>}
           {pending && <p className="mt-2.5 text-[12px] leading-[17px] text-ink-3">Checked on these exact bytes when built, and again when sent.</p>}
         </Section>
+        )}
 
         <Section title={dead && p.signed.length === 0 ? "Who was to sign" : `Who signs · ${p.signed.length} of ${p.signers.length} signed`}>
           {dead && p.signed.length === 0 && <p className="mb-2.5 text-[12.5px] leading-[18px] text-ink-2">Nobody signed before it closed.</p>}
@@ -510,7 +534,7 @@ function Section({ title, children, tone }: { title: string; children: React.Rea
   );
 }
 
-function Row({ label, before, after, note }: { label: string; before?: string; after: string; note?: string | null }) {
+function Row({ label, before, after, note, face }: { label: string; before?: string; after: string; note?: string | null; face?: string }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-hairline py-2 last:border-b-0">
       <span className="text-[13px] text-ink-2">{label}</span>
@@ -523,6 +547,12 @@ function Row({ label, before, after, note }: { label: string; before?: string; a
           )}
           <span className="whitespace-nowrap">
             {before && <span className="text-ink-3">→ </span>}
+            {face && (
+              // The same face this person has on every other screen.
+              <span className="mr-1.5 inline-block align-[-3px]">
+                <Identicon seed={face} size={14} />
+              </span>
+            )}
             {after}
           </span>
         </span>

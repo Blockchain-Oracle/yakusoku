@@ -15,7 +15,7 @@ import type { Network } from "@/lib/networks";
 import { DEAD } from "@/lib/payment-states";
 import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView } from "@/lib/server/payments";
-import { itemTitle } from "@/lib/item-words";
+import { itemTitle, vestingWords } from "@/lib/item-words";
 import { cn } from "@/lib/utils";
 import { Chip } from "@/components/yk/bits";
 import { SignatureDots } from "@/components/yk/decision";
@@ -31,6 +31,19 @@ const LINE: Record<string, (p: PaymentView, names: string[]) => string> = {
   failed: (p) => p.error ?? "The network refused it. No money moved.",
 };
 
+
+/**
+ * What the item does, in one line, by kind: a payment names who it pays, a vesting who it vests to
+ * ("Vest ₳ 300 to Kojo"), and every other item says its own sentence ("Fund card 3 (Kojo, travel)"),
+ * never its outputs' labels strung together ("Pay Vesting for Kojo and Its fee reserve…").
+ */
+function headline(p: Pick<PaymentView, "kind" | "payouts" | "reason" | "detail" | "number">): string {
+  const kind = p.kind ?? "payment";
+  if (kind === "payment" || kind === "execute") return `Pay ${p.payouts.map((x) => x.label).join(" and ")}${p.reason ? ` · ${p.reason}` : ""}`;
+  const words = vestingWords(kind, p.detail as Record<string, unknown>);
+  if (words) return p.reason && p.reason !== words ? `${words} · ${p.reason}` : words;
+  return p.reason || itemTitle(kind, p.number ?? 0, p.detail);
+}
 
 export function PaymentCard({
   p,
@@ -113,7 +126,7 @@ export function PaymentCard({
         <div className="flex items-baseline gap-3">
           <Link href={`/${network}/sign/${p.id}`} className="min-w-0 flex-1 text-[14px] leading-5 text-ink hover:underline">
             <span className="mr-2 font-mono text-[11.5px] text-ink-3">{itemTitle(p.kind, p.number, p.detail)}</span>
-            Pay {p.payouts.map((x) => x.label).join(" and ")} · {p.reason}
+            {headline(p)}
           </Link>
           <span className="t-amount shrink-0 text-[14px] text-ink-2">{total}</span>
         </div>
@@ -167,7 +180,7 @@ export function PaymentCard({
       </div>
       <Link href={`/${network}/sign/${p.id}`} className="group mt-2 block">
         <p className="text-[16px] leading-[22px] tracking-[-0.01em] text-ink group-hover:underline">
-          Pay {p.payouts.map((x) => x.label).join(" and ")} · {p.reason}
+          {headline(p)}
         </p>
       </Link>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">

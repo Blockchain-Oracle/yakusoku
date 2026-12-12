@@ -191,8 +191,8 @@ export default async function CardPage({ params }: PageProps<"/[network]/[projec
                             : c.state === "frozen"
                               ? "Frozen by the account; it spends nothing until unfrozen."
                               : lost && (BigInt(lost.fees) > 0n || BigInt(lost.record) > 0n)
-                                ? `Never issued: its wallet step ran out of signing time, so nothing reached the card. Its first steps cost ${c.issuedBy}'s wallet ${moneyShort("lovelace", BigInt(lost.fees) + BigInt(lost.store) + BigInt(lost.record)).text}.`
-                                : "Never issued: none of its steps landed, so nothing moved."}
+                                ? `Never issued. Its first steps cost ${c.issuedBy}'s wallet ${moneyShort("lovelace", BigInt(lost.fees) + BigInt(lost.store) + BigInt(lost.record)).text}.`
+                                : "Never issued. None of its steps landed, so nothing moved."}
             </span>
           </h1>
           {lost && (BigInt(lost.fees) > 0n || BigInt(lost.record) > 0n) && (
@@ -288,7 +288,13 @@ export default async function CardPage({ params }: PageProps<"/[network]/[projec
               <span id="spent">What it did</span>
             </Label>
             {c.history.length === 0 ? (
-              <p className="mt-3 border-y border-hairline py-5 text-[14px] text-ink-3">Nothing yet. Each payment shows here with its fee and transaction.</p>
+              <p className="mt-3 border-y border-hairline py-5 text-[14px] text-ink-3">
+                {c.state === "abandoned"
+                  ? "It was never issued, so it never paid anyone."
+                  : c.state === "revoked" || c.state === "expired"
+                    ? "It paid nobody before it ended."
+                    : "Nothing yet. Each payment shows here with its fee and transaction."}
+              </p>
             ) : (
               <ol className="mt-3 divide-y divide-hairline border-y border-hairline">
                 {[...c.history].reverse().map((h) => {

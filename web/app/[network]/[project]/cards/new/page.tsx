@@ -6,7 +6,7 @@ import type { Network } from "@/lib/networks";
 import { loadProject, projectRow } from "@/lib/server/accounts";
 import { projectContext } from "@/lib/server/project";
 import { possessive } from "@/lib/format";
-import { cardDraftFrom } from "@/lib/server/cards";
+import { cardDraftFrom, endedCardAddresses } from "@/lib/server/cards";
 
 export const metadata = { title: "Issue a card" };
 
@@ -18,7 +18,9 @@ export default async function IssueCardPage({ params, searchParams }: PageProps<
   if (ctx.kind !== "open") return null;
   const base = `/${network}/${project}`;
   const row = ctx.role === "signer" ? await projectRow(network, project) : null;
-  const firstCard = row ? !(await loadProject(row)).loaded.stored.allowanceAdmin : false;
+  const loaded = row ? (await loadProject(row)).loaded : null;
+  const firstCard = loaded ? !loaded.stored.allowanceAdmin : false;
+  const ended = loaded ? await endedCardAddresses(network, project, loaded) : [];
   const from = row && typeof fromId === "string" ? await cardDraftFrom(network, project, fromId) : null;
   return (
     <main className="mx-auto w-full max-w-[760px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
@@ -39,7 +41,7 @@ export default async function IssueCardPage({ params, searchParams }: PageProps<
       )}
       <div className="mt-10">
         {ctx.role === "signer" && ctx.viewer ? (
-          <IssueCard network={network} view={ctx.view} you={ctx.viewer.keyHash} firstCard={firstCard} from={from} />
+          <IssueCard network={network} view={ctx.view} you={ctx.viewer.keyHash} firstCard={firstCard} from={from} ended={ended} />
         ) : ctx.viewer ? (
           <p className="text-[15px] leading-[22px] text-ink-2">Only {possessive(ctx.view.name)} signers issue cards.</p>
         ) : (

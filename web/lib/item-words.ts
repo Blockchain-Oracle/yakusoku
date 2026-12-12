@@ -1,7 +1,7 @@
 // What an item is called, by kind: the Pay queue, the sign route, the bell and Needs you all say it
 // the same way. A payment stays "Payment 4"; the others name what they do.
 
-import { moment } from "./format";
+import { moment, moneyShort } from "./format";
 
 export type ItemKind = "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
 
@@ -44,6 +44,14 @@ export function isLock(detail: Record<string, unknown> | null | undefined) {
 export function payoutVerb(kind: string | undefined, detail?: Record<string, unknown> | null): { verb: string; to: string } {
   if (kind === "vesting") return isLock(detail) ? { verb: "Lock", to: "for" } : { verb: "Vest", to: "to" };
   return kind === "card-fund" ? { verb: "Move", to: "to" } : { verb: "Pay", to: "to" };
+}
+
+/** A vesting item in words, "Vest ₳ 300 to Kojo" or "Lock ₳ 50 for Kojo", from its detail; null for any other item. */
+export function vestingWords(kind: string | undefined, detail: unknown): string | null {
+  const d = (detail ?? {}) as { label?: string; amount?: string; unit?: string };
+  if (kind !== "vesting" || !d.label || !d.amount) return null;
+  const v = payoutVerb(kind, d as Record<string, unknown>);
+  return `${v.verb} ${moneyShort(d.unit ?? "lovelace", d.amount).text} ${v.to} ${d.label}`;
 }
 
 /** Whether an item moves money out of the account (its read-back leads with who gets what). */

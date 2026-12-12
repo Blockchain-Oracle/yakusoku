@@ -171,7 +171,9 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
   const handedOut = handoutItem?.state === "confirmed";
   const d = await daoFor(network, loaded, g);
   const voteReady = d !== null && d.state.settings !== null && d.stored >= d.toStore;
-  const community = view.mode === "community";
+  // An applied switch already reads "community" in the terms record, but the wallet runs the holders'
+  // rules only once they are swapped in: until then the switch is still doing, and its last step is the swap.
+  const community = view.mode === "community" && !(open && purpose === "govern-switch" && open.s === "swap");
 
   const label = (a: string) => view.payees.find((p) => p.address === a)?.label ?? g.token?.holders.find((h) => h.address === a)?.label ?? shortAddress(a);
   const notes = g.proposals ?? {};
@@ -578,6 +580,10 @@ export async function buildGovernAction(
     }
     case "propose": {
       if (loaded.terms.record.mode.kind !== "community") throw new Error("Proposals open once the account runs on the holders' vote.");
+      // Applied but not yet swapped in: the wallet still runs the signers' rules, so nothing passed could be carried out.
+      const sw = await openChange(network, slug, loaded);
+      if (sw && (sw.item.detail as { purpose?: { kind: string } }).purpose?.kind === "govern-switch" && sw.s === "swap")
+        throw new Error("Proposals open once the holders' rules are swapped in: anyone can swap them on the Govern tab.");
       const title = a.title.trim().slice(0, 120);
       if (!title) throw new Error("Give the proposal a title.");
       if (a.pays.length === 0) throw new Error("Say what the proposal pays.");

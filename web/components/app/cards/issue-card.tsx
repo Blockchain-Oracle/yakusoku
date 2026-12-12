@@ -23,7 +23,22 @@ type Period = "day" | "week" | "month";
 const PERIOD_WORD: Record<Period, string> = { day: "a day", week: "a week", month: "every 30 days" };
 
 /** `firstCard`: the account has no card admin at its store yet, so this card's seeds put it there. */
-export function IssueCard({ network, view, you, firstCard, from }: { network: Network; view: AccountView; you: string; firstCard: boolean; from?: CardDraft | null }) {
+export function IssueCard({
+  network,
+  view,
+  you,
+  firstCard,
+  from,
+  ended = [],
+}: {
+  network: Network;
+  view: AccountView;
+  you: string;
+  firstCard: boolean;
+  from?: CardDraft | null;
+  /** Card wallets that take no more money (revoked, never issued). */
+  ended?: string[];
+}) {
   const w = useWallet();
   const router = useRouter();
   // The account's allow list (null: it pays anyone). The card can share it only when it names someone:
@@ -34,9 +49,11 @@ export function IssueCard({ network, view, you, firstCard, from }: { network: Ne
   const people = [...view.payees, ...view.members, ...view.overseers]
     .filter((p): p is typeof p & { address: string } => !!p.address && !!decodeAddress(p.address)?.keyPayment)
     .filter((p, i, all) => all.findIndex((x) => decodeAddress(x.address)?.paymentHash === decodeAddress(p.address)?.paymentHash) === i);
-  const shared = listed && view.payees.length > 0 ? view.payees : null;
+  // A revoked card's wallet stays on the account's list until a change takes it off; a new card never pays it.
+  const payees = view.payees.filter((p) => !ended.includes(p.address));
+  const shared = listed && payees.length > 0 ? payees : null;
   // "Issue it again" starts from the card that never finished: its holder, limit, payees and their names.
-  const known = (a: string) => view.payees.some((p) => p.address === a);
+  const known = (a: string) => payees.some((p) => p.address === a);
   const [holder, setHolder] = useState(from?.holder ?? "");
   const [label, setLabel] = useState(from?.label ?? "");
   // What the card is for, apart from who holds it: "Kojo" holds the "travel" card.
@@ -191,9 +208,9 @@ export function IssueCard({ network, view, you, firstCard, from }: { network: Ne
         </div>
         {pays === "these" && (
           <div className="mt-4 space-y-3">
-            {view.payees.length > 0 && (
+            {payees.length > 0 && (
               <ul className="space-y-1">
-                {view.payees.map((p) => (
+                {payees.map((p) => (
                   <li key={p.address}>
                     <label className="flex cursor-pointer items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[14px] hover:bg-sunken">
                       <input
@@ -255,9 +272,10 @@ export function IssueCard({ network, view, you, firstCard, from }: { network: Ne
             ]}
           />
           {ends === "date" && (
-            <TextField label="Last day" type="date" value={until} onChange={setUntil} className="min-w-[180px]" hint={untilMs ? `${day(untilMs, { year: true })} · it stops at 23:59 UTC` : undefined} />
+            <TextField label="Last day" type="date" value={until} onChange={setUntil} className="min-w-[180px]" />
           )}
         </div>
+        {ends === "date" && untilMs ? <p className="mt-1.5 text-[12.5px] leading-[17px] text-ink-2">{day(untilMs, { year: true })} · it stops at 23:59 UTC</p> : null}
       </fieldset>
 
       <SignersPick members={view.members} threshold={view.threshold} you={you} value={signers} onChange={setSigners} label="Who signs the card's wallet" />

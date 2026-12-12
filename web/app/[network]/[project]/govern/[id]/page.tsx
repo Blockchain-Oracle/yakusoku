@@ -74,7 +74,8 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
   const promises = [
     `Pays ${p.pays.map((x) => `${amount(x.unit, x.amount)} to ${x.label}`).join(", ")}, once, and nothing else.`,
     `Passes only with ${tokenAmount(tok, p.thresholds.execute)} of stake voting and more yes than no.`,
-    `Any holder can carry it out once counted; it can't be changed after it was proposed.`,
+    // The stewards (the account's signers) sign the one transaction that carries it out; nobody can change what it pays.
+    `Once it passes, ${possessive(view.name)} stewards carry it out exactly as proposed; nothing about it can change.`,
   ];
   return (
     <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
@@ -162,9 +163,15 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
 
           <section className="mt-12" aria-labelledby="votes">
             <h2 id="votes" className="text-[21px] tracking-[-0.02em]">
-              {p.phase === "draft" || p.phase === "missed" ? "No votes yet" : `${p.uncounted.length} vote${p.uncounted.length === 1 ? "" : "s"} waiting to be counted`}
+              {p.uncounted.length > 0
+                ? `${p.uncounted.length} vote${p.uncounted.length === 1 ? "" : "s"} waiting to be counted`
+                : p.phase === "draft" || p.phase === "missed" || p.phase === "voting"
+                  ? "No votes yet"
+                  : "Every vote is counted"}
             </h2>
-            <p className="mt-1 text-[13.5px] leading-5 text-ink-2">Counted so far: {counted}. Each vote is weighed by the stake behind it.</p>
+            <p className="mt-1 text-[13.5px] leading-5 text-ink-2">
+              {p.uncounted.length > 0 || p.phase === "voting" ? "Counted so far" : "Counted"}: {counted}. Each vote is weighed by the stake behind it.
+            </p>
             {p.uncounted.length > 0 && (
               <ul className="mt-4 divide-y divide-hairline border-y border-hairline">
                 {p.uncounted.map((v) => (

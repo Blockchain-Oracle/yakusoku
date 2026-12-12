@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import { itemTitle } from "@/lib/item-words";
+import { itemTitle, vestingWords } from "@/lib/item-words";
 
 import Link from "next/link";
 import { LinkButton, SignInButton } from "@/components/app/ctas";
@@ -160,10 +160,10 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
                       {n.step ? <Chip tone="accent">Notice over</Chip> : <Chip tone="waiting">{left > 0 ? `Closes in ${duration(left)}` : "Closing"}</Chip>}
                     </div>
                     <Link href={href} className="mt-2.5 block text-[18px] leading-6 tracking-[-0.015em] text-ink hover:underline">
-                      {n.kind === "payment" ? `Pay ${n.payouts.map((p) => `${p.label}\u00a0${money(p.unit, p.amount).text}`).join(", ")}` : n.reason}
+                      {n.kind === "payment" ? `Pay ${n.payouts.map((p) => `${p.label}\u00a0${money(p.unit, p.amount).text}`).join(", ")}` : (vestingWords(n.kind, n.detail) ?? n.reason)}
                     </Link>
                     <p className="mt-1 text-[13.5px] leading-5 text-ink-2">
-                      {[n.kind === "payment" ? n.reason : null, ...n.caps.map((c) => `Inside the ${moneyShort(c.unit, c.cap).text} limit, ${moneyShort(c.unit, c.leftAfter).text} left after this.`)].filter(Boolean).join(" · ")}
+                      {[n.kind === "payment" || (vestingWords(n.kind, n.detail) && n.reason !== vestingWords(n.kind, n.detail)) ? n.reason : null, ...n.caps.map((c) => `Inside the ${moneyShort(c.unit, c.cap).text} limit, ${moneyShort(c.unit, c.leftAfter).text} left after this.`)].filter(Boolean).join(" · ")}
                     </p>
                     {!n.step && <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2">
                       <SignatureDots have={n.signed} need={n.needed} of={n.needed} />
