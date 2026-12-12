@@ -1,3 +1,4 @@
+import { EmailUpdate } from "@/components/app/business/email-update";
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { CopyLink } from "@/components/app/business/actions";
@@ -294,15 +295,7 @@ export default async function Milestones({ params, searchParams }: PageProps<"/[
               )}
             </>
           )}
-          {allowed && (
-            <details>
-              <summary>Email preview · not sent</summary>
-              <p>
-                {plan.title} · {label}. Open the grant to review the delivery and approvals.
-              </p>
-              <Link href={here + "?id=" + grant}>View grant</Link>
-            </details>
-          )}
+          {(signer || key === plan.owner) && <EmailUpdate network={network} project={project} kind="grant" id={grant} />}
         </aside>
       </div>
     </main>

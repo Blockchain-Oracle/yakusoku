@@ -1,3 +1,4 @@
+import { EmailUpdate } from "@/components/app/business/email-update";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, FileText, LockKeyhole } from "lucide-react";
 import { SignInButton } from "@/components/app/ctas";
@@ -190,13 +191,7 @@ export default async function Invoices({ params, searchParams }: PageProps<"/[ne
               </>
             )}
             {reviewable && p && <p>Previous approval · {p.state}. The invoice can be reviewed again.</p>}
-            <details>
-              <summary>Email preview · not sent</summary>
-              <p>
-                {view.name} · Invoice {a.reference} · {s}. Open your private invoice to view the PDF and payment status.
-              </p>
-              <Link href={href}>Open invoice</Link>
-            </details>
+            {(selected.owner === you || role === "signer") && <EmailUpdate network={network} project={project} kind="invoice" id={selected.id} />}
           </aside>
         </div>
       </main>

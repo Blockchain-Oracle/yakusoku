@@ -17,7 +17,7 @@ import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { Loaded } from "yakusoku-off-chain";
 import { getDb } from "../db";
 import { linkRequest, type RequestLink } from "./request-link";
-import { payments,requests,workFiles } from "../db/schema";
+import { payAgreements, payCycles, payments,requests,workFiles } from "../db/schema";
 import { decodeAddress, shortAddress } from "../address";
 import { day, duration, moment, money, moneyShort, possessive } from "../format";
 import { KEEP_LOVELACE } from "../rules";
@@ -201,7 +201,7 @@ export async function checkPayment(row: ProjectRow, payouts: PayoutInput[], sign
  * The fee to expect before building: the account's last built payment's, rounded up a little (a
  * payment's fee barely moves between payments of the same shape), else a first guess.
  */
-async function feeEstimate(network: Network, slug: string): Promise<bigint> {
+export async function feeEstimate(network: Network, slug: string): Promise<bigint> {
   const { db } = await getDb();
   const [last] = await db
     .select({ fee: payments.fee })
@@ -364,6 +364,7 @@ export async function draftPayment(
   input: DraftInput,
   payerInput: PayerInput,
   request?: RequestLink,
+  run?:{lines:{agreement:string;dates:string[]}[];rate:import("./prices").Price|null},
 ): Promise<{ ok: true; payment: PaymentRow } | { ok: false; refusal: Refusal }> {
   const row = await projectRow(network, slug);
   if (!row || row.state !== "open") throw new Error("No open account here.");
@@ -418,6 +419,15 @@ export async function draftPayment(
     const amount=x.unit==="lovelace"?out?.value.lovelace:out?.value.assets.find(a=>a.unit===x.unit)?.quantity;
     if(!out||out.address!==x.address||amount!==BigInt(x.amount))throw Error("The network minimum changes this payout. Ask for a revised invoice.");
   }
+  if (run) {
+    const outputs = readTx(built.tx.tx).outputs;
+    for (const [i,x] of input.payouts.entries()) {
+      const out = outputs[i];
+      const amount = x.unit === "lovelace" ? out?.value.lovelace : out?.value.assets.find(a=>a.unit === x.unit)?.quantity;
+      if (out?.address !== x.address || amount !== BigInt(x.amount))
+        throw Error("The transaction changes a scheduled amount. Check the network minimum and pay terms.");
+    }
+  }
   if (evidence) {
     const actual = evidenceOfTx(built.tx.tx);
     if (actual?.kind !== evidence.kind || actual.sha256 !== evidence.sha256 ||
@@ -447,7 +457,7 @@ export async function draftPayment(
         project: slug,
         number: (m?.n ?? 0) + 1,
         state: "collecting",
-        detail: request ? { invoice: request.id } : {},
+        detail: request ? { invoice: request.id } : run ? {payRun:evidence!.sha256} : {},
         payouts: input.payouts.map((p) => ({ address: p.address, label: p.label, unit: p.unit, amount: p.amount })),
         reason: input.reason,
         link: input.link ?? null,
@@ -463,6 +473,17 @@ export async function draftPayment(
         validUntil: built.until,
       })
       .returning();
+    if(run){
+      const claims=run.lines.flatMap(x=>x.dates.map(due=>({agreement:x.agreement,due,payment:id,rate:run.rate})));
+      // A previous attempt may be rebuilt only after a definitive failure.
+      for(const line of run.lines){
+        const old=await tx.select({id:payments.id}).from(payCycles).innerJoin(payments,eq(payCycles.payment,payments.id))
+          .where(and(eq(payCycles.agreement,line.agreement),inArray(payCycles.due,line.dates),inArray(payments.state,["expired","failed","stale","discarded"])));
+        if(old.length)await tx.delete(payCycles).where(and(eq(payCycles.agreement,line.agreement),inArray(payCycles.payment,old.map(x=>x.id))));
+      }
+      const locked=await tx.insert(payCycles).values(claims).onConflictDoNothing().returning({due:payCycles.due});
+      if(locked.length!==claims.length)throw Error("A selected pay period already has a payment. Check the current run.");
+    }
     if (request) await linkRequest(tx, network, slug, request, id);
     return p!;
   });
@@ -492,6 +513,7 @@ export type BuiltItem = {
 };
 
 export type ItemSpec = {
+  agreement?:{id:string;revision:number};
   document?:{id:string;owner:string;fingerprint:string;encrypted:string;payload:Record<string,unknown>};
   request?: RequestLink;
   kind: ItemKind;
@@ -576,6 +598,12 @@ export async function storeItem(network: Network, slug: string, drafter: { keyHa
       const {id:docId,encrypted,...fields}=spec.document;
       await tx.insert(requests).values({...fields,id:docId,kind:"contract",subject:id,payment:id,phase:"linked",network,project:slug});
       await tx.insert(workFiles).values({id:docId,encrypted});
+    }
+    if(spec.agreement){
+      const a=spec.agreement;
+      const [claimed]=await tx.update(payAgreements).set({stage:"pending",changeId:id,revision:a.revision+1})
+        .where(and(eq(payAgreements.network,network),eq(payAgreements.project,slug),eq(payAgreements.id,a.id),eq(payAgreements.stage,"accepted"),eq(payAgreements.revision,a.revision))).returning({id:payAgreements.id});
+      if(!claimed)throw Error("Payroll terms changed while reviewing. Refresh to see the latest decision.");
     }
     if (spec.request) await linkRequest(tx, network, slug, spec.request, id);
     return p!;

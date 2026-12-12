@@ -1,0 +1,300 @@
+.payroll small,
+.hiring small,
+.pay-invite small,
+.terms-card small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  font-weight: 440;
+}
+.payroll .stack {
+  gap: 16px;
+}
+.payroll .desk-row h2 {
+  font-size: 24px;
+}
+.hiring,
+.pay-invite {
+  width: min(calc(100% - 28px), 565px);
+  padding: clamp(20px, 4vw, 32px);
+  border-radius: 24px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+  overflow-wrap: anywhere;
+}
+.hiring {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 90;
+  overflow: auto;
+  max-height: calc(100dvh - 32px);
+  overscroll-behavior: contain;
+}
+.hiring ol {
+  display: flex;
+  gap: 6px;
+  margin: 20px 0 24px;
+}
+.hiring li {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--ink-2);
+  font-size: 12px;
+  padding-top: 9px;
+  border-top: 3px solid var(--hairline);
+}
+.hiring li[data-done="true"] {
+  color: var(--accent);
+  border-color: var(--brand);
+}
+.hiring h2,
+.pay-invite h1 {
+  font-size: clamp(26px, 4vw, 32px);
+  line-height: 1.1;
+  margin-bottom: 22px;
+}
+.pay-fields,
+.terms-card {
+  display: grid;
+  gap: 17px;
+  min-width: 0;
+}
+.pay-fields label {
+  font-size: 13px;
+  font-weight: 540;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.pay-fields input:not([type="checkbox"]),
+.pay-fields select,
+.pay-fields textarea,
+.roster input,
+.invite-link {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  border-radius: 11px;
+  font-size: 15px;
+  font-weight: 430;
+  line-height: 1.4;
+  padding: 12px 13px;
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+}
+.pay-fields [role="alert"],
+.payroll [role="alert"] {
+  color: var(--refused-text);
+}
+.pay-fields button:disabled,
+.payroll button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.pay-fields > p,
+.pay-invite p,
+.terms-card p {
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.pay-pair,
+.pay-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.pay-split {
+  gap: 28px;
+}
+.terms-card {
+  border-radius: 16px;
+  background: linear-gradient(125deg, color-mix(in srgb, var(--brand) 8%, var(--paper)), var(--paper));
+  padding: 20px;
+  border: 1px solid var(--hairline);
+  overflow-wrap: anywhere;
+}
+.terms-card h2 {
+  font:
+    620 21px/1.2 DM,
+    Inter,
+    sans-serif;
+  margin: 0 0 3px;
+}
+.terms-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  font-size: 13px;
+}
+.terms-card dt {
+  color: var(--ink-2);
+}
+.terms-card dd {
+  text-align: right;
+  font-weight: 550;
+}
+.compensation {
+  font-variant-numeric: tabular-nums;
+  font-weight: 580;
+}
+.terms-card .compensation {
+  font-size: 20px;
+  letter-spacing: -0.035em;
+}
+.roster input {
+  font-size: 13px;
+  padding: 9px 13px;
+  border-radius: 24px;
+}
+.roster .desk-row {
+  margin-bottom: 20px;
+}
+.pay-filters {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.pay-filters a,
+.pay-status {
+  background: var(--sunken);
+  border-radius: 30px;
+  font-size: 12px;
+  font-weight: 520;
+  padding: 6px 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pay-filters a[aria-current] {
+  color: var(--on-primary);
+  background: var(--ink);
+}
+.pay-status[data-good="true"] {
+  background: color-mix(in srgb, var(--kept) 13%, var(--sheet));
+  color: var(--kept-text);
+}
+.pay-row {
+  display: grid;
+  grid-template-columns: 1.55fr 0.9fr 1fr 1fr 0.9fr 1.2fr 16px;
+  gap: 12px;
+  align-items: center;
+  padding: 18px 0;
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pay-row:hover {
+  background: color-mix(in srgb, var(--brand) 4%, transparent);
+}
+.pay-labels {
+  color: var(--ink-2);
+  font-size: 12px;
+  padding: 9px 0;
+  border: 0;
+}
+.person-id {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 550;
+  min-width: 0;
+}
+.pay-invite {
+  margin: 44px auto 72px;
+}
+.pay-invite .terms-card,
+.pay-invite .pay-fields {
+  margin: 22px 0;
+}
+.pay-invite h1 {
+  margin: 16px 0 10px;
+  letter-spacing: -0.045em;
+}
+.pay-invite > p {
+  margin-bottom: 14px;
+}
+.invite-link {
+  font-family: Plex, monospace;
+  font-size: 11px;
+}
+.run-row {
+  display: flex;
+  gap: 16px;
+  padding: 17px 0;
+  align-items: center;
+  border-bottom: 1px solid var(--hairline);
+}
+.run-row .compensation {
+  margin-left: auto;
+  text-align: right;
+}
+.run-row input {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+.pay-rollup {
+  padding: 22px 0;
+  display: grid;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.pay-summary {
+  background: linear-gradient(140deg, color-mix(in srgb, var(--brand) 10%, var(--sheet)), var(--sheet));
+}
+@media (max-width: 920px) {
+  .pay-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .pay-row > :nth-child(2n) {
+    text-align: right;
+  }
+  .pay-labels,
+  .pay-row > svg {
+    display: none;
+  }
+  .pay-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 540px) {
+  .pay-pair {
+    grid-template-columns: 1fr;
+  }
+  .pay-fields input:not([type="checkbox"]),
+  .pay-fields select,
+  .pay-fields textarea {
+    font-size: 16px;
+  }
+  .pay-fields .desk-row,
+  .payroll .desk-actions {
+    gap: 6px;
+  }
+  .hiring li {
+    font-size: 11px;
+    gap: 2px;
+  }
+  .pay-invite {
+    margin-top: 20px;
+  }
+  .pay-invite .terms-card {
+    padding: 16px;
+  }
+  .pay-status {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+  .roster form {
+    width: 100%;
+  }
+}

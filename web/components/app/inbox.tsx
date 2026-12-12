@@ -195,6 +195,7 @@ export function InboxPage({
       <div className="page-head wallet-heading">
         <div><h1>My wallet</h1><p className="mt-2 text-ink-2">Your money, pay, unlocks and votes across every project.</p></div>
         <nav className="wallet-switch" aria-label="Wallet source">
+          {!watch && <Link href={`/${network}/explore/wallet/pay`}>My pay</Link>}
           {watch ? (
             <Link href={"/" + network + "/explore/wallet"}>My wallet</Link>
           ) : (

@@ -7,6 +7,7 @@ import "./workspace.css";
 import "./rewards.css";
 import "./discovery.css";
 import "./project.css";
+import "./payroll.css";
 import { ThemeSync } from "@/components/theme-sync";
 export async function generateMetadata(): Promise<Metadata> {
   return {

@@ -45,6 +45,9 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   const grantId = p.kind==="grant" ? p.id : (p.kind==="release"||p.kind==="recovery") ? String(p.detail.grant) : null;
   const grant = grantId ? grantId===p.id ? row : await getPayment(network,grantId) : null;
   const plan = grant?.project===row.project&&grant.kind==="grant" ? grant.detail as GrantPlan : null;
+  const runDownload = role === "signer" && typeof p.detail.payRun === "string" && (
+    <a className="pill" href={`/${network}/${row.project}/payroll/run/${p.id}`}>Download pay run · JSON</a>
+  );
   const onAccount = role === "signer" || role === "overseer" || (!!plan&&!!viewer&&p.signers.includes(viewer.keyHash));
   if (p.state === "confirmed" && p.kind === "payment") {
     const price = onAccount ? await adaPrice(network).catch(() => null) : null;
@@ -53,6 +56,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         <NameTokens tokens={view.tokens} />
         <PaymentComplete p={p} view={view} network={network} viewer={viewer?.keyHash} onAccount={onAccount}>
           {onAccount && <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} peopleHref={`/${network}/${row.project}/people`} />}
+          {runDownload}
         </PaymentComplete>
       </ProjectColour>
     );
@@ -89,7 +93,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
     title:p.detail.stage==="fund"?"Fund the vault":p.detail.stage==="register"?"Register the policy":"Approve the terms",
     sub:issued?.name??String(p.detail.seasonName??view.name)
   }:null;
-  const origin = plan?{href:base+"/pay/milestones"+(p.kind==="grant"&&p.state!=="confirmed"?"":"?id="+grantId),cta:"Milestones",line:"Check the latest release and approval status before continuing."}:typeof p.detail.invoice==="string"?{href:base+"/pay/invoices?id="+p.detail.invoice,cta:"Open invoice",line:"Return to the invoice to check its payment status before drafting again."}:purpose?.kind==="recipients"?{href:base+"/people#payees",cta:"View recipients",line:"Check the current list and any pending approval before proposing a change."}:launch?{href:base+"/launch",cta:"Return to Launchpad",line:"Check the token’s current state before preparing a new transaction."}:membership?{href:issued?base+"/membership?new=1":memberHref,cta:"Review membership",line:"Check the season and its current status before requesting new signatures."}:campaign?{href:base+"/campaigns?new=1",cta:"Return to campaign funding",line:"Review the campaign before asking for new signatures."}:
+  const origin = p.detail.payRun ? {href:base+"/payroll/run",cta:"Review pay run",line:"Review the unpaid dates before preparing a new run."} : plan?{href:base+"/pay/milestones"+(p.kind==="grant"&&p.state!=="confirmed"?"":"?id="+grantId),cta:"Milestones",line:"Check the latest release and approval status before continuing."}:typeof p.detail.invoice==="string"?{href:base+"/pay/invoices?id="+p.detail.invoice,cta:"Open invoice",line:"Return to the invoice to check its payment status before drafting again."}:purpose?.kind==="recipients"?{href:base+"/people#payees",cta:"View recipients",line:"Check the current list and any pending approval before proposing a change."}:launch?{href:base+"/launch",cta:"Return to Launchpad",line:"Check the token’s current state before preparing a new transaction."}:membership?{href:issued?base+"/membership?new=1":memberHref,cta:"Review membership",line:"Check the season and its current status before requesting new signatures."}:campaign?{href:base+"/campaigns?new=1",cta:"Return to campaign funding",line:"Review the campaign before asking for new signatures."}:
     card && p.kind === "card-wallet"
       ? card.neverIssued
         ? { href: card.issueAgainHref, cta: "Issue the card again", line: "Issue the card again with the same terms; the signers sign the new card's wallet." }
@@ -237,6 +241,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
           )}
           <div className="lg:sticky lg:top-[88px] lg:self-start">
             <ActionBox>
+              {runDownload}
               <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} cardAddress={card?.address ?? null} landedFirst={landedFirst} beforeOnItsWay={beforeOnItsWay} origin={origin} headline={headline??(card && p.kind === "card-wallet" ? { title: `Card ${card.number} · ${card.label}`, sub: `up to ${moneyShort("lovelace", card.cap).text} ${card.periodLabel}${card.payees ? `, paying ${card.payees.length === 1 ? card.payees[0]!.label : `${card.payees.length} payees`}` : ""}` } : null)} />
             </ActionBox>
           </div>

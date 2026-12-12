@@ -17,6 +17,9 @@ export async function onItemConfirmed(p: PaymentRow) {
     const { db } = await getDb();
     await db.update(cards).set({ state: "issued", updatedAt: new Date() }).where(and(eq(cards.network, network), eq(cards.id, d.card)));
   }
+  if(p.kind==="payment" && d.payRun){
+    await (await import("./pay-agreements")).payrollLanded(p);
+  }
   if (p.kind === "execute") {
     const { onExecuted } = await import("./govern");
     await onExecuted(p);

@@ -128,6 +128,7 @@ export async function draftChange(
   detail: ChangeDetail,
   signers: string[],
   payerInput: PayerInput,
+  agreement?: {id:string;revision:number},
 ): Promise<PaymentRow> {
   const row = await projectRow(network, slug);
   if (!row || row.state !== "open") throw new Error("No open account here.");
@@ -183,6 +184,7 @@ export async function draftChange(
       reason: detail.what,
       reads: ["control", "signers", "terms"],
       ask: "a change",
+      agreement,
     },
     asItem(built, from),
     loaded,

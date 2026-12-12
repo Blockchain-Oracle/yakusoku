@@ -69,6 +69,7 @@ export async function needsYou(network: Network, keyHash: string): Promise<Needs
   const mine = open.filter((p) => (p.signers as string[]).includes(keyHash) && !(p.signed as string[]).includes(keyHash));
   const applies: NeedsYou[] = await appliesFor(network, keyHash).catch(() => []);
   applies.push(...await (await import("./work-inbox")).pendingWork(network,keyHash));
+  applies.push(...await (await import("./pay-agreements")).payTasks(network,keyHash));
   if (!mine.length) return applies;
   const rows = new Map((await db.select({ slug: projects.slug, name: projects.name, color: projects.color }).from(projects).where(eq(projects.network, network))).map((r) => [r.slug, r]));
   const views = new Map<string, Awaited<ReturnType<typeof loadProject>>["view"] | null>();

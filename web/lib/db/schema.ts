@@ -418,3 +418,30 @@ export const schedulePlans = pgTable("schedule_plans", {
   lastAt: timestamp("last_at", { withTimezone: true }),
   problem: text("problem"),
 }, t=>[primaryKey({columns:[t.network,t.project,t.schedule]}),index("schedule_plan_due").on(t.state,t.nextAt)]);
+
+// Private payroll terms. The invitation secret is independent of the agreement
+// ID that appears in tasks. A signed version is immutable.
+export const payAgreements=pgTable("pay_agreements",{
+  id:text("id").primaryKey(),
+  network:text("network").notNull(), project:text("project").notNull(),
+  terms:jsonb("terms").$type<import("../pay-cycle").PayTerms>().notNull(),
+  author:text("author").notNull(), lead:text("lead").notNull(),
+  email:text("email"), invite:text("invite").unique(),
+  stage:text("stage").notNull().default("invited"),
+  createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull(),
+  sentAt:timestamp("sent_at",{withTimezone:true}).notNull(),
+  expiresAt:timestamp("expires_at",{withTimezone:true}).notNull(),
+  emailedAt:timestamp("emailed_at",{withTimezone:true}),emailError:text("email_error"),
+  payee:text("payee"),address:text("address"),signedName:text("signed_name"),
+  acceptedAt:timestamp("accepted_at",{withTimezone:true}),
+  proof:jsonb("proof").$type<{key:string;signature:string;message:string}>(),
+  changeId:text("change_id"),approvedBy:jsonb("approved_by").$type<string[]>().notNull().default([]),
+  decision:text("decision"),revision:integer("revision").notNull().default(0),
+},t=>[index("pay_agreements_project").on(t.network,t.project),index("pay_agreements_payee").on(t.network,t.payee),
+  uniqueIndex("pay_current_wallet").on(t.network,t.project,t.payee).where(sql`${t.stage} in ('accepted','pending','active')`)]);
+export const payCycles=pgTable("pay_cycles",{
+  agreement:text("agreement").notNull().references(()=>payAgreements.id,{onDelete:"cascade"}),
+  due:text("due").notNull(),
+  payment:text("payment").notNull().references(()=>payments.id,{onDelete:"cascade"}),
+  rate:jsonb("rate").$type<{adaUsd:number;source:string;at:number}>(),
+},t=>[primaryKey({columns:[t.agreement,t.due]}),index("pay_cycles_payment").on(t.payment)]);
