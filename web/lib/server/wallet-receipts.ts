@@ -28,6 +28,7 @@ export type Candidate = {
   hash: string;
   kind: "Payment" | "Voted payment" | "Campaign reward" | "Schedule release" | "Stream stop" | "Card payment" | "Membership redemption";
   lines: Expected[];
+  otherMinimums?: string;
 };
 export type AssetLabels = Map<string, { ticker: string; decimals: number }>;
 
@@ -142,16 +143,20 @@ export function verifyReceipts(
         )
       )
         refuse();
-      const grossAda = net("lovelace") + (paidHere ? BigInt(fee) : 0n);
-      if (grossAda < 0n || grossAda > ada || (!paidHere && grossAda !== ada)) refuse();
+      // A joint stop may have multiple tagged payments for this wallet.
+      // Reconcile their combined net below, never the full net against each.
+      let grossAda = ada;
       if (line.stopTopUp !== undefined) {
         const topUp = BigInt(line.stopTopUp);
-        if (topUp < 0n || topUp > ada || (paidHere && ada - topUp !== grossAda)) refuse();
+        if (topUp < 0n || topUp > ada) refuse();
         const earned = line.unit === "lovelace" ? delivered - topUp : delivered;
         if (line.earned !== undefined && earned !== BigInt(line.earned)) refuse();
+        if (paidHere) grossAda -= topUp;
+      } else if (paidHere) {
+        if (item.lines.length !== 1) refuse();
+        grossAda = net("lovelace") + BigInt(fee);
       }
-      if (line.unit === "lovelace" && grossAda === 0n) refuse();
-      if (line.unit !== "lovelace" && net(line.unit) !== delivered) refuse();
+      if (grossAda < 0n || grossAda > ada || (line.unit === "lovelace" && !grossAda)) refuse();
       credited.set(line.unit, delivered);
       if (grossAda > 0n) credited.set("lovelace", grossAda);
     } else if (!claims || (!personal.length && item.kind === "Schedule release" && !!matched.inline_datum)) {
@@ -190,7 +195,15 @@ export function verifyReceipts(
       assets,
     });
   }
-  if (item.kind === "Stream stop" && personal.length && receipts.length) receipts[0].fee = fee;
+  if (item.kind === "Stream stop" && receipts.length) {
+    const gross = new Map<string, bigint>([["lovelace", 0n]]);
+    for (const r of receipts) for (const a of r.assets) gross.set(a.unit, (gross.get(a.unit) ?? 0n) + BigInt(a.amount));
+    for (const [unit, q] of gross) {
+      const cost = unit === "lovelace" && personal.length ? BigInt(fee) + BigInt(item.otherMinimums ?? 0) : 0n;
+      if (q - cost !== net(unit)) refuse();
+    }
+    if (personal.length) receipts[0].fee = fee;
+  }
   if (claims) {
     const credited = new Map<string, bigint>([["lovelace", 0n]]);
     for (const r of receipts) for (const a of r.assets) credited.set(a.unit, (credited.get(a.unit) ?? 0n) + BigInt(a.amount));

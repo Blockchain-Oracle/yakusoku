@@ -396,3 +396,20 @@ export const workFiles = pgTable("work_files", {
   id: text("id").primaryKey().references(()=>requests.id,{onDelete:"cascade"}),
   encrypted: text("encrypted").notNull(),
 });
+
+// The release plan is keyed by the funding output, not a replaceable payout
+// address. A pending submission blocks later runs until its hash is confirmed.
+export const schedulePlans = pgTable("schedule_plans", {
+  network: text("network").notNull(),
+  project: text("project").notNull(),
+  schedule: text("schedule").notNull(),
+  recipient: text("recipient").notNull(),
+  cadence: text("cadence").notNull(),
+  mode: text("mode").notNull(),
+  revision: text("revision").notNull(),
+  nextAt: timestamp("next_at", { withTimezone: true }).notNull(),
+  state: text("state").notNull(),
+  hash: text("hash"),
+  lastAt: timestamp("last_at", { withTimezone: true }),
+  problem: text("problem"),
+}, t=>[primaryKey({columns:[t.network,t.project,t.schedule]}),index("schedule_plan_due").on(t.state,t.nextAt)]);

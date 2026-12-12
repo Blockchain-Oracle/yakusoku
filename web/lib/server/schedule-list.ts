@@ -1,3 +1,4 @@
+import { stopLines } from "../stream-stop";
 import "server-only";
 
 import type { Network } from "../networks";
@@ -10,13 +11,16 @@ import { fundsSchedule, legacyScheduleIdOfTx, scheduleEnd, scheduleIdOfTx, sched
 // matching a recipient, amount and date can merge two separate releases.
 export async function scheduleList(row: ProjectRow) {
   const asOf = Date.now();
-  const [{ found, loaded, skipped }, payments] = await Promise.all([schedulesOf(row, asOf), listPayments(row.network as Network, row.slug)]);
+  const [{ found, loaded, skipped }, payments] = await Promise.all([
+    schedulesOf(row, asOf),
+    listPayments(row.network as Network, row.slug),
+  ]);
   const live = found.map((f) => f.view).sort((a, b) => a.start - b.start);
   const mine = payments.filter((p) => fundsSchedule(p) || p.kind === "stop");
   const confirmed = mine.filter((p) => p.state === "confirmed");
   const stops = confirmed.filter((p) => p.kind === "stop");
-  const stopKey = (p: PaymentRow) => String((p.detail as { schedule?: string })?.schedule ?? "");
-  const needAliases = stops.some((p) => /^[0-9a-f]{16}$/.test(stopKey(p)));
+  const stoppedLines = stops.flatMap((p) => stopLines(p.detail).map((line) => ({ p, key: line.schedule })));
+  const needAliases = stoppedLines.some(({ key }) => /^[0-9a-f]{16}$/.test(key));
   const funded = await Promise.all(
     confirmed
       .filter((p) => fundsSchedule(p))
@@ -31,7 +35,7 @@ export async function scheduleList(row: ProjectRow) {
     funded.flatMap((f) => (f.id ? [{ id: f.id, legacyId: f.legacyId }] : [])),
     live,
   );
-  const stopped = stops.map((p) => ({ p, id: resolve(stopKey(p)) || null }));
+  const stopped = stoppedLines.map(({ p, key }) => ({ p, id: resolve(key) || null }));
   const activeIds = new Set(live.map((s) => s.id));
   const stoppedIds = new Set(stopped.map((f) => f.id));
   const history = [...stopped, ...funded.filter((f) => !f.id || (!activeIds.has(f.id) && !stoppedIds.has(f.id)))].sort(

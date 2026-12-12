@@ -1,4 +1,6 @@
 "use client";
+import {StopBreakdown} from "../vesting/stop-lines";
+import {stopLines} from "@/lib/stream-stop";
 
 // The read-back (PAY-03), in the order a person checks a payment: one sentence; the account before
 // and after; this period before and after; the fee; the rules; who signs; then the details. Every
@@ -189,9 +191,10 @@ export function ReadBack({
   const refundBack = refundTo ? (d?.tx?.outputs ?? []).filter((o) => o.address === refundTo).reduce((x, o) => x + o.value.lovelace, 0n) : 0n;
   const proofHref = peopleHref?.replace(/\/people$/, "/proof");
   const feeBy = feeFromAccount ? view.name : d?.payer ? `${possessive(d.payer)} wallet` : "the wallet that drafted it";
+  const group=kind==="stop"&&Array.isArray(det.stops)?stopLines(det):[];
   const stopHome = kind === "stop" && typeof det.home === "string" ? BigInt(det.home) : 0n;
   const stopUnit = typeof det.unit === "string" ? det.unit : "lovelace";
-  const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) + (u === "lovelace" && feeFromAccount ? fee : 0n) - (u === stopUnit ? stopHome : u==="lovelace" && kind==="stop" ? BigInt(String(det.homeAda??0)) : 0n) - (kind==="launch"?(u==="lovelace"?BigInt(issuance?.returned??"2000000"):d?.tx?.mint.find(m=>m.unit===u)?.quantity??0n):0n);
+  const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) + (u === "lovelace" && feeFromAccount ? fee : 0n) - (group.length?group.reduce((n,line)=>n+BigInt(u==="lovelace"?line.homeAda:u===line.unit?line.home:"0"),0n):u === stopUnit ? stopHome : u==="lovelace" && kind==="stop" ? BigInt(String(det.homeAda??0)) : 0n) - (kind==="launch"?(u==="lovelace"?BigInt(issuance?.returned??"2000000"):d?.tx?.mint.find(m=>m.unit===u)?.quantity??0n):0n);
   // A stop: what its recipient gets, from the bytes; what comes home, from the schedule it spends.
   const stopTo =
     kind === "stop" && typeof det.recipientAddress === "string"
@@ -234,7 +237,7 @@ export function ReadBack({
             )}
             .{p.reason && <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">“{p.reason}”</span>}
           </p>
-        ) : kind === "stop" && stopTo !== null ? (
+        ) : group.length>1 ? <StopBreakdown detail={det} view={view}/> : kind === "stop" && stopTo !== null ? (
           <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
             {String(det.recipient)} gets <span className="whitespace-nowrap">{money(stopUnit, stopTo).text}</span>. <span className="whitespace-nowrap">{money(stopUnit, stopHome).text}</span> comes
             home to {view.name}.

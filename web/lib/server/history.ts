@@ -33,7 +33,7 @@ export type HistoryItem = {
     evidence?: PaymentEvidence | null;
     kind: string;
     /** A vesting's recipient, a stop's split, who paid a stop's fee: the line says them in words. */
-    detail: { recipient?: string; label?: string; toRecipient?: string; home?: string; unit?: string; feeBy?: string; start?: number; end?: number; cardNumber?: number };
+    detail: { stops?: import("../stream-stop").StopLine[]; recipient?: string; label?: string; toRecipient?: string; home?: string; unit?: string; feeBy?: string; start?: number; end?: number; cardNumber?: number };
   } | null;
   /** The network fee in lovelace, for the account's own payments (an outside transaction's fee isn't read). */
   fee: string | null;
@@ -128,7 +128,7 @@ async function read(view: AccountView): Promise<HistoryItem[]> {
               reason: p.reason,
               evidence: p.kind === "payment" && p.tx ? evidenceOfTx(p.tx) : null,
               kind: p.kind,
-              detail: (({ recipient, label, toRecipient, home, unit, feeBy, start, end, cardNumber }) => ({ recipient, label, toRecipient, home, unit, feeBy, start, end, cardNumber }))(
+              detail: (({ stops, recipient, label, toRecipient, home, unit, feeBy, start, end, cardNumber }) => ({ stops, recipient, label, toRecipient, home, unit, feeBy, start, end, cardNumber }))(
                 (p.detail ?? {}) as Record<string, never>,
               ),
             }

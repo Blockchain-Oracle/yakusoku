@@ -1,3 +1,4 @@
+import {stopLines} from "@/lib/stream-stop";
 import Link from "next/link";
 import { ArrowUpRight, Download, ExternalLink } from "lucide-react";
 import { ShareButton } from "@/components/app/account/share";
@@ -79,9 +80,10 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
   const back = new Map<string, bigint>();
   for (const p of await listPayments(network, project).catch(() => []))
     if (p.kind === "stop" && p.state === "confirmed") {
-      const d = (p.detail ?? {}) as { recipientAddress?: string; unit?: string; home?: string };
+      for (const d of stopLines(p.detail)) {
       const payee = view.payees.find((x) => x.address === d.recipientAddress);
       if (payee && d.home) back.set(`total-${payee.key}-${d.unit ?? "lovelace"}`, (back.get(`total-${payee.key}-${d.unit ?? "lovelace"}`) ?? 0n) + BigInt(d.home));
+      }
     }
   const rules = rulesOf(view).map((r) => {
     const q = back.get(r.id);

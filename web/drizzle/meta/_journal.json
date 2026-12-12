@@ -57,6 +57,13 @@
       "when": 1797093157130,
       "tag": "0007_business_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797098625949,
+      "tag": "0008_schedule_plans",
+      "breakpoints": true
     }
   ]
 }

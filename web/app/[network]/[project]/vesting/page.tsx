@@ -1,3 +1,5 @@
+import {StopDesk} from "@/components/app/vesting/stop-desk";
+import {stopLines} from "@/lib/stream-stop";
 import { ChevronRight, Download } from "lucide-react";
 import Link from "next/link";
 import { TabHead } from "@/components/app/account/header";
@@ -60,6 +62,7 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
   const { live, mine, history, byId, asOf } = list;
   const waiting = mine.filter((p) => ["collecting", "ready", "sending"].includes(p.state)).map(paymentView);
   const signer = role === "signer" && viewer && !view.paused && !view.closed && view.mode !== "community";
+  const streams = live.filter(s=>s.stoppable&&s.stopNow);
   const latest = await Promise.all(
     history.slice(0, 6).map(async ({ p, id }) => {
       if (p.kind === "stop") {
@@ -81,7 +84,7 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
             : end?.how === "home"
               ? "Funds recovered"
               : end?.how === "claimed"
-                ? "Claimed in full"
+                ? end.automatic?"Sent automatically":"Claimed in full"
                 : "Checking final payment",
       };
     }),
@@ -114,6 +117,7 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
           <p>We couldn’t read or support {list.skipped} {list.skipped === 1 ? "output" : "outputs"}. The CSV will be available when we can verify the whole list.</p>
           <Link className="back-link mt-3" href={base + "/activity"}>Check account activity</Link>
         </section>}
+        {signer&&viewer&&streams.length>0&&<StopDesk you={viewer.keyHash} members={view.members} threshold={view.threshold} slug={project} network={network} tokens={view.tokens} streams={streams} blocked={waiting.flatMap(p=>p.kind==="stop"?stopLines(p.detail).map(x=>x.schedule):[])}/>}
         {waiting.length > 0 && (
           <section aria-labelledby="waiting">
             <Label>
@@ -230,12 +234,12 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
             )}
             <ul className="mt-4 divide-y divide-hairline">
               {latest.map(({ p, id, outcome, at }) => (
-                <li key={p.id} className="flex flex-col gap-2 py-4 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+                <li key={p.id+":"+id} className="flex flex-col gap-2 py-4 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-5">
                   <div className="min-w-0">
                     <small>{itemTitle(p.kind, p.number, p.detail)}</small>
                     {id ? (
                       <Link href={schedulePath(network, project, id)} className="mt-1 block font-medium hover:underline">
-                        {p.reason}
+                        {p.kind==="stop"&&stopLines(p.detail).length>1?"Continuous pay · "+stopLines(p.detail).find(x=>x.schedule===id)?.recipient+" · "+id.slice(0,8):p.reason}
                       </Link>
                     ) : (
                       <span className="mt-1 block">{p.reason}</span>

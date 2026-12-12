@@ -2,7 +2,7 @@
 // browser reloads and process restarts. No private keys or wallet APIs are stored.
 import "server-only";
 import { and, eq, inArray, lt, isNull, sql } from "drizzle-orm";
-import { getDb } from "../db";
+import { getDb,type Db } from "../db";
 import { operations, payments } from "../db/schema";
 import type { Network } from "../networks";
 import { invalidate } from "./accounts";
@@ -20,18 +20,27 @@ export async function prepareOperation(network:Network,project:string,hash:strin
   await db.insert(operations).values({network,hash,project,kind,effect}).onConflictDoNothing();
 }
 
-export async function submitOperation(network:Network,project:string,tx:string,witnesses:string,deposit=false){
+export async function submitOperation(network:Network,project:string,tx:string,witnesses:string,deposit=false,reserve?:(tx:Db,hash:string)=>Promise<void>){
   const {db}=await getDb();
   const {mergeWitness,resolveTxHash,submitTx}=await offchainServer();
   const chain=await getChain(network);
   const hash=resolveTxHash(tx);
   const [op]=await db.select().from(operations).where(key(network,hash));
   if(!op||op.project!==project||deposit!==(op.kind==="deposit"))throw new Error("Reopen this action on its original account and network.");
-  if(op.state!=="prepared")return {txHash:hash};
+  if(op.state!=="prepared"){if(reserve)throw Error("This release is already in progress.");return {txHash:hash};}
   const merged=await mergeWitness(tx,witnesses);
   if(!merged.signed.length)throw new Error("No wallet signature was received.");
-  const [claimed]=await db.update(operations).set({state:"pending",signedTx:merged.tx,submittedAt:new Date()})
-    .where(and(key(network,hash),eq(operations.state,"prepared"))).returning();
+  // The worker's schedule and signed hash change together, before any
+  // submission. A concurrent cancellation invalidates the entire reservation.
+  const claimed=await db.transaction(async connection=>{
+    const [record]=await connection.update(operations).set({state:"pending",signedTx:merged.tx,submittedAt:new Date()})
+      .where(and(key(network,hash),eq(operations.state,"prepared"))).returning();
+    if(reserve){
+      if(!record)throw Error("This release is already in progress.");
+      await reserve(connection,hash);
+    }
+    return record;
+  });
   if(claimed){
     // Only the process that changed the state may submit. A timeout can occur
     // after acceptance. The worker and each receipt query follow this hash.

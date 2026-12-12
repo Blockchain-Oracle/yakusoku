@@ -1,3 +1,4 @@
+import {StopBreakdown} from "../vesting/stop-lines";
 import { ArrowLeft, ArrowUpRight, Check, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { decodeAddress, shortAddress } from "@/lib/address";
@@ -118,6 +119,7 @@ export function Receipt({
                 <CopyText text={x.address} label={shortAddress(x.address)} className="-mt-0.5 text-[10.5px] text-ink-3" />
               </div>
             ))}
+            {p.kind==="stop"&&Array.isArray(d.stops)&&<StopBreakdown detail={d} view={view} hash={p.txHash}/>}
             {stop && (
               <>
                 <Row

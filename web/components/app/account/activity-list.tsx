@@ -49,6 +49,7 @@ export function describe(h: HistoryItem, view: AccountView): string {
     if (h.payment?.kind === "grant") return `Funded a milestone grant for ${d?.label ?? "the vendor"}${item}.`;
     if (h.payment?.kind === "recovery") return `Unreleased funds and reserve returned to the account${item}.`;
     if (h.payment?.kind === "vesting") return `${isLock(d) ? "Locked for" : "Vested to"} ${d?.label ?? (d?.recipient ? name(d.recipient) : "its recipient")}${item}.`;
+    if (h.payment?.kind === "stop"&&Array.isArray(h.payment.detail?.stops)) return `Stopped ${h.payment.detail.stops.length} streams together${item}.`;
     if (h.payment?.kind === "stop") return `Stopped ${vestingOf(d?.recipient)}; ${money(d?.unit ?? "lovelace", d?.home ?? "0").text} came home${item}.`;
     // A mint's reason says the same thing again: its title is enough.
     if (h.payment?.kind === "launch") return `Minted ${mintedOf(h) ?? "its token"} into the account · ${itemTitle("launch", h.payment.number, h.payment.detail)}.`;
@@ -118,6 +119,7 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
         {item}.
       </>
     );
+  if (h.kind === "payment" && h.payment?.kind === "stop"&&Array.isArray(h.payment.detail?.stops))return <>Stopped {h.payment.detail.stops.length} streams together{item}.</>;
   if (h.kind === "payment" && h.payment?.kind === "stop")
     return (
       <>

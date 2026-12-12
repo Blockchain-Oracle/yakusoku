@@ -150,6 +150,24 @@ describe("Stream stop receipts", () => {
     expect(walletCsv("devnet", receipts, "detailed", "https://app.example")).toContain("0.8,800000,lovelace,1200000,0.2,");
   });
 
+  it("reconciles two tagged outputs to the same recipient as a group and charges a signing recipient once", () => {
+    const lines = [line, { ...line, index: 3 }];
+    const joint = {
+      ...tx,
+      inputs: [...tx.inputs, { ...output(3, stream, "2800000"), tx_hash: hash }],
+      outputs: [output(0, me, "1000000"), output(1, account, "9000000"), tx.outputs[2], { ...tx.outputs[2], output_index: 3 }],
+    };
+    const self = verify({ ...item, lines }, joint);
+    expect(self.map(r => [r.index, r.assets[0].amount, r.fee])).toEqual([[2, "800000", "200000"], [3, "800000", undefined]]);
+    const external = {
+      ...joint, inputs: [{ ...joint.inputs[0], address: other }, ...joint.inputs.slice(1)],
+      outputs: [{ ...joint.outputs[0], address: other }, ...joint.outputs.slice(1)],
+    };
+    expect(verify({ ...item, lines }, external).map(r => r.assets[0].amount)).toEqual(["1200000", "1200000"]);
+    expect(() => verify(item, external)).toThrow();
+    expect(() => verify({ ...item, lines: [line, line] }, external)).toThrow();
+  });
+
   it("counts ADA supplied by another payer and ignores recipient collateral and reference inputs", () => {
     const receipts = verify(item, {
       ...tx,

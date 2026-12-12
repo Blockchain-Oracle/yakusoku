@@ -21,6 +21,7 @@ import {
   type Transfer,
   type Coin,
 } from "../schedule-path";
+import { splitStops, stopLines } from "../stream-stop";
 import { getChain } from "./chain";
 import { offchain } from "./offchain";
 
@@ -36,6 +37,8 @@ export type ScheduleEvent = {
   receivedAda?: string;
   fee?: string;
   feeFromRelease?: boolean;
+  automatic?: boolean;
+  sharedFee?: boolean;
 };
 export type ScheduleEnd = ScheduleEvent & { events: ScheduleEvent[] };
 const unavailable = "We couldn’t verify this schedule’s history. Try again when the chain has caught up.";
@@ -43,7 +46,7 @@ const unavailable = "We couldn’t verify this schedule’s history. Try again w
 // Treat the database as an index of candidate transactions only. Every edge
 // must be present on this network and consume the preceding output by reference.
 export async function scheduleLedger(network: Network, slug: string, loaded: Loaded) {
-  const [{ provider }, lib] = await Promise.all([getChain(network), offchain()]);
+  const [{ provider, builder }, lib] = await Promise.all([getChain(network), offchain()]);
   const { stream, vesting, wallet } = loaded.scripts.addresses;
   const txs = new Map<string, Promise<Transfer>>();
   function read(hash: string): Promise<Transfer> {
@@ -107,19 +110,11 @@ export async function scheduleLedger(network: Network, slug: string, loaded: Loa
           ),
         ),
       db
-        .select({ hash: payments.txHash })
+        .select({ hash: payments.txHash, detail: payments.detail })
         .from(payments)
-        .where(
-          and(
-            eq(payments.network, network),
-            eq(payments.project, slug),
-            eq(payments.kind, "stop"),
-            eq(payments.state, "confirmed"),
-            inArray(sql<string>`${payments.detail}->>'schedule'`, ids),
-          ),
-        ),
+        .where(and(eq(payments.network, network), eq(payments.project, slug), eq(payments.kind, "stop"), eq(payments.state, "confirmed"))),
     ]);
-    return [...actions, ...stops].map((x) => x.hash);
+    return [...actions, ...stops.filter((p) => stopLines(p.detail).some((x) => ids.includes(x.schedule)))].map((x) => x.hash);
   }
 
   async function history(id: string, liveRefs: string[] = []): Promise<ScheduleEvent[]> {
@@ -183,11 +178,13 @@ export async function scheduleLedger(network: Network, slug: string, loaded: Loa
       if (!tx || seen.has(tx.hash)) throw new Error(unavailable);
       seen.add(tx.hash);
       const step = advance(open, tx, isStream);
-      if (!step || step.mixed) throw new Error(unavailable);
+      if (!step || (step.mixed && (!isStream || step.next.length))) throw new Error(unavailable);
       const { spent, next } = step;
       const info = (await provider.get(`txs/${tx.hash}`)) as {
         hash: string;
         block_time?: number;
+        ttl?: number | string;
+        invalid_hereafter?: number | string;
         fees?: number | string;
         valid_contract?: boolean;
         invalid?: boolean;
@@ -212,7 +209,33 @@ export async function scheduleLedger(network: Network, slug: string, loaded: Loa
       if (typeof info.fees === "number" && !Number.isSafeInteger(info.fees)) throw new Error(unavailable);
       const fee = /^\d+$/.test(String(info.fees)) ? String(info.fees) : undefined;
       const base = { tx: tx.hash, at: at * 1000, fee };
-      const home = returned(tx, wallet, spent);
+      // Several stops can share the same treasury output. Recover each share
+      // from its original datum, the upper slot and the tagged payout. Only
+      // accept the split if all shares add up to the actual treasury delta.
+      let home: Coin[];
+      if (step.mixed) {
+        const upper = Number(info.invalid_hereafter ?? info.ttl);
+        const accounts = tx.inputs.filter((x) => x.address === wallet);
+        if (!Number.isSafeInteger(upper) || upper <= 0 || accounts.length !== 1 || tx.outputs.some((o) => o.address === stream))
+          throw Error(unavailable);
+        const until = builder.timeAt(upper);
+        const origins = tx.inputs
+          .filter((i) => i.address === stream)
+          .map((point) => {
+            const d = streamOf(point);
+            if (d.assets.length !== 1) throw Error(unavailable);
+            const asset = d.assets[0];
+            const unit = lib.unitOf(asset.asset);
+            const remaining = quantity(point, unit) - (unit === "lovelace" ? d.reserve : 0n);
+            if (remaining < 0n || remaining > asset.total) throw Error(unavailable);
+            const due = lib.earned(asset.total, d.start, d.end, d.cliff, until) - (asset.total - remaining);
+            return { point, unit, address: d.recipientAddress, reserve: d.reserve, due: due > 0n ? due : 0n };
+          });
+        const splits = splitStops(origins, tx.outputs, accounts[0]);
+        const part = splits.get(ref(p));
+        if (!part?.home.length) throw Error(unavailable);
+        home = part.home;
+      } else home = returned(tx, wallet, spent);
       const amount = total(spent, unit) - total(next, unit);
       const moved = isStream && next.length === 1 && streamOf(next[0]).recipientAddress !== streamOf(p).recipientAddress;
       if (moved) {
@@ -246,6 +269,7 @@ export async function scheduleLedger(network: Network, slug: string, loaded: Loa
           output: target?.output_index ?? (out === 0n ? accountOutput?.output_index : undefined),
           toRecipient: out ? [{ unit, quantity: String(out) }] : [],
           home,
+          sharedFee: step.mixed,
           feeFromRelease: spent.length === tx.inputs.length,
           receivedAda: target && (isStream || spent.length === tx.inputs.length) ? String(quantity(target, "lovelace")) : undefined,
         });
@@ -253,6 +277,25 @@ export async function scheduleLedger(network: Network, slug: string, loaded: Loa
       open = step.open;
     }
     if (open.length !== done.size) throw new Error(unavailable);
+    // Only annotate verified releases. A plan alone does not prove delivery.
+    if (isStream && events.some((e) => e.how === "claimed")) {
+      const { db } = await getDb();
+      const automated = await db
+        .select({ hash: operations.hash })
+        .from(operations)
+        .where(
+          and(
+            eq(operations.network, network),
+            eq(operations.project, slug),
+            eq(operations.kind, "schedule"),
+            eq(operations.state, "confirmed"),
+            sql`${operations.effect}->>'schedule' = ${id}`,
+            sql`${operations.effect}->>'automatic' = 'true'`,
+          ),
+        );
+      const hashes = new Set(automated.map((r) => r.hash));
+      for (const event of events) if (event.how === "claimed" && hashes.has(event.tx)) event.automatic = true;
+    }
     return events.sort((a, b) => a.at - b.at);
   }
   async function resolveLegacy(id: string) {

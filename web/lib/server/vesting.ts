@@ -6,7 +6,8 @@ import "server-only";
 import { cliffLabel, planStart, validShare } from "../cliff";
 import { signedMetadata } from "../payment-evidence";
 import { legacyId, scheduleLedger, type ScheduleEnd } from "./schedule-ledger";
-import { streamTag, schedulePattern } from "../schedule-path";
+import { splitStops, stopLines, type StopSelection } from "../stream-stop";
+import { streamTag, schedulePattern, type Point } from "../schedule-path";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../db";
 import { operations } from "../db/schema";
@@ -79,9 +80,10 @@ function singleAssetValue(value: Map<string, bigint>, unit: string) {
 export async function schedulesOf(
   row: ProjectRow,
   at?: number,
+  fresh = false,
 ): Promise<{ loaded: Loaded; view: AccountView; found: Found[]; skipped: number }> {
   const network = row.network as Network;
-  const { loaded, view } = await loadProject(row);
+  const { loaded, view } = await loadProject(row, { fresh });
   const chain = await getChain(network);
   const { loadVestings, loadStreams, vestedAt, earned, valueOf, unitOf, vestingClaimFloor } = await offchain();
   const [vs, ss] = await Promise.all([loadVestings(chain.provider, loaded), loadStreams(chain.provider, loaded)]);
@@ -545,19 +547,61 @@ export async function draftVesting(
   });
 }
 
+export async function checkPendingSchedule(network: Network, slug: string, id: string) {
+  const { db } = await getDb();
+  const [pending] = await db
+    .select({ hash: operations.hash })
+    .from(operations)
+    .where(
+      and(
+        eq(operations.network, network),
+        eq(operations.project, slug),
+        eq(operations.kind, "schedule"),
+        eq(operations.state, "pending"),
+        sql`${operations.effect}->>'schedule' = ${id}`,
+      ),
+    )
+    .limit(1);
+  if (pending) throw new Error("A transaction on this schedule is awaiting confirmation. Check " + pending.hash + " before trying again.");
+}
+
 /** The signers stop a stoppable schedule: the earned part to its recipient, the rest home. */
 export async function draftStop(
   network: Network,
   slug: string,
   drafter: { keyHash: string; address: string },
-  id: string,
+  selection: string | StopSelection[],
   signers: string[],
   payerInput: PayerInput,
 ): Promise<PaymentRow> {
-  const r = await scheduleById(network, slug, id);
-  if (!r?.schedule?.stream) throw new Error("Only a schedule the account can stop is stopped.");
-  const { loaded, view } = r;
-  if (!loaded.signers.members.includes(drafter.keyHash)) throw new Error("Only the account's signers stop a schedule.");
+  const chosen = typeof selection === "string" ? [{ id: selection, input: null }] : selection;
+  if (
+    !Array.isArray(chosen) ||
+    !chosen.length ||
+    chosen.some((x) => !x || !schedulePattern.test(x.id) || (typeof selection !== "string" && typeof x.input !== "string")) ||
+    new Set(chosen.map((x) => x.id)).size !== chosen.length
+  )
+    throw Error("Select each current stream once.");
+  const row = await projectRow(network, slug);
+  if (!row) throw Error("Open the current account before stopping pay.");
+  const { loaded, view, found } = await schedulesOf(row, undefined, true);
+  if (!loaded.signers.members.includes(drafter.keyHash) || view.paused || view.closed || view.mode === "community")
+    throw new Error("Only active account signers can stop continuous pay.");
+  const items = chosen.map(({ id, input }) => {
+    const item = found.find((x) => x.view.id === id);
+    if (!item?.stream || (input !== null && input !== refOf(item.stream.utxo)))
+      throw Error("A selected stream changed or ended. Reload and review the current recipients and amounts.");
+    return { stream: item.stream, view: item.view };
+  });
+  const busy = (await listPayments(network, slug)).find(
+    (p) =>
+      p.kind === "stop" &&
+      ["collecting", "ready", "sending"].includes(p.state) &&
+      stopLines(p.detail).some((l) => chosen.some((x) => x.id === l.schedule)),
+  );
+  if (busy)
+    throw Error("A selected stream already has a stop awaiting approval or confirmation. Open Stop " + busy.number + " in Vesting.");
+  for (const x of chosen) await checkPendingSchedule(network, slug, x.id);
   const picked = [...new Set([drafter.keyHash, ...signers])]
     .filter((k) => loaded.signers.members.includes(k))
     .slice(0, loaded.signers.threshold);
@@ -566,71 +610,78 @@ export async function draftStop(
   const from = await buildFrom(network);
   const ttl = stopWindow(chain.horizonMs);
   const { buildStreamStop, dueAt } = await offchain();
-  const s = r.schedule.stream;
-  const built = await buildStreamStop(chain.builder, loaded, [s], picked, await payerFor(network, payerInput), from, ttl);
-  const v = r.schedule.view;
-  // The split, from the built bytes: the recipient's output (none when nothing has vested), and the
-  // rest of what the schedule holds (its reserve too) comes home. The drafter's wallet pays the fee.
+  const built = await buildStreamStop(
+    chain.builder,
+    loaded,
+    items.map((x) => x.stream),
+    picked,
+    await payerFor(network, payerInput),
+    from,
+    ttl,
+  );
   const { readTx } = await import("../tx-read");
-  const { outputs: outs, validUntil } = readTx((built as unknown as { tx: string }).tx);
-  if (validUntil === null) throw new Error("The stop has no signing deadline.");
-  // The builder aligns the validity window to ledger slots. Use the actual
-  // upper slot in both the review and the independent balance check.
+  const { inputs, outputs: outs, validUntil } = readTx(built.tx);
+  if (validUntil === null || !loaded.wallet) throw new Error("The stop has no signing deadline or treasury.");
   const until = chain.builder.timeAt(validUntil);
-  const due = dueAt(s, until).get(v.unit) ?? 0n;
-  const to = s.record.recipientAddress;
-  const unitIn = (o: (typeof outs)[number]) =>
-    v.unit === "lovelace" ? o.value.lovelace : (o.value.assets.find((a) => a.unit === v.unit)?.quantity ?? 0n);
-  // A drafter can also be the recipient. Their ordinary change isn't pay.
-  const payouts = outs.filter((o) => o.address === to && streamTag(o.inlineDatum, s.utxo.input.txHash, s.utxo.input.outputIndex));
-  const account = outs.filter((o) => o.address === view.addresses.wallet);
-  if (payouts.length > 1 || account.length !== 1 || !loaded.wallet) throw new Error("The stop outputs could not be verified.");
-  const { valueOf } = await offchain();
-  const before = valueOf(loaded.wallet.utxo),
-    held = valueOf(s.utxo);
-  const home = unitIn(account[0]) - (before.get(v.unit) ?? 0n);
-  const homeAda = account[0].value.lovelace - (before.get("lovelace") ?? 0n);
-  const toRecipient = payouts.reduce((sum, o) => sum + unitIn(o), 0n);
-  const earned = (held.get(v.unit) ?? 0n) - home;
-  const topUp = (payouts[0]?.value.lovelace ?? 0n) - ((held.get("lovelace") ?? 0n) - homeAda);
-  if (
-    home < 0n ||
-    homeAda < s.record.reserve ||
-    topUp < 0n ||
-    earned !== due ||
-    toRecipient !== earned + (v.unit === "lovelace" ? topUp : 0n)
-  )
-    throw new Error("The stop did not reconcile with the payment and account balances.");
-  const drafterName = view.members.find((m) => m.key === drafter.keyHash)?.label ?? "the drafter";
+  const asPoint = (u: Stream["utxo"]): Point => {
+    if (!inputs.some((i) => i.txHash === u.input.txHash && i.index === u.input.outputIndex))
+      throw Error("A selected input is missing from the stop.");
+    return { address: u.output.address, tx_hash: u.input.txHash, output_index: u.input.outputIndex, amount: u.output.amount };
+  };
+  const splits = splitStops(
+    items.map(({ stream: s, view: v }) => ({
+      point: asPoint(s.utxo),
+      unit: v.unit,
+      due: dueAt(s, until).get(v.unit) ?? 0n,
+      reserve: s.record.reserve,
+      address: s.record.recipientAddress,
+    })),
+    outs.map((o) => ({
+      tx_hash: "",
+      output_index: o.index,
+      inline_datum: o.inlineDatum,
+      address: o.address,
+      amount: [
+        { unit: "lovelace", quantity: String(o.value.lovelace) },
+        ...o.value.assets.map((a) => ({ unit: a.unit, quantity: String(a.quantity) })),
+      ],
+    })),
+    asPoint(loaded.wallet.utxo),
+  );
+  const stops = items.map(({ stream: s, view: v }) => {
+    const split = splits.get(refOf(s.utxo))!;
+    const back = (unit: string) => split.home.find((a) => a.unit === unit)?.quantity ?? "0";
+    return {
+      schedule: v.id,
+      recipient: v.recipient.label,
+      recipientAddress: s.record.recipientAddress,
+      unit: v.unit,
+      total: v.total,
+      until,
+      toRecipient: String(split.paid),
+      home: back(v.unit),
+      homeAda: back("lovelace"),
+      topUp: String(split.topUp),
+      earned: String(split.earned),
+      output: split.target?.output_index,
+    };
+  });
+  const feeBy = view.members.find((m) => m.key === drafter.keyHash)?.label ?? "the drafter";
+  const single = stops.length === 1;
   return storeItem(
     network,
     slug,
     drafter,
     {
       kind: "stop",
-      detail: {
-        schedule: v.id,
-        recipient: v.recipient.label,
-        recipientAddress: to,
-        unit: v.unit,
-        total: v.total,
-        until,
-        toRecipient: toRecipient.toString(),
-        home: home.toString(),
-        homeAda: String(homeAda),
-        topUp: String(topUp),
-        earned: String(earned),
-        output: payouts[0]?.index,
-        feeBy: drafterName,
-      },
+      detail: single ? { ...stops[0], feeBy } : { stops, until, feeBy, recipient: stops.length + " streams" },
       payouts: [],
-      // A recipient with no name is an address: "the ₳ 300 vesting to addr…", never "addr…'s".
-      reason: `Stop continuous pay to ${v.recipient.label}`,
+      reason: single ? "Stop continuous pay to " + stops[0].recipient : "Stop " + stops.length + " continuous payments",
       reads: ["wallet", "control", "signers", "terms"],
-      extra: [{ ref: refOf(s.utxo), address: s.utxo.output.address }],
-      ask: v.recipient.named ? `a stop of ${possessive(v.recipient.label)} vesting` : `a stop of the vesting to ${v.recipient.label}`,
+      extra: items.map(({ stream: s }) => ({ ref: refOf(s.utxo), address: s.utxo.output.address })),
+      ask: single ? "a stop of " + possessive(stops[0].recipient) + " continuous pay" : "a stop for " + stops.length + " streams",
     },
-    asItem(built as never, until),
+    { ...asItem(built, from), until },
     loaded,
     view,
   );
@@ -654,21 +705,7 @@ export async function buildScheduleTx(
   const { buildVestingClaims, buildStreamClaim, buildStreamMove, credentialOfAddress } = await offchain();
   const f = r.schedule;
   if (!schedulePattern.test(id)) throw new Error("Open the current agreement before signing.");
-  const { db } = await getDb();
-  const [pending] = await db
-    .select({ hash: operations.hash })
-    .from(operations)
-    .where(
-      and(
-        eq(operations.network, network),
-        eq(operations.project, slug),
-        eq(operations.kind, "schedule"),
-        eq(operations.state, "pending"),
-        sql`${operations.effect}->>'schedule' = ${id}`,
-      ),
-    )
-    .limit(1);
-  if (pending) throw new Error("A transaction on this schedule is awaiting confirmation. Check " + pending.hash + " before trying again.");
+  await checkPendingSchedule(network, slug, id);
   if (action === "recover") {
     if (f.stream || f.view.recovery === null || from < f.view.recovery) throw new Error("Recovery is not open for this schedule.");
     const { buildVestingRecover, valueOf } = await offchain();
@@ -757,6 +794,7 @@ export type ScheduleChange = {
   account: string;
 };
 export type ScheduleEffect = {
+  automatic?: boolean;
   output?: number;
   area: "schedule";
   schedule: string;
@@ -773,7 +811,7 @@ export type ScheduleEffect = {
 
 // Recover the exact release from the inputs consumed and change left in the contract.
 // A cliff and a linear vesting can unlock in different transactions.
-async function withRelease<T extends { tx: string }>(built: T, f: Found, action: "claim" | "push") {
+export async function withRelease<T extends { tx: string }>(built: T, f: Found, action: "claim" | "push") {
   const { readTx } = await import("../tx-read");
   const body = readTx(built.tx);
   const unit = f.view.unit;

@@ -1,3 +1,6 @@
+import {DeliveryControls} from "@/components/app/vesting/delivery-controls";
+import {deliveryPlan} from "@/lib/server/schedule-plans";
+import {stopLines} from "@/lib/stream-stop";
 import { ArrowLeft, ArrowUpRight, ExternalLink, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -98,6 +101,9 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
   }
   if (!r?.schedule) return <Gone network={network} project={project} id={id} name={ctx.view.name} row={ctx.row} view={ctx.view} />;
   const s = r.schedule.view;
+  const canManage=ctx.viewer?.keyHash===s.recipient.key||(s.stoppable&&ctx.role==="signer");
+  const supported=s.stoppable?network==="devnet":canManage&&s.state!=="recoverable";
+  const delivery=supported?await deliveryPlan(network,project,id):null;
   const { view } = ctx;
   const now = Date.now();
   const locked = BigInt(s.total) - BigInt(s.vested);
@@ -264,6 +270,7 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
               stopFee={stopFee === null ? null : String(stopFee)}
             />
           </section>
+          {supported&&(canManage||delivery?.state==="active"||delivery?.state==="pending")&&<DeliveryControls key={delivery?.revision??id} canEdit={canManage} recipient={s.recipient.key} network={network} project={project} id={id} initial={delivery} push={s.stoppable}/>}
           <section className="ledger-box">
             <h2>Held on chain</h2>
             {made && (
@@ -322,7 +329,7 @@ async function Gone({
   const rows = await listPayments(network, project).catch(() => []);
   const end = await scheduleEnd(row, id).catch(() => null);
   const stop = rows.find((p) => p.kind === "stop" && p.state === "confirmed" && p.txHash === end?.tx);
-  const d = (stop?.detail ?? {}) as Record<string, unknown>;
+  const d = (stopLines(stop?.detail).find(x=>x.schedule===id)??stop?.detail??{}) as Record<string,unknown>;
   const { loaded } = await loadProject(row);
   const funding = rows.find((p) => fundsSchedule(p) && p.state === "confirmed" && p.txHash === id.split("-")[0]);
   const made = funding?.tx && (await scheduleIdOfTx(loaded, funding.tx)) === id ? funding : null;
@@ -367,7 +374,7 @@ async function Gone({
         : end?.how === "home"
           ? "Funds recovered"
           : end?.how === "claimed"
-            ? "Claimed in full"
+            ? end.automatic?"Sent automatically":"Claimed in full"
             : "Checking final payment";
   const issued = (made?.detail ?? {}) as { unit?: string; amount?: string; label?: string };
   const comparable = end?.toRecipient.length === 1 && end.home.length === 1 && end.toRecipient[0].unit === end.home[0].unit;
@@ -533,7 +540,7 @@ function History({ network, events }: { network: Network; events: ScheduleEvent[
                     ? "Returned to account"
                     : e.how === "stopped"
                       ? "Schedule stopped"
-                      : "Released"}
+                      : e.automatic?"Sent automatically":"Released"}
               </strong>
               <small>{moment(e.at)}</small>
             </div>
@@ -549,7 +556,7 @@ function History({ network, events }: { network: Network; events: ScheduleEvent[
             {e.fee && (
               <small className="mt-1">
                 Network fee {money("lovelace", e.fee).text}
-                {e.feeFromRelease ? " from the release" : ""}
+                {e.sharedFee?" for all streams in this stop":e.automatic?" paid by the Devnet sponsor":e.feeFromRelease ? " from the release" : ""}
               </small>
             )}
             <Link href={"/" + network + "/explore/proof?receipt=" + encodeURIComponent(target)} className="back-link mt-3">

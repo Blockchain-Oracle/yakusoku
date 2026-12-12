@@ -1,3 +1,4 @@
+import { stopLines } from "../stream-stop";
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db";
@@ -24,7 +25,13 @@ async function candidates(network: Network, key: string, address: string) {
         detail: payments.detail,
       })
       .from(payments)
-      .where(and(eq(payments.network, network), eq(payments.state, "confirmed"), inArray(payments.kind, ["launch", "payment", "execute", "stop"]))),
+      .where(
+        and(
+          eq(payments.network, network),
+          eq(payments.state, "confirmed"),
+          inArray(payments.kind, ["launch", "payment", "execute", "stop"]),
+        ),
+      ),
     db
       .select({ hash: operations.hash, project: operations.project, effect: operations.effect })
       .from(operations)
@@ -52,8 +59,21 @@ async function candidates(network: Network, key: string, address: string) {
   const items = new Map<string, Candidate>();
   function add({ hash, project, id }: { hash: string; project: string; id?: string }, kind: Candidate["kind"], lines: Expected[]) {
     const mine = lines.filter((l) => belongsTo(network, key, l.address));
+    // A drafter who also receives a stop may have funded the other
+    // recipients’ network minimums. Their own earnings exclude those costs.
+    const otherMinimums =
+      kind === "Stream stop"
+        ? String(lines.filter((l) => !belongsTo(network, key, l.address)).reduce((q, l) => q + BigInt(l.stopTopUp ?? 0), 0n))
+        : undefined;
     if (mine.length)
-      items.set(hash, { hash, project: names.get(project) ?? project, kind, lines: mine, payment: kind === "Payment" ? id : undefined });
+      items.set(hash, {
+        hash,
+        project: names.get(project) ?? project,
+        kind,
+        lines: mine,
+        otherMinimums,
+        payment: kind === "Payment" ? id : undefined,
+      });
   }
   for (const p of paid) {
     if (p.kind === "launch") {
@@ -61,18 +81,20 @@ async function candidates(network: Network, key: string, address: string) {
       if (ticker && issuance && Number.isInteger(issuance.decimals) && issuance.decimals >= 0 && issuance.decimals <= 18)
         labels.set(issuance.unit, { ticker, decimals: issuance.decimals });
     } else if (p.kind === "stop") {
-      const d = p.detail as { recipientAddress: string; unit: string; toRecipient: string; output?: number; topUp?: string; earned?: string };
-      if (BigInt(d.toRecipient ?? "0") > 0n)
-        add(p, "Stream stop", [
-          {
+      add(
+        p,
+        "Stream stop",
+        stopLines(p.detail)
+          .filter((d) => BigInt(d.toRecipient) > 0n)
+          .map((d) => ({
             address: d.recipientAddress,
             unit: d.unit,
             amount: d.toRecipient,
             index: d.output,
             stopTopUp: d.topUp,
             earned: d.earned,
-          },
-        ]);
+          })),
+      );
     } else add(p, p.kind === "execute" ? "Voted payment" : "Payment", p.payouts as Expected[]);
   }
   for (const op of claims) {

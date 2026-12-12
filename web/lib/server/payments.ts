@@ -1,3 +1,4 @@
+import {stopLines} from "../stream-stop";
 // Payments (PAY-01–05, flows/payment.md). A signer drafts; the check runs against every rule as
 // they type (the same preflight the build runs first); the build names exactly the signers picked
 // as required signers; each picked signer's wallet signs on their own device; the server merges
@@ -807,7 +808,17 @@ async function notifyLanded(p: PaymentRow) {
     const account=row?await loadProject(row).catch(()=>null):null;
     for(const signer of account?.view.members??[])team.add(signer.key);
     if(p.kind==="stop")for(const reviewer of account?.view.overseers??[])team.add(reviewer.key);
-    const id=detail.schedule??(account&&p.tx?await (await import("./vesting")).scheduleIdOfTx(account.loaded,p.tx).catch(()=>null):null);
+    const lines=p.kind==="stop"?stopLines(detail):[];
+    if(lines.length>1){
+      for(const line of lines){
+        const recipient=decodeAddress(line.recipientAddress);
+        if(!recipient?.keyPayment)continue;
+        team.delete(recipient.paymentHash);
+        await notify({network:p.network as Network,recipientKey:recipient.paymentHash,kind:p.kind,project:p.project,item:p.id+"/"+line.schedule,
+          title:"Continuous pay stopped",body:row?.name??p.project,href:"/"+p.network+"/"+p.project+"/vesting/"+line.schedule});
+      }
+    }
+    const id=lines.length>1?null:detail.schedule??(account&&p.tx?await (await import("./vesting")).scheduleIdOfTx(account.loaded,p.tx).catch(()=>null):null);
     const href=id?`/${p.network}/${p.project}/vesting/${id}`:`/${p.network}/sign/${p.id}`;
     if(key?.keyPayment){
       team.delete(key.paymentHash);

@@ -78,6 +78,7 @@ export function scheduleCsv(network: Network, project: string, asOf: number, lin
     "funding explorer",
     "final explorer",
   ];
+  const counted = new Set<string>();
   return csv([
     header,
     ...lines.map(({ id, terms: t, live, status, fundingTx, finalTx, finalAt, finalOutput, events }) => {
@@ -117,7 +118,18 @@ export function scheduleCsv(network: Network, project: string, asOf: number, lin
         sum("toRecipient", t.unit),
         sum("home", t.unit),
         sum("home", "lovelace"),
-        events?.every((e) => e.fee != null) ? events.reduce((n, e) => n + BigInt(e.fee!), 0n).toString() : undefined,
+        events?.every((e) => e.fee != null)
+          ? events
+              .reduce((n, e) => {
+                // A stop shared by several schedules has one network fee.
+                if (e.how === "stopped") {
+                  if (counted.has(e.tx)) return n;
+                  counted.add(e.tx);
+                }
+                return n + BigInt(e.fee!);
+              }, 0n)
+              .toString()
+          : undefined,
         explorer(fundingTx),
         explorer(finalTx, finalOutput),
       ];

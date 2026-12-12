@@ -49,6 +49,8 @@ export async function boot(): Promise<void> {
     startFollowers();
     const { startDevnetTips } = await import("./app-events");
     startDevnetTips();
+    const {startSchedulePlans}=await import("./schedule-plans");
+    startSchedulePlans();
     startJobLoop();
     const {reconcilePending}=await import("./operations");
     const follow = async () => {

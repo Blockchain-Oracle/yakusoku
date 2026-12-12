@@ -96,6 +96,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         : { href: card.href, cta: `Open card ${card.number}`, line: `Card ${card.number} shows where its issuing stands.` }
       : card && p.kind === "card-fund"
         ? { href: card.href, cta: `Fund card ${card.number} again`, line: `Fund card ${card.number} again from its page; everyone signs the new one.` }
+        : p.kind==="stop"&&Array.isArray(p.detail.stops)?{href:base+"/vesting",cta:"Review streams",line:"Check which streams are still active before drafting a new stop."}
         : scheduleHref
           ? { href: scheduleHref, cta: "Release schedule", line: "Open the agreement to check its current balance and history." }
           : p.kind === "execute" && typeof p.detail.proposal === "string"
@@ -175,7 +176,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         </div>
       ) : !onAccount && p.state === "confirmed" ? (
         <div className="mt-6 max-w-[560px]">
-          {!launch&&!reward&&<h1 className="t-display-sm text-balance">{landedHeadline(p.kind, view.name)}</h1>}
+          {!launch&&!reward&&<h1 className="t-display-sm text-balance">{p.kind==="stop"&&Array.isArray(p.detail.stops)?p.detail.stops.length+" streams stopped":landedHeadline(p.kind, view.name)}</h1>}
           <p className="mt-2 text-pretty text-[15px] leading-[22px] text-ink-2">
             Check the account rules and transaction history on the{" "}
             <Link href={`/${network}/${row.project}/proof`} className="text-blue underline-offset-[3px] hover:underline">

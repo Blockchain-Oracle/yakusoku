@@ -428,7 +428,7 @@ export async function draftVestingAction(network: string, slug: string, input: i
   });
 }
 
-export async function draftStopAction(network: string, slug: string, id: string, signers: string[], payer: PayerInput) {
+export async function draftStopAction(network: string, slug: string, id: string | import("./stream-stop").StopSelection[], signers: string[], payer: PayerInput) {
   return item(async () => {
     const { draftStop } = await import("./server/vesting");
     return draftStop(net(network), slug, await drafterOf(payer), id, signers, payer);
@@ -536,4 +536,13 @@ export async function fundGrantAction(network:string,slug:string,input:import(".
 }
 export async function releaseGrantAction(network:string,slug:string,id:string,choice:import("./server/milestones").ReleaseRequest,payer:PayerInput){
  return item(async()=> (await import("./server/milestones")).resolveGrant(net(network),slug,id,choice,payer));
+}
+
+export async function schedulePlanAction(network:string,project:string,id:string,recipient:string,cadence:string,revision:string|null){
+  return run(async()=>{
+    const me=await signedIn();
+    if(me.network!==network)throw Error("Sign in on this schedule’s network.");
+    const {changePlan}=await import("./server/schedule-plans");
+    return changePlan(net(network),project,id,me.keyHash,recipient,cadence,revision);
+  });
 }
