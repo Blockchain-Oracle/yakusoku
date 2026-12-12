@@ -1,5 +1,6 @@
 "use client";
 
+import { TransactionReview, type Review } from "../transaction-review";
 import { Recovered, usePending } from "../pending";
 
 // Adding money (ACC-05, ACC-06, NET-04): anyone with a wallet, no sign-in. The account's deposit
@@ -24,8 +25,15 @@ import { CopyButton } from "../copy-text";
 import { Btn, Problem, Segmented, TextField } from "../form";
 import { useWallet } from "../wallet";
 
-type Sent = { txHash: string; landed: boolean; amount: { unit: string; q: string }; from: { name: string; address: string }; at: number; before: string | null };
-type Phase = { p: "idle" } | { p: "building" } | { p: "signing" } | { p: "sending" } | ({ p: "sent" } & Sent);
+type Sent = {
+  txHash: string;
+  landed: boolean;
+  amount: { unit: string; q: string };
+  from: { name: string; address: string };
+  at: number;
+  before: string | null;
+};
+type Phase = Review | { p: "idle" } | { p: "building" } | { p: "signing" } | { p: "sending" } | ({ p: "sent" } & Sent);
 
 const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
@@ -71,7 +79,7 @@ export function DepositBox({
   const tickers = units.map((u) => (u === "lovelace" ? "ada" : tokenOf(u).ticker));
   const takes = { and: listWords(tickers, "and"), or: listWords(tickers, "or") };
   const [amount, setAmount] = useState("");
-  const pending=usePending(network,slug,w.connected?.address,"deposit");
+  const pending = usePending(network, slug, w.connected?.address, "deposit");
   const [phase, setPhase] = useState<Phase>({ p: "idle" });
   const [refusal, setRefusal] = useState<{ title: string; message: string; fix: string | null } | null>(null);
   const [fee, setFee] = useState<{ key: string; fee: string | null } | null>(null);
@@ -82,14 +90,17 @@ export function DepositBox({
   // Follow a sent deposit until the chain has it, then refresh the page so its balance shows it too.
   useEffect(() => {
     if (phase.p !== "sent" || phase.landed) return;
-    const id = setInterval(async () => {
-      const r = await txOnChainAction(network, phase.txHash).catch(()=>null);
-      if (r?.ok && r.value) {
-        pending.forget(phase.txHash);
-        setPhase({ ...phase, landed: true });
-        router.refresh();
-      }
-    }, network === "devnet" ? 1_500 : 5_000);
+    const id = setInterval(
+      async () => {
+        const r = await txOnChainAction(network, phase.txHash).catch(() => null);
+        if (r?.ok && r.value) {
+          pending.forget(phase.txHash);
+          setPhase({ ...phase, landed: true });
+          router.refresh();
+        }
+      },
+      network === "devnet" ? 1_500 : 5_000,
+    );
     return () => clearInterval(id);
   }, [phase, network, router]);
 
@@ -119,7 +130,6 @@ export function DepositBox({
     setRefusal(null);
     if (!w.connected) return w.openConnect(`Connect the wallet you're adding money from. ${name} takes it under its own rules.`);
     if (q === null || q <= 0n) return setRefusal({ title: "Enter an amount", message: `How much ${t.ticker} to add.`, fix: null });
-    const from = { name: w.connected.name, address: w.connected.address };
     setPhase({ p: "building" });
     try {
       const r = await buildDepositAction(network, slug, [{ unit, amount: q.toString() }], await w.payer());
@@ -127,12 +137,41 @@ export function DepositBox({
         setPhase({ p: "idle" });
         return setRefusal({ title: r.refusal ? "Refused" : "Couldn't build the deposit", message: r.error, fix: r.refusal?.fix ?? null });
       }
+      setPhase({
+        p: "review",
+        built: r.value,
+        network,
+        slug,
+        address: w.connected.address,
+        title: "Add money",
+        deposit: { account: name, unit, q: q.toString() },
+      });
+    } catch (e) {
+      setPhase({ p: "idle" });
+      setRefusal({ title: "Couldn’t prepare the transaction", message: e instanceof Error ? e.message : String(e), fix: null });
+    }
+  };
+
+  const sign = async () => {
+    if (phase.p !== "review" || !w.connected) return;
+    const { built } = phase;
+    const { unit, q, account: name } = phase.deposit!;
+    const from = { name: w.connected.name, address: phase.address };
+    try {
       setPhase({ p: "signing" });
-      const witnesses = await w.signTx(r.value.tx, `Add ${money(unit, q).text} to ${name} · fee ${moneyShort("lovelace", r.value.fee).text}`);
-      pending.remember(r.value.txHash);
+      const witnesses = await w.signTx(built.tx, `Add ${money(unit, q).text} to ${name} · fee ${money("lovelace", built.fee).text}`);
+      pending.remember(built.txHash);
       setPhase({ p: "sending" });
-      const sent = {p:"sent" as const,txHash:r.value.txHash,landed:false,amount:{unit,q:q.toString()},from,at:Date.now(),before:balances?.[unit]??null};
-      await submitDepositAction(network,slug,r.value.tx,witnesses).catch(()=>null);
+      const sent = {
+        p: "sent" as const,
+        txHash: built.txHash,
+        landed: false,
+        amount: { unit, q: q.toString() },
+        from,
+        at: Date.now(),
+        before: balances?.[unit] ?? null,
+      };
+      await submitDepositAction(network, slug, built.tx, witnesses).catch(() => null);
       setPhase(sent);
       setAmount("");
     } catch (e) {
@@ -145,13 +184,23 @@ export function DepositBox({
     }
   };
 
-  if (phase.p==="idle"&&pending.hash) {
-    const hash=pending.hash;
-    return <Recovered key={hash} network={network} hash={hash} done={()=>{pending.forget(hash);router.refresh();}}/>;
+  if (phase.p === "idle" && pending.hash) {
+    const hash = pending.hash;
+    return (
+      <Recovered
+        key={hash}
+        network={network}
+        hash={hash}
+        done={() => {
+          pending.forget(hash);
+          router.refresh();
+        }}
+      />
+    );
   }
 
   const presets = unit === "lovelace" ? ["50", "100", "500"] : ["25", "100", "500"];
-  const busy = phase.p === "building" || phase.p === "signing" || phase.p === "sending";
+  const busy = phase.p === "review" || phase.p === "building" || phase.p === "signing" || phase.p === "sending";
   const firstTicker = tickers[0] ?? "ada";
 
   return (
@@ -163,7 +212,11 @@ export function DepositBox({
           <>
             <Label>{kicker ?? `Add money · ${NETWORK[network].label}`}</Label>
             <h2 className="mt-2 text-[21px] leading-[26px] tracking-[-0.02em] text-balance">Add money to {name}</h2>
-            {!waiting && <p className="mt-1.5 text-pretty text-[14px] leading-5 text-ink-2">From any wallet. It can only leave under the rules on this page.</p>}
+            {!waiting && (
+              <p className="mt-1.5 text-pretty text-[14px] leading-5 text-ink-2">
+                From any wallet. It can only leave under the rules on this page.
+              </p>
+            )}
           </>
         )
       )}
@@ -175,7 +228,15 @@ export function DepositBox({
       )}
 
       {phase.p === "sent" ? (
-        <SentNote phase={phase} network={network} base={base} name={name} balances={balances} onMore={() => setPhase({ p: "idle" })} spaced={!!heading} />
+        <SentNote
+          phase={phase}
+          network={network}
+          base={base}
+          name={name}
+          balances={balances}
+          onMore={() => setPhase({ p: "idle" })}
+          spaced={!!heading}
+        />
       ) : (
         <div className={cn("space-y-4", heading && "mt-5")}>
           {refusedToken && (
@@ -200,7 +261,8 @@ export function DepositBox({
                       Why <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
                     </summary>
                     <p className="mt-1 leading-[18px]">
-                      Its rules refuse any token not on its list. Adding {refusedToken} is a terms change, which applies after the public notice period.
+                      Its rules refuse any token not on its list. Adding {refusedToken} is a terms change, which applies after the public
+                      notice period.
                     </p>
                   </details>
                 </span>
@@ -208,7 +270,12 @@ export function DepositBox({
             />
           )}
           {units.length > 1 && (
-            <Segmented label="Asset" value={unit} options={units.map((u) => ({ value: u, label: tokenOf(u).ticker }))} onChange={(u) => setUnit(u)} />
+            <Segmented
+              label="Asset"
+              value={unit}
+              options={units.map((u) => ({ value: u, label: tokenOf(u).ticker }))}
+              onChange={(u) => setUnit(u)}
+            />
           )}
           <div ref={amountBox}>
             <TextField
@@ -253,7 +320,12 @@ export function DepositBox({
                   <span className="text-[13px] text-ink-2">
                     {refusal.fix}{" "}
                     {network === "preprod" && /faucet/i.test(refusal.fix) && (
-                      <a href={unit === "lovelace" ? FAUCETS.ada : FAUCETS.tusdm} target="_blank" rel="noreferrer" className="text-blue hover:underline">
+                      <a
+                        href={unit === "lovelace" ? FAUCETS.ada : FAUCETS.tusdm}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-blue hover:underline"
+                      >
                         Open the faucet
                       </a>
                     )}
@@ -276,7 +348,8 @@ export function DepositBox({
                 <p className="text-ink-3">
                   {feeNow ? (
                     <>
-                      Network fee about <span className="whitespace-nowrap">{moneyShort("lovelace", feeNow).text}</span>, paid from your wallet
+                      Network fee about <span className="whitespace-nowrap">{moneyShort("lovelace", feeNow).text}</span>, paid from your
+                      wallet
                     </>
                   ) : feeNow === null ? (
                     "Your wallet shows the network fee before you sign"
@@ -286,6 +359,9 @@ export function DepositBox({
                 </p>
               )}
             </div>
+          )}
+          {phase.p === "review" && (
+            <TransactionReview network={network} slug={slug} review={phase} close={() => setPhase({ p: "idle" })} sign={sign} />
           )}
           <Btn full busy={busy} disabled={!!w.connected && !busy && (q === null || q <= 0n)} onClick={add}>
             {phase.p === "building"
@@ -350,7 +426,11 @@ function SentNote({
   return (
     <div className={cn("rise rounded-[14px] bg-sunken p-4", spaced && "mt-5")} aria-live="polite">
       <div className="flex items-start gap-2.5">
-        {phase.landed ? <Check className="mt-[2px] size-4 shrink-0 text-kept-text" /> : <span className="mt-[6px] size-2 shrink-0 animate-pulse rounded-[2px] bg-waiting" />}
+        {phase.landed ? (
+          <Check className="mt-[2px] size-4 shrink-0 text-kept-text" />
+        ) : (
+          <span className="mt-[6px] size-2 shrink-0 animate-pulse rounded-[2px] bg-waiting" />
+        )}
         <div className="min-w-0">
           <div className="text-[15px] leading-[21px] text-ink">
             {phase.landed ? `${what} landed from ${phase.from.name}` : `Checking ${what} from ${phase.from.name}`}{" "}
@@ -386,29 +466,50 @@ function SentNote({
             tx {shortHash(phase.txHash)}
           </span>
         )}
-        {phase.landed && <Btn variant="quiet" className="ml-auto" onClick={onMore}>
-          Add more
-        </Btn>}
+        {phase.landed && (
+          <Btn variant="quiet" className="ml-auto" onClick={onMore}>
+            Add more
+          </Btn>
+        )}
       </div>
     </div>
   );
 }
 
 /** The deposit link and its QR: they open this box, never a bare address. */
-export function DepositLink({ network, slug, token = null, row = false, className }: { network: Network; slug: string; token?: string | null; row?: boolean; className?: string }) {
+export function DepositLink({
+  network,
+  slug,
+  token = null,
+  row = false,
+  className,
+}: {
+  network: Network;
+  slug: string;
+  token?: string | null;
+  row?: boolean;
+  className?: string;
+}) {
   const [url, setUrl] = useState("");
   const [svg, setSvg] = useState("");
   useEffect(() => {
     // A token other than ada goes in the link, so it opens with that token picked.
     const u = `${window.location.origin}/${network}/${slug}/deposit${token ? `?token=${encodeURIComponent(token)}` : ""}`;
     setUrl(u);
-    void QRCode.toString(u, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#111111", light: "#ffffff" } }).then(setSvg);
+    void QRCode.toString(u, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#111111", light: "#ffffff" } }).then(
+      setSvg,
+    );
   }, [network, slug, token]);
   const shown = url.replace(/^https?:\/\//, "");
   if (row)
     return (
       <div className={cn("mt-5 flex items-center gap-3 border-t border-hairline pt-4", className)}>
-        <div className="size-[64px] shrink-0 rounded-[8px] border border-hairline bg-white p-1.5" aria-label="QR code of the deposit link" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
+        <div
+          className="size-[64px] shrink-0 rounded-[8px] border border-hairline bg-white p-1.5"
+          aria-label="QR code of the deposit link"
+          role="img"
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
         <div className="min-w-0 flex-1">
           <div className="text-[13px] text-ink">Deposit link</div>
           <p className="truncate font-mono text-[11.5px] text-ink-2" title={url}>
@@ -422,7 +523,12 @@ export function DepositLink({ network, slug, token = null, row = false, classNam
   return (
     <div className={cn("mt-6 border-t border-hairline pt-5", className)}>
       <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-4">
-        <div className="size-[88px] rounded-[10px] border border-hairline bg-white p-2" aria-label="QR code of the deposit link" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
+        <div
+          className="size-[88px] rounded-[10px] border border-hairline bg-white p-2"
+          aria-label="QR code of the deposit link"
+          role="img"
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
         <div className="min-w-0">
           <div className="text-[13px] text-ink">Deposit link</div>
           <p className="mt-0.5 text-pretty text-[12.5px] leading-[17px] text-ink-2">

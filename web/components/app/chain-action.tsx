@@ -1,5 +1,6 @@
 "use client";
 
+import { TransactionReview, type Review } from "./transaction-review";
 import { Recovered, usePending } from "./pending";
 
 // One button for everything a wallet signs and pays for alone (a claim, a card payment, a revoke,
@@ -12,7 +13,7 @@ import { Check, ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { buildActionAction, submitActionAction, txOnChainAction } from "@/lib/actions";
-import { moneyShort, shortHash } from "@/lib/format";
+import { money, shortHash } from "@/lib/format";
 import { explorerTx, type Network } from "@/lib/networks";
 import type { ChainAction } from "@/lib/server/chain-actions";
 import type { PaymentView } from "@/lib/server/payments";
@@ -23,7 +24,8 @@ import { postLanded } from "./landed-note";
 import { useWallet } from "./wallet";
 import { Identicon } from "@/components/yk/bits";
 
-type Phase = { p: "idle" } | { p: "building" } | { p: "signing" } | { p: "sending" } | { p: "sent"; txHash: string; landed: boolean };
+type Phase =
+  Review | { p: "idle" } | { p: "building" } | { p: "signing" } | { p: "sending" } | { p: "sent"; txHash: string; landed: boolean };
 export type Trouble = { title: string; message: string; fix: string | null };
 
 export function ChainActionButton({
@@ -58,7 +60,7 @@ export function ChainActionButton({
 }) {
   const w = useWallet();
   const router = useRouter();
-  const pending=usePending(network,slug,w.connected?.address,what);
+  const pending = usePending(network, slug, w.connected?.address, what);
   const [phase, setPhase] = useState<Phase>({ p: "idle" });
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   // One confirmation, where the person is looking: the line in place while this stays on the page;
@@ -73,16 +75,19 @@ export function ChainActionButton({
 
   useEffect(() => {
     if (phase.p !== "sent" || phase.landed) return;
-    const id = setInterval(async () => {
-      const r = await txOnChainAction(network, phase.txHash).catch(()=>null);
-      if (r?.ok && r.value) {
-        pending.forget(phase.txHash);
-        setPhase({ ...phase, landed: true });
-        justLanded.current = { line: sentLine ?? "On chain.", txHash: phase.txHash };
-        window.setTimeout(() => (justLanded.current = null), 5_000);
-        router.refresh();
-      }
-    }, network === "devnet" ? 1_500 : 5_000);
+    const id = setInterval(
+      async () => {
+        const r = await txOnChainAction(network, phase.txHash).catch(() => null);
+        if (r?.ok && r.value) {
+          pending.forget(phase.txHash);
+          setPhase({ ...phase, landed: true });
+          justLanded.current = { line: sentLine ?? "On chain.", txHash: phase.txHash };
+          window.setTimeout(() => (justLanded.current = null), 5_000);
+          router.refresh();
+        }
+      },
+      network === "devnet" ? 1_500 : 5_000,
+    );
     return () => clearInterval(id);
   }, [phase, network, router, sentLine]);
 
@@ -98,13 +103,24 @@ export function ChainActionButton({
         setPhase({ p: "idle" });
         return setTrouble({ title: r.refusal ? "Refused" : "Couldn't build it", message: r.error, fix: r.refusal?.fix ?? null });
       }
+      setPhase({ p: "review", built: r.value, network, slug, address: w.connected.address, title: what });
+    } catch (e) {
+      setPhase({ p: "idle" });
+      setTrouble({ title: "Couldn’t prepare the transaction", message: e instanceof Error ? e.message : String(e), fix: null });
+    }
+  };
+
+  const sign = async () => {
+    if (phase.p !== "review" || !w.connected) return;
+    const { built } = phase;
+    try {
       setPhase({ p: "signing" });
-      const witnesses = await w.signTx(r.value.tx, `${what} · fee ${moneyShort("lovelace", r.value.fee).text}`);
-      pending.remember(r.value.txHash);
+      const witnesses = await w.signTx(built.tx, `${phase.title} · fee ${money("lovelace", built.fee).text}`);
+      pending.remember(built.txHash);
       setPhase({ p: "sending" });
-      const result = await submitActionAction(network,slug,r.value.tx,witnesses).catch(()=>null);
-      setPhase({ p:"sent", txHash:r.value.txHash, landed:false });
-      if(result?.ok)onSent?.(r.value.txHash);
+      const result = await submitActionAction(network, slug, built.tx, witnesses).catch(() => null);
+      setPhase({ p: "sent", txHash: built.txHash, landed: false });
+      if (result?.ok && onSent) queueMicrotask(() => onSent(built.txHash));
     } catch (e) {
       setPhase({ p: "idle" });
       setTrouble(
@@ -115,9 +131,19 @@ export function ChainActionButton({
     }
   };
 
-  if (phase.p==="idle"&&pending.hash) {
-    const hash=pending.hash;
-    return <Recovered key={hash} network={network} hash={hash} done={()=>{pending.forget(hash);router.refresh();}}/>;
+  if (phase.p === "idle" && pending.hash) {
+    const hash = pending.hash;
+    return (
+      <Recovered
+        key={hash}
+        network={network}
+        hash={hash}
+        done={() => {
+          pending.forget(hash);
+          router.refresh();
+        }}
+      />
+    );
   }
 
   if (phase.p === "sent")
@@ -127,9 +153,16 @@ export function ChainActionButton({
           {phase.landed ? <Check className="size-3" /> : <span className="size-1.5 animate-pulse rounded-full bg-waiting" />}
         </span>
         <div className="min-w-0 text-[13.5px] leading-5">
-          <div className="text-ink">{phase.landed ? (sentLine ?? "On chain.") : "Checking the original transaction. Wait for confirmation before trying again."}</div>
+          <div className="text-ink">
+            {phase.landed ? (sentLine ?? "On chain.") : "Checking the original transaction. Wait for confirmation before trying again."}
+          </div>
           {explorerTx(network, phase.txHash) ? (
-            <a href={explorerTx(network, phase.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[12px] text-blue hover:underline">
+            <a
+              href={explorerTx(network, phase.txHash)!}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-mono text-[12px] text-blue hover:underline"
+            >
               {shortHash(phase.txHash)}
               <ExternalLink className="size-3" />
             </a>
@@ -143,8 +176,17 @@ export function ChainActionButton({
   const busy = phase.p !== "idle";
   return (
     <div className={cn("space-y-3", full && "w-full", className)}>
+      {phase.p === "review" && (
+        <TransactionReview network={network} slug={slug} review={phase} close={() => setPhase({ p: "idle" })} sign={sign} />
+      )}
       <Btn variant={variant} full={full} busy={busy} disabled={disabled} onClick={go}>
-        {phase.p === "building" ? "Building…" : phase.p === "signing" ? "Confirm in your wallet…" : phase.p === "sending" ? "Sending…" : children}
+        {phase.p === "building"
+          ? "Building…"
+          : phase.p === "signing"
+            ? "Confirm in your wallet…"
+            : phase.p === "sending"
+              ? "Sending…"
+              : children}
       </Btn>
       {trouble && (
         <Problem title={trouble.title} fix={trouble.fix ? <span className="text-[13px] text-ink-2">{trouble.fix}</span> : undefined}>
@@ -155,7 +197,8 @@ export function ChainActionButton({
   );
 }
 
-type ItemDraft = { ok: true; value: PaymentView } | { ok: false; error: string; refusal?: { label: string; message: string; fix: string | null } };
+type ItemDraft =
+  { ok: true; value: PaymentView } | { ok: false; error: string; refusal?: { label: string; message: string; fix: string | null } };
 
 /** Drafts an item, then opens its signing page, where the drafter signs first. */
 export function useDraftItem(network: Network) {
@@ -166,7 +209,12 @@ export function useDraftItem(network: Network) {
   const draft = async (connect: string, run: (payer: Awaited<ReturnType<typeof w.payer>>) => Promise<ItemDraft>) => {
     setTrouble(null);
     if (!w.connected) return w.openConnect(connect);
-    if (!w.signedIn) return setTrouble({ title: "Sign in first", message: "Drafting names you as its first signer: sign in with the wallet you're connected with.", fix: null });
+    if (!w.signedIn)
+      return setTrouble({
+        title: "Sign in first",
+        message: "Drafting names you as its first signer: sign in with the wallet you're connected with.",
+        fix: null,
+      });
     setBusy(true);
     try {
       const r = await run(await w.payer());
@@ -218,7 +266,12 @@ export function SignersPick({
           const on = value.includes(m.key) || m.key === you;
           return (
             <li key={m.key}>
-              <label className={cn("flex items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[14px]", m.key === you ? "cursor-default text-blue" : "cursor-pointer text-ink hover:bg-sunken")}>
+              <label
+                className={cn(
+                  "flex items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[14px]",
+                  m.key === you ? "cursor-default text-blue" : "cursor-pointer text-ink hover:bg-sunken",
+                )}
+              >
                 <input
                   type="checkbox"
                   aria-label={`${m.label} signs`}
@@ -245,5 +298,11 @@ export function SignersPick({
 
 /** The default pick: you, then the first others up to the threshold. */
 export function defaultSigners(members: { key: string }[], threshold: number, you: string) {
-  return [you, ...members.map((m) => m.key).filter((k) => k !== you).slice(0, Math.max(0, threshold - 1))];
+  return [
+    you,
+    ...members
+      .map((m) => m.key)
+      .filter((k) => k !== you)
+      .slice(0, Math.max(0, threshold - 1)),
+  ];
 }

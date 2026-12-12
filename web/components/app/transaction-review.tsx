@@ -1,0 +1,130 @@
+"use client";
+
+import * as Dialog from "@radix-ui/react-dialog";
+import { ArrowRight, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { shortAddress } from "@/lib/address";
+import { money, shortHash } from "@/lib/format";
+import { NETWORK, type Network } from "@/lib/networks";
+import type { Built } from "@/lib/server/chain-actions";
+import { Art } from "./art";
+import { Btn } from "./form";
+import { useWallet } from "./wallet";
+
+export type Review = {
+  p: "review";
+  network: Network;
+  slug: string;
+  address: string;
+  title: string;
+  built: Built;
+  deposit?: { unit: string; q: string; account: string };
+};
+
+// Review the amounts returned by the builder. The exact same body goes to the wallet.
+export function TransactionReview({
+  review,
+  network,
+  slug,
+  close,
+  sign,
+}: {
+  review: Review;
+  network: Network;
+  slug: string;
+  close: () => void;
+  sign: () => Promise<void>;
+}) {
+  const { connected } = useWallet();
+  const lock = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const { built, title, deposit, address } = review;
+  const changed = connected?.address !== address || network !== review.network || slug !== review.slug;
+  const rewards = built.rewards;
+  const fee = money("lovelace", built.fee).text;
+  const confirm = async () => {
+    if (lock.current || changed) return;
+    lock.current = true;
+    setBusy(true);
+    await sign();
+  };
+  const art = rewards ? "gift" : deposit ? "safe" : /vote|proposal/i.test(title) ? "vote" : "wallet";
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open && !lock.current) close();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="focus-shade" />
+        <Dialog.Content
+          className="focus-box tx-review"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            e.currentTarget instanceof HTMLElement && e.currentTarget.focus();
+          }}
+        >
+          <div className="focus-head">
+            <div>
+              <span className="network-tag">{NETWORK[review.network].label} · Review</span>
+              <Dialog.Title>{title}</Dialog.Title>
+            </div>
+            <Art name={art} />
+            <Dialog.Close aria-label="Close" className="grid size-9 shrink-0 place-items-center">
+              <X size={17} />
+            </Dialog.Close>
+          </div>
+          <div className="tx-facts">
+            <Dialog.Description className="text-[14px] text-ink-2">
+              {rewards
+                ? `One approval for ${rewards.length} ${rewards.length === 1 ? "reward" : "rewards"}. Each payment has its own receipt.`
+                : deposit
+                  ? "Money added to this account follows its spending rules."
+                  : "Check the details before you approve this transaction."}
+            </Dialog.Description>
+            {rewards?.map((r) => (
+              <div key={r.name} className="tx-item">
+                <span>{r.title}</span>
+                <strong>{money(r.unit, r.paid).text}</strong>
+              </div>
+            ))}
+            {deposit && (
+              <div className="tx-item">
+                <span>{deposit.account}</span>
+                <strong>{money(deposit.unit, deposit.q).text}</strong>
+              </div>
+            )}
+            <div className="tx-item">
+              <span>Network fee</span>
+              <strong>{fee}</strong>
+            </div>
+            {deposit?.unit === "lovelace" && (
+              <div className="tx-item">
+                <span>Total from wallet</span>
+                <strong>{money("lovelace", BigInt(deposit.q) + BigInt(built.fee)).text}</strong>
+              </div>
+            )}
+            <details className="tx-details">
+              <summary>
+                {rewards ? "Receiving wallet" : "Signing wallet"} · {shortAddress(address)}
+              </summary>
+              <code>{address}</code>
+              <span>Transaction ID · {shortHash(built.txHash)}</span>
+              <code>{built.txHash}</code>
+            </details>
+            {changed && <p role="alert">Your wallet or account changed. Close this review and start again.</p>}
+          </div>
+          <footer className="tx-buttons">
+            <Btn variant="quiet" disabled={busy} onClick={close}>
+              Cancel
+            </Btn>
+            <Btn busy={busy} disabled={changed} onClick={confirm}>
+              Sign with {connected?.name ?? "wallet"} <ArrowRight size={16} />
+            </Btn>
+          </footer>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

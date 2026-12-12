@@ -1284,3 +1284,22 @@ a.panel.work-row {
     max-height: 26px;
   }
 }
+
+.tx-review { width:min(474px, calc(100% - 28px)); overflow:hidden; }
+.tx-review .focus-head h2 {font-size:23px;margin-top:6px;overflow-wrap:anywhere}
+.tx-review .focus-head .art { flex:none }
+.tx-facts {min-height:0;overflow:auto;padding:22px 26px;overscroll-behavior:contain}
+.tx-item,.tx-buttons {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tx-item {padding:15px 0;border-bottom:1px solid var(--hairline);overflow-wrap:anywhere;font-size:15px}
+.tx-item strong {font-weight:600; text-align:right; font-variant-numeric:tabular-nums}
+.tx-details {margin-top:18px;font-size:13px;color:var(--ink-2)}
+.tx-details summary {cursor:pointer}
+.tx-details code {display:block;font-size:12px;overflow-wrap:anywhere;margin:8px 0}
+.tx-buttons {flex:none; padding:16px 26px;border-top:1px solid var(--hairline)}
+.tx-buttons > :last-child {flex:1}
+@media(max-width:520px) {
+ .tx-review .focus-head,.tx-facts,.tx-buttons {padding:16px 18px}
+ .tx-review .focus-head .art {width:48px;height:50px}
+ .tx-review .focus-head h2 {font-size:21px}
+ .tx-buttons {flex-wrap:wrap}
+}

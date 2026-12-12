@@ -39,7 +39,7 @@ export type ChainAction =
   | { kind: "tally"; id: string; own?: boolean }
   | { kind: "close"; id: string };
 
-export type Built = { tx: string; txHash: string; fee: string };
+export type Built = { tx: string; txHash: string; fee: string; rewards?: {name:string; title:string; unit:string; paid:string}[] };
 
 
 const g = globalThis as unknown as { __ykLastFee?: Map<string, string> };
@@ -78,7 +78,7 @@ export async function buildChainAction(
     const tx = await dispatch(network, slug, a, payer, me);
     await prepareOperation(network,slug,tx.txHash,a.kind,tx.effect);
     keepFee(network, a, BigInt(tx.fee));
-    return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee) } };
+    return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee), rewards: tx.rewards } };
   } catch (e) {
     const { view } = await loadProject(row);
     const r = refusal(e, view);
@@ -90,7 +90,7 @@ export async function buildChainAction(
   }
 }
 
-type Tx = { tx: string; txHash: string; fee: bigint; effect?:Effect };
+type Tx = { tx: string; txHash: string; fee: bigint; effect?:Effect; rewards?:Built["rewards"] };
 
 async function dispatch(network: Network, slug: string, a: ChainAction, payer: PayerInput, me: Me): Promise<Tx> {
   switch (a.kind) {

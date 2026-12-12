@@ -407,7 +407,7 @@ export async function buildActionAction(network: string, slug: string, action: i
     return buildChainAction(net(network), slug, action, payer, v?.network===network ? { keyHash: v.keyHash, address: v.address } : null);
   });
   if (r.ok && !r.value.ok) return { ok: false as const, error: r.value.refusal.message, refusal: r.value.refusal };
-  return r.ok ? { ok: true as const, value: (r.value as { built: { tx: string; txHash: string; fee: string } }).built } : r;
+  return r.ok ? { ok: true as const, value: (r.value as { built: import("./server/chain-actions").Built }).built } : r;
 }
 
 export async function submitActionAction(network: string, slug: string, tx: string, witnesses: string) {

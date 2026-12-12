@@ -95,7 +95,7 @@ export async function draftCampaign(network:Network,slug:string,me:{keyHash:stri
   return storeItem(network,slug,me,{
     kind:"campaign",detail:{campaign},reads:["control","wallet","terms","signers"],
     payouts:Object.entries({...opening.payouts[0].assets,lovelace:target.value.lovelace}).map(([unit,value])=>({address:loaded.scripts.addresses.claims,label:title,unit,amount:String(value)})),
-    reason:`Fund ${title} for ${entitled.length} recipients with ${money(unit,budget,token).text} and ${money("lovelace",reservePaid).text} held in reserve`,
+    reason:`Fund ${title} for ${entitled.length} ${entitled.length===1?"recipient":"recipients"} with ${money(unit,budget,token).text} and ${money("lovelace",reservePaid).text} held in reserve`,
     ask:`funding ${title}`,
   },{...built,tx:built.tx as never},loaded,view);
 }
@@ -153,5 +153,6 @@ export async function claimCampaigns(network:Network,slug:string,ids:string[],ad
   });
   const built=await off.buildSeasonClaims(chain.builder,loaded,stored,chosen,address,await payerFor(network,payer),await buildFrom(network));
   const effect:ClaimEffect={area:"rewards",address,lines:built.receipts.map(r=>({...r,paid:String(r.paid)}))};
-  return {tx:built.tx.tx,txHash:built.tx.txHash,fee:built.tx.fee,effect};
+  return {tx:built.tx.tx,txHash:built.tx.txHash,fee:built.tx.fee,effect,
+    rewards:effect.lines.map(({name,unit,paid})=>({name,unit,paid,title:campaigns.find(({c})=>c.name===name)!.c.title}))};
 }

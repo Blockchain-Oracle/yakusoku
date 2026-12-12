@@ -96,7 +96,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         <h2 className="text-xl">{campaign.title}</h2>
         <p>Claims open {moment(campaign.opens)} and end {moment(campaign.ends)}.</p>
         <details className="mt-4" open={onAccount&&p.state==="collecting"}>
-          <summary className="cursor-pointer">Public list · {campaign.entries.length} recipients</summary>
+          <summary className="cursor-pointer">Public list · {campaign.entries.length} {campaign.entries.length===1?"recipient":"recipients"}</summary>
           <div className="mt-2 max-h-80 overflow-y-auto">
           {campaign.entries.map(entry=><div className="money-line" key={entry.address}>
             <code className="min-w-0 break-all text-xs">{entry.address}</code>
