@@ -1,7 +1,6 @@
 "use client";
 
-// The approved look (DESIGN.md, 11 Dec): Paper and Ink, Cardano blue, Glacier teal, grain at the top.
-// Light or dark follows the system setting unless the person picks one (stored as "yk-theme").
+// Light by default. The wallet owner can explicitly choose dark in the footer.
 
 import { useSyncExternalStore } from "react";
 import { PRODUCT_LOOK, type Mode, type Tuner } from "./palette";

@@ -6,6 +6,7 @@
 // the built transaction, then your wallet. A refusal names its rule and the fix before any wallet
 // opens.
 
+import {Art} from "@/components/app/art";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check, Copy, X } from "lucide-react";
 import Link from "next/link";
@@ -56,10 +57,10 @@ export function NewPaymentButton({ variant, ...props }: { network: Network; view
       </Btn>
       <Dialog.Root open={open} onOpenChange={close}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30 dark:bg-black/60 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+          <Dialog.Overlay className="focus-shade" />
           <Dialog.Content
             aria-describedby={undefined}
-            className="rise fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-xl bg-sheet shadow-[var(--shadow-float)] focus:outline-none sm:inset-y-3 sm:right-3 sm:left-auto sm:max-h-none sm:w-[520px] sm:rounded-xl sm:has-[[data-compact]]:bottom-auto"
+            className="focus-box action-box"
           >
             {open && <NewPayment {...props} onClose={() => close(false)} />}
           </Dialog.Content>
@@ -118,11 +119,11 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
   // The live check, a moment after typing stops. The latest answer wins.
   const seq = useRef(0);
   useEffect(() => {
-    if (!complete) return setCheck({ state: "idle" });
     const n = ++seq.current;
+    if (!complete) return setCheck({ state: "idle" });
     setCheck({ state: "checking" });
     const t = setTimeout(async () => {
-      const r = await checkPaymentAction(network, view.slug, payouts, picked);
+      const r = await checkPaymentAction(network, view.slug, payouts, picked).catch(()=>({ok:false as const,error:"Couldn’t reach the account. Reconnect and check the amount again."}));
       if (n !== seq.current) return;
       if (!r.ok) setCheck({ state: "error", message: r.error });
       else if (r.value.ok) setCheck({ state: "ok", fee: r.value.fee, after: r.value.after });
@@ -192,19 +193,19 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
 
   return (
     <>
-      <div className="flex items-center justify-between border-b border-hairline px-5 py-4 sm:px-6">
+      <div className="focus-head">
         <div>
           <Label>Step {step} of 3 · {view.name}</Label>
           <Dialog.Title className="mt-1 text-[19px] leading-6 tracking-[-0.015em] text-ink">
-            {phase.p === "done" ? "Signed" : phase.p === "review" || phase.p === "signing" ? "Read it back, then sign" : "New payment"}
+            {phase.p === "done" ? "Signed" : phase.p === "review" || phase.p === "signing" ? "Review payment" : "New payment"}
           </Dialog.Title>
         </div>
-        <Dialog.Close className="grid size-9 place-items-center rounded-md text-ink-2 hover:bg-sunken hover:text-ink" aria-label="Close">
+        <Art name="payroll"/><Dialog.Close className="grid size-9 place-items-center rounded-md text-ink-2 hover:bg-sunken hover:text-ink" aria-label="Close">
           <X className="size-4" />
         </Dialog.Close>
       </div>
 
-      <div ref={body} className={cn("flex-1 overflow-y-auto px-5 py-5 sm:px-6", (phase.p === "review" || phase.p === "signing") && "bg-raised")}>
+      <div ref={body} className={cn("min-h-0 flex-auto overflow-y-auto px-5 py-5 sm:px-6", (phase.p === "review" || phase.p === "signing") && "bg-raised")}>
         {(phase.p === "form" || phase.p === "building") && (
           <div className="space-y-7">
             <fieldset>
@@ -413,7 +414,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
         )}
         {(phase.p === "form" || phase.p === "building") && (
           <Btn full busy={phase.p === "building"} disabled={!complete || signers.length !== view.threshold || check.state === "refused" || check.state === "checking"} onClick={build}>
-            {phase.p === "building" ? "Building and checking on chain…" : !w.connected ? "Connect your wallet" : "Build it and read it back"}
+            {phase.p === "building" ? "Building and checking on chain…" : !w.connected ? "Connect your wallet" : "Review payment"}
           </Btn>
         )}
         {(phase.p === "review" || phase.p === "signing") && (

@@ -1,11 +1,9 @@
+import { VerifyLink } from "@/components/yk/bits";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { CoverLayout } from "@/components/app/account/cover-layout";
+import { Art } from "@/components/app/art";
 import { DepositBox } from "@/components/app/account/deposit-box";
 import { Money } from "@/components/app/account/money";
-import { ActionBox } from "@/components/yk/action";
-import { ProjectMark } from "@/components/app/shell";
-import { Chip, Label, VerifyLink } from "@/components/yk/bits";
 import { Named, peopleOf } from "@/components/yk/named";
 import { clean, tokenOf } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
@@ -39,7 +37,12 @@ export default async function DepositPage({ params, searchParams }: PageProps<"/
   let initialUnit: string | undefined;
   let refusedToken: string | null = null;
   if (asked) {
-    const hit = units.find((u) => u === asked || tokenOf(u).ticker.toLowerCase() === asked.toLowerCase() || (u === "lovelace" && /^(ada|tada|lovelace)$/i.test(asked)));
+    const hit = units.find(
+      (u) =>
+        u === asked ||
+        tokenOf(u).ticker.toLowerCase() === asked.toLowerCase() ||
+        (u === "lovelace" && /^(ada|tada|lovelace)$/i.test(asked)),
+    );
     if (hit) initialUnit = hit;
     else refusedToken = /^[0-9a-f]{56,}$/i.test(asked) ? tokenOf(asked).ticker : clean(asked, 24);
   }
@@ -48,47 +51,32 @@ export default async function DepositPage({ params, searchParams }: PageProps<"/
   const all = rulesOf(view);
   const rules = all.filter((r) => ["payees", "cap", "tier", "signers", "end"].includes(r.kind));
   return (
-    <CoverLayout
-      hang
-      wide
-      head={
-        <>
-          {/* Whose account it is, first: strangers arrive here from a shared link or a QR. */}
-          <div className="flex flex-wrap items-center gap-3">
-            <ProjectMark name={view.name} color={view.color} size={40} />
-            <div className="min-w-0 text-[18px] leading-6 tracking-[-0.02em] text-ink">{view.name}</div>
-            <Chip pill className="sm:ml-3">
-              {NETWORK[network].label}
-            </Chip>
+    <main className="desk account-body desk-pair deposit-page">
+      <section className="panel deposit-form">
+        <div className="focus-head">
+          <div>
+            <span className="network-tag">{NETWORK[network].label}</span>
+            <h1>Deposit</h1>
           </div>
-          <h1 className="t-display-md mt-7 max-w-[15em] text-balance sm:mt-9">
-            Add money to {view.name}. <span className="text-ink-2">Once it&apos;s in, it leaves only under its rules.</span>
-          </h1>
-        </>
-      }
-      box={
-        <div className="lg:sticky lg:top-[128px]">
-          <ActionBox>
-            <DepositBox
-              network={network}
-              slug={project}
-              name={view.name}
-              units={units}
-              adaUsd={price?.adaUsd ?? null}
-              balances={Object.fromEntries(view.balances.map((b) => [b.unit, b.quantity]))}
-              heading="label"
-              initialUnit={initialUnit}
-              refusedToken={refusedToken}
-            />
-          </ActionBox>
+          <Art name="safe" />
         </div>
-      }
-    >
-      <div className="space-y-10">
-        <section aria-labelledby="rules">
-          <Label>
-            <span id="rules">Its rules</span>
-          </Label>
+        <div className="p-6">
+          <DepositBox
+            network={network}
+            slug={project}
+            name={view.name}
+            units={units}
+            adaUsd={price?.adaUsd ?? null}
+            balances={Object.fromEntries(view.balances.map((b) => [b.unit, b.quantity]))}
+            heading="label"
+            initialUnit={initialUnit}
+            refusedToken={refusedToken}
+          />
+        </div>
+      </section>
+      <div className="stack">
+        <section className="panel">
+          <h2>How {view.name} can use these funds</h2>
           <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
             {rules.map((r) => (
               <li key={r.id} className="flex items-baseline justify-between gap-4 py-3.5 text-[15px] leading-[21px] text-ink">
@@ -101,12 +89,12 @@ export default async function DepositPage({ params, searchParams }: PageProps<"/
           </ul>
           {all.length > rules.length && (
             <Link href={`${base}/proof`} className="mt-3 inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
-              And {all.length - rules.length} more on Proof <ArrowRight className="size-3.5" />
+              View {all.length - rules.length} more rules <ArrowRight className="size-3.5" />
             </Link>
           )}
         </section>
         <Money view={view} adaUsd={price?.adaUsd ?? null} base={base} />
       </div>
-    </CoverLayout>
+    </main>
   );
 }

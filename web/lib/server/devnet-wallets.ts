@@ -114,14 +114,14 @@ export async function devnetPayer(name: DevnetWalletName) {
 }
 
 /** The wallets with their addresses and ada; each but Kojo and Yaa is topped up from the devnet's faucet when low. */
-export async function devnetWallets(): Promise<DevnetWalletInfo[]> {
+export async function devnetWallets(only?:string): Promise<DevnetWalletInfo[]> {
   assertDevnet();
   const chain = await getChain("devnet");
   const { paymentKeyOf, topupOnDevnet } =
     await offchainServer();
   // One at a time: the devnet's faucet spends one output per top-up and refuses parallel ones.
   const out: DevnetWalletInfo[] = [];
-  for (const one of DEVNET_WALLETS.map((name) => async () => {
+  for (const one of DEVNET_WALLETS.filter(name=>only===undefined||only===name).map((name) => async () => {
     const w = await devnetWallet(name);
     const address = await w.getChangeAddress();
     let utxos = await chain.provider.fetchAddressUTxOs(address);

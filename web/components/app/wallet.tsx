@@ -6,6 +6,10 @@
 // never needs it. On the devnet three test wallets sign on the server and appear beside any real
 // wallet. The last wallet reconnects on refresh, without a prompt when the wallet allows it.
 
+import * as MenuList from "@radix-ui/react-dropdown-menu";
+import Link from "next/link";
+import { Settings, Layers3, Plus, ChevronDown } from "lucide-react";
+import { Art } from "./art";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check, ChevronRight, Copy, ExternalLink, LogOut, Loader2, ShieldCheck, Wallet, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -79,7 +83,17 @@ export function useWallet(): Ctx {
 
 const STORE = (n: Network) => `yk.wallet.${n}`;
 
-export function WalletProvider({ network, session, devnet, children }: { network: Network; session: Session; devnet: boolean; children: React.ReactNode }) {
+export function WalletProvider({
+  network,
+  session,
+  devnet,
+  children,
+}: {
+  network: Network;
+  session: Session;
+  devnet: boolean;
+  children: React.ReactNode;
+}) {
   const router = useRouter();
   const [connected, setConnected] = useState<Connected | null>(null);
   const [status, setStatus] = useState<Status>({ s: "idle" });
@@ -92,13 +106,22 @@ export function WalletProvider({ network, session, devnet, children }: { network
       if (id.startsWith("devnet:")) {
         const name = id.slice(7);
         setStatus({ s: "enabling", name: `${name} (test wallet)` });
-        const r = await devnetWalletsAction();
+        const r = await devnetWalletsAction(name);
         const w = r.ok ? r.value.find((x) => x.name === name) : undefined;
         if (!w) {
           setStatus({ s: "error", message: r.ok ? "No such test wallet." : r.error });
           return false;
         }
-        setConnected({ kind: "devnet", id, name: w.name, icon: "", address: w.address, addressHex: "", keyHash: w.keyHash, lovelace: w.lovelace });
+        setConnected({
+          kind: "devnet",
+          id,
+          name: w.name,
+          icon: "",
+          address: w.address,
+          addressHex: "",
+          keyHash: w.keyHash,
+          lovelace: w.lovelace,
+        });
         localStorage.setItem(STORE(network), id);
         setStatus({ s: "idle" });
         return true;
@@ -123,7 +146,16 @@ export function WalletProvider({ network, session, devnet, children }: { network
           setStatus({ s: "error", message: `${w.name} answered with an address that isn't a wallet key's.` });
           return false;
         }
-        setConnected({ kind: "cip30", id: w.id, name: w.name, icon: w.icon, api, address: addr.bech32, addressHex: addr.hex, keyHash: info.paymentHash });
+        setConnected({
+          kind: "cip30",
+          id: w.id,
+          name: w.name,
+          icon: w.icon,
+          api,
+          address: addr.bech32,
+          addressHex: addr.hex,
+          keyHash: info.paymentHash,
+        });
         localStorage.setItem(STORE(network), w.id);
         setStatus({ s: "idle" });
         return true;
@@ -209,7 +241,8 @@ export function WalletProvider({ network, session, devnet, children }: { network
         body: JSON.stringify({ address: connected.address, network }),
       });
       const nonce = (await nonceRes.json()) as { nonce?: string; message?: string };
-      if (!nonceRes.ok || !nonce.nonce || !nonce.message) return { ok: false, error: nonce.message ?? "The server didn't start a sign-in." };
+      if (!nonceRes.ok || !nonce.nonce || !nonce.message)
+        return { ok: false, error: nonce.message ?? "The server didn't start a sign-in." };
       const payload = utf8ToHex(nonce.message);
       let signed: { key: string; signature: string };
       if (connected.kind === "devnet") {
@@ -222,7 +255,12 @@ export function WalletProvider({ network, session, devnet, children }: { network
       const verify = await fetch("/api/auth/cardano/verify", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ nonce: nonce.nonce, key: signed.key, signature: signed.signature, wallet: connected.kind === "devnet" ? `${connected.name} (test)` : connected.name }),
+        body: JSON.stringify({
+          nonce: nonce.nonce,
+          key: signed.key,
+          signature: signed.signature,
+          wallet: connected.kind === "devnet" ? `${connected.name} (test)` : connected.name,
+        }),
       });
       if (!verify.ok) {
         const j = (await verify.json().catch(() => ({}))) as { message?: string };
@@ -231,7 +269,10 @@ export function WalletProvider({ network, session, devnet, children }: { network
       router.refresh();
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: isRefusal(e) ? `You declined in ${connected.name}. Nothing was signed.` : e instanceof Error ? e.message : String(e) };
+      return {
+        ok: false,
+        error: isRefusal(e) ? `You declined in ${connected.name}. Nothing was signed.` : e instanceof Error ? e.message : String(e),
+      };
     }
   }, [connected, network, router]);
 
@@ -346,16 +387,16 @@ function DevnetAsk({ name, what, answer }: { name: string; what?: string; answer
   return (
     <Dialog.Root open onOpenChange={(o) => !o && answer(false)}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[70] bg-black/30 dark:bg-black/60 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          onPointerDownOutside={(e) => e.preventDefault()}
-          className="rise fixed inset-x-0 bottom-0 z-[70] rounded-t-xl bg-sheet p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] focus:outline-none sm:inset-0 sm:m-auto sm:h-fit sm:w-[360px] sm:rounded-[18px]"
-        >
+        <Dialog.Overlay className="focus-shade" />
+        <Dialog.Content aria-describedby={undefined} onPointerDownOutside={(e) => e.preventDefault()} className="focus-box sign-box">
           <div className="t-label">{name} · devnet test wallet</div>
           <Dialog.Title className="mt-2 text-[17px] tracking-[-0.015em] text-ink">Sign this transaction?</Dialog.Title>
-          {what && <p className="mt-3 rounded-[10px] bg-sunken px-3 py-2.5 text-pretty font-mono text-[12.5px] leading-[18px] text-ink">{what}</p>}
-          <p className="mt-2.5 text-pretty text-[13px] leading-[19px] text-ink-2">The page asks {name} to sign. Nothing is sent until you&nbsp;do.</p>
+          {what && (
+            <p className="mt-3 rounded-[10px] bg-sunken px-3 py-2.5 text-pretty font-mono text-[12.5px] leading-[18px] text-ink">{what}</p>
+          )}
+          <p className="mt-2.5 text-pretty text-[13px] leading-[19px] text-ink-2">
+            The page asks {name} to sign. Nothing is sent until you&nbsp;do.
+          </p>
           <div className="mt-5 grid grid-cols-2 gap-2">
             <Btn variant="quiet" onClick={() => answer(false)}>
               Decline
@@ -398,13 +439,11 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
   return (
     <Dialog.Root open={w.connectOpen} onOpenChange={(o) => (o ? w.openConnect() : w.closeConnect())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30 dark:bg-black/60 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-        <Dialog.Content
-          className="rise fixed inset-x-0 bottom-0 z-50 max-h-[88dvh] overflow-y-auto rounded-t-xl bg-sheet p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] focus:outline-none sm:inset-x-auto sm:right-6 sm:top-[72px] sm:bottom-auto sm:w-[400px] sm:rounded-xl sm:p-6"
-          aria-describedby={undefined}
-        >
+        <Dialog.Overlay className="focus-shade" />
+        <Dialog.Content className="focus-box connect-box" aria-describedby={undefined}>
           <div className="flex items-start justify-between gap-4">
             <div>
+              <Art name="wallet" />
               <Dialog.Title className="t-title">{needsSignIn ? "Sign in" : w.connected ? "Your wallet" : "Connect a wallet"}</Dialog.Title>
               <p className="mt-1 text-[13.5px] leading-5 text-ink-2">
                 {needsSignIn
@@ -415,7 +454,10 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
                       : `On ${NETWORK[w.network].label}. Yakusoku never holds your keys; your wallet signs every transaction.`))}
               </p>
             </div>
-            <Dialog.Close className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink" aria-label="Close">
+            <Dialog.Close
+              className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink"
+              aria-label="Close"
+            >
               <X className="size-4" />
             </Dialog.Close>
           </div>
@@ -512,7 +554,16 @@ function StatusLine({ status, network }: { status: Status; network: Network }) {
       : status.s === "wrong-network"
         ? `${status.name} is on ${status.on}. Switch it to ${NETWORK[network].label} in ${possessive(status.name)} settings, then connect again.`
         : status.message;
-  return <p className={cn("mb-2 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5", status.s === "wrong-network" ? "text-waiting-text" : "text-refused-text")}>{text}</p>;
+  return (
+    <p
+      className={cn(
+        "mb-2 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5",
+        status.s === "wrong-network" ? "text-waiting-text" : "text-refused-text",
+      )}
+    >
+      {text}
+    </p>
+  );
 }
 
 function WalletRow({
@@ -555,7 +606,19 @@ function WalletRow({
 }
 
 /** A browser wallet's own icon; a test wallet (no icon) shows its address's identicon. */
-export function WalletIcon({ icon, name, seed, size = 28, you }: { icon: string; name: string; seed?: string; size?: number; you?: boolean }) {
+export function WalletIcon({
+  icon,
+  name,
+  seed,
+  size = 28,
+  you,
+}: {
+  icon: string;
+  name: string;
+  seed?: string;
+  size?: number;
+  you?: boolean;
+}) {
   if (icon) return <img src={icon} alt="" width={size} height={size} className="shrink-0 rounded-[6px]" />;
   if (seed) return <Identicon seed={seed} size={size} you={you} />;
   return (
@@ -599,7 +662,7 @@ export function WalletButton() {
   const w = useWallet();
   const online = useOnline();
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
   if (!w.connected) {
     // On the wrong network the wallet is let go, but the bar still says whose it is and why it's blocked.
     const wrong = w.status.s === "wrong-network" ? w.status : null;
@@ -629,7 +692,12 @@ export function WalletButton() {
         ) : w.session ? (
           <span className="max-[399px]:hidden">Reconnect</span>
         ) : (
-          <><Wallet size={17} aria-hidden /> <span>Connect<span className="hidden sm:inline"> wallet</span></span></>
+          <>
+            <Wallet size={17} aria-hidden />{" "}
+            <span>
+              Connect<span className="hidden sm:inline"> wallet</span>
+            </span>
+          </>
         )}
       </button>
     );
@@ -638,79 +706,91 @@ export function WalletButton() {
   // Who it is before what it is: the name they chose, a test wallet's own name, else the short address.
   const chosen = w.session && w.session.name !== `${w.session.address.slice(0, 12)}…${w.session.address.slice(-6)}` ? w.session.name : null;
   const label = (w.signedIn ? chosen : null) ?? (c.kind === "devnet" ? c.name : null);
-  return (
-    <div className="relative ml-1">
-      <button
-        onClick={() => (w.signedIn ? setOpen((o) => !o) : w.openConnect())}
-        className="flex h-9 items-center gap-2 rounded-md border border-hairline bg-raised pl-1 pr-2.5 text-[13px] transition-colors duration-200 hover:bg-sheet"
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label={w.signedIn ? "Wallet menu" : "Sign in"}
-      >
-        <Identicon seed={c.address} size={14} you />
-        {label ? (
-          <span className="hidden max-w-[14ch] truncate text-[13px] text-ink sm:inline">{label}</span>
-        ) : (
-          <span className="hidden whitespace-nowrap font-mono text-[12px] text-ink-2 sm:inline">{shortAddress(c.address)}</span>
-        )}
-        {!w.signedIn && (
-          <span className="flex items-center gap-1.5 text-[12.5px] text-ink-2">
-            <span className="size-[6px] rounded-[1.5px] bg-waiting" aria-hidden />
-            Sign in
-          </span>
-        )}
+  if (!w.signedIn)
+    return (
+      <button className="connect-wallet" onClick={() => w.openConnect()}>
+        <Wallet size={16} />
+        Sign in
       </button>
-      {open && (
-        <>
-          <button className="fixed inset-0 z-40 cursor-default" aria-hidden tabIndex={-1} onClick={() => setOpen(false)} />
-          <div role="menu" className="rise absolute right-0 top-11 z-50 w-[300px] rounded-xl bg-sheet p-2 shadow-[var(--shadow-float)]">
-            <div className="flex items-center gap-3 rounded-lg p-2.5">
-              <Identicon seed={c.address} size={28} you />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[14px] text-ink">{label ?? shortAddress(c.address)}</div>
-                <div className="truncate text-[12px] text-ink-3">
-                  {c.kind === "devnet" ? "Test wallet" : c.name} · {NETWORK[w.network].label}
-                </div>
-              </div>
-            </div>
-            <button
-              role="menuitem"
-              onClick={async () => {
-                await navigator.clipboard.writeText(c.address);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
+    );
+  const base = "/" + w.network;
+  return (
+    <MenuList.Root open={open} onOpenChange={setOpen}>
+      <MenuList.Trigger aria-label="Wallet menu" className="connect-wallet signed-wallet">
+        <Identicon seed={c.address} size={26} you />
+        <span>{label ?? shortAddress(c.address)}</span>
+        <ChevronDown size={15} />
+      </MenuList.Trigger>
+      <MenuList.Portal>
+        <MenuList.Content className="float-menu profile-menu" sideOffset={12} collisionPadding={12} align="end">
+          <div className="profile-id">
+            <span className="network-tag">
+              {NETWORK[w.network].label} · {c.kind === "devnet" ? "Test wallet" : c.name}
+            </span>
+            <strong>{label ?? "My wallet"}</strong>
+            <MenuList.Item
+              aria-label="Copy wallet address"
+              onSelect={async (e) => {
+                e.preventDefault();
+                try {
+                  await navigator.clipboard.writeText(c.address);
+                  setCopied("yes");
+                } catch {
+                  setCopied("no");
+                }
+                setTimeout(() => setCopied(null), 2600);
               }}
-              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left hover:bg-sunken"
+              title={c.address}
             >
-              <span className="min-w-0 flex-1 whitespace-nowrap font-mono text-[12px] text-ink-2" title={c.address}>
-                {copied ? "Address copied" : `Copy ${shortAddress(c.address)}`}
-              </span>
-              {copied ? <Check className="size-3.5 text-kept-text" /> : <Copy className="size-3.5 text-ink-3" />}
-            </button>
-            {/* On phones the bar has no room for Home and New account: they live here. */}
-            <a role="menuitem" href={`/${w.network}/home`} className="block rounded-md px-2.5 py-2 text-[13.5px] text-ink hover:bg-sunken md:hidden">
-              Home
-            </a>
-            <a role="menuitem" href={`/${w.network}/new`} className="block rounded-md px-2.5 py-2 text-[13.5px] text-ink hover:bg-sunken md:hidden">
-              New account
-            </a>
-            <a role="menuitem" href={`/${w.network}/settings`} className="block rounded-md px-2.5 py-2 text-[13.5px] text-ink hover:bg-sunken">
-              Profile
-            </a>
-            <button
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                w.disconnect();
-                void w.signOut();
-              }}
-              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13.5px] text-ink hover:bg-sunken"
-            >
-              <LogOut className="size-3.5 text-ink-3" /> Sign out
-            </button>
+              {copied === "no" ? (
+                <span className="select-all break-all">{c.address}</span>
+              ) : copied === "yes" ? (
+                <>
+                  Address copied <Check size={14} />
+                </>
+              ) : (
+                <>
+                  {shortAddress(c.address)} <Copy size={14} />
+                </>
+              )}
+            </MenuList.Item>
           </div>
-        </>
-      )}
-    </div>
+          <MenuList.Item asChild>
+            <Link href={base + "/explore/wallet"}>
+              <Wallet size={17} />
+              My wallet
+            </Link>
+          </MenuList.Item>
+          <MenuList.Item asChild>
+            <Link href={base + "/home"}>
+              <Layers3 size={17} />
+              Your accounts
+            </Link>
+          </MenuList.Item>
+          <MenuList.Item asChild>
+            <Link href={base + "/new"}>
+              <Plus size={17} />
+              New account
+            </Link>
+          </MenuList.Item>
+          <MenuList.Separator />
+          <MenuList.Item asChild>
+            <Link href={base + "/settings"}>
+              <Settings size={17} />
+              Profile and settings
+            </Link>
+          </MenuList.Item>
+          <MenuList.Item
+            onSelect={() => {
+              w.disconnect();
+              void w.signOut();
+            }}
+          >
+            <LogOut size={17} />
+            Sign out
+          </MenuList.Item>
+        </MenuList.Content>
+      </MenuList.Portal>
+    </MenuList.Root>
   );
 }

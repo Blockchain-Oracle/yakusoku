@@ -62,7 +62,7 @@ export type AccountView = {
   ref: AccountRef;
 };
 
-type Entry = { height: number; at: number; promise: Promise<{ loaded: Loaded; view: AccountView }> };
+type Entry = { pending:boolean; height: number; at: number; promise: Promise<{ loaded: Loaded; view: AccountView }> };
 const g = globalThis as unknown as { __ykAccounts?: Map<string, Entry>; __ykHeights?: Map<string, number>; __ykHeightSub?: boolean };
 
 function heights(): Map<string, number> {
@@ -102,12 +102,14 @@ export async function loadProject(row: ProjectRow, opts: { fresh?: boolean } = {
   const height = heights().get(network) ?? 0;
   const hit = g.__ykAccounts.get(key);
   // A block every ~20 s on preprod; on the devnet every second, so keep a floor of a few seconds.
-  if (hit && !opts.fresh && (hit.height >= height || Date.now() - hit.at < 4_000) && Date.now() - hit.at < 120_000) return hit.promise;
+  if (hit && !opts.fresh && (hit.pending || hit.height >= height || Date.now() - hit.at < 4_000) && Date.now() - hit.at < 120_000) return hit.promise;
   const promise = read(row).catch((e) => {
     if (g.__ykAccounts?.get(key)?.promise === promise) g.__ykAccounts.delete(key);
     throw e;
   });
-  g.__ykAccounts.set(key, { height, at: Date.now(), promise });
+  const entry={pending:true,height,at:Date.now(),promise};
+  g.__ykAccounts.set(key,entry);
+  void promise.then(()=>{entry.pending=false;},()=>{entry.pending=false;});
   return promise;
 }
 

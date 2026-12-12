@@ -67,9 +67,24 @@ export function walletStateOf(cbor: string): WalletState {
   return { spenders: entries(c.fields[0]!), depositors: entries(c.fields[1]!) };
 }
 
+// Computing all parameterized scripts for every account on every block stalls
+// the UI. Reuse only deterministic artifacts for this loaded blueprint. Keep
+// chain reads fresh, include the full network/settings and all four seeds,
+// and return an isolated copy so a caller cannot change a later read.
+const scriptCache = new Map<string, AccountScripts>();
+function readScripts(ref: AccountRef): AccountScripts {
+  const key = JSON.stringify([ref.seeds, ref.settings]);
+  const previous = scriptCache.get(key);
+  if (previous) return structuredClone(previous);
+  const scripts = deriveAccount(ref.seeds, ref.settings);
+  if (scriptCache.size >= 32) scriptCache.delete(scriptCache.keys().next().value!);
+  scriptCache.set(key, structuredClone(scripts));
+  return scripts;
+}
+
 /** Reads the account made from `ref`: every record, the wallet (null once closed) and the store. */
 export async function loadAccount(fetcher: IFetcher, ref: AccountRef): Promise<Loaded> {
-  const scripts = deriveAccount(ref.seeds, ref.settings);
+  const scripts = readScripts(ref);
   const { addresses, a, parts } = scripts;
 
   const [controlUtxo, signersUtxo, termsUtxo, walletUtxos, storeUtxos] = await Promise.all([

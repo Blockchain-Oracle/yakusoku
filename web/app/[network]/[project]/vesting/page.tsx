@@ -95,11 +95,11 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
     <>
       <TabHead
         ctx={ctx}
-        title="Vesting."
+        title="Vesting & locks"
         line="Money promised over time, unlocking on dates the chain keeps."
         action={signer && schedules.length > 0 ? <NewVestingButton network={network} view={view} you={viewer.keyHash} units={units} /> : undefined}
       />
-      <main className="mx-auto w-full max-w-[1264px] flex-1 space-y-12 px-4 pb-24 pt-8 sm:px-8 lg:pt-10">
+      <main className="desk flex-1 space-y-8 pt-6">
         {waiting.length > 0 && (
           <section aria-labelledby="waiting">
             <Label>

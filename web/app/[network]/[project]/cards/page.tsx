@@ -1,3 +1,4 @@
+import {Art} from "@/components/app/art";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { TabHead } from "@/components/app/account/header";
@@ -53,7 +54,7 @@ export default async function CardsPage({ params }: PageProps<"/[network]/[proje
         line="Each person spends on their own card, within its limit, without asking."
         action={signer ? <LinkButton href={`${base}/cards/new`}>Issue a card</LinkButton> : undefined}
       />
-      <main className="mx-auto w-full max-w-[1264px] flex-1 space-y-12 px-4 pb-24 pt-8 sm:px-8 lg:pt-10">
+      <main className="desk flex-1 space-y-8 pt-6">
         {waiting.length > 0 && (
           <section aria-labelledby="waiting">
             <Label>
@@ -85,17 +86,9 @@ export default async function CardsPage({ params }: PageProps<"/[network]/[proje
           </Label>
           {live.length === 0 ? (
             <div className="mt-3 flex flex-col gap-5 rounded-[18px] bg-raised p-6 sm:flex-row sm:items-center">
-              {/* An empty card, its three facts in place: the limit, who it may pay, when it ends. */}
-              <div aria-hidden className="flex aspect-[1.586/1] w-full max-w-[240px] shrink-0 flex-col justify-between rounded-[14px] border-2 border-dashed border-hairline p-3.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-2">
-                <span>limit · a week</span>
-                <span>pays · its payees</span>
-                <span>ends · a date</span>
-              </div>
-              <div className="min-w-0">
-                <Glyph place="cards" size={22} />
-                <p className="mt-3 max-w-[560px] text-pretty text-[15px] leading-[22px] text-ink">
-                  {gone.length ? "No active cards." : "No cards yet."} <span className="text-ink-2">{gone.length ? "Ended ones are below." : "A wallet of its own for one person: they pay alone, within its limit; any signer revokes it."}</span>
-                </p>
+              <Art name="wallet" className="w-40 h-40 object-contain"/>
+              <div className="min-w-0"><h2 className="t-title">No active cards</h2>
+                <p className="mt-2 max-w-[45ch] text-ink-2">{gone.length?"See ended cards below.":"Give someone a spending limit, choose who they can pay and set an expiry date. A signer can revoke access at any time."}</p>
                 {!signer && <p className="mt-3 text-[13px] text-ink-3">The account&apos;s signers issue cards.</p>}
               </div>
             </div>

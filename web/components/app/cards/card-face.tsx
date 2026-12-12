@@ -43,17 +43,17 @@ export function CardFace({ c, account, className }: { c: CardView; account: stri
     <div
       className={cn(
         // A card's shape where it fits; on the narrowest phones it grows with what it says instead of cutting it.
-        "relative flex aspect-[1.586/1] w-full flex-col justify-between gap-4 overflow-hidden rounded-[14px] p-4 max-[359px]:aspect-auto max-[359px]:min-h-[176px] sm:p-5",
+        "relative flex aspect-[1.586/1] w-full flex-col justify-between gap-4 overflow-hidden rounded-[21px] p-4 max-[359px]:aspect-auto max-[359px]:min-h-[176px] sm:p-5",
         dead ? "border border-hairline bg-sunken text-ink-2" : "text-white shadow-[var(--shadow-float)]",
         className,
       )}
-      style={dead ? undefined : { background: "linear-gradient(135deg, var(--project-l, var(--project)), color-mix(in oklab, var(--project-l, var(--project)) 55%, black))" }}
+      style={dead ? undefined : { background: "radial-gradient(ellipse at 108% 85%, #ff5318 0%, #74381f 24%, #1a1918 72%)" }}
     >
       {!dead && (
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 opacity-25"
-          style={{ backgroundImage: "radial-gradient(rgba(255,255,255,.55) 1px, transparent 1.2px)", backgroundSize: "7px 7px", maskImage: "linear-gradient(120deg, black, transparent 60%)" }}
+          style={{ backgroundImage: "repeating-radial-gradient(circle at 95% 71%,transparent 0 5px,#fff9 5px 6px)", maskImage: "linear-gradient(110deg,transparent 13%,black)" }}
         />
       )}
       {/* The account and the card's state on one line, the holder's name the whole width under it. */}

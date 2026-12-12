@@ -24,6 +24,7 @@ export type DraftLimit = {
 export type Draft = {
   /** Team payroll; Company (owners approve, cards for people); Community (a token's holders vote, set up from Govern); Blank. */
   template: "team" | "company" | "community" | "blank";
+  tokenProject?: boolean;
   name: string;
   slug: string;
   /** One sentence for the public page: what this account is for. */
@@ -155,10 +156,13 @@ export function draftProblems(d: Draft, network: Network, step?: Step): Problems
     if (d.threshold < 1) p.threshold = "At least one signature.";
     else if (d.threshold > d.signers.length)
       p.threshold = `${d.threshold} signatures need ${d.threshold} signers and there ${d.signers.length === 1 ? "is 1" : `are ${d.signers.length}`}: add ${d.threshold - d.signers.length} more, or ask for fewer.`;
+    const overseerKeys = new Set<string>();
     d.overseers.forEach((s, i) => {
       const e = addressProblem(s.address, network, { key: true });
       if (e) p[`overseers.${i}.address`] = s.address.trim() ? e : "Paste the overseer's wallet address, or remove this row: an overseer is optional.";
       else if (seen.has(keyOf(s.address))) p[`overseers.${i}.address`] = "An overseer can't also be a signer: they check the signers.";
+      else if (overseerKeys.has(keyOf(s.address))) p[`overseers.${i}.address`] = "Already an overseer.";
+      overseerKeys.add(keyOf(s.address));
       if (!clean(s.label)) p[`overseers.${i}.label`] = "A name people will recognise.";
     });
     if (d.overseers.length > 0 && (d.overseerThreshold < 1 || d.overseerThreshold > d.overseers.length))

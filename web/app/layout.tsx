@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./front.css";
 import "./product.css";
+import "./workspace.css";
 import { ThemeSync } from "@/components/theme-sync";
 export async function generateMetadata(): Promise<Metadata> {
   return {

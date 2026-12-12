@@ -64,7 +64,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
     // Ended before its page kept a record: say how, and link the transaction.
     const tx = ended ? explorerTx(network, ended.txHash) : null;
     return (
-      <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-24 pt-8 sm:px-8 md:pt-10">
+      <main className="desk flex-1 px-4 pb-24 pt-8 sm:px-8 md:pt-10">
         <Link href={`${base}/govern`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
           <ArrowLeft className="size-3.5" /> Govern
         </Link>
@@ -138,7 +138,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
           ? "Voting opens once the draft is accepted."
           : "Each vote counted by the stake behind it.";
   return (
-    <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
+    <main className="desk flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
       <Link href={`${base}/govern`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
         <ArrowLeft className="size-3.5" /> Govern
       </Link>

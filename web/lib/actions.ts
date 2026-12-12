@@ -47,11 +47,11 @@ type PayerInput = { kind: "browser"; address: string; utxos: string[]; collatera
 
 // ---- devnet test wallets ------------------------------------------------------------------------
 
-export async function devnetWalletsAction() {
+export async function devnetWalletsAction(only?:string) {
   return run(async () => {
     net("devnet");
     const { devnetWallets } = await import("./server/devnet-wallets");
-    return devnetWallets();
+    return devnetWallets(only);
   });
 }
 

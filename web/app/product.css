@@ -20,13 +20,13 @@ button:not(:disabled){cursor:pointer}
 .wordmark {display:inline-flex;align-items:center;gap:7px;font:750 27px/1 DM,Inter,sans-serif;letter-spacing:-.049em;flex-shrink:0}
 .wordmark svg {width:33px}
 .product-bar {position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--paper) 88%,transparent);border-bottom:1px solid var(--hairline);backdrop-filter:blur(16px)}
-.product-nav,.account-nav {display:flex;align-items:center;gap:12px;max-width:1510px;margin:auto;padding:0 clamp(16px,3vw,48px)}
+.product-nav {display:flex;align-items:center;gap:12px;max-width:1510px;margin:auto;padding:0 clamp(16px,3vw,48px)}
 .product-nav {height:79px;justify-content:space-between}
 .product-links,.product-tools {display:flex;align-items:center;height:100%;gap:clamp(16px,2.2vw,36px)}
 .product-links a {display:flex;align-items:center;height:100%;font-weight:510;letter-spacing:-.025em;color:var(--ink-2);white-space:nowrap;border-block:2px solid transparent}
 .product-links a:hover,.product-links a[aria-current=page]{color:var(--ink);border-bottom-color:var(--brand)}
 .product-tools {gap:9px}
-.account-nav {min-height:48px;justify-content:space-between;border-top:1px solid var(--hairline)}
+
 .tool-button,.connect-wallet {display:inline-flex;align-items:center;justify-content:center;border-radius:100px;flex-shrink:0;}
 .tool-button {background:var(--sunken);width:37px;height:37px}
 .tool-button:hover {background:var(--hairline)}

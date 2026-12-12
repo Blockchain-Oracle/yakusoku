@@ -78,7 +78,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
     <>
       <TabHead
         ctx={ctx}
-        title="Govern."
+        title="Governance"
         line={community ? "The holders vote; the stewards carry out exactly what passed." : "Hand this account to its token holders' vote."}
         action={
           community && viewer && tok ? (
@@ -96,7 +96,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
           ) : undefined
         }
       />
-      <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pb-24 pt-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-10">
+      <main className="desk grid flex-1 grid-cols-1 gap-10 pt-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-10">
         <div className="min-w-0 space-y-12">
           {!community && (
             <section aria-labelledby="setup">

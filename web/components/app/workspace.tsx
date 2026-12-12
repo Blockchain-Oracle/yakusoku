@@ -1,0 +1,32 @@
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { Art } from "./art";
+
+export const areas = [
+  ["pay", "Pay", "Payments, payroll and approvals", "payroll"],
+  ["cards", "Cards", "Spending limits, top-ups and controls", "wallet"],
+  ["govern", "Governance", "Proposals, votes and execution", "vote"],
+  ["vesting", "Vesting & locks", "Release dates, claims and recovery", "coin1"],
+  ["campaigns", "Rewards", "Budgets, recipients and claims", "medal"],
+  ["people", "People", "Roles, invitations and permissions", "airdrop"],
+  ["activity", "Activity", "Movements and statements", "proof"],
+  ["proof", "Public proof", "Rules, evidence and receipts", "safe"],
+  ["deposit", "Deposit", "Accepted assets and a shareable link", "coin0"],
+] as const;
+
+export function Areas({ base, close }: { base: string; close?: () => void }) {
+  return (
+    <div className="area-list">
+      {areas.map(([key, title, info, art]) => (
+        <Link key={key} onClick={close} href={base + "/" + key}>
+          <Art name={art} />
+          <span>
+            {title}
+            <small>{info}</small>
+          </span>
+          <ChevronRight size={16} />
+        </Link>
+      ))}
+    </div>
+  );
+}

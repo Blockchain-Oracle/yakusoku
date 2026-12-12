@@ -27,7 +27,7 @@ export default async function ActivityPage({ params }: PageProps<"/[network]/[pr
           ) : undefined
         }
       />
-      <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pt-8 sm:px-8 lg:pt-10">
+      <main className="desk flex-1 px-4 pt-8 sm:px-8 lg:pt-10">
         {failed ? (
           <div role="status" className="border-y border-hairline py-6">
             <p className="text-[14px] leading-5 text-ink">

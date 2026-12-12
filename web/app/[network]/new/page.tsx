@@ -3,7 +3,10 @@ import { CreateWizard } from "@/components/app/create/wizard";
 import { openingAction } from "@/lib/actions";
 import type { Network } from "@/lib/networks";
 import { chosenName, viewer } from "@/lib/server/auth";
-import { getOpening } from "@/lib/server/opening";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { Art } from "@/components/app/art";
+import { getOpening, openingContacts } from "@/lib/server/opening";
 import { adaPrice } from "@/lib/server/prices";
 
 export const metadata = { title: "New account" };
@@ -12,13 +15,26 @@ export default async function NewAccount({ params, searchParams }: PageProps<"/[
   const network = (await params).network as Network;
   const d = (await searchParams).d;
   const v = await viewer();
-  if (!v) {
+  if (v?.network !== network) {
     return (
-      <main className="mx-auto w-full max-w-[720px] flex-1 px-4 pb-24 pt-16 sm:px-8 md:pt-24">
-        <h1 className="t-display-md text-balance">
-          Open an account. <span className="text-ink-2">Sign in with your wallet first: your draft is saved to it, and you can come back to it from any device.</span>
-        </h1>
-        <SignInButton className="mt-10" />
+      <main className="desk desk-start stack authoring">
+        <Link href={"/" + network + "/home"} className="back-link">
+          <ArrowLeft size={16} />
+          All accounts
+        </Link>
+        <section className="panel editor-card">
+          <div className="open-hero">
+            <h1>Start an account</h1>
+            <Art name="safe" />
+          </div>
+          <div className="editor-content">
+            <p className="editor-note">
+              Connect the wallet that will open the account. Sign a message to save drafts and resume them across devices. No funds move
+              during sign-in.
+            </p>
+            <SignInButton label="Connect and sign in" />
+          </div>
+        </section>
       </main>
     );
   }
@@ -30,6 +46,23 @@ export default async function NewAccount({ params, searchParams }: PageProps<"/[
       if (r.ok) initial = r.value;
     }
   }
-  const adaUsd = await adaPrice(network).catch(() => null);
-  return <CreateWizard network={network} lead={{ address: v.address, label: chosenName(v) ?? "" }} initial={initial} adaUsd={adaUsd?.adaUsd ?? null} />;
+  if (d !== undefined && !initial)
+    return (
+      <main className="desk desk-start stack">
+        <h1>Draft unavailable</h1>
+        <p>Check the wallet and network that started this account.</p>
+        <Link href={"/" + network + "/home#drafts"}>View your drafts →</Link>
+      </main>
+    );
+  const [adaUsd, contacts] = await Promise.all([adaPrice(network).catch(() => null), openingContacts(v, network).catch(() => [])]);
+  return (
+    <CreateWizard
+      key={network + v.keyHash}
+      contacts={contacts}
+      network={network}
+      lead={{ address: v.address, label: chosenName(v) ?? (network === "devnet" ? v.wallet : null) ?? "" }}
+      initial={initial}
+      adaUsd={adaUsd?.adaUsd ?? null}
+    />
+  );
 }

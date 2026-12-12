@@ -71,7 +71,7 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
   ];
 
   return (
-    <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
+    <main className="desk flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
       <Link href={`${base}/vesting`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
         <ArrowLeft className="size-3.5" /> Vesting
       </Link>
@@ -269,7 +269,7 @@ async function Gone({ network, project, id, name, row, view }: { network: Networ
     made?.reason ??
     (d.total ? `The ${moneyShort(String(d.unit ?? "lovelace"), String(d.total)).text} ${noun.toLowerCase().replace(/^an? /, "")} to ${String(d.recipient)}` : noun.replace(/^an? /i, "This "));
   return (
-    <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-24 pt-8 sm:px-8 md:pt-10">
+    <main className="desk flex-1 px-4 pb-24 pt-8 sm:px-8 md:pt-10">
       <Link href={`${base}/vesting`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
         <ArrowLeft className="size-3.5" /> Vesting
       </Link>

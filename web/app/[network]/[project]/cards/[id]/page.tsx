@@ -91,7 +91,7 @@ export default async function CardPage({ params }: PageProps<"/[network]/[projec
       : null;
 
   return (
-    <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
+    <main className="desk flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
       <Link href={`${base}/cards`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
         <ArrowLeft className="size-3.5" /> Cards
       </Link>

@@ -56,7 +56,7 @@ export function TextField({
       </label>
       <div
         className={cn(
-          "flex h-10 items-center rounded-[10px] border bg-paper transition-colors duration-200",
+          "flex h-11 items-center rounded-[13px] border bg-sheet transition-colors duration-200",
           disabled && "bg-sunken text-ink-3",
           error || invalid ? "border-refused focus-within:border-refused" : "border-hairline focus-within:border-blue",
         )}
@@ -117,7 +117,7 @@ export function TextArea({ label, value, onChange, placeholder, hint, error, row
         placeholder={placeholder}
         spellCheck={!mono}
         className={cn(
-          "w-full resize-y rounded-[10px] border bg-paper px-3 py-2.5 text-ink outline-none transition-colors duration-200 placeholder:text-ink-faint focus:border-blue",
+          "w-full resize-y rounded-[13px] border bg-sheet px-3 py-2.5 text-ink outline-none transition-colors duration-200 placeholder:text-ink-faint focus:border-blue",
           error ? "border-refused" : "border-hairline",
           mono ? "font-mono text-[12.5px] leading-5" : "text-[14px] leading-[21px]",
         )}
@@ -130,7 +130,7 @@ export function TextArea({ label, value, onChange, placeholder, hint, error, row
 /** A row of choices where one is picked: periods, thresholds, notice presets. */
 export function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap gap-1 rounded-[10px] bg-sunken p-1">
+    <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap gap-1 rounded-full bg-sunken p-1">
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -139,7 +139,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "h-8 whitespace-nowrap rounded-[7px] px-3 text-[13px] transition-colors duration-200",
+            "h-8 whitespace-nowrap rounded-full px-3 text-[13px] transition-colors duration-200",
             o.value === value ? "bg-sheet text-ink shadow-[0_1px_2px_rgba(17,17,17,0.08)] ring-1 ring-inset ring-hairline dark:ring-ink-faint/45" : "text-ink-2 hover:text-ink",
           )}
         >
@@ -181,7 +181,7 @@ export function Btn({
       className={cn(
         // Busy keeps its fill (it's working, with the spinner); only disabled fades.
         // A long label wraps inside the screen instead of running off it (a phone at 320 has 288 px for it).
-        "inline-flex min-h-10 max-w-full shrink-0 items-center justify-center gap-2 text-balance rounded-[10px] px-4 py-2 text-center text-[14px] leading-5 transition-[opacity,background-color] duration-200 disabled:cursor-not-allowed sm:whitespace-nowrap",
+        "inline-flex min-h-11 max-w-full shrink-0 items-center justify-center gap-2 text-balance rounded-full px-5 py-2 text-center text-[14px] leading-5 transition-[opacity,background-color] duration-200 disabled:cursor-not-allowed sm:whitespace-nowrap",
         variant === "primary" && "bg-ink text-on-primary hover:opacity-85",
         variant === "quiet" && "border border-hairline bg-raised text-ink hover:bg-sheet",
         variant === "ghost" && "text-ink-2 hover:bg-sunken hover:text-ink",

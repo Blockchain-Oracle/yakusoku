@@ -1,78 +1,89 @@
 import { SignInButton } from "@/components/app/ctas";
 import { CopyButton } from "@/components/app/copy-text";
-import { ChevronRight } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChevronRight } from "lucide-react";
 import { ProfileForm } from "@/components/app/profile-form";
-import { ActionBox } from "@/components/yk/action";
-import { Chip, Identicon, Label } from "@/components/yk/bits";
+import { Art } from "@/components/app/art";
+import { ProjectMark } from "@/components/app/shell";
 import { NETWORK, type Network } from "@/lib/networks";
 import { chosenName, viewer } from "@/lib/server/auth";
 import { switcherProjects } from "@/lib/server/home";
 import Link from "next/link";
 
-export const metadata = { title: "Profile" };
+export const metadata = { title: "Profile and settings" };
 
 export default async function ProfilePage({ params }: PageProps<"/[network]/settings">) {
-  const { network: n } = await params;
-  const network = n as Network;
-  const v = await viewer();
-  if (!v)
-    return (
-      <main className="mx-auto w-full max-w-[720px] flex-1 px-4 pb-24 pt-16 sm:px-8">
-        <h1 className="t-display-sm text-balance">
-          Your profile. <span className="text-ink-2">Sign in with your wallet to set your name and email.</span>
-        </h1>
-        <SignInButton className="mt-8" />
-      </main>
-    );
-  const mine = await switcherProjects(network, v.keyHash);
-  const chosen = chosenName(v);
+  const network = (await params).network as Network;
+  const session = await viewer();
+  const v = session?.network === network ? session : null;
+  const mine = v ? (await switcherProjects(network, v.keyHash)).filter((p) => p.role) : [];
+  const base = "/" + network;
   return (
-    <main className="mx-auto grid w-full max-w-[1100px] flex-1 grid-cols-1 gap-10 px-4 pb-24 pt-10 sm:px-8 md:pt-14 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-x-14 lg:gap-y-6 lg:items-start">
-      <div className="min-w-0">
-        <div className="flex items-center gap-4">
-          <Identicon seed={v.address} size={48} you />
-          <div className="min-w-0">
-            <h1 className="t-display-sm truncate">{chosen ?? "Your profile"}</h1>
-            <p className="mt-1 text-[13.5px] text-ink-2">
-              {chosen ? "Your profile" : "No display name yet"} on {NETWORK[network].label}
-            </p>
-          </div>
-        </div>
-        <div className="mt-8 rounded-[12px] bg-sunken p-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[13px] text-ink-2">Your address</span>
-            <CopyButton text={v.address} what="your address" />
-          </div>
-          <p className="mt-2 break-all font-mono text-[12.5px] leading-[19px] text-ink">{v.address}</p>
-        </div>
+    <main className="desk desk-start stack">
+      <div className="desk-row">
+        <Link className="back-link" href={base + "/home"}>
+          <ArrowLeft size={16} />
+          All accounts
+        </Link>
+        <span className="network-tag">{NETWORK[network].label}</span>
       </div>
-      {/* On phones the form comes right after who you are; on wide screens it sits beside both. */}
-      <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <ActionBox>
-          <ProfileForm name={chosen ?? ""} email={v.notifyEmail ?? ""} placeholder={v.wallet?.replace(/\s*\(test\)$/, "") ?? "Your name"} />
-        </ActionBox>
-      </div>
-      <div className="min-w-0 lg:col-start-1">
-        <p className="max-w-[34em] text-[14.5px] leading-[21px] text-ink-2">
-          You signed in with {v.wallet ?? "your wallet"} by signing a message. Your address is who you are here: there is no password, and nothing here can move your money.
-        </p>
-        <Label className="mt-10 block">Your accounts</Label>
-        {mine.length === 0 ? (
-          <p className="mt-3 text-[14px] text-ink-3">None yet on {NETWORK[network].label}.</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
-            {mine.map((p) => (
-              <li key={p.slug}>
-                <Link href={`/${network}/${p.slug}`} className="-mx-2 flex items-center gap-3 rounded-md px-2 py-3 text-[14px] text-ink transition-colors hover:bg-sunken">
-                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                  <Chip>{p.role}</Chip>
-                  <ChevronRight className="size-4 shrink-0 text-ink-3" strokeWidth={1.8} />
+      <h1>Profile and settings</h1>
+      {v ? (
+        <div className="desk-pair items-start">
+          <div className="stack">
+            <section className="panel editor-card">
+              <div className="open-hero">
+                <div>
+                  <span className="network-tag">{v.wallet ?? "Connected wallet"}</span>
+                  <h2>{chosenName(v) ?? "My wallet"}</h2>
+                </div>
+                <Art name="wallet" />
+              </div>
+              <div className="p-6">
+                <div className="desk-row">
+                  <strong>Wallet address</strong>
+                  <CopyButton text={v.address} what="your address" />
+                </div>
+                <p className="my-4 break-all font-mono text-xs text-ink-2">{v.address}</p>
+                <Link className="back-link" href={base + "/explore/wallet"}>
+                  My wallet <ArrowUpRight size={16} />
                 </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+              </div>
+            </section>
+            <section className="panel">
+              <h2>Your accounts</h2>
+              {mine.length === 0 && <p>No accounts yet on {NETWORK[network].label}.</p>}
+              {mine.map((p) => (
+                <Link className="work-row" key={p.slug} href={base + "/" + p.slug}>
+                  <ProjectMark name={p.name} color={p.color} size={36} />
+                  <span className="grow">
+                    {p.name}
+                    <small>{p.role}</small>
+                  </span>
+                  <ChevronRight size={16} />
+                </Link>
+              ))}
+            </section>
+          </div>
+          <section className="panel">
+            <h2 className="mb-6">Personal details</h2>
+            <ProfileForm
+              key={v.keyHash}
+              name={chosenName(v) ?? ""}
+              email={v.notifyEmail ?? ""}
+              placeholder={v.wallet?.replace(/\s*\(test\)$/, "") ?? "Your name"}
+            />
+          </section>
+        </div>
+      ) : (
+        <section className="panel welcome-panel">
+          <Art name="wallet" />
+          <div>
+            <h2>Sign in with your wallet</h2>
+            <p>Set a display name and manage your notifications.</p>
+            <SignInButton />
+          </div>
+        </section>
+      )}
     </main>
   );
 }

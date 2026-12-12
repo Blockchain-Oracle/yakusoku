@@ -98,7 +98,7 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
         title="People."
         line={community ? `The holders vote; ${view.threshold} of ${view.members.length} stewards carry out what passed.` : `${view.threshold} of ${view.members.length} sign every payment.`}
       />
-      <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-12 px-4 pt-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:pt-10">
+      <main className="desk grid flex-1 grid-cols-1 gap-12 pt-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:pt-10">
         <div className="min-w-0 space-y-12">
           <section aria-labelledby="signers">
             <Label>

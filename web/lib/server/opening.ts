@@ -111,9 +111,9 @@ export async function saveDraft(viewer: Viewer, network: Network, id: string | n
   const clean = sanitize(draft);
   if (id) {
     const [row] = await db.select().from(openings).where(eq(openings.id, id));
-    if (!row || row.userId !== viewer.userId) throw new Error("That draft isn't yours.");
+    if (!row || viewer.network!==network || row.network!==network || row.userId !== viewer.userId) throw new Error("That draft isn't yours.");
     if (row.state !== "draft") return id;
-    await db.update(openings).set({ draft: clean, updatedAt: new Date() }).where(eq(openings.id, id));
+    await db.update(openings).set({ draft: clean, updatedAt: new Date() }).where(and(eq(openings.id,id),eq(openings.state,"draft")));
     return id;
   }
   const newId = randomUUID().slice(0, 8);
@@ -419,4 +419,24 @@ export function openingCost(steps: OpeningStep[], draft: Draft, lead: string | n
     else back += c.deposits + c.locked;
   });
   return { fees: fees.toString(), back: back.toString(), kept: kept.toString(), opening: opening.toString(), total: total.toString() };
+}
+
+// Reuse only contacts from open accounts this wallet helps administer.
+export async function openingContacts(viewer:Viewer,network:Network){
+  if(viewer.network!==network)return [];
+  const {db}=await getDb();
+  const rows=await db.select({people:projects.people,setup:projects.setup}).from(projects)
+    .where(and(eq(projects.network,network),eq(projects.state,"open")));
+  const contacts=new Map<string,string>();
+  for(const row of rows){
+    const people=(row.people??{}) as Record<string,{label:string;role:string}>;
+    const role=people[viewer.keyHash]?.role;
+    if(role!=="signer"&&role!=="overseer")continue;
+    const book=(row.setup as {addresses?:Record<string,string>})?.addresses??{};
+    for(const [key,p] of Object.entries(people)){
+      const address=book[key]??key;
+      if(p.label&&decodeAddress(address)?.keyPayment)contacts.set(address,p.label);
+    }
+  }
+  return Array.from(contacts,([address,label])=>({address,label})).sort((a,b)=>a.label.localeCompare(b.label));
 }

@@ -95,6 +95,7 @@ export const ACCENTS: Pair[] = [
 ];
 
 export const PROJECTS: Pair[] = [
+  {id:"ember",name:"Ember",light:"#ef491b",dark:"#e25123"},
   { id: "glacier", name: "Glacier teal", light: "#1F4E5F", dark: "#2F7088" },
   { id: "plum", name: "Plum", light: "#5A3D6B", dark: "#7C5A92" },
   { id: "olive", name: "Olive", light: "#5E5A2A", dark: "#8A8540" },
@@ -253,6 +254,7 @@ export const PRODUCT_LOOK: Tuner = { ...DEFAULT_TUNER, project: "cobalt" };
 
 /** The colours a creator picks from, Cardano blue first (the default). */
 export const ACCOUNT_COLOURS = [
+  {id:"ember",name:"Ember"},
   { id: "cobalt", name: "Cardano blue" },
   { id: "glacier", name: "Glacier teal" },
   { id: "plum", name: "Plum" },

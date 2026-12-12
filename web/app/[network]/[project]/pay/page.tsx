@@ -112,7 +112,7 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
       <TabHead
         ctx={ctx}
         title="Pay."
-        line={community ? "Money leaves only as the holders' vote passed." : "Nothing leaves outside the rules."}
+        line={community ? "Payments follow the proposals approved by holders." : "Plan payments and collect signatures from your team."}
         action={
           community ? (
             <LinkButton href={`${base}/govern`}>Proposals</LinkButton>
@@ -128,7 +128,7 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
           ) : undefined
         }
       />
-      <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-10 px-4 pt-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-10">
+      <main className="desk grid flex-1 grid-cols-1 gap-10 pt-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-10">
         <div className="min-w-0 space-y-12">
           <section aria-labelledby="queue">
             <Label>

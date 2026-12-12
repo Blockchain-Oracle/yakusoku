@@ -25,7 +25,10 @@ export function ProfileForm({ name, email, placeholder }: { name: string; email:
     if (emailBad) return;
     setBusy(true);
     setError(null);
-    const r = await saveProfileAction({ name: n, notifyEmail: e });
+    const r = await saveProfileAction({ name: n, notifyEmail: e }).catch(() => ({
+      ok: false as const,
+      error: "Connection interrupted. Check your profile before retrying.",
+    }));
     setBusy(false);
     if (!r.ok) return setError(r.error);
     setSaved({ n, e });
@@ -33,7 +36,14 @@ export function ProfileForm({ name, email, placeholder }: { name: string; email:
   };
   return (
     <div className="space-y-4">
-      <TextField label="Display name" value={n} onChange={setN} maxLength={40} placeholder={placeholder} hint="Shown beside your address where you sign; clear it to show your short address again. Accounts keep the label their signers gave you." />
+      <TextField
+        label="Display name"
+        value={n}
+        onChange={setN}
+        maxLength={40}
+        placeholder={placeholder}
+        hint="This appears beside your address when you sign. Leave it blank to use your short address. Existing account labels stay the same."
+      />
       <TextField
         label="Email for notifications (optional)"
         value={e}
@@ -42,7 +52,7 @@ export function ProfileForm({ name, email, placeholder }: { name: string; email:
         placeholder="name@example.com"
         onBlur={() => setEmailTouched(true)}
         error={emailTouched && emailBad ? EMAIL_HINT : null}
-        hint="For “needs your signature” and “paid”. Sending switches on in a later release; until then emails show as previews."
+        hint="You can save an email address now. Payment and approval alerts are currently available in the app only."
       />
       {error && <Problem title="Not saved">{error}</Problem>}
       <div className="flex items-center gap-3">

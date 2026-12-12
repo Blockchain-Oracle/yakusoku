@@ -27,7 +27,7 @@ export function SignInButton({ className, label = "Connect and sign in" }: { cla
         }}
         disabled={busy || !online}
         title={online ? undefined : "You're offline. Sign in when you're back."}
-        className="inline-flex h-10 items-center gap-2 rounded-md bg-ink px-4 text-[14px] text-on-primary transition-opacity hover:opacity-85 disabled:opacity-60"
+        className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-4 text-[14px] text-on-primary transition-opacity hover:opacity-85 disabled:opacity-60"
       >
         {busy && <Loader2 className="size-4 animate-spin" />}
         {w.connected ? (busy ? `Confirm in ${w.walletName}` : "Sign in") : label}
@@ -42,7 +42,7 @@ export function LinkButton({ href, children, variant = "primary", className }: {
     <Link
       href={href}
       className={cn(
-        "inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md px-4 text-[14px] transition-[opacity,background-color] duration-200",
+        "inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] transition-[opacity,background-color] duration-200",
         variant === "primary" ? "bg-ink text-on-primary hover:opacity-85" : "border border-hairline bg-raised text-ink hover:bg-sheet",
         className,
       )}
