@@ -28,19 +28,25 @@ export function span(ms: number) {
 }
 
 /** Time left until `to`, ticking; once past it says `done` and refreshes the page once. */
-export function Left({ to, done = "now", refresh = true, prefix = "", className }: { to: number; done?: string; refresh?: boolean; prefix?: string; className?: string }) {
+export function Left({ to, done = "now", refresh = true, repeat = false, prefix = "", className }: { to: number; done?: string; refresh?: boolean; repeat?: boolean; prefix?: string; className?: string }) {
   const now = useNow();
   const router = useRouter();
   const fired = useRef(false);
   const past = now !== null && now >= to;
   useEffect(() => {
+    if (past && refresh && repeat) {
+      const timer = setInterval(() => {
+        if (document.visibilityState==="visible") router.refresh();
+      }, 12_000);
+      return () => clearInterval(timer);
+    }
     if (past && refresh && !fired.current) {
       fired.current = true;
       // A block or two later the chain has caught up with the clock.
       const id = setTimeout(() => router.refresh(), 4_000);
       return () => clearTimeout(id);
     }
-  }, [past, refresh, router]);
+  }, [past, refresh, repeat, router]);
   return (
     <span suppressHydrationWarning className={className} role="timer">
       {now === null ? "…" : past ? done : `${prefix}${span(to - now)}`}

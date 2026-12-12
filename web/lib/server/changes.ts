@@ -239,13 +239,15 @@ export async function openChange(network: Network, slug: string, loaded?: Loaded
 
 async function stateOf(loaded: Loaded, item: PaymentRow, row: ProjectRow): Promise<ChangeState> {
   const d = item.detail as unknown as ChangeDetail;
+  // A local clock can pass the deadline before the latest block has. Mirror the builder.
+  const noticeOver=async(at:number)=>Date.now()>=at && (await chainNow(row.network as Network).catch(()=>-1))>=at;
   if(d.signerSet){
     const match=(r:{members:string[];threshold:number})=>r.threshold===d.signerSet!.threshold&&sortedJoin(r.members)===sortedJoin(d.signerSet!.members);
     const s=loaded.signers;
     if(!s.pending)return match(s)?{s:"in-force",item}:{s:"lost",item}
     if(!match(s.pending))return {s:"lost",item}
     const at=s.applyAfter??0,c=loaded.control.record
-    return Date.now()<at?{s:"waiting",item,applyAfter:at}:{s:"apply",item,needsOverseers:!!c.overseers.length,overseers:c.overseers,overseerThreshold:c.overseerThreshold}
+    return !(await noticeOver(at))?{s:"waiting",item,applyAfter:at}:{s:"apply",item,needsOverseers:!!c.overseers.length,overseers:c.overseers,overseerThreshold:c.overseerThreshold}
   }
   // Changes drafted before targets were frozen fall back to deriving one from the project's ref.
   const target = d.target ?? (await (async () => {
@@ -260,8 +262,7 @@ async function stateOf(loaded: Loaded, item: PaymentRow, row: ProjectRow): Promi
     // Another change waiting its notice is not this one.
     if (!matches(pending as never)) return { s: "lost", item };
     const at = loaded.terms.applyAfter ?? 0;
-    const now = Date.now();
-    if (now < at) return { s: "waiting", item, applyAfter: at };
+    if (!(await noticeOver(at))) return { s: "waiting", item, applyAfter: at };
     const c = loaded.control.record;
     return { s: "apply", item, needsOverseers: c.overseers.length > 0, overseers: c.overseers, overseerThreshold: c.overseerThreshold };
   }

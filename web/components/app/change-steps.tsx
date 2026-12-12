@@ -63,7 +63,7 @@ export function ChangeSteps({
         change.s === "waiting" && change.applyAfter ? (
           <span className="block space-y-2">
             <span className="block" suppressHydrationWarning>Ready {moment(change.applyAfter)}</span>
-            <Left to={change.applyAfter} done="Checking the chain…" prefix="Time left · " className="inline-block rounded-lg bg-paper px-3 py-1.5 text-ink tabular-nums" />
+            <Left repeat to={change.applyAfter} done="Waiting for the next block…" prefix="Time left · " className="inline-block rounded-lg bg-paper px-3 py-1.5 text-ink tabular-nums" />
           </span>
         ) : change.s === "collecting" && change.applyAfter ? (
           <>Earliest {moment(change.applyAfter)}, if it is signed in time. The notice counts from the latest moment it could land.</>
