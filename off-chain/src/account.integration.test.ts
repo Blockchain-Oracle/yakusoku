@@ -94,22 +94,26 @@ let builder: TxBuilder;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x));
 
-async function person(name: string, lovelace = 0n) {
+async function person(name: string, lovelace = 0n, reserveCollateral = false) {
   const words = MeshWallet.brew() as string[];
   const wallet = new MeshWallet({ networkId: 0, fetcher: provider, submitter: provider, key: { type: "mnemonic", words } });
   await wallet.init();
   const address = await wallet.getChangeAddress();
-  if (lovelace > 0n) {
+  // Keep the same total but give repeat signers a separate collateral coin.
+  // Otherwise their only pure ADA after the first spend may be all their change.
+  const funding = reserveCollateral ? [lovelace - 5_000_000n, 5_000_000n] : [lovelace];
+  for (const [index, amount] of funding.entries()) {
+    if (amount <= 0n) continue;
     for (let attempt = 0; ; attempt++) {
       try {
-        await provider.addressTopup(address, (lovelace / 1_000_000n).toString());
+        await provider.addressTopup(address, (amount / 1_000_000n).toString());
         break;
       } catch (e) {
         if (attempt >= 5) throw e;
         await pause(3000);
       }
     }
-    for (let i = 0; i < 30 && (await provider.fetchAddressUTxOs(address)).length === 0; i++) await pause(1000);
+    for (let i = 0; i < 30 && (await provider.fetchAddressUTxOs(address)).length <= index; i++) await pause(1000);
   }
   return { name, wallet, address, key: deserializeAddress(address).pubKeyHash };
 }
@@ -570,7 +574,7 @@ describe.skipIf(!url || bundledBlueprint === null)("a grant paid on delivery: mi
       builder = new TxBuilder({ network, provider });
     }
     maria = await person("maria", 300_000_000n);
-    sam = await person("sam", 20_000_000n);
+    sam = await person("sam", 20_000_000n, true);
     otto = await person("otto");
     pia = await person("pia");
     quinn = await person("quinn");
@@ -932,7 +936,7 @@ describe.skipIf(!url || bundledBlueprint === null)("points per purchase on the d
       builder = new TxBuilder({ network, provider });
     }
     wren = await person("wren", 300_000_000n);
-    yara = await person("yara", 60_000_000n);
+    yara = await person("yara", 60_000_000n, true);
     const opened = await planAccount(
       builder,
       wren.wallet,
