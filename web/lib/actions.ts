@@ -472,6 +472,7 @@ export async function askTopUpAction(network: string, slug: string, id: string, 
 export async function saveTokenAction(network: string, slug: string, input: import("./server/govern").TokenInput) {
   return run(async () => {
     const v = await signedIn();
+    if(v.network!==network)throw new Error("Sign in on the network where this project lives.");
     const { saveToken } = await import("./server/govern");
     await saveToken(net(network), slug, { keyHash: v.keyHash }, input);
     return true;

@@ -1481,6 +1481,7 @@ function Opening({
                 </button>
               </div>
               <div className="mt-5 flex flex-wrap gap-2">
+                {d.tokenProject&&<Link className="pill primary" href={`/${network}/${opening.slug}/launch`}>Create token</Link>}
                 <Link
                   href={`/${network}/${opening.slug}`}
                   className={cn(

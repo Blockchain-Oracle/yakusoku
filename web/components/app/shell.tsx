@@ -96,7 +96,7 @@ export function TopBar({
   const current = route.project ?? pageAccount?.slug;
   const active = (pathname.includes("/sign/")?pageAccount?.product:null) ?? ((pathname.endsWith("/campaigns")||pathname.endsWith("/membership"))
     ? "rewards"
-    : pathname.includes("/govern")
+    : pathname.endsWith("/launch")?"launch": pathname.includes("/govern")
       ? "governance"
       : pathname.endsWith("/proof")
         ? "proof"
@@ -365,7 +365,7 @@ export function ProjectTabs({
     forced ??
     tabs.slice(1).find((t) => t.href === pathname || pathname.startsWith(t.href + "/"))?.key ??
     (pathname === base ? "overview" : undefined);
-  if (pathname===base+"/campaigns"||pathname===base+"/membership") return null;
+  if (pathname===base+"/campaigns"||pathname===base+"/membership"||pathname===base+"/launch") return null;
   const mine = accounts.filter((p) => p.role);
   const visible = tabs.filter((t) => !["people", "campaigns"].includes(t.key) || active === t.key || t.count);
   return (

@@ -48,9 +48,20 @@ export function useDecoded(p: Pick<PaymentView, "tx" | "payouts"> & { detail?: R
           .reduce((s, o) => s + (x.unit === "lovelace" ? o.value.lovelace : (o.value.assets.find((a) => a.unit === x.unit)?.quantity ?? 0n)), 0n);
         if (got < BigInt(x.amount)) mismatch = `The transaction pays ${x.label} less than the draft says.`;
       }
+      const issuance=p.detail?.issuance as {unit:string;reference:string;metadata:string;reserve:string}|undefined;
+      const reference=tx.mint.find(m=>m.unit.slice(56,64)==="000643b0");
+      const record=reference?tx.outputs.find(o=>o.inlineDatum&&o.value.assets.some(a=>a.unit===reference.unit&&a.quantity===1n)):null;
+      if(issuance){
+        const supply=BigInt(String(p.detail?.supply));
+        if(tx.mint.length!==2||!record||record.address!==issuance.metadata||record.value.lovelace!==BigInt(issuance.reserve)||
+           reference?.unit!==issuance.reference||reference.quantity!==1n||after.get(issuance.unit)!==supply||
+           !tx.mint.some(m=>m.unit===issuance.unit&&m.quantity===supply))
+          mismatch="The issued quantity, token identity or receiving account disagrees with the saved plan.";
+      }
       const payeeAddrs = new Set(p.payouts.map((x) => x.address));
       const known = new Set([
         ...payeeAddrs,
+        ...(record?[record.address]:[]),
         ...Object.values(view.addresses),
         ...known0,
         ...(typeof p.detail?.recipientAddress === "string" ? [p.detail.recipientAddress] : []),
@@ -164,6 +175,7 @@ export function ReadBack({
   // A change and a stop keep the whole list: a change alters it, a stop ends money the rules set aside.
   const spendsNothing = p.payouts.length === 0 && kind !== "change" && kind !== "stop";
   const det = p.detail ?? {};
+  const issuance=det.issuance as {name:string;decimals:number;unit:string;metadata:string;reserve:string;returned:string}|undefined;
   // An execution is lawful because the holders passed it: that rule leads.
   const vote = kind === "execute" && det.vote && typeof det.vote === "object" ? (det.vote as { yes: string; quorum: string; unit: string }) : null;
   const rules = [
@@ -177,7 +189,7 @@ export function ReadBack({
   const feeBy = feeFromAccount ? view.name : d?.payer ? `${possessive(d.payer)} wallet` : "the wallet that drafted it";
   const stopHome = kind === "stop" && typeof det.home === "string" ? BigInt(det.home) : 0n;
   const stopUnit = typeof det.unit === "string" ? det.unit : "lovelace";
-  const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) + (u === "lovelace" && feeFromAccount ? fee : 0n) - (u === stopUnit ? stopHome : 0n);
+  const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) + (u === "lovelace" && feeFromAccount ? fee : 0n) - (u === stopUnit ? stopHome : 0n) - (kind==="launch"?(u==="lovelace"?BigInt(issuance?.returned??"2000000"):d?.tx?.mint.find(m=>m.unit===u)?.quantity??0n):0n);
   // A stop: what its recipient gets, from the bytes; what comes home, from the schedule it spends.
   const stopTo =
     kind === "stop" && typeof det.recipientAddress === "string"
@@ -320,6 +332,13 @@ export function ReadBack({
             </Link>
           </Section>
         )}
+        {kind==="launch"&&issuance&&<Section title="Token issuance"><dl>
+          <Row label="Fixed supply" after={money(issuance.unit,String(det.supply),{ticker:String(det.ticker),decimals:issuance.decimals}).text} note={issuance.name+" · "+issuance.decimals+" decimal places"}/>
+          <Row label="Project account" after={shortAddress(view.addresses.wallet)} note={"Receives the full supply and the "+money("lovelace",issuance.returned).text+" deposit"}/>
+          <Row label="Held with token metadata" after={money("lovelace",issuance.reserve).text} note={"Paid from "+(d?.payer?possessive(d.payer)+" wallet":"the signing wallet")}/>
+          <Row label="Metadata and network fee" after={money("lovelace",BigInt(issuance.reserve)+fee).text} note="Total from the funding wallet"/>
+          </dl><div className="mt-3 break-all text-xs">Policy <CopyText text={issuance.unit.slice(0,56)} label={issuance.unit.slice(0,56)} className="font-mono break-all whitespace-normal"/></div>
+        </Section>}
         {kind === "change" && <ChangeBlock det={det} view={view} open={open} />}
 
         {d?.mismatch && (
@@ -474,7 +493,7 @@ export function ReadBack({
                     return (
                       <li key={o.index} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
                         <span className="min-w-0">
-                          <span className="block text-ink">{payee ? payee.label : own === "wallet" ? `Back to ${view.name}` : own ? `${view.name} · ${own}` : "Change"}</span>
+                          <span className="block text-ink">{payee ? payee.label : o.address===issuance?.metadata?"Token metadata": own === "wallet" ? `Back to ${view.name}` : own ? `${view.name} · ${own}` : "Change"}</span>
                           <CopyText text={o.address} label={o.address} className="block whitespace-normal break-all text-left font-mono text-[11px] text-ink-3 [&>span]:whitespace-normal" />
                         </span>
                         <span className="t-amount text-right text-ink">
@@ -540,7 +559,7 @@ const MODE_WORDS: Record<string, string> = { team: "its signers", company: "its 
 
 /** A change item: the terms before and after, its notice, and who applies it once the notice is over. */
 function ChangeBlock({ det, view, open }: { det: Record<string, unknown>; view: AccountView; open: boolean }) {
-  const settings = (det.settings ?? {}) as { payees?: string[] | null };
+  const settings = (det.settings ?? {}) as { payees?: string[] | null; deposits?:[string,string[]][] };
   const people = (det.people ?? {}) as Record<string, { label: string }>;
   const mode = ((det.terms as { mode?: { kind: string } } | undefined)?.mode?.kind ?? null) as string | null;
   const before = view.ref.settings.payees ?? null;
@@ -550,11 +569,20 @@ function ChangeBlock({ det, view, open }: { det: Record<string, unknown>; view: 
   const added = after && before ? after.filter((a) => !before.includes(a)) : [];
   const removed = after && before ? before.filter((a) => !after.includes(a)) : [];
   const payeesChange = JSON.stringify(before) !== JSON.stringify(after);
-  const applier = view.overseers.length ? listWords(view.overseers.map((o) => o.label), "or") : "any signer";
+  const applier = view.overseers.length ? listWords(view.overseers.map((o) => o.label), "or") : "any wallet";
   const purpose = det.purpose as { kind?: string; card?: string } | undefined;
   return (
     <Section title="What changes">
       <dl>
+        {settings.deposits&&<div className="border-b border-hairline py-3">
+           <dt className="text-sm font-medium">Accepted deposits after this change</dt>
+           <dd className="mt-2 text-[13px]">ADA</dd>
+           {settings.deposits.map(([policy,names])=><dd key={policy} className="mt-3 text-[13px]">
+             <span>{names.length?"Only the listed asset names":"All tokens under this policy"}</span>
+             <div className="mt-1 font-mono text-xs break-all">{policy}</div>
+             {names.map(name=><div key={name} className="font-mono text-xs break-all">{name}</div>)}
+           </dd>)}
+        </div>}
         {payeesChange && (
           <Row
             label="Pays"

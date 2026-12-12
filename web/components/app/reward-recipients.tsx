@@ -27,7 +27,9 @@ export function RewardRecipients({
   rows,
   token,
   unit,
+  launch = false,
 }: {
+  launch?: boolean;
   contacts: RewardContact[];
   input: RecipientInput;
   update: (input: RecipientInput) => void;
@@ -146,7 +148,7 @@ export function RewardRecipients({
           ))}
         </div>
       )}
-      <small>Only the recipients on the selected tab will be included. Names stay private.</small>
+      <small>Only the recipients on the selected tab will be included. {launch ? "Addresses and token amounts become public on distribution." : "Names stay private."}</small>
     </fieldset>
   );
 }

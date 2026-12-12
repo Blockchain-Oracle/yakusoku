@@ -64,6 +64,9 @@ export function Issues({ network, issued }: { network: string; issued: Issue[] }
                   <Link href={"/" + network + "/sign/" + i.id}>
                     <FileCheck2 size={16} /> Issuance receipt
                   </Link>
+                  <Link href={"/" + network + "/" + i.project.slug + "/launch"}>
+                    Token page <ArrowUpRight size={15} />
+                  </Link>
                   <Link href={"/" + network + "/" + i.project.slug + "/vesting"}>
                     <LockKeyhole size={15} /> Vesting & locks
                   </Link>
@@ -106,13 +109,17 @@ export function ChooseProject({
         <Find label="Find a project" query={query} change={search} />
       </div>
       {rows.map((p) => (
-        <Link className="browse-account" key={p.slug} href={"/" + network + "/" + p.slug + (locks ? "/vesting" : "/govern")}>
+        <Link
+          className="browse-account"
+          key={p.slug}
+          href={"/" + network + "/" + p.slug + (locks ? "/vesting" : p.signer ? "/launch" : "")}
+        >
           <ProjectMark {...p} size={40} />
           <span>
             <b>{p.name}</b>
             <small>{p.signer ? "You sign" : "/" + p.slug}</small>
           </span>
-          <b>{locks ? "View releases" : plans.includes(p.slug) ? "Continue setup" : p.signer ? "Set up token" : "View rules"}</b>
+          <b>{locks ? "View releases" : plans.includes(p.slug) ? "Continue setup" : p.signer ? "Set up token" : "View account"}</b>
           <ChevronRight size={15} />
         </Link>
       ))}

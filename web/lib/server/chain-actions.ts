@@ -40,7 +40,7 @@ export type ChainAction =
   | { kind: "tally"; id: string; own?: boolean }
   | { kind: "close"; id: string };
 
-export type Built = { tx: string; txHash: string; fee: string; scriptDeposit?:string; member?:{title:string;kind:import("yakusoku-off-chain").MembershipAction["kind"];amount:string;certificate?:string}; rewards?: {name:string; title:string; unit:string; paid:string}[] };
+export type Built = { tx: string; txHash: string; fee: string; scriptDeposit?:string;seedDeposit?:string; member?:{title:string;kind:import("yakusoku-off-chain").MembershipAction["kind"];amount:string;certificate?:string}; rewards?: {name:string; title:string; unit:string; paid:string}[] };
 
 
 const g = globalThis as unknown as { __ykLastFee?: Map<string, string> };
@@ -78,6 +78,15 @@ export async function buildChainAction(
   try {
     const tx = await dispatch(network, slug, a, payer, me);
     let scriptDeposit: string | undefined;
+    let seedDeposit:string|undefined;
+    if(a.kind==="launch-seed"){
+      const {readTx}=await import("../tx-read");
+      const {loaded}=await loadProject(row);
+      const output=tx.effect?.area==="govern"&&tx.effect.type==="seed"?readTx(tx.tx).outputs[tx.effect.index]:undefined;
+      if(!output||output.address!==loaded.scripts.addresses.store||output.value.lovelace!==2000000n)
+        throw new Error("The reservation deposit could not be verified. Refresh the token plan.");
+      seedDeposit=String(output.value.lovelace);
+    }
     if(a.kind==="campaign-store" || (a.kind==="member" && a.step==="store")){
       const {readTx}=await import("../tx-read");
       const body=readTx(tx.tx);
@@ -87,7 +96,7 @@ export async function buildChainAction(
     }
     await prepareOperation(network,slug,tx.txHash,a.kind,tx.effect);
     keepFee(network, a, BigInt(tx.fee));
-    return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee), rewards: tx.rewards,member:tx.member,scriptDeposit } };
+    return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee), rewards: tx.rewards,member:tx.member,scriptDeposit,seedDeposit } };
   } catch (e) {
     const { view } = await loadProject(row);
     const r = refusal(e, view);

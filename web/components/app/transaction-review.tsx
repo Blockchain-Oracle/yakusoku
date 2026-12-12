@@ -55,17 +55,19 @@ export function TransactionReview({
     setBusy(true);
     await sign();
   };
-  const art = built.scriptDeposit
-    ? "safe"
-    : member
-      ? "medal"
-      : rewards
-        ? "gift"
-        : deposit
-          ? "safe"
-          : /vote|proposal/i.test(title)
-            ? "vote"
-            : "wallet";
+  const art = built.seedDeposit
+    ? "launch"
+    : built.scriptDeposit
+      ? "safe"
+      : member
+        ? "medal"
+        : rewards
+          ? "gift"
+          : deposit
+            ? "safe"
+            : /vote|proposal/i.test(title)
+              ? "vote"
+              : "wallet";
   return (
     <Dialog.Root
       open
@@ -94,16 +96,24 @@ export function TransactionReview({
           </div>
           <div className="tx-facts">
             <Dialog.Description className="text-[14px] text-ink-2">
-              {built.scriptDeposit
-                ? "Your wallet funds the ADA held with the published rules. It stays on chain so members can reuse the scripts."
-                : member
-                  ? membershipNotes[member.kind]
-                  : rewards
-                    ? `One approval for ${rewards.length} ${rewards.length === 1 ? "reward" : "rewards"}. Each payment has its own receipt.`
-                    : deposit
-                      ? "Money added to this account follows its spending rules."
-                      : "Check the details before you approve this transaction."}
+              {built.seedDeposit
+                ? "This reserves the token identity. The deposit is returned to the project account when the token is minted."
+                : built.scriptDeposit
+                  ? "Your wallet funds the ADA held with the published rules. It stays on chain so members can reuse the scripts."
+                  : member
+                    ? membershipNotes[member.kind]
+                    : rewards
+                      ? `One approval for ${rewards.length} ${rewards.length === 1 ? "reward" : "rewards"}. Each payment has its own receipt.`
+                      : deposit
+                        ? "Money added to this account follows its spending rules."
+                        : "Check the details before you approve this transaction."}
             </Dialog.Description>
+            {built.seedDeposit && (
+              <div className="tx-item">
+                <span>Token deposit</span>
+                <strong>{money("lovelace", built.seedDeposit).text}</strong>
+              </div>
+            )}
             {built.scriptDeposit && (
               <div className="tx-item">
                 <span>Held with scripts</span>
@@ -152,10 +162,12 @@ export function TransactionReview({
                 <strong>{money("lovelace", BigInt(member.amount) - BigInt(built.fee)).text}</strong>
               </div>
             )}
-            {(built.scriptDeposit || deposit?.unit === "lovelace") && (
+            {(built.seedDeposit || built.scriptDeposit || deposit?.unit === "lovelace") && (
               <div className="tx-item">
                 <span>Total from wallet</span>
-                <strong>{money("lovelace", BigInt(built.scriptDeposit ?? deposit?.q ?? "0") + BigInt(built.fee)).text}</strong>
+                <strong>
+                  {money("lovelace", BigInt(built.seedDeposit ?? built.scriptDeposit ?? deposit?.q ?? "0") + BigInt(built.fee)).text}
+                </strong>
               </div>
             )}
             <details className="tx-details">

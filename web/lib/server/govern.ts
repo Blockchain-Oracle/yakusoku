@@ -30,7 +30,7 @@ import { type ChainAction } from "./chain-actions";
 import { asItem, type ChangeView, changeView, draftChange, openChange } from "./changes";
 import { offchain } from "./offchain";
 import { payerFor, type PayerInput } from "./opening";
-import { draftPaymentItem, getPayment, type PaymentRow, type Refusal, storeItem } from "./payments";
+import { draftPaymentItem, getPayment, listPayments, type PaymentRow, type Refusal, storeItem } from "./payments";
 
 // ------------------------------------------------------------------ stored setup
 
@@ -168,7 +168,7 @@ export type StakeView = { ref: string; owner: string; ownerLabel: string; amount
 
 export type GovernView = {
   mode: string;
-  token: { name: string; ticker: string; decimals: number; supply: string; unit: string | null; holders: { address: string; label: string; amount: string }[]; seeded: boolean; inWallet: string } | null;
+  token: { name: string; ticker: string; decimals: number; supply: string; description?:string; url?:string; logo?:string; unit: string | null; holders: { address: string; label: string; amount: string }[]; seeded: boolean; inWallet: string } | null;
   steps: { token: StepState; holders: StepState; vote: StepState; switch: StepState };
   /** Where the token step stands, in detail. */
   tokenStep: "form" | "seed" | "allow" | "mint" | "done";
@@ -284,7 +284,7 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
   const switchChange = open && purpose === "govern-switch" && open.s !== "lost" ? changeView(open, view) : null;
 
   const tokenStep: GovernView["tokenStep"] = !g.token ? "form" : !g.token.seed ? "seed" : !allowed ? "allow" : !minted ? "mint" : "done";
-  const handedOut = handoutItem?.state === "confirmed";
+  const handedOut = handoutItem?.state === "confirmed" || (minted && g.token?.holders.length===0);
   const d = await daoFor(network, loaded, g);
   const voteReady = d !== null && d.state.settings !== null && d.stored >= d.toStore;
   // An applied switch already reads "community" in the terms record, but the wallet runs the holders'
@@ -322,7 +322,7 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
     // "switching" while an applied switch waits for its swap: the page keeps the setup open on that last step.
     mode: community ? "community" : view.mode === "community" ? "switching" : view.mode,
     token: g.token
-      ? { name: g.token.terms.name, ticker: g.token.terms.ticker, decimals: g.token.terms.decimals, supply: g.token.terms.supply, unit: units?.fungible ?? null, holders: g.token.holders, seeded: !!g.token.seed, inWallet }
+      ? { description:g.token.terms.description,url:g.token.terms.url,logo:g.token.terms.logo,name: g.token.terms.name, ticker: g.token.terms.ticker, decimals: g.token.terms.decimals, supply: g.token.terms.supply, unit: units?.fungible ?? null, holders: g.token.holders, seeded: !!g.token.seed, inWallet }
       : null,
     steps: {
       token: tokenStep === "done" ? "done" : tokenStep === "form" ? "todo" : "doing",
@@ -354,26 +354,35 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
 
 // ------------------------------------------------------------------ setup: forms and items
 
-export type TokenInput = { name: string; ticker: string; decimals: number; supply: string; description?: string; holders: { address: string; label: string; amount: string }[] };
+export type TokenInput = { name: string; ticker: string; decimals: number; supply: string; description?: string; url?:string; logo?:string; holders: { address: string; label: string; amount: string }[] };
 
 /** Saves the token's terms and its first holders; the seed follows as a one-wallet action. */
 export async function saveToken(network: Network, slug: string, me: { keyHash: string }, input: TokenInput) {
   const row = await projectRow(network, slug);
   if (!row || row.state !== "open") throw new Error("No open account here.");
   const { loaded } = await loadProject(row);
-  if (!loaded.signers.members.includes(me.keyHash)) throw new Error("Only the account's signers set up its vote.");
+  if (!loaded.signers.members.includes(me.keyHash)) throw new Error("Only an account signer can save a launch plan.");
   const g = governOf(row);
   if (g.token?.seed) throw new Error("The token's seed is on chain: its name and supply are fixed.");
   const name = input.name.trim();
   if (!name || new TextEncoder().encode(name).length > 28) throw new Error("Name the token in at most 28 bytes.");
   const ticker = input.ticker.trim().toUpperCase();
   if (!/^[A-Z0-9]{2,9}$/.test(ticker)) throw new Error("The ticker is 2 to 9 letters or digits.");
-  const decimals = Math.trunc(input.decimals);
+  const decimals=input.decimals;
+  if (!Number.isInteger(decimals)) throw new Error("Choose a whole number of decimal places.");
   if (!(decimals >= 0 && decimals <= 8)) throw new Error("Decimals run from 0 to 8.");
   const supply = BigInt(input.supply);
-  if (supply <= 0n) throw new Error("The supply must be more than zero.");
+  if (supply <= 0n || supply > 9223372036854775807n) throw new Error("Supply must be positive and fit in 63 bits after applying precision.");
+  const description=input.description?.trim();
+  if(description && new TextEncoder().encode(description).length>64)throw new Error("Shorten the description to 64 bytes.");
+  const url=input.url?.trim(),logo=input.logo?.trim();
+  for(const value of [url,logo])if(value){
+    if(new TextEncoder().encode(value).length>64||!/^https:\/\/|^ipfs:\/\//.test(value))throw new Error("Use an HTTPS or IPFS link of up to 64 bytes.");
+    const parsed=new URL(value);
+    if(!parsed.hostname||parsed.username||parsed.password)throw new Error("Enter a public link without sign-in details.");
+  }
   const holders = input.holders.map((h) => ({ address: h.address.trim(), label: h.label.trim().slice(0, 40), amount: BigInt(h.amount) }));
-  if (holders.length === 0) throw new Error("Name at least one holder: the vote needs someone to stake.");
+  if(new Set(holders.map(h=>h.address.toLowerCase())).size!==holders.length)throw new Error("Combine repeated addresses into a single allocation.");
   for (const h of holders) {
     const a = decodeAddress(h.address);
     if (!a || a.networkId !== NETWORK[network].networkId) throw new Error(`${shortAddress(h.address)} isn't an address on ${NETWORK[network].label}.`);
@@ -382,10 +391,11 @@ export async function saveToken(network: Network, slug: string, me: { keyHash: s
   }
   const total = holders.reduce((s, h) => s + h.amount, 0n);
   if (total > supply) throw new Error("The holders' tokens add up to more than the supply.");
-  await patchGovern(network, slug, (g0) => ({
-    ...g0,
-    token: { seed: null, terms: { name, ticker, decimals, supply: supply.toString(), ...(input.description ? { description: input.description.trim().slice(0, 120) } : {}) } as StoredToken["terms"], holders: holders.map((h) => ({ ...h, amount: h.amount.toString() })) },
-  }));
+  await patchGovern(network, slug, (g0) => {
+    if(g0.token?.seed)throw new Error("The token identity is already on chain. Reopen the launch to continue.");
+    return {...g0,token:{seed:null,terms:{name,ticker,decimals,supply:supply.toString(),description,url,logo},
+      holders:holders.map(h=>({...h,amount:h.amount.toString()}))}};
+  });
 }
 
 /** Step 1b: the change that lets the wallet take the token, and lists its holders as payees. */
@@ -404,7 +414,7 @@ export async function proposeTokenChange(network: Network, slug: string, drafter
     slug,
     drafter,
     {
-      what: `Let the wallet take ${g.token.terms.ticker}${listed ? " and list its holders as payees" : ""}`,
+      what: `Accept ${g.token.terms.ticker} deposits${listed && holders.length ? " and list its holders as payees" : ""}`,
       settings: { deposits: [...deposits, tk.deposit], payees: listed ? [...new Set([...listed, ...holders])] : null },
       people: Object.fromEntries(g.token.holders.map((h) => [h.address, { label: h.label || shortAddress(h.address), role: "payee" }])) as never,
       purpose: { kind: "govern-token" },
@@ -426,16 +436,28 @@ export async function draftMint(network: Network, slug: string, drafter: { keyHa
   if (picked.length < loaded.signers.threshold) throw new Error(`Pick ${loaded.signers.threshold} signers, yourself among them.`);
   const chain = await getChain(network);
   const now = await buildFrom(network);
-  const { buildLaunch } = await offchain();
+  const { buildLaunch,deriveToken,tokenUnits } = await offchain();
   const terms = tokenTermsOf(g.token.terms);
   const built = await buildLaunch(chain.builder, chain.provider as never, loaded, { seed: g.token.seed }, terms, picked, await payerFor(network, payerInput));
+  const {readTx}=await import("../tx-read");
+  const body=readTx(built.tx);
+  const token=deriveToken(loaded.scripts,g.token.seed);
+  const units=tokenUnits(token,terms.name);
+  const metadata=body.outputs.find(o=>o.address===token.metadataAddress&&o.inlineDatum&&o.value.assets.some(a=>a.unit===units.reference&&a.quantity===1n));
+  const wallet=body.outputs.find(o=>o.address===view.addresses.wallet&&o.value.assets.some(a=>a.unit===units.fungible&&a.quantity===terms.supply));
+  const before=BigInt(view.balances.find(b=>b.unit==="lovelace")?.quantity??"0");
+  if(!metadata||!wallet||wallet.value.lovelace-before!==2000000n||body.mint.length!==2||
+    !body.mint.some(a=>a.unit===units.reference&&a.quantity===1n)||!body.mint.some(a=>a.unit===units.fungible&&a.quantity===terms.supply))
+    throw new Error("The mint did not match the reserved policy, fixed supply or project destination. Reopen the token plan.");
   return storeItem(
     network,
     slug,
     drafter,
     {
       kind: "launch",
-      detail: { ticker: terms.ticker, supply: terms.supply.toString() },
+      detail: { ticker: terms.ticker, supply: terms.supply.toString(),
+        issuance:{name:terms.name,decimals:terms.decimals,unit:units.fungible,reference:units.reference,
+          metadata:token.metadataAddress,reserve:metadata.value.lovelace.toString(),returned:(wallet.value.lovelace-before).toString()} },
       payouts: [],
       reason: `Mint ${money("", terms.supply, { ticker: terms.ticker, decimals: terms.decimals }).text} into the account: the whole supply, once`,
       reads: ["wallet", "control", "signers", "terms"],
@@ -455,6 +477,9 @@ export async function draftHandout(network: Network, slug: string, drafter: { ke
   const g = governOf(row);
   if (!g.token) throw new Error("Set up the token first.");
   const holders = g.token.holders;
+  if(!holders.length)throw new Error("The full supply stays in the project account.");
+  const prior=g.handout?await getPayment(network,g.handout):null;
+  if(prior&&["confirmed","collecting","ready","sending"].includes(prior.state))throw new Error("Open the existing distribution to see its status.");
   const ticker = g.token.terms.ticker;
   const r = await draftPaymentItem(network, slug, drafter, { signers }, payerInput, async (loaded) => {
     const tk = await tokenFor(loaded, g);
@@ -621,7 +646,7 @@ export async function buildGovernAction(
   const off = await offchain();
   const from = await buildFrom(network);
   const signer = () => {
-    if (!loaded.signers.members.includes(me.keyHash)) throw new Error("Only the account's signers set up its vote.");
+    if (!loaded.signers.members.includes(me.keyHash)) throw new Error("Only an account signer can save a launch plan.");
   };
 
   switch (a.kind) {
@@ -639,12 +664,15 @@ export async function buildGovernAction(
       const tk = await tokenFor(loaded, g);
       if (!tk) throw new Error("Launch the token first: the vote stakes it.");
       if (g.dao) throw new Error("The vote is open already.");
+      const issue = (await listPayments(network,slug)).find(p=>p.kind==="launch"&&p.state==="confirmed");
+      const balance=BigInt(loaded.wallet?.utxo.output.amount.find(a=>a.unit===tk.units.fungible)?.quantity??"0");
+      if(!issue||balance>=BigInt(g.token!.terms.supply))throw new Error("Issue and distribute voting tokens before opening a vote.");
       const input = a.terms;
       const th = { create: BigInt(input.create), cosign: BigInt(input.cosign), accept: BigInt(input.accept), vote: BigInt(input.vote), execute: BigInt(input.execute) };
       if (Object.values(th).some((x) => x <= 0n)) throw new Error("Every threshold must be more than zero.");
       if (th.cosign > th.accept) throw new Error("Co-signing can't ask for more than accepting a draft.");
       const supply = BigInt(g.token!.terms.supply);
-      if (th.execute > supply) throw new Error("The quorum can't exceed the supply.");
+      if (Object.values(th).some(x=>x>supply-balance))throw new Error("A voting threshold exceeds the supply outside the project account.");
       const mins = [input.draftMin, input.votingMin, input.tallyMin];
       if (mins.some((m) => !(m >= 1 && m <= 60 * 24 * 30))) throw new Error("Each window lasts from a minute to thirty days.");
       const seed = ((await (payer as unknown as { getUtxos(): Promise<UTxO[]> }).getUtxos()) ?? []).find(

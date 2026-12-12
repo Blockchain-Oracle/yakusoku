@@ -38,7 +38,8 @@ export function Receipt({ p, view, network, scheduleHref, start }: { start?: boo
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? "a signer";
   const tx = explorerTx(network, p.txHash);
   // A mint: what it made, into the account (its token's unit from the account's own tokens).
-  const tok = p.kind === "launch" ? view.tokens.find((t) => t.ticker === d.ticker) : undefined;
+  const issued = d.issuance as {unit:string;decimals:number;reserve:string}|undefined;
+  const tok = p.kind==="launch" ? (issued??(view.tokens.filter(t=>t.ticker===d.ticker).length===1?view.tokens.find(t=>t.ticker===d.ticker):undefined)) :undefined;
   const mint = tok && typeof d.supply === "string" ? { unit: tok.unit, supply: d.supply } : null;
   // The rules that came into it, as its read-back counts them: an item that moves none of the account's
   // money meets only who signs, and the fee cap when the account pays the fee.
@@ -75,6 +76,7 @@ export function Receipt({ p, view, network, scheduleHref, start }: { start?: boo
               </>
             )}
             {mint && <Row l={`Minted into ${view.name}`} r={money(mint.unit, mint.supply).text} />}
+            {issued&&<Row l="Held with metadata" r={money("lovelace",issued.reserve).text}/>}
             <Row l="Network fee" sub={feeBy ? `paid by ${possessive(feeBy)} wallet` : undefined} r={money("lovelace", p.fee).text} />
             {totals.size > 0 && <div className="h-1.5" />}
             {[...totals].map(([unit, q], i) => (
@@ -101,12 +103,11 @@ export function Receipt({ p, view, network, scheduleHref, start }: { start?: boo
         </div>
       </div>
       <figcaption className="-mt-2 text-balance text-center text-[13px] leading-5">
-        {tx ? (
+        <Link className="text-blue hover:underline" prefetch={false} href={"/"+network+"/explore/proof?receipt="+p.txHash}>Verify on {NETWORK[network].label} →</Link>{" "}
+        {tx && (
           <a href={tx} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue hover:underline">
             See it on the explorer <ArrowUpRight className="size-3.5" />
           </a>
-        ) : (
-          <span className="text-ink-2">{NETWORK[network].label} has no public explorer; the hash above is its id.</span>
         )}{" "}
         <Link href={`/${network}/${view.slug}/activity`} className="whitespace-nowrap text-blue hover:underline">
           See it in Activity →

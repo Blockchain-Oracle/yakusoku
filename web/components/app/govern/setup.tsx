@@ -7,21 +7,19 @@
 // transaction, its scripts published at the store. 4. The switch to Community, a change with notice.
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { governItemAction, saveTokenAction } from "@/lib/actions";
-import { addressProblem, decodeAddress } from "@/lib/address";
+import { governItemAction } from "@/lib/actions";
 import { Check, ChevronRight } from "lucide-react";
-import { listWords, money, parseAmount } from "@/lib/format";
+import { listWords, money, parseAmount, quantity } from "@/lib/format";
 import { DotBar } from "@/components/yk/dots";
-import { NETWORK, type Network } from "@/lib/networks";
+import { type Network } from "@/lib/networks";
 import type { GovernView } from "@/lib/server/govern";
 import { cn } from "@/lib/utils";
-import { ChainActionButton, defaultSigners, SignersPick, TroubleNote, type Trouble, useDraftItem } from "../chain-action";
+import { ChainActionButton, defaultSigners, SignersPick, TroubleNote, useDraftItem } from "../chain-action";
 import { ChangeSteps } from "../change-steps";
 import { Btn, TextField } from "../form";
 
-type Base = {
+export type Base = {
   network: Network;
   slug: string;
   g: GovernView;
@@ -49,8 +47,6 @@ export function GovernSetup(p: Base) {
   const { g } = p;
   const order = ["token", "holders", "vote", "switch"] as const;
   const firstOpen = order.find((k) => g.steps[k] !== "done") ?? null;
-  // Not set up yet: the steps, and one button that starts them.
-  const [started, setStarted] = useState(g.tokenStep !== "form");
   // A done step folds to one line: what it made, and the link to it.
   const doneLine: Partial<Record<(typeof order)[number], React.ReactNode>> = {
     token: g.token ? (
@@ -68,6 +64,7 @@ export function GovernSetup(p: Base) {
     ) : null,
     holders: g.token ? (
       <>
+        {!g.token.holders.length&&"Entire initial supply allocated to the project"}
         {g.token.holders.map((h, i, all) => (
           <span key={h.address}>
             {i > 0 && (i === all.length - 1 ? " and " : ", ")}
@@ -140,17 +137,10 @@ export function GovernSetup(p: Base) {
                   <div className="mt-5">
                     {!p.signer ? (
                       <p className="text-[13.5px] text-ink-2">The account&apos;s signers take this step.</p>
-                    ) : k === "token" && !started ? (
-                      <div className="space-y-3">
-                        <p className="text-pretty text-[13.5px] leading-5 text-ink-2">
-                          Four steps, in order: name the token and its first holders, give them their tokens, set the vote&apos;s terms, then switch, after the account&apos;s notice. Until the switch, the signers run {p.account} as now.
-                        </p>
-                        <Btn onClick={() => setStarted(true)}>Switch this account to Community</Btn>
-                      </div>
-                    ) : k === "token" ? (
-                      <TokenStep {...p} />
-                    ) : k === "holders" ? (
-                      <HoldersStep {...p} />
+                    ) : k === "token" || k === "holders" ? (
+                      <Link className="pill primary" href={p.base+"/launch"}>Continue in Launchpad <ChevronRight size={15}/></Link>
+                    ) : k === "vote" && !g.dao && BigInt(g.circulating)<=0n?(
+                      <p>Distribute some tokens to voters first. <Link className="underline" href={p.base+"/pay?new=1"}>Plan a payment</Link></p>
                     ) : k === "vote" ? (
                       <VoteStep {...p} />
                     ) : (
@@ -169,29 +159,29 @@ export function GovernSetup(p: Base) {
 
 // ---- 1 the token ---------------------------------------------------------------------------------
 
-function TokenStep(p: Base) {
+export function TokenStep(p: Base) {
   const { g } = p;
-  if (g.tokenStep === "form") return <TokenForm {...p} />;
+  if (g.tokenStep === "form") return null;
   if (g.tokenStep === "seed")
     return (
       <div className="space-y-3">
         <p className="text-[13.5px] leading-5 text-ink-2">
-          {g.token!.name}, {tokenWords(g, g.token!.supply)} in all. First a ₳ 2 starter at the account&apos;s store: it fixes which token this is, for good, and comes back into the account with the mint.
+          {g.token!.name}, {tokenWords(g, g.token!.supply)} in all. Your wallet deposits 2 ADA to reserve the token’s identity. The deposit goes to the project when the supply is issued.
         </p>
         <p className="text-[12.5px] leading-[18px] text-ink-2">One wallet, no other signatures. {walletFee(p.fees.seed)}</p>
-        <ChainActionButton network={p.network} slug={p.slug} action={{ kind: "launch-seed" }} what={`Put down ${g.token!.ticker}'s starter`} sentLine="Done. The token is fixed.">
-          Put down the ₳ 2 starter
+        <ChainActionButton network={p.network} slug={p.slug} action={{ kind: "launch-seed" }} what={`Reserve ${g.token!.ticker} · 2 ADA deposit`} sentLine="Done. The token is fixed.">
+          Review 2 ADA deposit
         </ChainActionButton>
       </div>
     );
   if (g.tokenStep === "allow")
     return g.allowChange ? (
       <div className="space-y-3">
-        <p className="text-[13.5px] leading-5 text-ink-2">A change lets the account take {g.token!.ticker}{g.token!.holders.length ? " and lists its first holders as payees" : ""}.</p>
+        <p className="text-[13.5px] leading-5 text-ink-2">The change allows deposits of {g.token!.ticker}{g.token!.holders.length ? " and lists its first holders as payees" : ""}.</p>
         <ChangeSteps network={p.network} slug={p.slug} change={g.allowChange} you={p.you} overseer={p.overseer} />
       </div>
     ) : (
-      <ItemButton {...p} which="token-change" label={`Propose taking ${g.token!.ticker}`} line={`The account takes only the tokens its rules list. A change adds ${g.token!.ticker}${g.token!.holders.length ? " and lists the holders as payees" : ""}; it waits the account's notice, in public.`} />
+      <ItemButton {...p} which="token-change" label={`Review ${g.token!.ticker} policy`} line={`Update the project rules to accept ${g.token!.ticker}${g.token!.holders.length ? " and list the recipients as payees" : ""}. The account’s public notice period applies.`} />
     );
   if (g.tokenStep === "mint")
     return g.mintItem && ["collecting", "ready", "sending"].includes(g.mintItem.state) ? (
@@ -199,97 +189,14 @@ function TokenStep(p: Base) {
         The mint waits for signatures · open <ChevronRight className="size-3.5" />
       </Link>
     ) : (
-      <ItemButton {...p} which="mint" label={`Mint ${tokenWords(g, g.token!.supply)}`} line="The whole supply, once, into the account. The token can be minted only once; the ₳ 2 starter comes back with it." />
+      <ItemButton {...p} which="mint" label={`Review issuance of ${tokenWords(g, g.token!.supply)}`} line="The full supply will be minted once into the project account along with the 2 ADA deposit." />
     );
   return null;
 }
 
-function TokenForm({ network, slug, members, account }: Base) {
-  const router = useRouter();
-  const ticker0 = account.replace(/[^A-Za-z0-9]/g, "").slice(0, 4).toUpperCase() || "VOTE";
-  const [name, setName] = useState(account.slice(0, 28));
-  const [ticker, setTicker] = useState(ticker0);
-  const [supply, setSupply] = useState("1000000");
-  const people = members.filter((m) => m.address);
-  const [holders, setHolders] = useState(() =>
-    people.map((m) => ({ address: m.address!, label: m.label, amount: String(Math.floor(600000 / Math.max(1, people.length))) })),
-  );
-  const [busy, setBusy] = useState(false);
-  const [trouble, setTrouble] = useState<Trouble | null>(null);
-  const total = holders.reduce((s, h) => s + (parseAmount(h.amount, 0) ?? 0n), 0n);
-  const sup = parseAmount(supply, 0);
-  const bad = (a: string) => {
-    const d = decodeAddress(a.trim());
-    return !d || d.networkId !== NETWORK[network].networkId || !d.keyPayment;
-  };
-  const problem =
-    !name.trim() || new TextEncoder().encode(name.trim()).length > 28
-      ? "A name of at most 28 bytes."
-      : !/^[A-Z0-9]{2,9}$/.test(ticker)
-        ? "A ticker of 2 to 9 letters or digits."
-        : sup === null || sup <= 0n
-          ? "A supply above zero."
-          : holders.length === 0
-            ? "At least one holder: the vote needs someone to stake."
-            : holders.some((h) => bad(h.address))
-              ? "Each holder needs a wallet address on this network."
-              : holders.some((h) => (parseAmount(h.amount, 0) ?? 0n) <= 0n)
-                ? "Give each holder more than nothing."
-                : total > sup
-                  ? "The holders' tokens add up to more than the supply."
-                  : null;
-  const save = async () => {
-    setBusy(true);
-    setTrouble(null);
-    const r = await saveTokenAction(network, slug, { name: name.trim(), ticker, decimals: 0, supply: sup!.toString(), holders: holders.map((h) => ({ ...h, amount: (parseAmount(h.amount, 0) ?? 0n).toString() })) });
-    setBusy(false);
-    if (!r.ok) return setTrouble({ title: "Not saved", message: r.error, fix: null });
-    router.refresh();
-  };
-  return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_140px_160px]">
-        <TextField label="Name" value={name} onChange={setName} maxLength={28} />
-        <TextField label="Ticker" value={ticker} onChange={(v) => setTicker(v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 9))} mono />
-        <TextField label="Supply" value={supply} onChange={setSupply} inputMode="decimal" />
-      </div>
-      <fieldset>
-        <legend className="t-label mb-2">First holders</legend>
-        <ul className="space-y-2">
-          {holders.map((h, i) => (
-            <li key={i} className="grid grid-cols-1 gap-2 rounded-[12px] border border-hairline p-3 sm:grid-cols-[120px_1fr_130px_auto] sm:items-end">
-              <TextField label="Name" value={h.label} onChange={(v) => setHolders((s) => s.map((x, j) => (j === i ? { ...x, label: v } : x)))} />
-              <TextField label="Address" value={h.address} mono onChange={(v) => setHolders((s) => s.map((x, j) => (j === i ? { ...x, address: v } : x)))} error={h.address.trim() ? addressProblem(h.address, network, { who: "A holder" }) : null} />
-              <TextField label={ticker || "Amount"} value={h.amount} inputMode="decimal" onChange={(v) => setHolders((s) => s.map((x, j) => (j === i ? { ...x, amount: v } : x)))} />
-              <Btn variant="ghost" aria-label={`Remove ${h.label || "holder"}`} onClick={() => setHolders((s) => s.filter((_, j) => j !== i))}>
-                Remove
-              </Btn>
-            </li>
-          ))}
-        </ul>
-        <Btn variant="quiet" className="mt-2" onClick={() => setHolders((s) => [...s, { address: "", label: "", amount: "" }])}>
-          Add a holder
-        </Btn>
-        <p className="mt-2 font-mono text-[11.5px] text-ink-2">
-          {money("", total, { ticker, decimals: 0 }).text} to holders · {money("", sup !== null && sup >= total ? sup - total : 0n, { ticker, decimals: 0 }).text} stays
-        </p>
-      </fieldset>
-      <TroubleNote trouble={trouble} />
-      {problem && (
-        <p role="status" className="text-[13px] leading-[19px] text-refused-text">
-          {problem}
-        </p>
-      )}
-      <Btn busy={busy} disabled={!!problem} onClick={save}>
-        Save the token
-      </Btn>
-    </div>
-  );
-}
-
 // ---- 2 the holders' tokens -----------------------------------------------------------------------
 
-function HoldersStep(p: Base) {
+export function HoldersStep(p: Base) {
   const { g } = p;
   if (g.handoutItem && ["collecting", "ready", "sending"].includes(g.handoutItem.state))
     return (
@@ -346,11 +253,14 @@ function VoteStep(p: Base) {
 }
 
 function DaoForm({ network, slug, g, fees }: Base) {
-  const supply = BigInt(g.token?.supply ?? "1000000");
+  const supply=BigInt(g.token!.supply);
+  const precision=g.token!.decimals;
+  const raw=(input:string)=>/^\d+(?:\.\d+)?$/.test(input)?parseAmount(input,precision)??0n:0n;
+  const display=(n:bigint)=>quantity(n,precision).replace(/,/g,"");
   // What could ever vote: the holders' tokens, not what the account keeps.
   const holders = g.token?.holders ?? [];
-  const held = holders.reduce((s, h) => s + BigInt(h.amount), 0n);
-  const pct = (n: bigint) => ((supply * n) / 100n || 1n).toString();
+  const held = BigInt(g.circulating);
+  const pct = (n: bigint) => display((supply * n) / 100n || 1n);
   const short = network === "devnet";
   const [create, setCreate] = useState(pct(1n));
   const [cosign, setCosign] = useState(pct(1n));
@@ -362,16 +272,16 @@ function DaoForm({ network, slug, g, fees }: Base) {
   const [tally, setTally] = useState(short ? "3" : "10");
   const t = g.token?.ticker ?? "";
   const n = (v: string) => Number(v);
-  const whole = (x: string) => /^\d+$/.test(x) && BigInt(x) > 0n;
+  const whole=(x:string)=>raw(x)>0n;
   // The refusal, and the fields that cause it: each is marked, and the line by the button says why.
   const [problem, at]: [string | null, string[]] = ![create, cosign, accept, vote, execute].every(whole)
-    ? ["Every threshold is a whole number above zero.", (["create", "cosign", "accept", "vote", "execute"] as const).filter((k) => !whole({ create, cosign, accept, vote, execute }[k]))]
-    : BigInt(cosign) > BigInt(accept)
+    ? ["Enter positive thresholds within the token’s precision.", (["create", "cosign", "accept", "vote", "execute"] as const).filter((k) => !whole({ create, cosign, accept, vote, execute }[k]))]
+    : raw(cosign) > raw(accept)
       ? ["Co-signing can't ask for more than accepting.", ["cosign", "accept"]]
-      : BigInt(execute) > supply
+      : raw(execute) > supply
         ? ["The quorum can't exceed the supply.", ["execute"]]
-        : held > 0n && BigInt(execute) > held
-          ? [`No vote could pass: holders hold ${tokenWords(g, held)}, less than ${tokenWords(g, execute)}.`, ["execute"]]
+        : held > 0n && raw(execute) > held
+          ? [`No vote could pass: holders hold ${tokenWords(g, held)}, less than ${tokenWords(g, raw(execute))}.`, ["execute"]]
           : [draft, voting, tally].some((x) => !(n(x) >= 1))
             ? ["Each phase lasts at least a minute.", (["draft", "voting", "tally"] as const).filter((k) => !(n({ draft, voting, tally }[k]) >= 1))]
             : [null, []];
@@ -391,8 +301,8 @@ function DaoForm({ network, slug, g, fees }: Base) {
           className="sm:col-span-2"
           invalid={bad("execute")}
           hint={
-            held > 0n && /^\d+$/.test(execute) && BigInt(execute) <= held
-              ? `Holders hold ${tokenWords(g, held)}; the account keeps the rest. Yes passes at ${tokenWords(g, execute)}, ${Math.round(Number((BigInt(execute) * 1000n) / held) / 10)}% of what holders hold.`
+            held > 0n && whole(execute) && raw(execute) <= held
+              ? `Holders hold ${tokenWords(g, held)}; the account keeps the rest. Yes passes at ${tokenWords(g, raw(execute))}, ${Math.round(Number((raw(execute) * 1000n) / held) / 10)}% of what holders hold.`
               : held > 0n
                 ? `Holders hold ${tokenWords(g, held)}; the account keeps the rest. The winning side's stake must reach this.`
                 : "The quorum: the winning side's stake must reach this."
@@ -401,10 +311,10 @@ function DaoForm({ network, slug, g, fees }: Base) {
       </div>
       {(() => {
         // One holder who could pass a vote alone is worth knowing before the vote opens.
-        const big = /^\d+$/.test(execute) ? holders.filter((h) => BigInt(h.amount) >= BigInt(execute)) : [];
+        const big = whole(execute) ? holders.filter((h) => BigInt(h.amount) >= raw(execute)) : [];
         return big.length > 0 ? (
           <p className="rounded-md bg-waiting/10 px-3.5 py-2.5 text-[13px] leading-[19px] text-ink">
-            {listWords(big.map((h) => `${h.label || "a holder"} (${tokenWords(g, h.amount)})`), "and").replace(/^a /, "A ")} {big.length === 1 ? "holds" : "each hold"} enough to pass a vote alone. Raise the quorum above that if no one holder should decide.
+            {listWords(big.map((h) => `${h.label || "a holder"} (${tokenWords(g, h.amount)})`), "and").replace(/^a /, "A ")} received an initial allocation large enough to pass a vote alone. Check current holdings before choosing the quorum.
           </p>
         ) : null;
       })()}
@@ -425,7 +335,7 @@ function DaoForm({ network, slug, g, fees }: Base) {
         network={network}
         slug={slug}
         disabled={!!problem}
-        action={{ kind: "dao-open", terms: { create, cosign, accept, vote, execute, draftMin: n(draft), votingMin: n(voting), tallyMin: n(tally) } }}
+        action={{ kind: "dao-open", terms: { create:String(raw(create)), cosign:String(raw(cosign)), accept:String(raw(accept)), vote:String(raw(vote)), execute:String(raw(execute)), draftMin: n(draft), votingMin: n(voting), tallyMin: n(tally) } }}
         what={`Open the ${t} vote`}
         sentLine="Terms set. The vote goes on chain next, in parts."
       >

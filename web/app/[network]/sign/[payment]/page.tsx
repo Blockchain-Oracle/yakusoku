@@ -62,14 +62,15 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   const membership=p.kind==="membership"||purpose?.kind==="membership";
   const reward=membership||p.kind==="campaign";
   const place=placeOfKind(p.kind,p.detail);
-  const product=reward?"rewards":p.kind==="launch"?"launch":place==="govern"?"governance":undefined;
+  const launch=p.kind==="launch"||purpose?.kind==="govern-token"||p.detail.govern==="handout";
+  const product=reward?"rewards":launch?"launch":place==="govern"?"governance":undefined;
   const issued=p.detail.membership as import("@/lib/server/memberships").Terms | undefined;
   const memberHref=base+"/membership"+(purpose?.season?"?season="+purpose.season:typeof p.detail.seasonId==="string"?"?season="+p.detail.seasonId:p.state==="confirmed"?"?season="+p.id:"");
   const headline=purpose?.kind==="membership"?{title:p.kind==="change"?"Approve the vault":"Apply the rule change",sub:purpose.name??view.name}:p.kind==="membership"?{
     title:p.detail.stage==="fund"?"Fund the vault":p.detail.stage==="register"?"Register the policy":"Approve the terms",
     sub:issued?.name??String(p.detail.seasonName??view.name)
   }:null;
-  const origin = membership?{href:issued?base+"/membership?new=1":memberHref,cta:"Review membership",line:"Check the season and its current status before requesting new signatures."}:campaign?{href:base+"/campaigns?new=1",cta:"Return to campaign funding",line:"Review the campaign before asking for new signatures."}:
+  const origin = launch?{href:base+"/launch",cta:"Return to Launchpad",line:"Check the token’s current state before preparing a new transaction."}:membership?{href:issued?base+"/membership?new=1":memberHref,cta:"Review membership",line:"Check the season and its current status before requesting new signatures."}:campaign?{href:base+"/campaigns?new=1",cta:"Return to campaign funding",line:"Review the campaign before asking for new signatures."}:
     card && p.kind === "card-wallet"
       ? card.neverIssued
         ? { href: card.issueAgainHref, cta: "Issue the card again", line: "Issue the card again with the same terms; the signers sign the new card's wallet." }
@@ -98,8 +99,9 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   return (
     <ProjectColour color={view.color} slug={row.project} product={product}>
       <NameTokens tokens={view.tokens} />
-      {!reward&&<ProjectTabs name={ctx.row.name} color={ctx.row.color} community={ctx.kind==="open"&&ctx.view.mode==="community"} tabs={accountTabs(base, ctx.needsMe, ctx.row.template, ctx.needsByPlace)} active={place} />}
-      <main className={reward?"product-page signing-page flex-1":"desk account-body signing-page flex-1"}>
+      {!launch&&!reward&&<ProjectTabs name={ctx.row.name} color={ctx.row.color} community={ctx.kind==="open"&&ctx.view.mode==="community"} tabs={accountTabs(base, ctx.needsMe, ctx.row.template, ctx.needsByPlace)} active={place} />}
+      <main className={launch?"product-page signing-page market-page flex-1":reward?"product-page signing-page flex-1":"desk account-body signing-page flex-1"}>
+      {launch&&<div className="reward-line trail mb-6"><Link href={base+"/launch"}><ArrowLeft size={16}/>Token launch</Link><Link href={base}>{view.name}</Link></div>}
       {reward&&<div className="reward-line trail mb-6">
         <Link href={campaign?base+"/campaigns":memberHref}><ArrowLeft size={16}/>{campaign?"Campaigns":"Memberships"}</Link>
         <Link href={base}>{view.name}</Link>
@@ -108,6 +110,12 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         <Label>{itemTitle(p.kind, p.number, p.detail)}</Label>
         <Chip tone={chip.tone}>{chip.text}</Chip>
       </div>
+      {launch&&(onAccount||p.state==="confirmed")&&<header className="approval-heading">
+        <Art name="launch"/>
+        <div><h1>{p.kind==="change"?"Accept the token policy":p.kind==="apply"?"Apply the token policy":p.kind==="launch"?"Issue "+String(p.detail.ticker):"Initial distribution"}</h1>
+        <p>{NETWORK[network].label} · {p.state==="confirmed"?"Transaction receipt":view.name}</p></div>
+        {p.state==="confirmed"&&<Link href={base+"/launch"} className="pill primary">Continue to token <ArrowRight size={16}/></Link>}
+      </header>}
       {reward&&(onAccount||p.state==="confirmed")&&<header className="approval-heading">
         <Art name={campaign?"gift":"medal"}/>
         <div><h1>{campaign?.title??headline?.sub}</h1>
@@ -183,7 +191,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
             </div>
           ) : (
             <div className="min-w-0 rounded-[22px] bg-raised p-2 min-[400px]:p-5 sm:p-7">
-              {!reward && p.kind !== "payment" && <p className="mb-5 px-3 pt-3 text-pretty text-[15px] leading-[22px] text-ink min-[400px]:p-0">{itemLine(p.kind, p.reason, p.detail)}</p>}
+              {!reward && !launch && p.kind !== "payment" && <p className="mb-5 px-3 pt-3 text-pretty text-[15px] leading-[22px] text-ink min-[400px]:p-0">{itemLine(p.kind, p.reason, p.detail)}</p>}
               {beforeOnItsWay && (
                 <p className="mb-5 px-3 text-pretty text-[13px] leading-[19px] text-waiting-text min-[400px]:px-0">It builds on a step that is still on its way to the chain; signing opens once that step lands.</p>
               )}
