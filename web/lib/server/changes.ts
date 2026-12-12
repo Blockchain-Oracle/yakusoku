@@ -329,6 +329,30 @@ export async function adoptChanges(row: ProjectRow, loaded: Loaded): Promise<boo
   return true;
 }
 
+export async function draftControl(
+  network:Network,slug:string,drafter:{keyHash:string;address:string},which:"pause"|"resume",picked:string[],payer:PayerInput
+) {
+  const row=await projectRow(network,slug);
+  if (!row || row.state!=="open") throw Error("Account unavailable.");
+  const {loaded,view}=await loadProject(row,{fresh:true});
+  if(view.closed || which!==(view.paused?"resume":"pause"))
+    throw Error("The account status changed. Check the latest balance and controls.");
+  const {overseers,overseerThreshold}=loaded.control.record;
+  const members=loaded.signers.members;
+  const permitted=which==="pause"?[...members,...overseers]:overseers.length?overseers:members;
+  const required=which==="pause"?1:overseers.length?overseerThreshold:loaded.signers.threshold;
+  const signers=[...new Set(picked)];
+  if (!signers.includes(drafter.keyHash) || !signers.every(key=>permitted.includes(key)) || signers.length!==required)
+    throw Error("Choose the required approvers for this account, including yourself.");
+  const chain=await getChain(network);
+  const {buildControlChange}=await offchain();
+  const tx=await buildControlChange(chain.builder,loaded,{kind:which},signers,await payerFor(network,payer));
+  const reason=which==="pause"?"Pause outgoing treasury payments":"Resume outgoing treasury payments";
+  return storeItem(network,slug,drafter,{
+    kind:which,reason,detail:{},payouts:[],reads:["control","signers","terms"],ask:which==="pause"?"an account pause":"resuming payments"
+  },asItem(tx,await buildFrom(network)),loaded,view);
+}
+
 async function applyContext(network: Network, slug: string) {
   const row = await projectRow(network, slug);
   if (!row) throw new Error("No such account.");

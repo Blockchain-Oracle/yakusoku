@@ -3,9 +3,10 @@
 
 import { exactMoment, moneyShort } from "./format";
 
-export type ItemKind = "grant" | "release" | "recovery" | "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "pool" | "execute";
+export type ItemKind = "pause" | "resume" | "grant" | "release" | "recovery" | "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "pool" | "execute";
 
 const NOUN: Record<ItemKind, string> = {
+  pause: "Pause payments", resume: "Resume payments",
   grant: "Milestone grant", release: "Tranche release", recovery: "Grant return",
   payment: "Payment",
   campaign: "Campaign",
@@ -68,6 +69,8 @@ export function movesMoney(kind: string) {
 /** The one line above the read-back: what signing this does, in words. */
 export function itemLine(kind: string, reason: string, detail: Record<string, unknown>) {
   switch (kind) {
+    case "pause": return "Pause outgoing payments. Deposits and active schedules continue.";
+    case "resume": return "Resume outgoing payments under the existing limits.";
     case "grant": return "Fund the grant. Named reviewers or the arbiter can release each tranche before the deadline.";
     case "release": return detail.ruling ? "The arbiter releases this tranche against the submitted evidence." : "The selected reviewers release this tranche against the submitted evidence.";
     case "recovery": return "Return the remaining tranches and reserve to the account.";
@@ -99,6 +102,7 @@ export function itemLine(kind: string, reason: string, detail: Record<string, un
 /** The headline once an item is on chain, from what it did: a payment was paid, a change only waits its notice. */
 export function landedHeadline(kind: string, account: string) {
   switch (kind) {
+    case "pause": return "Payments paused"; case "resume": return "Payments resumed";
     case "grant": return "Milestone grant funded"; case "release": return "Tranche released"; case "recovery": return "Grant balance returned";
     case "vesting":
       return `${account} locked this schedule.`;
@@ -126,6 +130,7 @@ export function landedHeadline(kind: string, account: string) {
 /** The one word for when it landed, "Paid 1 hour ago", by what it did: a change paid nobody. */
 export function landedVerb(kind: string | undefined) {
   switch (kind) {
+    case "pause": return "Paused"; case "resume": return "Resumed";
     case "grant": return "Funded"; case "release": return "Released"; case "recovery": return "Returned";
     case "vesting":
       return "Locked";

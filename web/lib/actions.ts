@@ -464,6 +464,13 @@ export async function proposeRecipientsAction(network:string,slug:string,rows:im
   });
 }
 
+export async function controlPayments(network:string,slug:string,which:"pause"|"resume",picked:string[],payer:PayerInput) {
+  return item(async()=>{
+    const {draftControl}=await import("./server/changes");
+    return draftControl(net(network),slug,await drafterOf(payer),which,picked,payer);
+  });
+}
+
 export async function draftApplyAction(network: string, slug: string, overseers: string[], payer: PayerInput) {
   return item(async () => {
     const { draftApply } = await import("./server/changes");
