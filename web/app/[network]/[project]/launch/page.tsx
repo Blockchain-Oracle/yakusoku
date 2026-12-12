@@ -1,3 +1,5 @@
+import {tokenImage} from "@/lib/token-image";
+import {ProjectMark} from "@/components/app/shell";
 import Link from "next/link";
 import { categories } from "@/lib/launch-budget";
 import { Suspense } from "react";
@@ -92,7 +94,10 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
           <small className="market-flag">
             {NETWORK[network].label} · {view.name}
           </small>
-          <h1>{title}</h1>
+          <div className="flex items-center gap-3">
+            {published&&token&&<ProjectMark name={token.name} logo={tokenImage(token.logo)} size={56}/>}
+            <h1>{title}</h1>
+          </div>
           <p>
             Manage the supply, see who holds it and track{" "}
             <Link className="underline" href={base + "/vesting"}>
@@ -221,7 +226,7 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
               </p>
               {token.description && <p>{token.description}</p>}
               {token.url && <p>Website · {token.url}</p>}
-              {token.logo && <p>Logo · {token.logo}</p>}
+              {tokenImage(token.logo)&&<a className="text-blue" href={tokenImage(token.logo)!} target="_blank" rel="noreferrer">Token artwork ↗</a>}
               {token.unit && (
                 <div className="token-ref">
                   <span>

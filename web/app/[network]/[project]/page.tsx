@@ -19,6 +19,7 @@ import { NETWORK, type Network } from "@/lib/networks";
 import { headline, rulesOf, KEEP_LOVELACE } from "@/lib/rules";
 import { needsYou } from "@/lib/server/home";
 import { pricedBalances, adaPrice } from "@/lib/server/prices";
+import {RewardAccount} from "@/components/app/account/reward-account";
 import { OperatingMode } from "@/components/app/account/operating-mode";
 import { projectContext, projectHistory, refusalsOf, slotsFor } from "@/lib/server/project";
 
@@ -148,6 +149,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
             <summary>Balance history</summary>
             <BalanceChart series={balanceSeries(view.balances, history, opened)} opened={opened} adaUsd={adaUsd} className="mt-4" />
           </details>
+          {!view.closed&&<RewardAccount row={ctx.row}/>}
         </section>
         {canReview ? (
           <Queue

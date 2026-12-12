@@ -37,7 +37,7 @@ import { draftPaymentItem, getPayment, listPayments, type PaymentRow, type Refus
 type Json<T> = { [K in keyof T]: T[K] extends bigint ? string : T[K] extends object ? Json<T[K]> : T[K] };
 type StoredDao = { seed: DaoRef["seed"]; stakeUnit: string; terms: Json<DaoRef["terms"]> };
 import {validateBudgets,type Budget} from "../launch-budget";
-type StoredToken = { budgets?:Budget[]; seed: { txHash: string; outputIndex: number } | null; terms: Json<TokenTerms>; holders: { address: string; label: string; amount: string }[]; unit?: string };
+type StoredToken = { issuance?:{hash:string;at:number;distribution?:string}; budgets?:Budget[]; seed: { txHash: string; outputIndex: number } | null; terms: Json<TokenTerms>; holders: { address: string; label: string; amount: string }[]; unit?: string };
 /** A counted vote: the tally spends the vote itself, so the record of who voted how is kept here. */
 type VoteNote = { owner: string; option: number; stake: string; ref?: string };
 import {discussionLink} from "../governance-power";
@@ -289,7 +289,7 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
   const switchChange = open && purpose === "govern-switch" && open.s !== "lost" ? changeView(open, view) : null;
 
   const tokenStep: GovernView["tokenStep"] = !g.token ? "form" : !g.token.seed ? "seed" : !allowed ? "allow" : !minted ? "mint" : "done";
-  const handedOut = handoutItem?.state === "confirmed" || (minted && g.token?.holders.length===0);
+  const handedOut = handoutItem?.state === "confirmed" || (minted && (g.token?.holders.length===0||!!g.token?.issuance?.distribution));
   const d = await daoFor(network, loaded, g);
   const voteReady = d !== null && d.state.settings !== null && d.stored >= d.toStore;
   // An applied switch already reads "community" in the terms record, but the wallet runs the holders'

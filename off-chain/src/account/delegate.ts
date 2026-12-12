@@ -17,9 +17,11 @@ import {
   type Payer,
   serializeRewardAddress,
   type TxBuilder,
+  withdrawal,
 } from "@meshsdk/core";
 
 import { accountReads, teamParts, UNIT } from "./control.js";
+import { homeParts } from "./deposit.js";
 import { Refused } from "./pay.js";
 import type { Loaded } from "./state.js";
 
@@ -68,8 +70,21 @@ export async function buildDelegation(
 
   // `stake_guard` reads the terms through the control record whatever the
   // choice; the team's signatures only when it isn't Abstain alone.
-  const reads = abstainOnly
-    ? accountReads(loaded)
-    : teamParts(loaded, signers, "not enough signers");
+  const reads = abstainOnly ? accountReads(loaded) : teamParts(loaded, signers, "not enough signers");
   return builder.build([reads, cert], { payer });
+}
+
+/** Anyone sponsors the network fee. The full stake balance goes into the governed account. */
+export async function buildRewardDeposit(builder: TxBuilder, loaded: Loaded, amount: bigint, payer: Payer): Promise<BuiltTx> {
+  if (!loaded.wallet || loaded.control.record.closed) throw new Refused("closed", "Only an open account can accept rewards.");
+  if (amount <= 0n) throw new Refused("nothing to collect", "No rewards or treasury payments are available.");
+  const guard = loaded.scripts.scripts.stakeGuard;
+  return builder.build(
+    [
+      accountReads(loaded),
+      withdrawal.plutus({ script: { code: guard.code, version: guard.version }, redeemer: { data: UNIT }, amount }),
+      homeParts(loaded, new Map([["lovelace", amount]])),
+    ],
+    { payer },
+  );
 }

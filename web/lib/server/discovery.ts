@@ -15,6 +15,7 @@ import type { ClaimEffect } from "./campaigns";
 
 export type Listing = { logo?:string|null; name: string; slug: string; color: string | null; signer: boolean; dao: boolean };
 export type Issue = {
+  logo?:string;
   project: Listing;
   name: string;
   ticker: string;
@@ -78,7 +79,9 @@ export async function issues(network: Network, { accounts, rows }: Awaited<Retur
   for (const [index, row] of rows.entries()) {
     const project = accounts[index];
     const { token, handout } = governOf(row);
-    const mint = settled.find((p) => p.slug === row.slug && p.kind === "launch");
+    const receipt=token?.issuance;
+    const mint = settled.find((p) => p.slug === row.slug && p.kind === "launch") ??
+      (receipt&&/^[a-f0-9]{64}$/.test(receipt.hash)?{at:new Date(receipt.at),id:"",hash:receipt.hash}:null);
     if (!token || !mint) {
       if (project.signer && token) plans.push(row.slug);
       continue;
@@ -86,6 +89,7 @@ export async function issues(network: Network, { accounts, rows }: Awaited<Retur
     const { name, ticker, supply, decimals } = token.terms;
     issued.push({
       project,
+      logo:token.terms.logo,
       name,
       ticker,
       unit: token.unit ?? null,
@@ -95,7 +99,7 @@ export async function issues(network: Network, { accounts, rows }: Awaited<Retur
       hash: mint.hash,
       wallets: null,
       adaPerToken:null,
-      distributed: !!handout && settled.some((x) => x.slug === row.slug && x.id === handout),
+      distributed: !!receipt?.distribution || (!!handout && settled.some((x) => x.slug === row.slug && x.id === handout)),
     });
   }
   // Keep the board bounded. Older issues still have a dedicated distribution page.

@@ -102,7 +102,7 @@ export function TransactionReview({
           </div>
           <div className="tx-facts">
             <Dialog.Description className="text-[14px] text-ink-2">
-              {release
+              {built.incoming ? "All available rewards go to the project account. You pay the network fee." : release
                 ? "Check what leaves the schedule and where it goes. The amount is fixed for this transaction."
                 : recovery ? "The entire unclaimed balance returns to the original account. Your wallet pays only the network fee. This ends the agreement." : moveTo
                   ? "Future claims will belong to this wallet. Check the full address before signing."
@@ -122,6 +122,11 @@ export function TransactionReview({
                               ? "Money added to this account follows its spending rules."
                               : "Check the details before you approve this transaction."}
             </Dialog.Description>
+            {built.incoming&&<>
+              <div className="tx-item"><span>To</span><strong>{built.incoming.name}</strong></div>
+              <div className="tx-item"><span>Amount</span><strong>{money("lovelace",built.incoming.amount).text}</strong></div>
+              <div className="tx-details"><span>From reward account</span><code>{built.incoming.source}</code></div>
+            </>}
             {release && (
               <>
                 <div className="tx-item">

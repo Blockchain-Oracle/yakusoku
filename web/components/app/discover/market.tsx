@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { shortHash, moment } from "@/lib/format";
 import type { Listing, Issue } from "@/lib/server/discovery";
 import type { marketPools } from "@/lib/server/public-feeds";
+import { tokenImage } from "@/lib/token-image";
 import { ProjectMark } from "../shell";
 import { CopyButton } from "../copy-text";
 import { Find, Filters, Empty, Refresh } from "./tools";
@@ -49,9 +50,9 @@ export function Issues({ network, issued }: { network: string; issued: Issue[] }
             <details key={i.hash}>
               <summary>
                 <div className="issue-name">
-                  <ProjectMark name={i.ticker} logo={i.project.logo} slug={i.project.slug} color={i.project.color} size={42} />
+                  <ProjectMark name={i.ticker} logo={tokenImage(i.logo)??i.project.logo} slug={i.project.slug} color={i.project.color} size={42} />
                   <div>
-                    <b>{i.name}</b>
+                    <Link className="font-medium hover:underline" href={"/"+network+"/"+i.project.slug+"/launch"}>{i.name} ↗</Link>
                     <small>
                       {i.ticker} · {i.project.name}
                     </small>
@@ -88,7 +89,7 @@ export function Issues({ network, issued }: { network: string; issued: Issue[] }
                   </>
                 )}
                 <div className="issue-links">
-                  <Link href={"/" + network + "/sign/" + i.id}>
+                  <Link href={"/" + network + (i.id?"/sign/" + i.id:"/explore/transaction/"+i.hash)}>
                     <FileCheck2 size={16} /> Issuance receipt
                   </Link>
                   <Link href={"/" + network + "/" + i.project.slug + "/launch"}>

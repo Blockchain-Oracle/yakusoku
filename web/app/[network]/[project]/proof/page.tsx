@@ -7,6 +7,7 @@ import {balanceSeries} from "@/lib/balance";
 import { MovementRow, type Check } from "@/components/app/account/activity-list";
 import { ProposalCard } from "@/components/app/account/proposal-card";
 import { VerifyAll, VerifyScript, VerifyStatus } from "@/components/app/account/verify";
+import {RewardAccount} from "@/components/app/account/reward-account";
 import { Identity } from "@/components/app/account/identity";
 import { CopyText } from "@/components/app/copy-text";
 import { Amount, Chip, Identicon, Tick } from "@/components/yk/bits";
@@ -182,6 +183,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
         <VerifyAll network={network} slug={project} hashes={view.scripts.map((x) => x.hash)} className="max-sm:ml-[34px] max-sm:w-[calc(100%-34px)] max-sm:justify-center" />
       </div>
 
+      {!view.closed&&<RewardAccount row={ctx.row}/>}
       <ProposalCard network={network} id={(ctx.row.setup as {proposal?:string})?.proposal}/>
       {!unread&&<section className="ledger-box mt-8">
         <div className="browse-line"><h2>Treasury history</h2><Link className="back-link" href="#payments">View transactions</Link></div>
