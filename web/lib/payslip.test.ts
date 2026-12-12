@@ -19,15 +19,18 @@ const paid: ReadOutput = {
 };
 
 describe("Payslip output selection", () => {
+  it("keeps the correct label when equal payouts go to the same address", () => {
+    const lines = ["First", "Second"].map((label) => ({ ...line, label }));
+    const slips = matchSlipOutputs("devnet", account, lines, [paid, { ...paid, index: 2 }]);
+    expect(slips.map(({ index, label }) => [index, label])).toEqual([
+      [1, "First"],
+      [2, "Second"],
+    ]);
+  });
   it("uses the exact output once and refuses project change, wrong quantities, other assets and networks", () => {
     const selected = matchSlipOutputs("devnet", account, [line, line], [{ ...paid, address: account, index: 0 }, paid]);
     expect(selected.map((s) => [s.index, s.amount, s.ada])).toEqual([[1, "250", "1232660"]]);
-    for (const mismatch of [
-      { amount: "251" },
-      { unit: token + "ff" },
-      { address: account },
-      { unit: "lovelace", amount: "1232660" },
-    ])
+    for (const mismatch of [{ amount: "251" }, { unit: token + "ff" }, { address: account }, { unit: "lovelace", amount: "1232660" }])
       expect(matchSlipOutputs("devnet", account, [{ ...line, ...mismatch }], [paid])).toEqual([]);
     expect(matchSlipOutputs("mainnet", account, [line], [paid])).toEqual([]);
   });

@@ -207,6 +207,9 @@ export async function scheduleLedger(network: Network, slug: string, loaded: Loa
         if (block.height === info.block_height && block.slot === info.slot) at = block.time;
       }
       if (!at) throw new Error(unavailable);
+      // An unsafe JSON number may already be rounded. Only exact base units
+      // can contribute to the fee total on an exported agreement.
+      if (typeof info.fees === "number" && !Number.isSafeInteger(info.fees)) throw new Error(unavailable);
       const fee = /^\d+$/.test(String(info.fees)) ? String(info.fees) : undefined;
       const base = { tx: tx.hash, at: at * 1000, fee };
       const home = returned(tx, wallet, spent);

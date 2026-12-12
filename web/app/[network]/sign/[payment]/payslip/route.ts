@@ -1,15 +1,13 @@
-import { and, eq } from "drizzle-orm";
-import { getDb } from "@/lib/db";
-import { payments } from "@/lib/db/schema";
-import { isNetwork, NETWORK } from "@/lib/networks";
+import { isNetwork } from "@/lib/networks";
 import { payslipsFor, receiptMatchesSlip } from "@/lib/payslip";
 import { loadProject, projectRow, roleOf } from "@/lib/server/accounts";
 import { viewer } from "@/lib/server/auth";
 import { availability } from "@/lib/server/chain";
-import { governOf } from "@/lib/server/govern";
+import { paymentAssetLabels } from "@/lib/server/payment-asset-labels";
 import { getPayment, paymentView } from "@/lib/server/payments";
+import { documentOrigin } from "@/lib/server/document-origin";
 import { payslipPdf } from "@/lib/server/payslip-pdf";
-import { belongsTo, type AssetLabels } from "@/lib/server/wallet-receipts";
+import { belongsTo } from "@/lib/server/wallet-receipts";
 import { inspectWalletReceipt } from "@/lib/server/wallet-report";
 
 export const dynamic = "force-dynamic";
@@ -49,42 +47,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ netw
     );
     if (!line || !account) return hidden();
 
-    const labels: AssetLabels = new Map();
-    const stable = NETWORK[network].stable;
-    if (stable) labels.set(stable.unit, stable);
-    // Without a matching confirmed issuance, show the token in base units only.
-    if (line.unit !== "lovelace" && !labels.has(line.unit)) {
-      const { db } = await getDb();
-      const launches = await db
-        .select({ detail: payments.detail })
-        .from(payments)
-        .where(
-          and(
-            eq(payments.network, network),
-            eq(payments.project, row.project),
-            eq(payments.kind, "launch"),
-            eq(payments.state, "confirmed"),
-          ),
-        );
-      const remember = (token: { ticker?: string; decimals: number }) => {
-        if (
-          token.ticker &&
-          /^[A-Za-z0-9._-]{1,24}$/.test(token.ticker) &&
-          !/^(?:t?ada|lovelace)$/i.test(token.ticker) &&
-          Number.isInteger(token.decimals) &&
-          token.decimals >= 0 &&
-          token.decimals <= 18
-        )
-          labels.set(line.unit, { ticker: token.ticker, decimals: token.decimals });
-      };
-      // Early confirmed mints recorded the precision with the project's token setup.
-      const legacy = governOf(project).token;
-      if (launches.length && legacy?.unit === line.unit) remember(legacy.terms);
-      for (const launch of launches) {
-        const { ticker, issuance } = launch.detail as { ticker?: string; issuance?: { unit: string; decimals: number } };
-        if (issuance?.unit === line.unit) remember({ ticker, decimals: issuance.decimals });
-      }
-    }
+    const labels = await paymentAssetLabels(view, [line.unit]);
     // Re-read the confirmed transaction, its project input and this recipient's exact output.
     const [receipt] = await inspectWalletReceipt(
       network,
@@ -99,7 +62,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ netw
       account,
     );
     if (!receipt || !receiptMatchesSlip(receipt, line)) throw new Error("Output mismatch.");
-    const pdf = await payslipPdf(network, p.number, account, receipt);
+    const pdf = await payslipPdf(network, p.number, account, receipt, {
+      project: view.name,
+      recipient: line.label,
+      origin: documentOrigin(request, network),
+    });
     return new Response(new Uint8Array(pdf), {
       headers: {
         ...headers,

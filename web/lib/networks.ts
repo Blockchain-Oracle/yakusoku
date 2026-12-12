@@ -12,7 +12,7 @@ export type NetworkMeta = {
   /** CIP-142 network magic; CIP-30 network id. */
   magic: number | null;
   networkId: 0 | 1;
-  /** Explorer base, or null when none exists (the devnet). */
+  /** External explorer base. Local Devnet uses the built-in transaction viewer. */
   explorer: string | null;
   test: boolean;
   /** ada's ticker on this network. */
@@ -62,7 +62,17 @@ export const isNetwork = (x: unknown): x is Network => typeof x === "string" && 
 /** Words that can never be a project's slug, because they are routes of their own. */
 export const RESERVED = new Set(["home", "new", "me", "explore", "settings", "dev", "api", "a", "sign", "join", "deposit", "status", "pricing", "docs", "proof", "pay", "people", "activity", "claim", "wallet"]);
 
-export const explorerTx = (n: Network, hash: string) => (NETWORK[n].explorer ? `${NETWORK[n].explorer}/tx/${hash}` : null);
+export const devnetExplorer = "/devnet/explore/transaction/";
+export function explorerTx(network: Network, hash: string, output?: number) {
+  if (!/^[0-9a-f]{64}$/i.test(hash)) return null;
+  const id = hash.toLowerCase();
+  if (network === "devnet") {
+    const anchor = output !== undefined && Number.isSafeInteger(output) && output >= 0 ? "#" + output : "";
+    return devnetExplorer + id + anchor;
+  }
+  const origin = NETWORK[network].explorer;
+  return origin ? origin + "/tx/" + id : null;
+}
 export const explorerAddress = (n: Network, address: string) => (NETWORK[n].explorer ? `${NETWORK[n].explorer}/address/${address}` : null);
 
 /** Preprod's faucets (NET-04): shown on preprod only. */

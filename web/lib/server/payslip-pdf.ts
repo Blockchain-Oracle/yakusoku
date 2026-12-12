@@ -1,95 +1,86 @@
 import "server-only";
-import PDFDocument from "pdfkit";
-import QRCode from "qrcode";
 import { quantity } from "../format";
 import { NETWORK, type Network } from "../networks";
+import { receiptLinks } from "../receipt-links";
 import type { WalletReceipt } from "../wallet-report";
+import { color, left, right, span, paymentPaper, when } from "./payment-paper";
 
-// Only the ledger receipt for this one output enters the document. In particular,
-// never include other recipients, signer names, template tags or a batch memo.
-export async function payslipPdf(network: Network, number: number, account: string, receipt: WalletReceipt) {
+// Keep the payee's statement separate from the signer's full batch record.
+// Only the verified output, its own label and the paying account enter the PDF.
+export async function payslipPdf(
+  network: Network,
+  number: number,
+  account: string,
+  receipt: WalletReceipt,
+  details: { origin: string; project: string; recipient?: string },
+) {
   const net = NETWORK[network];
-  const ref = receipt.hash + "#" + receipt.index;
-  const qr = await QRCode.toBuffer(ref, { width: 300, margin: 1 });
-  const sans = "Helvetica";
-  const mono = "Courier";
-  const doc = new PDFDocument({
-    size: "A4",
-    margin: 0,
-    font: sans,
-    info: { Title: "Yakusoku payslip - " + net.label + " - Payment " + number, Author: "Yakusoku" },
-  });
-  const bytes = new Promise<Buffer>((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    doc.on("data", (chunk: Buffer) => chunks.push(chunk));
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
-    doc.on("error", reject);
-  });
-  const ink = "#161715",
-    muted = "#60635d",
-    orange = "#ff5017";
-  const put = (text: string, x: number, y: number, size: number, font = sans, color = ink, max = 506) => {
-    doc.font(font).fontSize(size).fillColor(color);
-    while (doc.widthOfString(text) > max && size > 8) doc.fontSize(--size);
-    if (doc.widthOfString(text) > max) throw new Error("Line too long for payslip.");
-    doc.text(text, x, y, { lineBreak: false });
-  };
-  const caption = (s: string, y: number, x = 44) => put(s, x, y, 9, mono, muted);
-  const rule = (y: number) => doc.moveTo(44, y).lineTo(551, y).lineWidth(0.75).stroke("#dedfd9");
-  const code = (s: string, y: number) => {
-    const parts = s.match(/.{1,82}/g) ?? [];
-    if (parts.length > 2) throw new Error("Identifier too long.");
-    parts.forEach((part, i) => put(part, 44, y + 15 * i, 10, mono));
-  };
-  const main = receipt.assets.find((a) => a.unit !== "lovelace") ?? receipt.assets[0];
-  const ada = receipt.assets.find((a) => a.unit === "lovelace")!;
-  const token = main.unit !== "lovelace";
-  const amount = main.decimals === null ? main.output + " base units" : quantity(main.output, main.decimals) + " " + main.ticker;
-  const when = new Date(receipt.time).toISOString().slice(0, 19).replace("T", " ") + " UTC";
-
-  doc.save().translate(44, 41).scale(0.84).path("M0 1H9.9L13.6 7.2 8.7 15ZM19.9 1H30L14.4 25H4.3Z").fill(orange).restore();
-  put("Yakusoku", 75, 44, 18, "Helvetica-Bold");
-  put(net.label.toUpperCase() + (net.test ? " / TEST ASSETS" : ""), 402, 45, 10, mono, muted, 148);
-  rule(83);
-  put("Payslip", 44, 110, 36, "Helvetica-Bold");
-  caption("PAYMENT " + number + "   /   OUTPUT " + receipt.index, 122, 375);
-
-  doc.roundedRect(44, 163, 507, 133, 15).fill("#fff1e9");
-  doc.circle(69, 189, 3.5).fill(orange);
-  caption("AMOUNT RECEIVED", 183, 81);
-  put(amount, 65, 209, 34, "Helvetica-Bold", ink, 461);
-  put(
-    token ? "Also received  " + quantity(ada.output, 6) + " " + net.ada + " with the token" : ada.output + " lovelace",
-    66,
-    259,
-    12,
-    sans,
-    muted,
+  const links = receiptLinks(network, receipt.hash, details.origin, receipt.index);
+  const { doc, page, put, label, code, rule, balance, verification, finish, wrap, summary, measure } = paymentPaper(
+    network,
+    "Payslip " + number + " - Output " + receipt.index,
+    receipt.time,
   );
+  const ada = receipt.assets.find((a) => a.unit === "lovelace")!;
+  const token = receipt.assets.find((a) => a.unit !== "lovelace");
+  const main = token ?? ada;
+  const caption = token ? (main.decimals === null ? "base units" : main.ticker) : net.ada;
+  const amount = quantity(main.output, main.decimals ?? 0) + " " + caption;
+  const adaAmount = quantity(ada.output, 6) + " " + net.ada;
+  const date = when(receipt.time);
 
-  caption("CONFIRMED", 321);
-  put(when, 44, 339, 13, mono);
-  caption("BLOCK", 321, 377);
-  put(String(receipt.block), 377, 339, 13, mono);
-  rule(375);
-
-  caption("PROJECT ACCOUNT", 394);
-  put(receipt.project, 44, 410, 15);
-  code(account, 436);
-  caption("RECIPIENT WALLET", 485);
-  code(receipt.address, 504);
-  if (token) {
-    caption("TOKEN IDENTIFIER   /   " + main.output + " BASE UNITS", 549);
-    code(main.unit, 568);
-    put("ADA sent with token   " + ada.output + " lovelace", 44, 604, 10, mono, muted);
+  page("Payslip", number, "Output #" + receipt.index);
+  balance("Amount received", amount, token ? "Plus " + adaAmount + " sent with the token" : "Confirmed on Cardano  /  " + net.label);
+  const parties = [
+    { x: left, title: "Paid by", name: details.project || receipt.project, address: account },
+    { x: 310, title: "Paid to", name: details.recipient || "Recipient wallet", address: receipt.address },
+  ];
+  for (const p of parties) {
+    label(p.title, p.x, 289);
+    const long = measure(p.name, "display", 11) > 244;
+    if (long) {
+      const [first, ...rest] = wrap(p.name, 244, "display", 10.5);
+      put(first, p.x, 302, { size: 10.5, font: "display", width: 244 });
+      put(summary(rest.join(" "), 244, "display", 10.5), p.x, 315, { size: 10.5, font: "display", width: 244 });
+    } else put(p.name, p.x, 305, { size: 14, font: "display", width: 244 });
+    code(p.address, p.x, long ? 333 : 329, 244, 8.7);
   }
-  rule(635);
-  caption("TRANSACTION HASH AND OUTPUT NUMBER", 654);
-  code(ref, 673);
-  doc.image(qr, 44, 713, { width: 76 });
-  put("Check this payment", 140, 716, 15);
-  put("Scan to copy the output reference. Look it up in Yakusoku", 140, 742, 12);
-  put("under Public proof on " + net.label + ".", 140, 759, 12);
-  doc.end();
-  return bytes;
+  rule(381);
+  const columns = [
+    [left, "Payment date", date.date],
+    [220, "Time", date.time],
+    [413, "Block", String(receipt.block)],
+  ] as const;
+  for (const [x, head, value] of columns) {
+    label(head, x, 396);
+    put(value, x, 412, { size: 11, font: "medium" });
+  }
+
+  doc.roundedRect(left, 448, span, 29, 6).fill("#fbe4d8");
+  label("Description", left + 12, 456, { ink: color.rust });
+  label("Base units", 220, 456, { ink: color.rust });
+  label("Amount", 390, 456, { ink: color.rust, align: "right", width: right - 402 });
+  function row(description: string, base: string, value: string, y: number) {
+    put(description, left + 12, y, { size: 10.5, width: 154 });
+    put(base, 220, y, { size: 10, width: 157, ink: color.muted });
+    const wide = measure(value, "medium", 8) > right - 401;
+    const gap = value.indexOf(" ");
+    if (wide && gap > 0) {
+      put(value.slice(0, gap), 389, y - 5, { size: 10, width: right - 401, align: "right", font: "medium" });
+      put(value.slice(gap + 1), 340, y + 8, { size: 9, width: right - 352, align: "right", font: "medium" });
+    } else put(value, 389, y, { size: 11, width: right - 401, align: "right", font: "medium" });
+  }
+  row(token ? "Token payment" : "Account payment", main.output + (token ? "" : " lovelace"), amount, 488);
+  rule(511);
+  if (token) {
+    row(net.ada + " with tokens", ada.output + " lovelace", adaAmount, 520);
+    label("Token identifier", left, 548);
+    code(token.unit, left, 564, span, 8.5);
+  } else {
+    put("Total received", left + 12, 528, { font: "medium", size: 12 });
+    put(adaAmount, 310, 522, { font: "display", size: 19, align: "right", width: right - 322 });
+    put("The project paid the network fee.", left + 12, 558, { ink: color.muted, size: 10 });
+  }
+  verification(links);
+  return finish("Yakusoku    /    " + receipt.project + "    /    " + net.label);
 }

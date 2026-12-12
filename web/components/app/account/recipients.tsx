@@ -4,11 +4,13 @@ import { useState } from "react";
 import { Plus, Trash2, ArrowRight } from "lucide-react";
 import { blankDraft, type DraftPerson, type DraftPayee } from "@/lib/draft";
 import { decodeAddress } from "@/lib/address";
+import { addressCode, compareAddressCode } from "@/lib/address-check";
 import { recipientIssues } from "@/lib/recipients";
 import { duration } from "@/lib/format";
 import type { AccountView } from "@/lib/server/accounts";
 import { proposeRecipientsAction } from "@/lib/actions";
 import { PeopleImport } from "../create/people-import";
+import { AddressCheck } from "../address-check";
 import { Btn, TextField, TextArea } from "../form";
 import { SignersPick, TroubleNote, useDraftItem } from "../chain-action";
 
@@ -16,6 +18,8 @@ export function Recipients({ view, contacts, you }: { view: AccountView; contact
   const network = view.network;
   const keys = view.payees.map((p) => p.key);
   const [data, update] = useState(() => blankDraft(network, null));
+  // Never include comparison text in a draft or approval request.
+  const [checks, compare] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
   const [signers, pick] = useState(() => (view.threshold === view.members.length ? view.members.map((m) => m.key) : [you]));
   const { draft, busy, trouble, setTrouble } = useDraftItem(network);
@@ -26,13 +30,20 @@ export function Recipients({ view, contacts, you }: { view: AccountView; contact
     network,
     view.overseers.map((o) => o.key),
   );
-  const ready = !importing && !!rows.length && !issues.some((e) => Object.values(e).some(Boolean)) && signers.length === view.threshold;
+  const conflict = rows.findIndex((r, i) =>
+    checks[i]?.trim() && !issues[i].address && compareAddressCode(addressCode(network, r.address), checks[i]) !== "match"
+  );
+  const ready = conflict === -1 && !importing && !!rows.length && !issues.some((e) => Object.values(e).some(Boolean)) && signers.length === view.threshold;
   function replace(payees: DraftPayee[]) {
     setTrouble(null);
+    // Imports remove blank rows. Keep codes with the surviving people.
+    compare(payees.map((row) => checks[rows.indexOf(row)] ?? ""));
     update({ ...data, payees });
   }
   function patch(i: number, change: Partial<DraftPayee>) {
-    replace(rows.map((r, j) => (i === j ? { ...r, ...change } : r)));
+    setTrouble(null);
+    // Keep the supplied code while correcting the address, and recheck it.
+    update({ ...data, payees: rows.map((r, j) => (i === j ? { ...r, ...change } : r)) });
   }
   return (
     <div className="transfer-grid recipient-compose">
@@ -45,10 +56,7 @@ export function Recipients({ view, contacts, you }: { view: AccountView; contact
             network={network}
             draft={data}
             approved={keys}
-            update={(fn) => {
-              setTrouble(null);
-              update(fn);
-            }}
+            update={(fn) => replace(fn(data).payees)}
             onOpenChange={setImporting}
             contacts={contacts.filter(
               (c) => ![...keys, ...view.overseers.map((o) => o.key)].includes(decodeAddress(c.address)?.paymentHash ?? ""),
@@ -83,6 +91,16 @@ export function Recipients({ view, contacts, you }: { view: AccountView; contact
               onChange={(address) => patch(i, { address })}
               error={r.address ? issues[i].address : null}
             />
+            {!issues[i].address && (
+              <AddressCheck
+                network={network}
+                address={r.address}
+                comparison={{
+                  value: checks[i] ?? "",
+                  onChange: (value) => compare(rows.map((_, j) => j === i ? value : checks[j] ?? "")),
+                }}
+              />
+            )}
             <TextField
               label="Lifetime limit in ADA (optional)"
               inputMode="decimal"
@@ -129,6 +147,9 @@ export function Recipients({ view, contacts, you }: { view: AccountView; contact
             <SignersPick members={view.members} threshold={view.threshold} you={you} value={signers} onChange={pick} />
           )}
           <TroubleNote trouble={trouble} />
+          {conflict !== -1 && (
+            <p role="status" className="text-refused-text">Check or clear the optional code for recipient {conflict + 1} before review.</p>
+          )}
           <Btn
             full
             disabled={!ready}

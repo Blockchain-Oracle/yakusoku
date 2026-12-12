@@ -2,8 +2,9 @@ import { isNetwork } from "@/lib/networks";
 import { scheduleCsv } from "@/lib/schedule-list";
 import { projectContext } from "@/lib/server/project";
 import { exportScheduleLines } from "@/lib/server/schedule-list";
+import { documentOrigin } from "@/lib/server/document-origin";
 
-export async function GET(_: Request, { params }: { params: Promise<{ network: string; project: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ network: string; project: string }> }) {
   const { network, project } = await params;
   if (!isNetwork(network)) return new Response("Not found", { status: 404 });
   const ctx = await projectContext(network, project);
@@ -13,7 +14,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ network: s
     const { asOf, lines } = await exportScheduleLines(ctx.row);
     const date = new Date(asOf).toISOString().slice(0, 10);
     const slug = project.replace(/[^a-z0-9-]/gi, "_");
-    return new Response(scheduleCsv(network, project, asOf, lines), {
+    return new Response(scheduleCsv(network, project, asOf, lines, documentOrigin(request, network)), {
       headers: {
         "content-type": "text/csv; charset=utf-8",
         "content-disposition": `attachment; filename="${slug}-${network}-schedules-${date}.csv"`,

@@ -1,5 +1,6 @@
 import { clean, csv, quantity, tokenOf } from "./format";
-import type { Network } from "./networks";
+import { explorerTx, type Network } from "./networks";
+import { receiptOrigin } from "./receipt-links";
 import { schedulePattern } from "./schedule-path";
 import type { ScheduleTerms, ScheduleView } from "./server/vesting";
 
@@ -35,7 +36,12 @@ const utc = (time?: number | null) => (time == null ? "" : new Date(time).toISOS
 
 // The list includes current positions and previously funded agreements. Keep
 // original terms separate from the current beneficiary. A missing value stays blank.
-export function scheduleCsv(network: Network, project: string, asOf: number, lines: ScheduleLine[]) {
+export function scheduleCsv(network: Network, project: string, asOf: number, lines: ScheduleLine[], origin = "") {
+  const base = network === "devnet" ? receiptOrigin(origin, network) : "";
+  function explorer(hash?: string | null, index?: number) {
+    const link = hash && explorerTx(network, hash, index);
+    return link ? base + link : "";
+  }
   const header = [
     "snapshot UTC",
     "network",
@@ -69,6 +75,8 @@ export function scheduleCsv(network: Network, project: string, asOf: number, lin
     "closed account return base units including ADA reserve if returned in ADA",
     "closed account return lovelace",
     "closed network fees lovelace excluding funding",
+    "funding explorer",
+    "final explorer",
   ];
   return csv([
     header,
@@ -110,6 +118,8 @@ export function scheduleCsv(network: Network, project: string, asOf: number, lin
         sum("home", t.unit),
         sum("home", "lovelace"),
         events?.every((e) => e.fee != null) ? events.reduce((n, e) => n + BigInt(e.fee!), 0n).toString() : undefined,
+        explorer(fundingTx),
+        explorer(finalTx, finalOutput),
       ];
     }),
   ]);

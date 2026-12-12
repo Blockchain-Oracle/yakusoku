@@ -13,6 +13,8 @@ import { ChainActionButton } from "./chain-action";
 import { PendingClaim, claimTitle } from "./pending";
 import { SignInButton } from "./ctas";
 import { WalletDocuments } from "./wallet-documents";
+import { AddressDialog } from "./address-check";
+import addressStyles from "./address-check.module.css";
 
 type Inbox = Awaited<ReturnType<typeof portfolio>>;
 function List({ title, items, empty, hidden }: { title: string; items: Entry[]; empty: string; hidden: boolean }) {
@@ -258,7 +260,10 @@ export function InboxPage({
               {address && <code>{shortAddress(address)}</code>}
             </div>
           </section>
-          <div className="wallet-quick">
+          <div className={`wallet-quick ${data && !problem ? addressStyles.quick : ""}`}>
+            {data && !problem && (
+              <AddressDialog network={network} address={address} name={name} mode={watch ? "watch" : "receive"} />
+            )}
             {[
               [ArrowDownLeft, "Claims", "Overview"],
               [ScanLine, "Check", ""],

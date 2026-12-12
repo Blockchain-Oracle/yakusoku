@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, CheckCircle2, Search } from "lucide-react";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
@@ -8,6 +10,9 @@ import { evidenceOfMetadata, evidenceOfTx } from "@/lib/payment-evidence";
 import { offchainServer } from "@/lib/server/offchain";
 import { getChain } from "@/lib/server/chain";
 import { NETWORK, explorerTx, type Network } from "@/lib/networks";
+import { parseReceiptReference, receiptInputLimit } from "@/lib/receipt-links";
+import { proofPath } from "@/lib/wallet-report";
+import { getConfig } from "@/lib/server/config";
 import { clean, quantity } from "@/lib/format";
 import { CopyButton } from "../copy-text";
 import { Art } from "../art";
@@ -28,11 +33,11 @@ export function CheckReceipt({ network, input = "" }: { network: Network; input?
             name="receipt"
             defaultValue={input}
             aria-label="Transaction ID or receipt"
-            placeholder="Transaction ID or ID#output"
+            placeholder="ID, ID#output or receipt link"
             required
             autoCapitalize="none"
             spellCheck={false}
-            maxLength={100}
+            maxLength={receiptInputLimit}
           />
           <button className="connect-wallet">Verify</button>
         </form>
@@ -74,16 +79,17 @@ async function issuedAssets(network: Network, units: string[]) {
 }
 export async function Receipt({ network, input }: { network: Network; input: string }) {
   const path = "/" + network + "/explore/proof";
-  const match = /^([a-f0-9]{64})(?:#(0|[1-9]\d{0,5}))?$/i.exec(input.trim());
-  const hash = match?.[1].toLowerCase();
-  const index = match?.[2] === undefined ? null : Number(match[2]);
+  // The request host only compares a pasted link to this site. It is never
+  // used to issue a link or select a provider.
+  const origin = getConfig().publicUrl ?? "https://" + ((await headers()).get("host") ?? "");
+  const match = parseReceiptReference(network, input, origin);
   const heading = (
     <>
       <Link className="back-link mb-5" href={path}>
         <ArrowLeft size={16} />
         Public proof
       </Link>
-      <CheckReceipt network={network} input={input.slice(0, 100)} />
+      <CheckReceipt network={network} input={input.slice(0, receiptInputLimit)} />
     </>
   );
   const problem = (title: string, text: string) => (
@@ -95,11 +101,18 @@ export async function Receipt({ network, input }: { network: Network; input: str
       </section>
     </main>
   );
-  if (!hash)
+  if (!match.ok) {
+    if (match.reason === "network")
+      return problem("This receipt belongs to another network", "Switch to " + NETWORK[match.network].label + " to verify this link.");
     return problem(
       "Check the receipt format",
-      "Enter the 64-character transaction ID. To check a single output, include its number after #.",
+      "Paste a Yakusoku proof link, an explorer transaction link or a 64-character transaction ID with an optional #output.",
     );
+  }
+  const { hash, index } = match;
+  // A URL copied after lookup should open the same output directly. Build our
+  // own path from the validated values instead of nesting a pasted URL in it.
+  if (input !== (index === null ? hash : hash + "#" + index)) redirect(proofPath(network, hash, index ?? undefined));
   const result = await inspect(network, hash);
   if (!result)
     return problem(
@@ -149,7 +162,7 @@ export async function Receipt({ network, input }: { network: Network; input: str
   const op = context?.op;
   const claims = op?.kind === "campaign-claim" ? (op.effect as ClaimEffect) : null;
   const release = op?.kind === "schedule" ? op.effect as import("@/lib/server/vesting").ScheduleEffect | import("@/lib/server/vesting").ScheduleChange | null : null;
-  const outside = explorerTx(network, hash);
+  const outside = explorerTx(network, hash, index ?? undefined);
   const ada = (q: string) => quantity(q, 6) + " " + NETWORK[network].ada;
   return (
     <main className="product-page proof-detail">

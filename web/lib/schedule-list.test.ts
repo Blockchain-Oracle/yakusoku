@@ -57,6 +57,8 @@ describe("the public schedule list", () => {
       expect(record["final output index"]).toBe("0");
       expect(record["final UTC"]).toBe("1970-01-01T00:00:04.000Z");
       expect(record["schedule path"]).toBe("/preprod/project/vesting/" + rows[ix].id);
+      expect(record["funding explorer"]).toBe("https://preprod.cexplorer.io/tx/" + rows[ix].fundingTx);
+      expect(record["final explorer"]).toBe("https://preprod.cexplorer.io/tx/" + rows[ix].finalTx);
     }
   });
 
@@ -80,7 +82,16 @@ describe("the public schedule list", () => {
         ],
       },
     ]);
-    expect(text.trim().split(",").slice(-4)).toEqual(["223", "44", "44", "12"]);
+    expect(text.trim().split(",").slice(-6)).toEqual(["223", "44", "44", "12", "", ""]);
+  });
+
+  it("links the funding transaction and exact closing output on the local network", () => {
+    const base = "http://127.0.0.1:4632";
+    const rows = [{ id: first, terms, status: "claimed", fundingTx: "a".repeat(64), finalTx: "c".repeat(64), finalOutput: 0 }];
+    const text = scheduleCsv("devnet", "project", 5000, rows, base);
+    const explorer = base + "/devnet/explore/transaction/";
+    expect(text.trim().split(",").slice(-2)).toEqual([explorer + rows[0].fundingTx, explorer + rows[0].finalTx + "#0"]);
+    expect(scheduleCsv("devnet", "project", 5000, rows, "https://elsewhere.example")).not.toContain("elsewhere.example");
   });
 
   it("keeps user text inert, contact labels private and wallet moves traceable", () => {

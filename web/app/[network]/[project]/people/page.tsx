@@ -6,6 +6,7 @@ import { Plus, ArrowUpRight } from "lucide-react";
 import { ChangeSteps } from "@/components/app/change-steps";
 import { changeView, openChange } from "@/lib/server/changes";
 import { CopyText } from "@/components/app/copy-text";
+import { AddressDialog } from "@/components/app/address-check";
 import { Chip, Identicon } from "@/components/yk/bits";
 import { decodeAddress, shortAddress } from "@/lib/address";
 import { money, tokenAmount, duration, moment } from "@/lib/format";
@@ -314,7 +315,10 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
                             <span className="text-[15px] text-ink">{p.label}</span>
                             {memberKeys.has(p.key) && <Chip>also a signer</Chip>}
                           </div>
-                          <CopyText text={p.address} label={shortAddress(p.address)} className="font-mono text-[11.5px] text-ink-3" />
+                          <div className="flex flex-wrap items-center gap-x-3">
+                            <CopyText text={p.address} label={shortAddress(p.address)} className="font-mono text-[11.5px] text-ink-3" />
+                            <AddressDialog network={network} address={p.address} name={p.label} mode="recipient" />
+                          </div>
                         </div>
                         <div className={`${end} font-mono text-[12.5px] text-ink-2`}>
                           {units.size === 0 && <span>{history.failed ? "History unavailable" : "No payments yet"}</span>}

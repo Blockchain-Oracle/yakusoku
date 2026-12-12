@@ -6,7 +6,7 @@ import type { PaymentView } from "./server/payments";
 import { readTx, type ReadOutput } from "./tx-read";
 import type { WalletReceipt } from "./wallet-report";
 
-type Line = Pick<PaymentView["payouts"][number], "address" | "amount" | "unit">;
+type Line = Pick<PaymentView["payouts"][number], "address" | "amount" | "unit"> & { label?: string };
 type Slip = Line & { index: number; key: string; ada: string };
 
 export function matchSlipOutputs(network: Network, account: string, lines: Line[], outputs: ReadOutput[]): Slip[] {
@@ -30,6 +30,7 @@ export function matchSlipOutputs(network: Network, account: string, lines: Line[
     claimed.add(o.index);
     matches.push({
       address: line.address,
+      label: line.label,
       amount: line.amount,
       unit: line.unit,
       key: owner.paymentHash,

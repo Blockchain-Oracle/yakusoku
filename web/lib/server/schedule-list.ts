@@ -70,6 +70,10 @@ export async function exportScheduleLines(row: ProjectRow) {
     if (!made || !id) throw new Error("Could not identify the funding transaction.");
     const stop = p.kind === "stop";
     const end = await scheduleEnd(row, id);
+    // Do not export a final transaction with a blank or unrelated history.
+    if (end && (!end.events?.length || end.events.at(-1)?.tx !== end.tx)) {
+      throw new Error("The closing transaction could not be reconciled with its release history.");
+    }
     if (stop && (end?.how !== "stopped" || end.tx !== p.txHash)) throw new Error("Could not verify the stop transaction.");
     lines.push({
       id,
