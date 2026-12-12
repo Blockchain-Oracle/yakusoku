@@ -179,7 +179,7 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
                   Account signers approve the terms. Publish the rules, register the policy and fund the vault.{" "}
                   {view.ref.settings.payees
                     ? "This account also needs to approve the vault as a payee." +
-                      (view.noticeMs ? " Allow " + memberInterval(view.noticeMs / 60000) + " for notice after signing." : "")
+                      (view.noticeMs ? " Allow " + memberInterval(view.noticeMs / 60000) + " for notice after the signing window closes." : "")
                     : ""}
                 </p>
                 <p>

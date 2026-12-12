@@ -261,7 +261,7 @@ export function SignersPick({
     <fieldset>
       <legend className="t-label mb-1">{label}</legend>
       <p className="mb-2 text-[12.5px] leading-[18px] text-ink-3">
-        {threshold} of {members.length} sign: you and {threshold - 1 === 1 ? "one more" : `${threshold - 1} more`}.
+        {threshold} of {members.length} sign, including you. {value.length >= threshold && threshold<members.length && "Uncheck someone to choose a different signer."}
       </p>
       <ul className="space-y-1">
         {members.map((m) => {
@@ -278,10 +278,10 @@ export function SignersPick({
                   type="checkbox"
                   aria-label={`${m.label} signs`}
                   checked={on}
-                  disabled={m.key === you}
+                  disabled={m.key === you || (!on && value.length >= threshold)}
                   onChange={(e) => {
                     const rest = value.filter((k) => k !== m.key && k !== you);
-                    const next = e.target.checked ? [...rest, m.key].slice(-(threshold - 1)) : rest;
+                    const next = e.target.checked ? [...rest, m.key] : rest;
                     onChange([you, ...next]);
                   }}
                   className="size-4 accent-[var(--color-blue)]"

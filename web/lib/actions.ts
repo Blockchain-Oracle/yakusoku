@@ -297,7 +297,7 @@ export async function bellAction() {
     const v = await viewer();
     if (!v) return [];
     const { bell } = await import("./server/notifications");
-    return bell(v.keyHash);
+    return bell(net(v.network), v.keyHash);
   });
 }
 
@@ -305,7 +305,7 @@ export async function markReadAction(id?: number) {
   return run(async () => {
     const v = await signedIn();
     const { markRead } = await import("./server/notifications");
-    await markRead(v.keyHash, id);
+    await markRead(net(v.network), v.keyHash, id);
     return true;
   });
 }
@@ -430,6 +430,16 @@ export async function draftStopAction(network: string, slug: string, id: string,
   return item(async () => {
     const { draftStop } = await import("./server/vesting");
     return draftStop(net(network), slug, await drafterOf(payer), id, signers, payer);
+  });
+}
+
+export async function proposeRecipientsAction(network:string,slug:string,rows:import("./draft").DraftPayee[],signers:string[],payer:PayerInput){
+  return item(async()=>{
+    const {draftChange}=await import("./server/changes");
+    if ((await signedIn()).network !== network) throw new Error("Sign in on the account’s network first.");
+    return draftChange(net(network),slug,await drafterOf(payer),{
+      purpose:{kind:"recipients"},what:"Approve recipients",settings:{},recipients:rows
+    },signers,payer);
   });
 }
 

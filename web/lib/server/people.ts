@@ -4,14 +4,34 @@
 
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { getDb } from "../db";
-import { invites, profiles } from "../db/schema";
+import { invites, profiles, payments } from "../db/schema";
 import type { Network } from "../networks";
 import { loadProject, projectRow, roleOf } from "./accounts";
 import { notify } from "./notifications";
 
 export type InviteRow = typeof invites.$inferSelect;
+
+/** Only confirmed records can appear in a public signature history. */
+export async function approvalsByKey(network: Network, project: string) {
+  const {db}=await getDb();
+  const rows = await db.select({
+    id:payments.id,number:payments.number,kind:payments.kind,signed:payments.signed,
+    reason:payments.reason,confirmedAt:payments.confirmedAt,hash:payments.txHash
+  }).from(payments).where(and(
+    eq(payments.network,network),eq(payments.project,project),eq(payments.state,"confirmed")
+  )).orderBy(desc(payments.confirmedAt));
+  const records=new Map<string, typeof rows>();
+  for (const row of rows) {
+    for (const key of new Set(row.signed as string[])) {
+      const items = records.get(key)??[];
+      items.push(row);
+      records.set(key,items);
+    }
+  }
+  return records;
+}
 
 export async function invitesOf(network: Network, slug: string): Promise<InviteRow[]> {
   const { db } = await getDb();

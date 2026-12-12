@@ -397,8 +397,8 @@ export function NewPayment({
               </ul>
             </>
           )}
-          <Link className="transfer-manage" href={base + "/people#payees"}>
-            Manage approved recipients <ArrowRight size={15} />
+          <Link className="transfer-manage" href={base + (view.payees.length?"/people#payees":"/people/recipients")}>
+            {view.payees.length?"Manage approved recipients":"Add recipients"} <ArrowRight size={15} />
           </Link>
         </section>
         <section className="ledger-box transfer-note">

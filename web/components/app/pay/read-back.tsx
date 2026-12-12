@@ -340,7 +340,7 @@ export function ReadBack({
           <Row label="Metadata and network fee" after={money("lovelace",BigInt(issuance.reserve)+fee).text} note="Total from the funding wallet"/>
           </dl><div className="mt-3 break-all text-xs">Policy <CopyText text={issuance.unit.slice(0,56)} label={issuance.unit.slice(0,56)} className="font-mono break-all whitespace-normal"/></div>
         </Section>}
-        {kind === "change" && <ChangeBlock det={det} view={view} open={open} />}
+        {kind === "change" && <ChangeBlock det={det} view={view} until={p.validUntil} />}
 
         {d?.mismatch && (
           <div role="alert" className="rounded-[12px] bg-refused/10 p-3.5 text-[13.5px] leading-5 text-refused-text">
@@ -559,11 +559,11 @@ export function ReadBack({
 const MODE_WORDS: Record<string, string> = { team: "its signers", company: "its signers, with overseers", community: "the token holders' vote" };
 
 /** A change item: the terms before and after, its notice, and who applies it once the notice is over. */
-function ChangeBlock({ det, view, open }: { det: Record<string, unknown>; view: AccountView; open: boolean }) {
+function ChangeBlock({ det, view, until }: { det: Record<string, unknown>; view: AccountView; until:number }) {
   const settings = (det.settings ?? {}) as { payees?: string[] | null; deposits?:[string,string[]][] };
   const people = (det.people ?? {}) as Record<string, { label: string }>;
   const mode = ((det.terms as { mode?: { kind: string } } | undefined)?.mode?.kind ?? null) as string | null;
-  const before = view.ref.settings.payees ?? null;
+  const before = (det.priorPayees as string[] | undefined) ?? view.ref.settings.payees ?? null;
   const after = settings.payees === undefined ? before : settings.payees;
   const name = (a: string) => people[a]?.label ?? view.payees.find((x) => x.address === a)?.label ?? shortAddress(a);
   const words = (xs: string[] | null) => (xs === null ? "anyone" : xs.length === 0 ? "nobody yet" : `only ${listWords(xs.map(name), "and")}`);
@@ -576,6 +576,11 @@ function ChangeBlock({ det, view, open }: { det: Record<string, unknown>; view: 
     <Section title="What changes">
       {det.previousBuild===true&&<p className="mt-3">This account uses an earlier contract. Approval also replaces the rule for receiving project payments. Campaigns tied to the earlier contract keep their original terms.</p>}
       <dl>
+        {(det.recipients as import("@/lib/draft").DraftPayee[]|undefined)?.map(r=><div key={r.address} className="border-b border-hairline py-3">
+          <dt className="font-medium">{r.label}</dt>
+          <dd className="break-all font-mono text-xs my-2">{r.address}</dd>
+          <dd className="text-sm">{r.total ? r.total+" ADA lifetime limit":"No individual lifetime limit"}</dd>
+        </div>)}
         {settings.deposits&&<div className="border-b border-hairline py-3">
            <dt className="text-sm font-medium">Accepted deposits after this change</dt>
            <dd className="mt-2 text-[13px]">ADA</dd>
@@ -596,10 +601,10 @@ function ChangeBlock({ det, view, open }: { det: Record<string, unknown>; view: 
         {mode && mode !== view.mode && <Row label="Who decides" before={MODE_WORDS[view.mode] ?? view.mode} after={MODE_WORDS[mode] ?? mode} />}
         <Row
           label="Notice"
-          after={duration(view.noticeMs)}
-          note={open ? `in public once it lands · it can apply from about ${moment(Date.now() + view.noticeMs)} at the earliest` : "in public, from when it landed"}
+          after={view.noticeMs ? duration(view.noticeMs) : "No additional notice"}
+          note={`Signing closes ${moment(until)}. Earliest application after confirmation is ${moment(until+view.noticeMs)}.`}
         />
-        <Row label="Then applied by" after={applier} note="nothing changes until then; anyone can watch it on the Proof page" />
+        <Row label="Then applied by" after={applier} note="Check the current status on the account’s Proof page." />
       </dl>
       {purpose?.kind === "card" && purpose.card && (
         <Link href={`/${view.network}/${view.slug}/cards/${purpose.card}`} className="mt-2 inline-block text-[13px] text-blue underline-offset-[3px] hover:underline">

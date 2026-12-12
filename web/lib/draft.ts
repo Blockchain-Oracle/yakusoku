@@ -161,6 +161,7 @@ export function draftProblems(d: Draft, network: Network, step?: Step): Problems
       const e = addressProblem(s.address, network, { key: true });
       if (e) p[`overseers.${i}.address`] = s.address.trim() ? e : "Paste the overseer's wallet address, or remove this row: an overseer is optional.";
       else if (seen.has(keyOf(s.address))) p[`overseers.${i}.address`] = "An overseer can't also be a signer: they check the signers.";
+      else if (d.payees.some(p=>keyOf(p.address)===keyOf(s.address))) p[`overseers.${i}.address`] = "An overseer must be independent of the recipients they supervise.";
       else if (overseerKeys.has(keyOf(s.address))) p[`overseers.${i}.address`] = "Already an overseer.";
       overseerKeys.add(keyOf(s.address));
       if (!clean(s.label)) p[`overseers.${i}.label`] = "A name people will recognise.";
@@ -173,8 +174,9 @@ export function draftProblems(d: Draft, network: Network, step?: Step): Problems
     d.payees.forEach((s, i) => {
       const e = addressProblem(s.address, network);
       if (e) p[`payees.${i}.address`] = e;
-      else if (seen.has(s.address.trim())) p[`payees.${i}.address`] = "Already on the list.";
-      seen.add(s.address.trim());
+      else if (d.overseers.some(o=>keyOf(o.address)===keyOf(s.address))) p[`payees.${i}.address`] = "An overseer can’t be a recipient. Use another wallet.";
+      else if (seen.has(keyOf(s.address))) p[`payees.${i}.address`] = "Already on the list.";
+      seen.add(keyOf(s.address));
       if (!clean(s.label)) p[`payees.${i}.label`] = "A name people will recognise.";
       if (s.total.trim() && parseAmount(s.total, 6) === null) p[`payees.${i}.total`] = "An amount in ada, or leave it empty.";
     });

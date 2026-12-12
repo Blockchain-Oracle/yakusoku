@@ -1392,3 +1392,45 @@ a.panel.work-row {
  .payment-record{display:block;margin:0}
  .payment-record .receipt-sheet{animation:none!important;transform:none!important}
 }
+
+.people-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.37fr);align-items:start;gap:24px;margin-top:26px}
+.people-roles{display:grid;gap:18px;min-width:0;grid-template-columns:minmax(0,1fr);scroll-margin-top:125px}
+.people-grid .ledger-box,.recipient-compose .ledger-box{overflow-wrap:anywhere}
+.people-grid .ledger-box h2,.recipient-compose h2{font-weight:565;font-size:20px;letter-spacing:-.035em;line-height:1.22}
+.people-grid .ledger-box p,.recipient-compose .ledger-box p{font-size:14px;line-height:1.55;margin-top:8px}
+.people-grid .ledger-box>ul>li:last-child{padding-bottom:0}
+.people-authority{display:flex;align-items:center;gap:18px;background:radial-gradient(ellipse at 8% 70%,#ff853c38,transparent 65%),var(--sheet)}
+.people-authority .art{width:23%;height:98px;object-fit:contain;filter:drop-shadow(0 9px 9px #8e411428)}
+.people-authority small,.people-notice small{font:11px/1.4 Plex,monospace;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2);margin-bottom:8px}
+.people-notice .back-link{margin-top:16px}
+.people-grid .invite-trigger{font-size:13px;min-height:35px;padding:0 14px}
+.invite-body{padding:22px 26px 26px}
+.invite-body button{border-radius:100px}
+.invite-body .space-y-3>p:first-child{font-size:16px;font-weight:540}
+.recipient-compose .transfer-review ol{counter-reset:steps;margin:15px 0;font-size:14px}
+.recipient-compose .transfer-review li{padding:14px 0 14px 40px;border-top:1px solid var(--hairline);position:relative}
+.recipient-compose .transfer-review ol li:before{counter-increment:steps;content:counter(steps);display:grid;place-items:center;position:absolute;left:0;top:11px;font-size:13px;width:28px;height:28px;border-radius:100%;background:var(--sunken)}
+.recipient-compose .transfer-review li b{font-weight:550}
+.recipient-compose .transfer-review li small{margin-top:3px}
+.recipient-compose .transfer-review button:last-of-type{margin-top:10px}
+.recipient-compose .transfer-review fieldset li{padding:0}
+@media(max-width:870px){
+ .people-grid{grid-template-columns:minmax(0,1fr);gap:18px}
+ .people-roles:target{order:-1}
+ .people-authority .art{height:80px}
+}
+@media(max-width:430px){
+ .people-grid .ledger-box{padding:18px}
+ .people-authority{gap:12px}
+ .people-grid .ledger-box h2{font-size:19px}
+ .invite-body{padding:18px}
+}
+.signer-records{margin-left:42px;flex-basis:100%;min-width:0}
+.signer-records summary{font-size:13px;color:var(--ink-2);cursor:pointer;padding:6px 0}
+.signer-records summary:hover{color:var(--ink)}
+.signer-records a{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:12px 0;border-top:1px solid var(--hairline);font-size:14px}
+.signer-records a svg{flex:none}
+.signer-records a strong{font-weight:550}
+.signer-records a small{margin-top:3px;display:block;line-height:1.4;font-size:12px}
+.signer-records a:hover strong{text-decoration:underline}
+@media(max-width:399px){.signer-records{margin-left:0}}

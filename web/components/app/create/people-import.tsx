@@ -4,13 +4,22 @@ import { useState } from "react";
 import { CopyPlus, Check } from "lucide-react";
 import type { Draft, DraftPerson } from "@/lib/draft";
 import { draftProblems } from "@/lib/draft";
+import { recipientIssues } from "@/lib/recipients";
 import { shortAddress } from "@/lib/address";
 import type { Network } from "@/lib/networks";
 
 type Kind = "signers" | "overseers" | "payees";
-type Props = { kind: Kind; draft: Draft; network: Network; update: (fn: (d: Draft) => Draft) => void; contacts: DraftPerson[] };
+type Props = {
+  kind: Kind;
+  draft: Draft;
+  network: Network;
+  update: (fn: (d: Draft) => Draft) => void;
+  contacts: DraftPerson[];
+  approved?: string[];
+  onOpenChange?: (active: boolean) => void;
+};
 
-export function PeopleImport({ kind, draft, network, update, contacts }: Props) {
+export function PeopleImport({ kind, draft, network, update, contacts, approved, onOpenChange }: Props) {
   const [open, toggle] = useState(false);
   const [input, setInput] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -34,22 +43,40 @@ export function PeopleImport({ kind, draft, network, update, contacts }: Props) 
     [kind]: [...existing, ...rows.map(({ address, label, total }) => (pay ? { address, label, total } : { address, label }))],
   });
   const errors = draftProblems(add(draft), network, pay ? "payees" : "people");
+  const additions = approved ? recipientIssues(add(draft).payees, approved, network) : null;
   const issues = rows.map((p, i) => {
     const prefix = kind + "." + (existing.length + i) + ".";
+    const issue = additions?.[existing.length + i];
     return p.extra
       ? "Check the number of columns."
       : p.label.length > 40
         ? "Use a name up to 40 characters."
-        : errors[prefix + "address"] || errors[prefix + "label"] || errors[prefix + "total"];
+        : issue?.address ||
+          issue?.label ||
+          issue?.total ||
+          errors[prefix + "address"] ||
+          errors[prefix + "label"] ||
+          errors[prefix + "total"];
   });
   function reset() {
+    onOpenChange?.(false);
     toggle(false);
     setSelected([]);
     setInput("");
   }
   return (
     <div className="batch">
-      <button className="back-link" aria-expanded={open} onClick={() => (open ? reset() : toggle(true))}>
+      <button
+        className="back-link"
+        aria-expanded={open}
+        onClick={() => {
+          if (open) reset();
+          else {
+            toggle(true);
+            onOpenChange?.(true);
+          }
+        }}
+      >
         <CopyPlus size={16} />
         {open ? "Cancel import" : known.length ? "Choose people or paste a list" : "Paste a list"}
       </button>

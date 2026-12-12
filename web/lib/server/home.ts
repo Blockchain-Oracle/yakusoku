@@ -122,7 +122,7 @@ async function appliesFor(network: Network, keyHash: string): Promise<NeedsYou[]
       if (c.needsOverseers ? m.role !== "overseer" : m.role !== "signer") return null;
       const d = c.item.detail as { what?: string; purpose?: { kind: string; card?: string; season?:string } };
       const place = placeOfKind("change", d);
-      const href = d.purpose?.kind==="membership" && d.purpose.season ? `/${network}/${m.slug}/membership?season=${d.purpose.season}` : d.purpose?.kind === "card" && d.purpose.card ? `/${network}/${m.slug}/cards/${d.purpose.card}` : place === "govern" ? `/${network}/${m.slug}/govern` : `/${network}/${m.slug}/proof`;
+      const href = d.purpose?.kind==="recipients"?`/${network}/${m.slug}/people#payees`:d.purpose?.kind==="membership" && d.purpose.season ? `/${network}/${m.slug}/membership?season=${d.purpose.season}` : d.purpose?.kind === "card" && d.purpose.card ? `/${network}/${m.slug}/cards/${d.purpose.card}` : place === "govern" ? `/${network}/${m.slug}/govern` : `/${network}/${m.slug}/proof`;
       return {
         id: `apply-${c.item.id}`,
         project: m.slug,

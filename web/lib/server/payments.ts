@@ -653,8 +653,8 @@ export async function refreshPayment(network: Network, id: string): Promise<Paym
       invalidate(network, p.project);
       await publishApp({ kind: "payment", network, project: p.project, id });
       if (state === "confirmed") {
-        await notifyLanded(u);
         await onItemConfirmed(u).catch(() => null);
+        await notifyLanded(u).catch(() => console.warn("Could not send payment notifications",u.id));
       }
     }
     return u ?? (await getPayment(network, id));
@@ -749,8 +749,27 @@ export async function discardPayment(network: Network, id: string, by: string): 
 async function notifyLanded(p: PaymentRow) {
   // What happened, where and to whom: "Glacier core team paid Abena ₳ 25".
   const row = await projectRow(p.network as Network, p.project).catch(() => null);
-  const paid = (p.payouts as (PayoutInput & { label?: string })[]).map((x) => `${x.label || shortAddress(x.address)} ${money(x.unit, x.amount).text}`).join(", ");
-  for (const k of new Set([p.drafterKey, ...(p.signers as string[])])) {
+  const issued=(row?.setup as {govern?:{token?:{unit?:string;terms:{ticker:string;decimals:number}}}}|null)?.govern?.token;
+  const payouts=p.payouts as (PayoutInput & {label?:string})[];
+  const amount=(x:PayoutInput)=>money(x.unit,x.amount,issued?.unit===x.unit?issued.terms:undefined).text;
+  const paid=payouts.map(x=>`${x.label || shortAddress(x.address)} ${amount(x)}`).join(", ");
+  const team=new Set([p.drafterKey, ...(p.signers as string[])]);
+  if(p.kind==="payment"||p.kind==="execute"){
+    const byRecipient=new Map<string,string[]>();
+    for(const x of payouts){
+      const to=decodeAddress(x.address);
+      if(!to?.keyPayment || team.has(to.paymentHash))continue;
+      byRecipient.set(to.paymentHash,[...(byRecipient.get(to.paymentHash)??[]),amount(x)]);
+    }
+    for(const [recipientKey,amounts] of byRecipient){
+      await notify({
+        network:p.network as Network,recipientKey,kind:"received",project:p.project,item:p.id,
+        title:`Received ${amounts.join(" + ")} from ${row?.name??p.project}`,
+        body:p.reason,href:`/${p.network}/sign/${p.id}`
+      });
+    }
+  }
+  for (const k of team) {
     await notify({
       network: p.network as Network,
       recipientKey: k,
@@ -766,10 +785,10 @@ async function notifyLanded(p: PaymentRow) {
   if (p.kind === "change" && row) {
     const { loaded, view } = await loadProject(row, { fresh: true }).catch(() => ({ loaded: null, view: null }));
     if (loaded && view) {
-      const at = loaded.terms.applyAfter ?? Date.now() + view.noticeMs;
+      const at = loaded.terms.applyAfter ?? p.validUntil + view.noticeMs;
       const d = p.detail as { what?: string; purpose?: { kind: string; card?: string; season?:string } };
       const appliers = view.overseers.length ? view.overseers.map((o) => o.key) : view.members.map((m) => m.key);
-      const href = d.purpose?.kind==="membership" && d.purpose.season ? `/${p.network}/${p.project}/membership?season=${d.purpose.season}` : d.purpose?.kind === "card" && d.purpose.card ? `/${p.network}/${p.project}/cards/${d.purpose.card}` : d.purpose ? `/${p.network}/${p.project}/govern` : `/${p.network}/${p.project}/proof`;
+      const href = d.purpose?.kind==="recipients"?`/${p.network}/${p.project}/people#payees`:d.purpose?.kind==="membership" && d.purpose.season ? `/${p.network}/${p.project}/membership?season=${d.purpose.season}` : d.purpose?.kind === "card" && d.purpose.card ? `/${p.network}/${p.project}/cards/${d.purpose.card}` : d.purpose ? `/${p.network}/${p.project}/govern` : `/${p.network}/${p.project}/proof`;
       for (const k of appliers)
         await notify({
           network: p.network as Network,

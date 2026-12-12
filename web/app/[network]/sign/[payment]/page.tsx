@@ -81,7 +81,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
     title:p.detail.stage==="fund"?"Fund the vault":p.detail.stage==="register"?"Register the policy":"Approve the terms",
     sub:issued?.name??String(p.detail.seasonName??view.name)
   }:null;
-  const origin = launch?{href:base+"/launch",cta:"Return to Launchpad",line:"Check the token’s current state before preparing a new transaction."}:membership?{href:issued?base+"/membership?new=1":memberHref,cta:"Review membership",line:"Check the season and its current status before requesting new signatures."}:campaign?{href:base+"/campaigns?new=1",cta:"Return to campaign funding",line:"Review the campaign before asking for new signatures."}:
+  const origin = purpose?.kind==="recipients"?{href:base+"/people#payees",cta:"View recipients",line:"Check the current list and any pending approval before proposing a change."}:launch?{href:base+"/launch",cta:"Return to Launchpad",line:"Check the token’s current state before preparing a new transaction."}:membership?{href:issued?base+"/membership?new=1":memberHref,cta:"Review membership",line:"Check the season and its current status before requesting new signatures."}:campaign?{href:base+"/campaigns?new=1",cta:"Return to campaign funding",line:"Review the campaign before asking for new signatures."}:
     card && p.kind === "card-wallet"
       ? card.neverIssued
         ? { href: card.issueAgainHref, cta: "Issue the card again", line: "Issue the card again with the same terms; the signers sign the new card's wallet." }

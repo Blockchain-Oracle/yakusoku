@@ -8,6 +8,10 @@
 import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 import type { Loaded } from "yakusoku-off-chain";
+import { type DraftPayee } from "../draft";
+import { decodeAddress } from "../address";
+import { parseAmount } from "../format";
+import { recipientIssues } from "../recipients";
 import { getDb } from "../db";
 import { payments, projects } from "../db/schema";
 import type { Network } from "../networks";
@@ -54,7 +58,9 @@ export type ChangeDetail = {
   /** Labels to add for new payees. */
   people?: Record<string, Person>;
   /** What started it, so its place can show it: a card, the governance setup. */
-  purpose?: {kind:"membership";season:string;name:string} | { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
+  recipients?: DraftPayee[];
+  priorPayees?: string[];
+  purpose?: {kind:"recipients"} | {kind:"membership";season:string;name:string} | { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
   /**
    * What the change puts in force, frozen when it is drafted: the rules and depositors the new
    * terms list, their mode, and the ref the project moves to. Its state is judged against this,
@@ -96,11 +102,18 @@ export function signingWindow(threshold: number, horizonMs: number) {
 
 /** The next ref and terms a change would put in force. */
 async function nextOf(loaded: Loaded, ref: ProjectRow["ref"], d: ChangeDetail) {
-  const { accountWith } = await offchain();
+  const { accountWith, ADA } = await offchain();
   const next = accountWith(ref as never, d.settings as never);
   const terms = {
     ...loaded.terms.record,
     ...(d.terms ?? {}),
+    ...(d.recipients ? {payees: [
+      ...loaded.terms.record.payees,
+      ...d.recipients.filter(p=>p.total).map(p=>({
+        payee:{kind:"key" as const, hash:decodeAddress(p.address)!.paymentHash},
+        asset:ADA,total:parseAmount(p.total,6)!
+      })),
+    ]} : {}),
     rules: next.scripts.spenders.map((x) => x.hash),
     depositors: next.scripts.depositors.map((x) => x.hash),
   };
@@ -121,6 +134,23 @@ export async function draftChange(
   const { loaded, view } = await loadProject(row, { fresh: true });
   if (!loaded.signers.members.includes(drafter.keyHash)) throw new Error("Only the account's signers propose changes.");
   if (loaded.terms.pending) throw new Error("A change to the terms is already waiting its notice. Apply it first.");
+  if(detail.purpose?.kind==="recipients"){
+    const listed=view.ref.settings.payees;
+    if(!listed || view.mode==="community") throw new Error("The community chooses recipients by proposal.");
+    if(view.paused||view.closed) throw new Error("This account is not active.");
+    if(!Array.isArray(detail.recipients)||!detail.recipients.length) throw new Error("Choose at least one new recipient.");
+    const recipients=detail.recipients.map(r=>({label:r.label.trim(),address:r.address.trim(),total:r.total.trim()}));
+    const known=[...view.payees.map(p=>p.key), ...loaded.terms.record.payees.map(p=>p.payee.hash)];
+    const issue=recipientIssues(recipients,known,network,view.overseers.map(o=>o.key)).flatMap(r=>Object.values(r)).find(Boolean);
+    if(issue) throw new Error(issue);
+    // Assemble the complete list from the current account, never a browser snapshot.
+    detail={
+      purpose:{kind:"recipients"},recipients,priorPayees:listed,
+      what:recipients.length===1?"Approve "+recipients[0]!.label+" as a recipient":"Approve "+recipients.length+" new recipients",
+      settings:{payees:[...listed,...recipients.map(r=>r.address)]},
+      people:Object.fromEntries(recipients.map(r=>[r.address,{label:r.label,role:"payee"}])),
+    };
+  }
   const open = await openChange(network, slug);
   if (open && (open.s === "collecting" || open.s === "apply" || open.s === "swap"))
     throw new Error("Another change is still on its way. Finish it first.");
@@ -230,9 +260,15 @@ export async function adoptChanges(row: ProjectRow, loaded: Loaded): Promise<boo
   const d = item.detail as unknown as ChangeDetail;
   const ref = d.target?.ref ?? (await nextOf(loaded, row.ref, d)).next.ref;
   const people = { ...((row.people ?? {}) as Record<string, Person>), ...(d.people ?? {}) };
+  // Keep the switcher in sync only after the new rule is active.
+  const keys = new Set((row.keys ?? []) as string[]);
+  for (const address of Object.keys(d.people??{})){
+    const person=decodeAddress(address);
+    if(person?.keyPayment)keys.add(person.paymentHash);
+  }
   await db
     .update(projects)
-    .set({ ref: ref as never, people, setup: { ...setup, adopted: [...(setup.adopted ?? []), item.id] } })
+    .set({ ref: ref as never, people, keys:[...keys], setup: { ...setup, adopted: [...(setup.adopted ?? []), item.id] } })
     .where(and(eq(projects.network, network), eq(projects.slug, row.slug)));
   invalidate(network, row.slug);
   await publishApp({ kind: "project", network, project: row.slug });
