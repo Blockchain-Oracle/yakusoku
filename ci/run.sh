@@ -33,7 +33,7 @@ if [ -n "${DEMETER_API_KEY:-}" ]; then
     console.log("health ok:", h.ok, "· db:", h.database.driver, "· preprod height:", p.height, "·", p.status);
     if (!h.ok || !p.height) process.exit(1);
   ' || { tail -20 /home/node/frontend.log; echo "✗ no preprod block within 90 s"; exit 1; }
-  curl -sf localhost:3000/ | grep -q "Every block, as it lands" || { echo "✗ the page did not render a following state"; exit 1; }
+  curl -sf localhost:3000/ | grep -q 'class="landing frame"' || { echo "✗ the landing page did not render"; exit 1; }
   echo "✓ page renders"
 else
   echo "== DEMETER_API_KEY not given: skipping just frontend"

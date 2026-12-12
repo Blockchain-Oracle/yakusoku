@@ -19,7 +19,7 @@ import { clean, parseAmount } from "../format";
 import { NETWORK, type Network } from "../networks";
 import { chainCostEach } from "../tx-read";
 import { getChain } from "./chain";
-import { devnetWallet, isDevnetWallet } from "./devnet-wallets";
+import { devnetPayer, isDevnetWallet } from "./devnet-wallets";
 import type { Viewer } from "./auth";
 import { publishApp } from "./app-events";
 import { ACCOUNT_COLOURS } from "../look/palette";
@@ -54,7 +54,7 @@ export const STEP_WORDS: Record<string, { title: string; line: string }> = {
 export async function payerFor(network: Network, input: PayerInput) {
   if (input.kind === "devnet") {
     if (network !== "devnet" || !isDevnetWallet(input.name)) throw new Error("Test wallets exist only on the local devnet.");
-    return devnetWallet(input.name);
+    return devnetPayer(input.name);
   }
   const a = decodeAddress(input.address);
   if (!a || a.networkId !== NETWORK[network].networkId) throw new Error("The wallet's address belongs to another network.");

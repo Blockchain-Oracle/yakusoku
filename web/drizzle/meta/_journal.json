@@ -43,6 +43,13 @@
       "when": 1797062137859,
       "tag": "0005_s03_action_fees",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797070741233,
+      "tag": "0006_operation_receipts",
+      "breakpoints": true
     }
   ]
 }

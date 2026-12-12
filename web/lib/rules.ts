@@ -76,11 +76,11 @@ export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
     text: `A change to ${v.mode === "community" ? "the stewards or the rules" : "signers, payees or limits"} waits ${v.noticeMs < 86_400_000 ? `${Math.round(v.noticeMs / 60_000)} minutes` : duration(v.noticeMs)}, in public.`,
     now: v.pending.applyAfter ? `A change can apply ${v.pending.applyAfter > now ? `in ${duration(v.pending.applyAfter - now)}` : "now"}` : undefined,
   });
-  out.push(
-    v.endDate
-      ? { id: "end", kind: "end", script: "accountRules", text: `Ends on ${day(v.endDate, { year: true })}. After that anyone can return what's left, and only to the return address.` }
-      : { id: "end", kind: "end", script: "accountRules", text: "No end date. What's left on closing goes only to the return address." },
-  );
+  const end = v.endDate ? `Ends on ${day(v.endDate, { year: true })}. After that anyone can close the account.` : "No end date.";
+  const closing = v.treasuryFunded
+    ? "This account abstains in Cardano governance. At closure, unused ada returns to Cardano’s treasury. Tokens and their minimum ada go to the return address."
+    : "At closure, everything left goes to the return address.";
+  out.push({ id: "end", kind: "end", script: "accountRules", text: `${end} ${closing}` });
   out.push({
     id: "deposits",
     kind: "deposits",

@@ -16,7 +16,7 @@ import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
 import { publishApp } from "./app-events";
 import { buildFrom, chainNow, getChain } from "./chain";
-import { type ChainAction, afterSubmit, lastFeeOf } from "./chain-actions";
+import { type ChainAction, lastFeeOf } from "./chain-actions";
 import { type ChangeView, changeView, draftChange, openChange } from "./changes";
 import { notify } from "./notifications";
 import { offchain, offchainServer } from "./offchain";
@@ -653,6 +653,27 @@ export async function askTopUp(network: Network, slug: string, me: { keyHash: st
     });
 }
 
+export type CardEffect = { area:"card"; id:string } & (
+  { type:"step" } |
+  { type:"history"; entry:Omit<HistoryEntry,"txHash"|"at">; address?:string }
+);
+
+export async function applyCardEffect(network:Network,slug:string,txHash:string,at:number,e:CardEffect) {
+  const {db}=await getDb();
+  const cur=await cardRow(network,slug,e.id);
+  if(!cur)throw new Error("Missing card");
+  if(e.type==="step") {
+    const steps=(cur.steps as Step[]).map(x=>x.txHash===txHash?{...x,sentAt:at,landedAt:x.landedAt??Date.now()}:x);
+    await db.update(cards).set({steps,updatedAt:new Date()}).where(eq(cards.id,e.id));
+    return;
+  }
+  await record(e.id,{...e.entry,txHash,at});
+  if(e.entry.kind==="revoke"&&e.address) {
+    await db.update(cards).set({state:"revoked", revokedBy:e.entry.by,revokedAt:new Date(at),updatedAt:new Date()}).where(eq(cards.id,e.id));
+    await markRevokedPayee(network,slug,e.address);
+  }
+}
+
 /** The card's one-wallet actions: the issue steps, the holder's payment, a signer's revoke. */
 export async function buildCardAction(
   network: Network,
@@ -660,7 +681,7 @@ export async function buildCardAction(
   a: Extract<ChainAction, { kind: "card-step" | "card-pay" | "card-revoke" }>,
   payerInput: PayerInput,
   me: { keyHash: string; address: string } | null,
-): Promise<{ tx: string; txHash: string; fee: bigint }> {
+): Promise<{ tx: string; txHash: string; fee: bigint; effect:CardEffect }> {
   const row = await projectRow(network, slug);
   const c0 = await cardRow(network, slug, a.card);
   if (!row || !c0) throw new Error("No such card.");
@@ -677,18 +698,11 @@ export async function buildCardAction(
     if (i > 0 && !steps[i - 1]!.landedAt) throw new Error("The step before hasn't landed yet.");
     if (c.issuedBy !== me.keyHash) throw new Error("The signer who started this card sends its first steps.");
     if (Date.now() > s.until) throw new Error("These steps expired. Start the card again.");
-    afterSubmit(s.txHash, async () => {
-      const { db } = await getDb();
-      const cur = await cardRow(network, slug, c.id);
-      if (!cur) return;
-      const next = (cur.steps as Step[]).map((x) => (x.txHash === s.txHash ? { ...x, sentAt: Date.now() } : x));
-      await db.update(cards).set({ steps: next, updatedAt: new Date() }).where(eq(cards.id, c.id));
-    });
-    return { tx: s.tx, txHash: s.txHash, fee: BigInt(s.fee) };
+    return { tx:s.tx,txHash:s.txHash,fee:BigInt(s.fee),effect:{area:"card",id:c.id,type:"step"} };
   }
 
   const { loaded } = await loadProject(row, { fresh: true });
-  const { live } = await cardFor(network, loaded, c);
+  const { live, scripts } = await cardFor(network, loaded, c);
   if (!live) throw new Error("The card's wallet isn't on chain: it was revoked, or isn't issued yet.");
   const chain = await getChain(network);
   const from = await buildFrom(network);
@@ -705,25 +719,18 @@ export async function buildCardAction(
     const { buildCardPayment } = await offchain();
     const built = await buildCardPayment(chain.builder, loaded, live as LoadedCard, payouts, payer as never, from);
     const fee = (built as { fee?: bigint }).fee;
-    afterSubmit(built.txHash, async (txHash) =>
-      record(c.id, { txHash, at: Date.now(), kind: "pay", payouts: payouts.map((p) => ({ address: p.address, lovelace: p.lovelace.toString() })), by: me.keyHash, fee: fee?.toString() }),
-    );
-    return built as never;
+    return {tx:built.tx,txHash:built.txHash,fee:built.fee,effect:{area:"card",id:c.id,type:"history",entry:{
+      kind:"pay",payouts:payouts.map(p=>({address:p.address,lovelace:String(p.lovelace)})),by:me.keyHash,fee:fee?.toString(),
+    }}};
   }
 
   // Revoke: any one signer, at once.
   if (!loaded.signers.members.includes(me.keyHash)) throw new Error("Any one of the account's signers revokes a card.");
   const { buildCardRevoke } = await offchain();
   const built = await buildCardRevoke(chain.builder, loaded, live as LoadedCard, me.keyHash, payer);
-  afterSubmit(built.txHash, async (txHash) => {
-    const home = (live as LoadedCard).utxo.output.amount.find((a) => a.unit === "lovelace")?.quantity;
-    await record(c.id, { txHash, at: Date.now(), kind: "revoke", payouts: [], by: me.keyHash, home });
-    const { db } = await getDb();
-    await db.update(cards).set({ state: "revoked", revokedBy: me.keyHash, revokedAt: new Date(), updatedAt: new Date() }).where(eq(cards.id, c.id));
-    await markRevokedPayee(network, slug, (await cardFor(network, loaded, c)).scripts.address);
-    invalidate(network, slug);
-  });
-  return built as never;
+  const home = (live as LoadedCard).utxo.output.amount.find(a=>a.unit==="lovelace")?.quantity;
+  return {tx:built.tx,txHash:built.txHash,fee:built.fee,effect:{area:"card",id:c.id,type:"history",address:scripts.address,
+    entry:{kind:"revoke",payouts:[],by:me.keyHash,home}}};
 }
 
 /**
@@ -745,7 +752,11 @@ async function markRevokedPayee(network: Network, slug: string, address: string)
 
 async function record(id: string, e: HistoryEntry) {
   const { db } = await getDb();
-  const [c] = await db.select().from(cards).where(eq(cards.id, id)).limit(1);
-  if (!c) return;
-  await db.update(cards).set({ history: [...((c.history as HistoryEntry[]) ?? []), e], updatedAt: new Date() }).where(eq(cards.id, id));
+  await db.transaction(async tx=>{
+    const [c]=await tx.select().from(cards).where(eq(cards.id,id)).for("update");
+    if(!c)throw new Error("Missing card");
+    const entries=(c.history as HistoryEntry[] | null)??[];
+    if(entries.some(item=>item.txHash===e.txHash))return;
+    await tx.update(cards).set({history:[...entries,e],updatedAt:new Date()}).where(eq(cards.id,id));
+  });
 }

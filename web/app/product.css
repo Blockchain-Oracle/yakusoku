@@ -115,6 +115,7 @@ button:not(:disabled){cursor:pointer}
 .product-page>.ledger-box+.ledger-box{margin-top:24px}
 .project-entry {border-bottom:1px solid var(--hairline);padding-bottom:10px}
 .project-entry:last-child{border:0;padding-bottom:0}
-body:has(.market-page) {--paper:#101113;--ink:#fafaf8;--ink-2:#bebfbc;--ink-3:#bbb;--on-primary:#161715;--hairline:#333438;--sheet:#1b1c20;--raised:#222328;--sunken:#2b2d31;background:radial-gradient(ellipse 580px 380px at 70% 280px,#4a2319,transparent),var(--paper);color:var(--ink)}
+:root:has(.market-page) {--accent:#ff7e4d;--paper:#101113;--ink:#fafaf8;--ink-2:#bebfbc;--ink-3:#bbb;--on-primary:#161715;--hairline:#333438;--sheet:#1b1c20;--raised:#222328;--sunken:#2b2d31}
+body:has(.market-page) {background:radial-gradient(ellipse 580px 380px at 70% 280px,#4a2319,transparent),var(--paper);color:var(--ink)}
 .market-page .connect-wallet {background:#ff682b;color:#181715}
 @media(max-width:600px){.place-intro{flex-direction:column-reverse;align-items:start}.place-intro img{width:110px}.place-intro p{font-size:15px}.product-page .money-line{font-size:13px;gap:7px}}

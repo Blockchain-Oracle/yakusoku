@@ -354,3 +354,19 @@ export const actionFees = pgTable(
   },
   (t) => [primaryKey({ columns: [t.network, t.key] })],
 );
+
+/** Single-wallet operations. A build may be abandoned. Only a witnessed operation
+ * can advance from prepared to pending, and only chain evidence can confirm it. */
+export const operations = pgTable("operations", {
+  network: text("network").notNull(),
+  hash: text("hash").notNull(),
+  project: text("project").notNull(),
+  kind: text("kind").notNull(),
+  state: text("state").notNull().default("prepared"),
+  effect: jsonb("effect"),
+  signedTx: text("signed_tx"),
+  submittedAt: timestamp("submitted_at", {withTimezone:true}),
+  confirmedAt: timestamp("confirmed_at", {withTimezone:true}),
+  appliedAt: timestamp("applied_at", {withTimezone:true}),
+  createdAt: timestamp("created_at", {withTimezone:true}).notNull().defaultNow(),
+},t=>[primaryKey({columns:[t.network,t.hash]}),index("operations_pending").on(t.network,t.state,t.submittedAt)]);

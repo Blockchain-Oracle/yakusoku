@@ -1,5 +1,7 @@
 "use client";
 
+import { Recovered, usePending } from "../pending";
+
 // Adding money (ACC-05, ACC-06, NET-04): anyone with a wallet, no sign-in. The account's deposit
 // rule runs in the transaction, so a token the account doesn't take is refused with the reason,
 // and the account's script address is never shown as a place to send: the link and its QR open
@@ -69,6 +71,7 @@ export function DepositBox({
   const tickers = units.map((u) => (u === "lovelace" ? "ada" : tokenOf(u).ticker));
   const takes = { and: listWords(tickers, "and"), or: listWords(tickers, "or") };
   const [amount, setAmount] = useState("");
+  const pending=usePending(network,slug,w.connected?.address,"deposit");
   const [phase, setPhase] = useState<Phase>({ p: "idle" });
   const [refusal, setRefusal] = useState<{ title: string; message: string; fix: string | null } | null>(null);
   const [fee, setFee] = useState<{ key: string; fee: string | null } | null>(null);
@@ -80,8 +83,9 @@ export function DepositBox({
   useEffect(() => {
     if (phase.p !== "sent" || phase.landed) return;
     const id = setInterval(async () => {
-      const r = await txOnChainAction(network, phase.txHash);
-      if (r.ok && r.value) {
+      const r = await txOnChainAction(network, phase.txHash).catch(()=>null);
+      if (r?.ok && r.value) {
+        pending.forget(phase.txHash);
         setPhase({ ...phase, landed: true });
         router.refresh();
       }
@@ -125,13 +129,11 @@ export function DepositBox({
       }
       setPhase({ p: "signing" });
       const witnesses = await w.signTx(r.value.tx, `Add ${money(unit, q).text} to ${name} · fee ${moneyShort("lovelace", r.value.fee).text}`);
+      pending.remember(r.value.txHash);
       setPhase({ p: "sending" });
-      const s = await submitDepositAction(network, slug, r.value.tx, witnesses);
-      if (!s.ok) {
-        setPhase({ p: "idle" });
-        return setRefusal({ title: "Not sent, no money moved", message: s.error, fix: null });
-      }
-      setPhase({ p: "sent", txHash: r.value.txHash, landed: false, amount: { unit, q: q.toString() }, from, at: Date.now(), before: balances?.[unit] ?? null });
+      const sent = {p:"sent" as const,txHash:r.value.txHash,landed:false,amount:{unit,q:q.toString()},from,at:Date.now(),before:balances?.[unit]??null};
+      await submitDepositAction(network,slug,r.value.tx,witnesses).catch(()=>null);
+      setPhase(sent);
       setAmount("");
     } catch (e) {
       setPhase({ p: "idle" });
@@ -142,6 +144,11 @@ export function DepositBox({
       );
     }
   };
+
+  if (phase.p==="idle"&&pending.hash) {
+    const hash=pending.hash;
+    return <Recovered key={hash} network={network} hash={hash} done={()=>{pending.forget(hash);router.refresh();}}/>;
+  }
 
   const presets = unit === "lovelace" ? ["50", "100", "500"] : ["25", "100", "500"];
   const busy = phase.p === "building" || phase.p === "signing" || phase.p === "sending";
@@ -339,14 +346,14 @@ function SentNote({
   const nowQ = phase.landed ? balances?.[phase.amount.unit] : undefined;
   const balanceNow = nowQ && nowQ !== phase.before ? moneyShort(phase.amount.unit, nowQ).text : null;
   const tx = explorerTx(network, phase.txHash);
-  const steps = ["Built", "Signed", "Sent", phase.landed ? "On chain" : "Waiting for a block"];
+  const steps = ["Built", "Signed", phase.landed ? "Sent" : "Checking", phase.landed ? "On chain" : "Waiting for a block"];
   return (
     <div className={cn("rise rounded-[14px] bg-sunken p-4", spaced && "mt-5")} aria-live="polite">
       <div className="flex items-start gap-2.5">
         {phase.landed ? <Check className="mt-[2px] size-4 shrink-0 text-kept-text" /> : <span className="mt-[6px] size-2 shrink-0 animate-pulse rounded-[2px] bg-waiting" />}
         <div className="min-w-0">
           <div className="text-[15px] leading-[21px] text-ink">
-            {phase.landed ? `${what} landed from ${phase.from.name}` : `${what} sent from ${phase.from.name}`}{" "}
+            {phase.landed ? `${what} landed from ${phase.from.name}` : `Checking ${what} from ${phase.from.name}`}{" "}
             <span className="whitespace-nowrap text-ink-2">· {clock(phase.at)}</span>
           </div>
           <p className="mt-0.5 text-pretty text-[13px] leading-[19px] text-ink-2">
@@ -354,7 +361,7 @@ function SentNote({
               ? balanceNow
                 ? `It's in ${name}: its balance is ${balanceNow} now.`
                 : `It's in ${name}; its balance on this page includes it.`
-              : "Waiting for the network to put it in a block. This page updates when it does."}
+              : "Checking the original transaction. Wait for confirmation before depositing again."}
           </p>
         </div>
       </div>
@@ -379,9 +386,9 @@ function SentNote({
             tx {shortHash(phase.txHash)}
           </span>
         )}
-        <Btn variant="quiet" className="ml-auto" onClick={onMore}>
+        {phase.landed && <Btn variant="quiet" className="ml-auto" onClick={onMore}>
           Add more
-        </Btn>
+        </Btn>}
       </div>
     </div>
   );

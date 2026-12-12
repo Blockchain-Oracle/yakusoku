@@ -50,6 +50,13 @@ export async function boot(): Promise<void> {
     const { startDevnetTips } = await import("./app-events");
     startDevnetTips();
     startJobLoop();
+    const {reconcilePending}=await import("./operations");
+    const follow = async () => {
+      try { await reconcilePending(); }
+      catch { log.warn("[operations] reconciliation unavailable, retrying"); }
+      finally { setTimeout(()=>void follow(), 20_000).unref(); }
+    };
+    void follow();
     for (const n of Object.values(cfg.networks)) {
       if (!n.enabled) log.info(`[yakusoku] ${n.name}: ${n.reason}`);
     }

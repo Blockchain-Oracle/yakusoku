@@ -4,14 +4,14 @@
 // bare address as the way in. The depositor's collateral is put up apart from what pays.
 
 import "server-only";
-import { offchainServer, offchain } from "./offchain";
+import { offchain } from "./offchain";
 import { money } from "../format";
 import type { Network } from "../networks";
-import { invalidate, loadProject, projectRow } from "./accounts";
+import { loadProject, projectRow } from "./accounts";
 import { getChain } from "./chain";
 import { payerFor, type PayerInput } from "./opening";
-import { publishApp } from "./app-events";
-import { refusalWords, shortfallWords } from "./refusal-words";
+import { prepareOperation, submitOperation } from "./operations";
+import { shortfallWords } from "./refusal-words";
 
 export type DepositBuilt = { ok: true; tx: string; txHash: string; fee: string } | { ok: false; refusal: { label: string; message: string; fix: string | null } };
 
@@ -47,6 +47,7 @@ export async function buildDepositTx(network: Network, slug: string, value: { un
       if (!collateral) throw e;
       built = await buildDeposit(chain.builder, loaded, deposit, payer);
     }
+    await prepareOperation(network,slug,built.txHash,"deposit");
     return { ok: true, tx: built.tx, txHash: built.txHash, fee: String(built.fee) };
   } catch (e) {
     if (e instanceof Refused) return { ok: false, refusal: { label: e.label, message: e.message, fix: null } };
@@ -67,15 +68,5 @@ export async function buildDepositTx(network: Network, slug: string, value: { un
 }
 
 export async function submitDeposit(network: Network, slug: string, tx: string, witnesses: string): Promise<{ txHash: string }> {
-  const chain = await getChain(network);
-  const { mergeWitness, submitTx } = await offchainServer();
-  const merged = await mergeWitness(tx, witnesses);
-  const txHash = await submitTx(chain, merged.tx).catch((e: unknown) => {
-    const m = e instanceof Error ? e.message : String(e);
-    console.error("[submit] deposit", m);
-    throw new Error(refusalWords(m));
-  });
-  invalidate(network, slug);
-  await publishApp({ kind: "project", network, project: slug });
-  return { txHash };
+  return submitOperation(network,slug,tx,witnesses,true);
 }

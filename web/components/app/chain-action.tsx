@@ -1,5 +1,7 @@
 "use client";
 
+import { Recovered, usePending } from "./pending";
+
 // One button for everything a wallet signs and pays for alone (a claim, a card payment, a revoke,
 // applying a change, staking, voting, counting): built on the server, read in the wallet, sent,
 // then followed until the chain has it. A refusal keeps its rule's words; a failure says whether
@@ -56,6 +58,7 @@ export function ChainActionButton({
 }) {
   const w = useWallet();
   const router = useRouter();
+  const pending=usePending(network,slug,w.connected?.address,what);
   const [phase, setPhase] = useState<Phase>({ p: "idle" });
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   // One confirmation, where the person is looking: the line in place while this stays on the page;
@@ -71,8 +74,9 @@ export function ChainActionButton({
   useEffect(() => {
     if (phase.p !== "sent" || phase.landed) return;
     const id = setInterval(async () => {
-      const r = await txOnChainAction(network, phase.txHash);
-      if (r.ok && r.value) {
+      const r = await txOnChainAction(network, phase.txHash).catch(()=>null);
+      if (r?.ok && r.value) {
+        pending.forget(phase.txHash);
         setPhase({ ...phase, landed: true });
         justLanded.current = { line: sentLine ?? "On chain.", txHash: phase.txHash };
         window.setTimeout(() => (justLanded.current = null), 5_000);
@@ -96,14 +100,11 @@ export function ChainActionButton({
       }
       setPhase({ p: "signing" });
       const witnesses = await w.signTx(r.value.tx, `${what} · fee ${moneyShort("lovelace", r.value.fee).text}`);
+      pending.remember(r.value.txHash);
       setPhase({ p: "sending" });
-      const s = await submitActionAction(network, slug, r.value.tx, witnesses);
-      if (!s.ok) {
-        setPhase({ p: "idle" });
-        return setTrouble({ title: "Not sent, no money moved", message: s.error, fix: null });
-      }
-      setPhase({ p: "sent", txHash: s.value.txHash, landed: false });
-      onSent?.(s.value.txHash);
+      const result = await submitActionAction(network,slug,r.value.tx,witnesses).catch(()=>null);
+      setPhase({ p:"sent", txHash:r.value.txHash, landed:false });
+      if(result?.ok)onSent?.(r.value.txHash);
     } catch (e) {
       setPhase({ p: "idle" });
       setTrouble(
@@ -114,6 +115,11 @@ export function ChainActionButton({
     }
   };
 
+  if (phase.p==="idle"&&pending.hash) {
+    const hash=pending.hash;
+    return <Recovered key={hash} network={network} hash={hash} done={()=>{pending.forget(hash);router.refresh();}}/>;
+  }
+
   if (phase.p === "sent")
     return (
       <div className={cn("rise flex items-start gap-2.5 rounded-[12px] bg-sunken p-3.5", className)} aria-live="polite">
@@ -121,7 +127,7 @@ export function ChainActionButton({
           {phase.landed ? <Check className="size-3" /> : <span className="size-1.5 animate-pulse rounded-full bg-waiting" />}
         </span>
         <div className="min-w-0 text-[13.5px] leading-5">
-          <div className="text-ink">{phase.landed ? (sentLine ?? "On chain.") : "Sent. Waiting for the next block…"}</div>
+          <div className="text-ink">{phase.landed ? (sentLine ?? "On chain.") : "Checking the original transaction. Wait for confirmation before trying again."}</div>
           {explorerTx(network, phase.txHash) ? (
             <a href={explorerTx(network, phase.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[12px] text-blue hover:underline">
               {shortHash(phase.txHash)}

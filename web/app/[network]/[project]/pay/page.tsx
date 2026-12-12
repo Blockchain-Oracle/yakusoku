@@ -13,7 +13,7 @@ import { listWords, money, relative, shortHash } from "@/lib/format";
 import { explorerTx, type Network } from "@/lib/networks";
 import { itemTitle, landedVerb } from "@/lib/item-words";
 import { DEAD } from "@/lib/payment-states";
-import { refusalTitle } from "@/lib/rules";
+import { KEEP_LOVELACE, refusalTitle } from "@/lib/rules";
 import { landedFirstOf, listPayments, paymentView } from "@/lib/server/payments";
 import { adaPrice } from "@/lib/server/prices";
 import { freshPayments, projectContext, projectHistory } from "@/lib/server/project";
@@ -48,7 +48,7 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
   const people = peopleOf(view, base);
   const label = (a: string) => view.payees.find((p) => p.address === a)?.label ?? shortAddress(a);
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? "a signer";
-  const empty = view.balances.every((b) => b.unit !== "lovelace" || BigInt(b.quantity) <= 25_000_000n);
+  const empty = view.balances.every((b) => b.unit !== "lovelace" || BigInt(b.quantity) <= KEEP_LOVELACE);
   // On the holders' vote only a passed proposal moves money: the stewards carry it out from Govern.
   const community = view.mode === "community";
 
@@ -118,7 +118,6 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
             <LinkButton href={`${base}/govern`}>Proposals</LinkButton>
           ) : role === "signer" && viewer ? (
             empty ? (
-              // Only its opening deposit: adding money comes first, and the button says so.
               <div className="flex flex-wrap items-center gap-2">
                 <LinkButton href={`${base}/deposit`}>Add money</LinkButton>
                 <NewPaymentButton network={network} view={view} you={viewer.keyHash} adaUsd={adaUsd} variant="quiet" />
@@ -147,11 +146,11 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
                   </>
                 ) : empty && role === "signer" ? (
                   <>
-                    Nothing waiting, and {view.name} holds only its opening deposit.{" "}
+                    No payments waiting. {view.name} needs more ada to cover its reserve and fees.{" "}
                     <Link href={`${base}/deposit`} className="text-blue hover:underline">
                       Add money
                     </Link>{" "}
-                    before the first payment.
+                    before making a payment.
                   </>
                 ) : role === "signer" ? (
                   "Nothing waiting. A payment you draft waits here until every signer it names has signed."

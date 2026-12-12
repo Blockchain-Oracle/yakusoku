@@ -15,7 +15,7 @@ import { PromiseRow } from "@/components/yk/promise-row";
 import { balanceSeries } from "@/lib/balance";
 import { day, duration, listWords, money, moneyShort } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
-import { headline, rulesOf } from "@/lib/rules";
+import { headline, rulesOf, KEEP_LOVELACE } from "@/lib/rules";
 import { needsYou } from "@/lib/server/home";
 import { itemTitle } from "@/lib/item-words";
 import { adaPrice } from "@/lib/server/prices";
@@ -61,8 +61,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
   const opened = ctx.row.openedAt?.getTime() ?? ctx.row.createdAt.getTime();
   const units = ["lovelace", ...view.deposits.flatMap((d) => d.names.map((nm) => d.policy + nm))];
   const ada = BigInt(view.balances.find((b) => b.unit === "lovelace")?.quantity ?? "0");
-  // The wallet's opening deposit is all it holds until someone adds money.
-  const empty = !history.some((h) => h.kind === "deposit" || h.kind === "payment") && view.balances.every((b) => b.unit === "lovelace") && ada <= 25_000_000n;
+  const empty = ada <= KEEP_LOVELACE;
   const mine = viewer && (role === "signer" || role === "overseer") ? (await needsYou(network, viewer.keyHash)).filter((x) => x.project === project) : [];
   const people = peopleOf(view, base);
   const purpose = (ctx.row.setup as { purpose?: string } | null)?.purpose;
@@ -90,7 +89,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
             </div>
           </div>
           <h1 className="t-display-md mt-8 max-w-[15em] text-balance sm:mt-12">
-            {empty ? `${view.name} has only its opening deposit.` : <Named text={words.sentence} people={people} />}{" "}
+            {empty ? `${view.name} needs more ada for payments.` : <Named text={words.sentence} people={people} />}{" "}
             <span className="text-ink-2">{empty ? "Add money, then pay the people it lists." : <Named text={words.consequence} people={people} />}</span>
           </h1>
         </>
@@ -108,14 +107,14 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
                 adaUsd={adaUsd}
                 balances={balances}
                 kicker="Step 1 of 2 · Add money"
-                waiting={`Waiting for the first deposit · it holds only its ${moneyShort("lovelace", ada).text} opening deposit`}
+                waiting={`Current balance · ${moneyShort("lovelace", ada).text} · Keep ${moneyShort("lovelace", KEEP_LOVELACE).text} on the account`}
                 qr="row"
               />
               {role === "signer" && (
                 <p className="mt-4 text-pretty text-[13px] leading-[19px] text-ink-2">
                   Step 2:{" "}
                   <Link href={`${base}/pay?new=1`} className="text-blue hover:underline">
-                    draft its first payment
+                    draft a payment
                   </Link>{" "}
                   once money is in.
                 </p>

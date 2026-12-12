@@ -18,6 +18,7 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
     return { ok: true, value: await fn() };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
+    if (/at least 5 ada.*collateral/i.test(message)) return {ok:false, error:"Your wallet needs at least 5 ADA in a separate output with no tokens. Use the collateral option in your wallet or send 5 ADA to your own address. Wait for confirmation, then try again."};
     const short = shortfallWords(e);
     if (short) {
       console.error("[action] short:", message);
@@ -333,10 +334,8 @@ export async function saveProfileAction(input: { name: string; notifyEmail: stri
 export async function txOnChainAction(network: string, txHash: string) {
   return run(async () => {
     if (!/^[0-9a-f]{64}$/.test(txHash)) throw new Error("Not a transaction id.");
-    const { getChain } = await import("./server/chain");
-    const { offchainServer } = await import("./server/offchain");
-    const { isOnChain } = await offchainServer();
-    return isOnChain(await getChain(net(network)), txHash);
+    const { reconcile }=await import("./server/operations");
+    return reconcile(net(network),txHash);
   });
 }
 

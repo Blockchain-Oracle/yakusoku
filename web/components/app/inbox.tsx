@@ -44,7 +44,7 @@ export function InboxPage({network,data,name,address,watch,problem}:{network:Net
           <div><small>{!data?"Connect or check a public address":incomplete?"Claimable · partial results":"Available to claim"}</small>
             <h2>{hidden?"••••":!data?"My wallet":amounts[0]??(incomplete?"Unknown":"Nothing due")}</h2>
             {!hidden && amounts.slice(1).map((a,i)=><p key={i}>+ {a}</p>)}</div>
-          <div className="flex flex-wrap justify-between gap-2 text-xs"><span>🟠 {NETWORK[network].label}{watch?" · Read only":""}</span>{address&&<code>{shortAddress(address)}</code>}</div>
+          <div className="flex flex-wrap justify-between gap-2 text-xs"><span><i aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full bg-orange-500" />{NETWORK[network].label}{watch?" · Read only":""}</span>{address&&<code>{shortAddress(address)}</code>}</div>
         </section>
         <div className="wallet-quick">
           {[[ArrowDownLeft,"Claims","Overview"],[ScanLine,"Check",""],[CreditCard,"Cards","Cards"],[FileText,"Receipts","Receipts"]].map(([Icon,label,to])=>{

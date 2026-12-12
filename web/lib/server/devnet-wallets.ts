@@ -92,6 +92,27 @@ export type DevnetWalletInfo = {
   lovelace: string;
 };
 
+// A large balance in token-bearing outputs still cannot stand as collateral.
+// Replenish only development payers that the local faucet already maintains.
+const topping = new Map<string,Promise<void>>();
+export async function devnetPayer(name: DevnetWalletName) {
+  const wallet = await devnetWallet(name);
+  if (STARTS_EMPTY.includes(name)) return wallet;
+  const address = await wallet.getChangeAddress();
+  const chain = await getChain("devnet");
+  async function ensure() {
+    const hasCollateral = async () => (await chain.provider.fetchAddressUTxOs(address)).some(u =>
+      !u.output.scriptRef && u.output.amount.length === 1 && u.output.amount[0]?.unit === "lovelace" &&
+      BigInt(u.output.amount[0].quantity) >= 5_000_000n);
+    if (await hasCollateral()) return;
+    await devnetTopUp(address, "10");
+    if (!await hasCollateral()) throw new Error("Waiting for the devnet collateral deposit. Check again in a moment.");
+  }
+  if (!topping.has(name)) topping.set(name,ensure().finally(()=>topping.delete(name)));
+  await topping.get(name);
+  return wallet;
+}
+
 /** The wallets with their addresses and ada; each but Kojo and Yaa is topped up from the devnet's faucet when low. */
 export async function devnetWallets(): Promise<DevnetWalletInfo[]> {
   assertDevnet();
@@ -103,7 +124,7 @@ export async function devnetWallets(): Promise<DevnetWalletInfo[]> {
   for (const one of DEVNET_WALLETS.map((name) => async () => {
     const w = await devnetWallet(name);
     const address = await w.getChangeAddress();
-    let utxos = await chain.provider.fetchAddressUTxOs(address).catch(() => []);
+    let utxos = await chain.provider.fetchAddressUTxOs(address);
     let lovelace = utxos.reduce(
       (s, u) =>
         s +

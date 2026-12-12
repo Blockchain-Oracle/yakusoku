@@ -322,8 +322,8 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
             <fieldset>
               <legend className="t-label mb-1">Who signs</legend>
               <p className="mb-3 text-[12.5px] leading-[18px] text-ink-3">
-                {view.threshold} of {view.members.length} sign: you and {view.threshold - 1 === 1 ? "one more" : `${view.threshold - 1} more`}. Tick another to swap.
-                {tips && " The transaction names each one, so changing who signs means building it again."}
+                {view.threshold === 1 ? "Your signature is enough to approve this payment." : `You and ${view.threshold - 1} other ${view.threshold === 2 ? "signer" : "signers"} must approve. Select another signer to swap.`}
+                {tips && view.threshold>1 && " Changing who signs means building the transaction again."}
               </p>
               <ul className="space-y-1.5">
                 {view.members.map((m) => {
@@ -565,7 +565,7 @@ function FooterLine({
             ? [`Refused: ${refusalTitle(check.refusal.label).toLowerCase()}. The fix is above.`, "refused-text"]
             : check.state === "ok"
               ? [
-                  `${payouts.map((p) => `${moneyShort(p.unit, p.amount).text} to ${p.label}`).join(", ")} · fee about ${moneyShort("lovelace", check.fee).text} · every rule passes${reason.trim() ? "" : " · add a reason"}`,
+                  `${payouts.map((p) => `${moneyShort(p.unit, p.amount).text} to ${p.label}`).join(", ")} · fee about ${moneyShort("lovelace", check.fee).text} · account rules pass${reason.trim() ? "" : " · add a reason"}`,
                   "ink-2",
                 ]
               : ["", "ink-3"];

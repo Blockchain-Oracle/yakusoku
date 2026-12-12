@@ -6,13 +6,13 @@
 
 import "server-only";
 import type { Network } from "../networks";
-import { invalidate, loadProject, projectRow } from "./accounts";
-import { getChain } from "./chain";
-import { offchain, offchainServer } from "./offchain";
+import { loadProject, projectRow } from "./accounts";
+import { prepareOperation, submitOperation, type Effect } from "./operations";
+
 import type { PayerInput } from "./opening";
-import { publishApp } from "./app-events";
+
 import { refusal, type Refusal } from "./payments";
-import { refusalWords } from "./refusal-words";
+
 import { getDb } from "../db";
 import { actionFees } from "../db/schema";
 import { log } from "./log";
@@ -38,9 +38,9 @@ export type ChainAction =
   | { kind: "close"; id: string };
 
 export type Built = { tx: string; txHash: string; fee: string };
-type After = (txHash: string) => Promise<void>;
 
-const g = globalThis as unknown as { __ykAfter?: Map<string, { at: number; run: After }>; __ykLastFee?: Map<string, string> };
+
+const g = globalThis as unknown as { __ykLastFee?: Map<string, string> };
 
 /** The fee the last action of this kind was built with on this network: "About ₳ 0.35 network fee" before anyone builds one. */
 const actionKey = (network: Network, a: ChainAction) => `${network}:${a.kind}:${"action" in a ? String((a as { action?: unknown }).action) : ""}`;
@@ -61,14 +61,6 @@ function keepFee(network: Network, a: ChainAction, fee: bigint) {
     .then(({ db }) => db.insert(actionFees).values({ network, key: sub, fee }).onConflictDoUpdate({ target: [actionFees.network, actionFees.key], set: { fee, at: new Date() } }))
     .catch((e) => log.warn(`[fees] not kept: ${e instanceof Error ? e.message : String(e)}`));
 }
-const afters = () => (g.__ykAfter ??= new Map<string, { at: number; run: After }>());
-
-export function afterSubmit(txHash: string, run: After) {
-  const m = afters();
-  for (const [k, v] of m) if (Date.now() - v.at > 6 * 3_600_000) m.delete(k);
-  m.set(txHash, { at: Date.now(), run });
-}
-
 type Me = { keyHash: string; address: string } | null;
 
 export async function buildChainAction(
@@ -82,6 +74,7 @@ export async function buildChainAction(
   if (!row) throw new Error("No such account.");
   try {
     const tx = await dispatch(network, slug, a, payer, me);
+    await prepareOperation(network,slug,tx.txHash,a.kind,tx.effect);
     keepFee(network, a, BigInt(tx.fee));
     return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee) } };
   } catch (e) {
@@ -95,7 +88,7 @@ export async function buildChainAction(
   }
 }
 
-type Tx = { tx: string; txHash: string; fee: bigint };
+type Tx = { tx: string; txHash: string; fee: bigint; effect?:Effect };
 
 async function dispatch(network: Network, slug: string, a: ChainAction, payer: PayerInput, me: Me): Promise<Tx> {
   switch (a.kind) {
@@ -125,20 +118,5 @@ async function dispatch(network: Network, slug: string, a: ChainAction, payer: P
 }
 
 export async function submitChainAction(network: Network, slug: string, tx: string, witnesses: string): Promise<{ txHash: string }> {
-  const chain = await getChain(network);
-  const { mergeWitness, submitTx } = await offchainServer();
-  const merged = await mergeWitness(tx, witnesses);
-  const txHash = await submitTx(chain, merged.tx).catch((e: unknown) => {
-    const m = e instanceof Error ? e.message : String(e);
-    console.error("[submit] chain action", m);
-    throw new Error(refusalWords(m));
-  });
-  invalidate(network, slug);
-  const after = afters().get(txHash);
-  if (after) {
-    afters().delete(txHash);
-    await after.run(txHash).catch((e) => console.error("[after submit]", e));
-  }
-  await publishApp({ kind: "project", network, project: slug });
-  return { txHash };
+  return submitOperation(network,slug,tx,witnesses);
 }
