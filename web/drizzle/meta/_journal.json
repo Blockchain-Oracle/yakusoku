@@ -64,6 +64,13 @@
       "when": 1797098625949,
       "tag": "0008_schedule_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797102783739,
+      "tag": "0009_invite_email",
+      "breakpoints": true
     }
   ]
 }

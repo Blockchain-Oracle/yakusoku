@@ -26,6 +26,10 @@ export type ServerConfig = {
   publicUrl: string | null;
   /** The preprod test-funds drip's wallet (NET-04), when DRIP_MNEMONIC is set. Never on mainnet. */
   drip: { words: string[] } | null;
+  /** Resend (D-MAIL), when RESEND_API_KEY and EMAIL_FROM are both set. Sends also need publicUrl. */
+  email: { key: string; from: string } | null;
+  /** The bare domain the hosted app answers on (ROOT_DOMAIN, e.g. yakusoku.ink): routes app. and docs. */
+  rootDomain: string | null;
 };
 
 const g = globalThis as unknown as { __ykConfig?: ServerConfig };
@@ -69,6 +73,11 @@ export function getConfig(): ServerConfig {
       : null,
     publicUrl: (process.env.BETTER_AUTH_URL ?? process.env.PUBLIC_URL ?? "").trim() || null,
     drip: (process.env.DRIP_MNEMONIC ?? "").trim().split(/\s+/).length >= 12 ? { words: process.env.DRIP_MNEMONIC!.trim().split(/\s+/) } : null,
+    email:
+      (process.env.RESEND_API_KEY ?? "").trim() && (process.env.EMAIL_FROM ?? "").trim()
+        ? { key: process.env.RESEND_API_KEY!.trim(), from: process.env.EMAIL_FROM!.trim() }
+        : null,
+    rootDomain: (process.env.ROOT_DOMAIN ?? "").trim().toLowerCase() || null,
   };
   g.__ykConfig = cfg;
   return cfg;
@@ -81,5 +90,6 @@ export function secretValues(): string[] {
   for (const n of Object.values(c.networks)) if (n.enabled) out.push(n.key);
   if (c.databaseUrl) out.push(c.databaseUrl);
   if (c.drip) out.push(c.drip.words.join(" "));
+  if (c.email) out.push(c.email.key);
   return out;
 }

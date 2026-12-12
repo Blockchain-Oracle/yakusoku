@@ -8,7 +8,7 @@ import { EMAIL, EMAIL_HINT } from "@/lib/profile";
 import { Btn, Problem, TextField } from "./form";
 
 /** Profile (SHELL-02): the name people see beside your address, and an email for notifications. */
-export function ProfileForm({ name, email, placeholder }: { name: string; email: string; placeholder: string }) {
+export function ProfileForm({ name, email, placeholder, emailFrom }: { name: string; email: string; placeholder: string; emailFrom: string | null }) {
   const router = useRouter();
   const [n, setN] = useState(name);
   const [e, setE] = useState(email);
@@ -52,7 +52,11 @@ export function ProfileForm({ name, email, placeholder }: { name: string; email:
         placeholder="name@example.com"
         onBlur={() => setEmailTouched(true)}
         error={emailTouched && emailBad ? EMAIL_HINT : null}
-        hint="You can save an email address now. Payment and approval alerts are currently available in the app only."
+        hint={
+          emailFrom
+            ? `Everything in your bell also arrives here, from ${emailFrom}. Clear it to stop.`
+            : "You can save an email address now. Payment and approval alerts are currently available in the app only."
+        }
       />
       {error && <Problem title="Not saved">{error}</Problem>}
       <div className="flex items-center gap-3">

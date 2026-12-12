@@ -1,6 +1,7 @@
 // Invites (PPL-04): the account already names each signer and overseer by key; an invite is how
-// they hear about it and join, by connecting the wallet with that key. Email sending arrives in a
-// later stage; until then the email is shown as a preview, marked not sent.
+// they hear about it and join, by connecting the wallet with that key. When the signer gives an
+// email and email is on (D-MAIL), the link goes out through Resend and the invite records whether
+// it did; otherwise the signer shares the link themselves.
 
 import "server-only";
 import { randomBytes } from "node:crypto";
@@ -10,6 +11,7 @@ import { invites, profiles, payments } from "../db/schema";
 import type { Network } from "../networks";
 import { loadProject, projectRow, roleOf } from "./accounts";
 import { notify } from "./notifications";
+import { emailBody, emailOn, sendEmail } from "./email";
 
 export type InviteRow = typeof invites.$inferSelect;
 
@@ -58,7 +60,7 @@ export async function createInvite(network: Network, slug: string, by: string, k
   const open = (await invitesOf(network, slug)).find((i) => i.keyHash === keyHash && !i.acceptedAt);
   if (open) {
     const [u] = await db.update(invites).set({ email, sentAt: new Date() }).where(eq(invites.id, open.id)).returning();
-    return u!;
+    return emailInvite(u!, view.name);
   }
   const [i] = await db
     .insert(invites)
@@ -73,7 +75,30 @@ export async function createInvite(network: Network, slug: string, by: string, k
     title: `You're ${role === "signer" ? "a signer" : "an overseer"} on ${view.name}`,
     href: `/${network}/join/${i!.id}`,
   });
-  return i!;
+  return emailInvite(i!, view.name);
+}
+
+/** Send the invite's email when it has one and email is on, and record what happened. */
+async function emailInvite(i: InviteRow, accountName: string): Promise<InviteRow> {
+  if (!i.email || !emailOn()) return i;
+  const role = i.role === "signer" ? "a signer" : "an overseer";
+  const { text, html } = emailBody({
+    heading: `You're ${role} on ${accountName}`,
+    lines: [
+      `${accountName} named your wallet as one of its ${i.role === "signer" ? "signers" : "overseers"}.`,
+      "Open the invite and connect that wallet to join. No money moves when you join.",
+    ],
+    action: { label: "Open the invite", href: `/${i.network}/join/${i.id}` },
+    footer: `You got this because a signer on ${accountName} entered this address. If you weren't expecting it, ignore it: nothing happens unless you connect the wallet.`,
+  });
+  const r = await sendEmail({ to: i.email, subject: `You're ${role} on ${accountName}`, text, html, key: `invite/${i.id}/${i.sentAt?.getTime() ?? 0}` });
+  const { db } = await getDb();
+  const [u] = await db
+    .update(invites)
+    .set(r.sent ? { emailedAt: new Date(), emailError: null } : { emailedAt: null, emailError: r.reason })
+    .where(eq(invites.id, i.id))
+    .returning();
+  return u!;
 }
 
 export async function cancelInvite(network: Network, id: string, by: string) {

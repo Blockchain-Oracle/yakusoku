@@ -1,4 +1,7 @@
-// Runs before every request (Next 16 renamed middleware to proxy). Two jobs, both off by default:
+// Runs before every request (Next 16 renamed middleware to proxy). Three jobs, all off by default:
+//   ROOT_DOMAIN (e.g. yakusoku.ink): the bare domain is the landing, app. is the console, www. folds
+//     into the bare domain and docs. opens the landing until the docs site exists (D42). Other hosts
+//     (localhost, the Coolify sslip name) keep serving everything, unchanged.
 //   ACCESS_PASSPHRASE: people see /gate until they type it; machines keep the open paths below.
 //   NOINDEX=1: every response asks search engines not to index (hosted previews).
 
@@ -8,7 +11,28 @@ import { GATE_COOKIE, gateToken, sameText } from "./lib/server/gate";
 // Health checks, the gate itself, robots, and (from later stages) the agent and webhook endpoints.
 const OPEN = [/^\/api\/health$/, /^\/gate$/, /^\/api\/gate$/, /^\/robots\.txt$/, /^\/\.well-known\//, /^\/api\/mcp(\/|$)/, /^\/api\/webhooks\//];
 
+// On the bare domain these stay put; every other page moves to app., so sessions live on one host.
+const LANDING = [/^\/$/, /^\/(preprod|mainnet|devnet)$/, /^\/api\//, /\.[a-z0-9]+$/i];
+
+function hostRoute(request: NextRequest): NextResponse | null {
+  const root = (process.env.ROOT_DOMAIN ?? "").trim().toLowerCase();
+  if (!root) return null;
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(":")[0]!.toLowerCase();
+  const { pathname, search } = request.nextUrl;
+  const go = (to: string, path: string, status: 307 | 308) => NextResponse.redirect(`https://${to}${path}${search}`, status);
+  if (host === `www.${root}`) return go(root, pathname, 308);
+  if (host === `docs.${root}`) return go(root, "/", 307);
+  if (host === root && ![...LANDING, ...OPEN].some((r) => r.test(pathname))) return go(`app.${root}`, pathname, 307);
+  if (host === `app.${root}` && pathname === "/") return go(`app.${root}`, "/preprod/home", 307);
+  return null;
+}
+
 export async function proxy(request: NextRequest) {
+  const moved = hostRoute(request);
+  if (moved) {
+    if (process.env.NOINDEX === "1") moved.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return moved;
+  }
   const passphrase = (process.env.ACCESS_PASSPHRASE ?? "").trim();
   const { pathname, search } = request.nextUrl;
   let res: NextResponse | null = null;

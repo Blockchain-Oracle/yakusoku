@@ -8,6 +8,7 @@ import { NETWORK, type Network } from "@/lib/networks";
 import { chosenName, viewer } from "@/lib/server/auth";
 import { switcherProjects } from "@/lib/server/home";
 import Link from "next/link";
+import { emailFrom } from "@/lib/server/email";
 
 export const metadata = { title: "Profile and settings" };
 
@@ -71,6 +72,7 @@ export default async function ProfilePage({ params }: PageProps<"/[network]/sett
               name={chosenName(v) ?? ""}
               email={v.notifyEmail ?? ""}
               placeholder={v.wallet?.replace(/\s*\(test\)$/, "") ?? "Your name"}
+              emailFrom={emailFrom()}
             />
           </section>
         </div>

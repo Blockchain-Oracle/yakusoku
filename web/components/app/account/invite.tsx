@@ -18,7 +18,7 @@ import { PinnedAction } from "@/components/yk/pinned-action";
 import { Btn, Problem, TextField } from "../form";
 import { useWallet } from "../wallet";
 
-type Invite = { id: string; email: string | null; sentAt: number | null };
+type Invite = { id: string; email: string | null; sentAt: number | null; emailedAt: number | null; emailError: string | null };
 
 export function InviteControl({
   network,
@@ -26,6 +26,7 @@ export function InviteControl({
   name,
   person,
   invite,
+  emailFrom,
   endClassName,
 }: {
   network: Network;
@@ -33,6 +34,8 @@ export function InviteControl({
   name: string;
   person: { key: string; label: string; role: "signer" | "overseer" };
   invite: Invite | null;
+  /** Who invite emails come from when email is on (D-MAIL); null when it's off on this server. */
+  emailFrom: string | null;
   /** The row's end slot, so the control lines up with the rows that have none. */
   endClassName?: string;
 }) {
@@ -145,8 +148,12 @@ export function InviteControl({
                   They open a link and connect the wallet {name} names. No money moves.
                 </p>
                 <TextField
-                  hint="You share the link yourself. No email is sent."
-                  label="Email for the invite preview (optional)"
+                  hint={
+                    emailFrom
+                      ? `We email them the link from ${emailFrom}. You can share it yourself too.`
+                      : "You share the link yourself. No email is sent."
+                  }
+                  label={emailFrom ? "Their email (optional)" : "Email for the invite preview (optional)"}
                   value={email}
                   onChange={setEmail}
                   placeholder="name@example.com"
@@ -179,12 +186,18 @@ export function InviteControl({
                   <div className="rounded-[10px] border border-dashed border-hairline bg-paper p-3 text-[12.5px] leading-[18px]">
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[10.5px] uppercase tracking-[0.06em] text-ink-3">
                       <span className="min-w-0 break-all">To {invite.email}</span>
-                      <span
-                        className="whitespace-nowrap rounded-[3px] border border-ink-3/60 px-1.5 py-px text-ink-2"
-                        title="Email sending isn't switched on yet"
-                      >
-                        Not sent · email off
-                      </span>
+                      {invite.emailedAt ? (
+                        <span className="whitespace-nowrap rounded-[3px] border border-kept-text/50 px-1.5 py-px text-kept-text" suppressHydrationWarning>
+                          Emailed {relative(invite.emailedAt).replace(/ \(.*\)$/, "")}
+                        </span>
+                      ) : (
+                        <span
+                          className="whitespace-nowrap rounded-[3px] border border-ink-3/60 px-1.5 py-px text-ink-2"
+                          title={invite.emailError ?? "Email sending isn't switched on on this server"}
+                        >
+                          {invite.emailError ? "Not sent" : "Not sent · email off"}
+                        </span>
+                      )}
                     </div>
                     <p className="mt-2 text-ink">
                       You&apos;re {role} on {name}
@@ -194,10 +207,17 @@ export function InviteControl({
                       that wallet to see what needs you.
                     </p>
                     <p className="mt-1 break-all font-mono text-[11px] text-blue">{link}</p>
+                    {invite.emailError && (
+                      <p className="mt-2 text-ink-2">
+                        The email didn&apos;t go out: {invite.emailError} Copy the link and send it yourself, or make a new link to try again.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <p className="text-[12.5px] leading-[18px] text-ink-2">
-                    Email isn&apos;t switched on yet: send the link yourself, however you talk.
+                    {emailFrom
+                      ? "No email given: send the link yourself, however you talk."
+                      : "Email isn't switched on yet: send the link yourself, however you talk."}
                   </p>
                 )}
                 {confirm ? (

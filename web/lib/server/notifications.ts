@@ -1,13 +1,16 @@
 // The bell (NOTE-01): one row per person per event, keyed by the payment key that should see it, so
-// a signer sees it on any device once they sign in with that wallet. Email sends arrive in S05.
+// a signer sees it on any device once they sign in with that wallet. A person who saved an email in
+// Settings also gets each new row by email (D-MAIL), sent after the row exists so the bell never waits.
 
 import "server-only";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { getDb } from "../db";
-import { notifications } from "../db/schema";
+import { notifications, profiles } from "../db/schema";
 import type { Network } from "../networks";
 import { clean } from "../format";
 import { publishApp } from "./app-events";
+import { emailBody, emailOn, sendEmail } from "./email";
+import { log } from "./log";
 
 export async function notify(n: {
   network: Network;
@@ -25,7 +28,28 @@ export async function notify(n: {
     .values({ ...n, title: clean(n.title, 160), body: n.body ? clean(n.body, 280) : null })
     .onConflictDoNothing()
     .returning({ id: notifications.id });
-  if (inserted.length) await publishApp({ kind: "notification", network: n.network, recipient: n.recipientKey });
+  if (inserted.length) {
+    await publishApp({ kind: "notification", network: n.network, recipient: n.recipientKey });
+    if (emailOn()) void emailNotification(inserted[0]!.id, n).catch((e) => log.warn("notification email failed", e));
+  }
+}
+
+async function emailNotification(id: number, n: Parameters<typeof notify>[0]) {
+  const { db } = await getDb();
+  const rows = await db
+    .select({ email: profiles.notifyEmail })
+    .from(profiles)
+    .where(and(eq(profiles.network, n.network), eq(profiles.keyHash, n.recipientKey)));
+  const to = [...new Set(rows.map((r) => r.email).filter((e): e is string => Boolean(e)))];
+  if (!to.length) return;
+  const title = clean(n.title, 160);
+  const { text, html } = emailBody({
+    heading: title,
+    lines: n.body ? [clean(n.body, 280)] : [],
+    action: { label: "Open in Yakusoku", href: n.href ?? `/${n.network}/home` },
+    footer: "You get these because you saved this address in Yakusoku's Settings. Clear it there to stop them.",
+  });
+  for (const addr of to) await sendEmail({ to: addr, subject: title, text, html, key: `note/${id}/${addr}` });
 }
 
 export async function bell(network: Network, keyHash: string, limit = 30) {

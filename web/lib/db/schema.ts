@@ -287,6 +287,10 @@ export const invites = pgTable(
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     sentAt: timestamp("sent_at", { withTimezone: true }),
+    /** When Resend accepted the invite email; null when no email was given or it wasn't sent. */
+    emailedAt: timestamp("emailed_at", { withTimezone: true }),
+    /** Why the invite email didn't go out, in words for the signer who made it. */
+    emailError: text("email_error"),
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
   },

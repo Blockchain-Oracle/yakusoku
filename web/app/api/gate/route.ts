@@ -15,8 +15,13 @@ export async function POST(request: Request) {
     return back(`/gate?wrong=1${next !== "/" ? `&next=${encodeURIComponent(next)}` : ""}`);
   }
   const secure = new URL(request.url).protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
+  // On the hosted domain one passphrase opens the landing and app. alike (see proxy.ts).
+  const root = (process.env.ROOT_DOMAIN ?? "").trim().toLowerCase();
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(":")[0]!.toLowerCase();
+  const shared = root && (host === root || host.endsWith("." + root)) ? `Domain=${root}` : "";
   const cookie = [
     `${GATE_COOKIE}=${await gateToken(passphrase)}`,
+    shared,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",

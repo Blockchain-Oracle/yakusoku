@@ -16,6 +16,7 @@ import { governView } from "@/lib/server/govern";
 import { listPayments } from "@/lib/server/payments";
 import { itemTitle } from "@/lib/item-words";
 import { approvalsByKey, invitesOf, joinedKeys } from "@/lib/server/people";
+import { emailFrom } from "@/lib/server/email";
 import { projectContext, projectHistoryRead } from "@/lib/server/project";
 
 export const metadata = { title: "People" };
@@ -77,7 +78,9 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
   const end = "shrink-0 text-right text-[13px] max-[399px]:basis-full max-[399px]:pl-[42px] max-[399px]:text-left";
   const inviteOf = (k: string) => {
     const inv = invites.find((i) => i.keyHash === k && !i.acceptedAt);
-    return inv ? { id: inv.id, email: inv.email, sentAt: inv.sentAt?.getTime() ?? null } : null;
+    return inv
+      ? { id: inv.id, email: inv.email, sentAt: inv.sentAt?.getTime() ?? null, emailedAt: inv.emailedAt?.getTime() ?? null, emailError: inv.emailError }
+      : null;
   };
   // For a signer, the one thing left here: getting everyone in.
   const notJoined = canInvite
@@ -130,6 +133,7 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
             name={view.name}
             person={{ key: k, label, role: r }}
             invite={inv}
+            emailFrom={emailFrom()}
             endClassName={end}
           />
         ) : (
