@@ -76,6 +76,39 @@ The `devnet/` directory runs a local throwaway chain via Yaci DevKit. `just test
 just test-integration
 ```
 
+## Deployed on preprod
+
+<!-- deployments:preprod:start -->
+Applied to the `yakusoku` account (control policy `55c1b15ffce63299d37422159a05be30af1e193d1d4190e4b1f9cacf`), written by `just -f off-chain/Justfile deploy preprod` at commit `2fe7788`.
+
+| Script | Hash | Address | Reference script | Bytes |
+|---|---|---|---|---|
+| `account` | `55c1b15ffce63299d37422159a05be30af1e193d1d4190e4b1f9cacf` | [addr_test1wp2urv2lln…](https://preprod.cardanoscan.io/address/addr_test1wp2urv2llnnr9xwnws3ptxs9hcc278se85w5ry8yk8uu4ncu0z7qp) | [0b7fa0446a…#1](https://preprod.cardanoscan.io/transaction/0b7fa0446a40d1a3e1857fce5d8676308cf53b77bc6eb5d25ad027591e0885c1) | 7026 |
+| `teamAuth` | `ef2a7b3048771854d4487b4ac3862268d53d5c23330e8e3cb9e84dc2` | – | – | 4008 |
+| `applyNoClose` | `81f1c112453a84b0dabf0d73ac88c6accde5841fd51406e134fe2ce8` | – | – | 1948 |
+| `accountAdmin` | `a78a4d74e5d14e5dec8e5e00939e303cd8e491f56d69369999f3674a` | – | – | 6280 |
+| `stakeGuard` | `bddf8d75a7e45e1f3081cbe0ea3acdb5d15b49286e5c27a1dc73d869` | – | – | 5899 |
+| `store` | `ce9924898786c86911a95cbefd20071abbf53f8a096b1b84f7e8e2e2` | [addr_test1wr8fjfyfs7…](https://preprod.cardanoscan.io/address/addr_test1wr8fjfyfs7rvs6g349wtalfqqudthafl3gykkxuy7l5w9csmravqp) | – | 5721 |
+| `stream` | `e64923030dd77506a83bb210e52684fb2b98bc2e63b1222ee568ab30` | [addr_test1xrnyjgcrph…](https://preprod.cardanoscan.io/address/addr_test1xrnyjgcrphth2p4g8weppefxsnajhx9u9e3mzg3wu452kv9am7xhtflytc0npqwtur4r4nd469d5j2rwtsn6rhrnmp5sjxxe8l) | – | 7802 |
+| `milestone` | `6eaaf964b3f924b8e547add6af946fcf5b8276e2972ce5ea7480b397` | – | – | 5865 |
+| `airdrop` | `2d9d3e5886dcd5d82f844404e709fbc1450a4423e6053908e8dad630` | – | – | 11007 |
+| `points` | `866001eeb360144bea68bb446f22e3cd7ab2eac4f8ead9201b126a44` | – | – | 3462 |
+| `home` | `24c7d6fad17707f760bb2dbcedffe93237f4af5ee28a67122e147400` | – | – | 4782 |
+| `homebound` | `214dd104a65e89dd9610f4b34fd345d891c1f8ac8038077fb8df28d2` | [addr_test1xqs5m5gy5e…](https://preprod.cardanoscan.io/address/addr_test1xqs5m5gy5e0gnhvkzr6txn7nghvfrs0c4jqrspmlhr0j354am7xhtflytc0npqwtur4r4nd469d5j2rwtsn6rhrnmp5s9639lq) | – | 4139 |
+| `claims` | `ebfb3a340fc09ea41a0cd1630bded276587e308005ac81abb02fd4f1` | [addr_test1xr4lkw35pl…](https://preprod.cardanoscan.io/address/addr_test1xr4lkw35plqfafq6pngkxz776fm9sl3ssqz6eqdtkqhafudam7xhtflytc0npqwtur4r4nd469d5j2rwtsn6rhrnmp5sjw7zp6) | – | 13514 |
+| `revenueIn` | `dba3eee9e14ac0c50f9808d13113df4caba413fdcffd048ce26b51e7` | [addr_test1xrd68mhfu9…](https://preprod.cardanoscan.io/address/addr_test1xrd68mhfu99vp3g0nqydzvgnmax2hfqnlh8l6pyvuf44reaam7xhtflytc0npqwtur4r4nd469d5j2rwtsn6rhrnmp5scd9puk) | – | 4806 |
+| `allowanceAdmin` | `9cb8cda143ff7b27e0f1c12b244e46771f46417df90d2546df7e62ee` | – | – | 3196 |
+| `bondAdmin` | `90db89def03241bb7b025595a88602469aca8a08e4d03e1e15773088` | – | – | 6634 |
+| `signers` | `57bfd8c9d44c337bb6c238a29fd79663b1f8c2b0cc440716f67dfd11` | [addr_test1wptmlkxf63…](https://preprod.cardanoscan.io/address/addr_test1wptmlkxf63xrx7akcgu2987hje3mr7xzkrxygpck7e7l6ygtzed03) | – | 2641 |
+| `terms` | `0ebab079e2f785a3f0f728258621259a1ece28b0f717b49a3724950f` | [addr_test1wq8t4vreut…](https://preprod.cardanoscan.io/address/addr_test1wq8t4vreutmctgls7u5ztp3pykdpan3gkrm30dy6xujf2rclgf963) | – | 2641 |
+| `wallet` | `e7bbe78bd33854a8703db65df82acf8aef59d9aa6fc18cfa4dcc4e56` | [addr_test1xrnmheut6v…](https://preprod.cardanoscan.io/address/addr_test1xrnmheut6vu9f2rs8km9m7p2e79w7kwe4fhurr86fhxyu44am7xhtflytc0npqwtur4r4nd469d5j2rwtsn6rhrnmp5ssrkd0l) | [0b7fa0446a…#0](https://preprod.cardanoscan.io/transaction/0b7fa0446a40d1a3e1857fce5d8676308cf53b77bc6eb5d25ad027591e0885c1) | 5926 |
+| `vesting` | `22de5b9b3db7c2e9f7cef943d5c8a6e667193114328c9676276a8bb1` | [addr_test1xq3dukum8k…](https://preprod.cardanoscan.io/address/addr_test1xq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvdam7xhtflytc0npqwtur4r4nd469d5j2rwtsn6rhrnmp5srm9lmf) | – | 1889 |
+| `accountRules` | `3e8357fa72342290c991e8bbb4f6bc93506ed7336f0ec506b087fcff` | – | [8e7c6c030b…#0](https://preprod.cardanoscan.io/transaction/8e7c6c030bd953fce9d18dab573679ce008f1605608a13f58bdcf1666cedbc15) | 11204 |
+| `allowList` | `9d1b7003d6567e4b017fcef5e2dd39ba8ff1c13cb00efea9da9dcf5f` | – | – | 2534 |
+| `feeCap` | `49625b3411540a18ed4a0098f2fc115851aff1d080a340e70ce5de81` | – | – | 1721 |
+| `depositList` | `767c06ae04a19a4bf11d5d612cf45bffcf7db4fad7586781647312ef` | – | [8e7c6c030b…#1](https://preprod.cardanoscan.io/transaction/8e7c6c030bd953fce9d18dab573679ce008f1605608a13f58bdcf1666cedbc15) | 2588 |
+<!-- deployments:preprod:end -->
+
 ## Network
 
 The active network is controlled by a single variable — `CARDANO_NETWORK` in [`.env`](.env) — which every component reads at runtime. This project runs on **preprod**:
