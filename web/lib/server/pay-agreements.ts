@@ -36,7 +36,26 @@ async function signer(n: Network, p: string, payer?: PayerInput) {
     throw Error("Only signers of an open team or company can manage payroll.");
   return ctx;
 }
+// A payout wallet change keeps the original agreement and all old receipts intact.
+async function settleTransfer(row: Agreement) {
+  const active = row.stage === "active";
+  if (!active && !["returned", "cancelled"].includes(row.stage)) return;
+  const { db } = await getDb();
+  await db.transaction(async (tx) => {
+    const [transfer] = await tx
+      .update(requests)
+      .set({ phase: active ? "complete" : "declined" })
+      .where(and(eq(requests.kind, "wallet-change"), eq(requests.id, row.id), eq(requests.phase, "sent")))
+      .returning();
+    if (active && transfer)
+      await tx
+        .update(people)
+        .set({ stage: "replaced" })
+        .where(and(eq(people.id, transfer.subject), eq(people.payee, transfer.owner), eq(people.stage, "active")));
+  });
+}
 async function changed(row: Agreement) {
+  await settleTransfer(row);
   await publishApp({ kind: "project", network: row.network as Network, project: row.project });
 }
 export const invitationPath = (r: Agreement) => "/" + r.network + "/join/pay/" + r.invite;
@@ -92,6 +111,11 @@ export async function invite(n: Network, p: string, form: TermsForm, replacing?:
   const now = new Date();
   const row = await db.transaction(async (tx) => {
     if (replacing) {
+      const [transfer] = await tx
+        .select({ id: requests.id })
+        .from(requests)
+        .where(and(eq(requests.kind, "wallet-change"), eq(requests.id, replacing)));
+      if (transfer) throw Error("A wallet change keeps the terms already signed. Cancel it before issuing a different agreement.");
       const [old] = await tx
         .update(people)
         .set({ stage: "replaced", invite: null })
@@ -129,6 +153,10 @@ export async function pendingInvite(n: Network, code: string) {
     .select()
     .from(people)
     .where(and(eq(people.network, n), eq(people.invite, code), eq(people.stage, "invited"), gt(people.expiresAt, new Date())));
+  if (r?.payee) {
+    const signed = await viewer();
+    if (signed?.keyHash !== r.payee || signed.network !== n || signed.address !== r.address) return null;
+  }
   return r ?? null;
 }
 
@@ -325,7 +353,10 @@ async function reconcile(r: Agreement, view: AccountView) {
     .set({ stage: active ? "active" : "accepted", changeId: active ? r.changeId : null, revision: r.revision + 1 })
     .where(and(eq(people.id, r.id), eq(people.revision, r.revision), eq(people.stage, "pending")))
     .returning();
-  if (active && updated) await announceActive(updated, view);
+  if (active && updated) {
+    await settleTransfer(updated);
+    await announceActive(updated, view);
+  }
   return updated ?? r;
 }
 export async function roster(view: AccountView, key?: string) {
@@ -336,6 +367,18 @@ export async function roster(view: AccountView, key?: string) {
     .where(and(where(view.network, view.slug), key ? eq(people.payee, key) : undefined))
     .orderBy(desc(people.createdAt));
   const current = await Promise.all(rows.map((r) => reconcile(r, view)));
+  const held = await db
+    .select({ id: requests.id, previous: requests.subject, stage: people.stage })
+    .from(requests)
+    .innerJoin(people, eq(people.id, requests.id))
+    .where(
+      and(
+        eq(requests.kind, "wallet-change"),
+        eq(requests.phase, "sent"),
+        eq(requests.network, view.network),
+        eq(requests.project, view.slug),
+      ),
+    );
   const history = current.length
     ? await db
         .select({ cycle: payCycles, item: payments })
@@ -355,14 +398,23 @@ export async function roster(view: AccountView, key?: string) {
     const last = lines.find((h) => h.item.state === "confirmed")?.cycle.due ?? null;
     const timing = dueNow(r.terms, last, today());
     const approved = view.payees.some((p) => p.address === r.address);
-    const eligible = r.stage === "active" && approved && !pending && timing.dates.length > 0;
+    const transfer = held.find((x) => x.previous === r.id);
+    const eligible = !transfer && r.stage === "active" && approved && !pending && timing.dates.length > 0;
     const paid = [...new Map(lines.filter((h) => h.item.state === "confirmed").map((h) => [h.item.id, h])).values()].map((h) => {
       const slip = payslipsFor(view.network, paymentView(h.item), view.addresses.wallet, r.payee ?? undefined, false).find(
         (s) => s.address === r.address,
       );
       return { id: h.item.id, date: h.cycle.due, output: slip?.index, amount: slip?.amount, rate: h.cycle.rate };
     });
-    return { row: r, approved, eligible, timing, pending: pending ? { id: pending.id, state: pending.state } : null, paid };
+    return {
+      row: r,
+      transfer,
+      approved,
+      eligible,
+      timing,
+      pending: pending ? { id: pending.id, state: pending.state } : null,
+      paid,
+    };
   });
 }
 export type PersonPay = Awaited<ReturnType<typeof roster>>[number];
@@ -404,61 +456,126 @@ export async function payTasks(n: Network, key: string): Promise<NeedsYou[]> {
 export async function payFor(key: string, n: Network) {
   const { db } = await getDb();
   const [signed, named, submitted] = await Promise.all([
-    db.selectDistinct({ slug: people.project }).from(people).where(and(eq(people.network, n), eq(people.payee, key))),
-    db.select({slug: accounts.slug}).from(accounts).where(and(
-      eq(accounts.network, n), eq(accounts.state, "open"), sql`${accounts.keys} @> ${JSON.stringify([key])}::jsonb`
-    )),
-    db.selectDistinct({slug: requests.project}).from(requests).where(and(
-      eq(requests.network,n),eq(requests.owner,key),inArray(requests.kind,["invoice","contract"])
-    )),
+    db
+      .selectDistinct({ slug: people.project })
+      .from(people)
+      .where(and(eq(people.network, n), eq(people.payee, key))),
+    db
+      .select({ slug: accounts.slug })
+      .from(accounts)
+      .where(and(eq(accounts.network, n), eq(accounts.state, "open"), sql`${accounts.keys} @> ${JSON.stringify([key])}::jsonb`)),
+    db
+      .selectDistinct({ slug: requests.project })
+      .from(requests)
+      .where(and(eq(requests.network, n), eq(requests.owner, key), inArray(requests.kind, ["invoice", "contract"]))),
   ]);
-  const projects = [...new Set([...signed,...submitted,...named].map(row=>row.slug))];
-  const groups = await Promise.all(projects.map(async slug=>{
-    const project = await projectRow(n, slug);
-    if (!project) return null;
-    const { view } = await loadProject(project);
-    const recipients = view.payees.filter(person=>person.key===key);
-    if (!recipients.length && !signed.some(x=>x.slug===slug) && !submitted.some(x=>x.slug===slug)) return null;
-    await freshPayments(n,slug);
-    const [agreements, work, items, contracts] = await Promise.all([
-      roster(view,key), records(n,slug,"invoice"),
-      db.select().from(payments).where(and(eq(payments.network,n),eq(payments.project,slug),
-        inArray(payments.kind,["payment","vesting","grant"]))).orderBy(desc(payments.createdAt)),
-      records(n,slug,"contract")
-    ]);
-    const invoices = work.filter(w=>w.owner===key).map(w=>{
-      const a = w.payload as Invoice;
-      return { id:w.id, reference:(a.adjustment?a.adjustment+" · ":"")+a.reference, amount:money(a.token.unit,a.amount,a.token).text,
-        status:statusOf(w.phase,w.payment,items.find(s=>s.id===w.payment)?.state,a.due), payment:w.payment };
-    });
-    const history = items.flatMap(item=>{
-      if (item.kind!=="payment" || item.state!=="confirmed") return [];
-      const lines = payslipsFor(n,paymentView(item),view.addresses.wallet,key,false);
-      return lines.map(line=>({
-        id:item.id, output:line.index, date:today(+(item.confirmedAt??item.createdAt)), reason:item.reason,
-        amount:money(line.unit,line.amount,view.tokens.find(t=>t.unit===line.unit)).text,
-        rate:agreements.flatMap(x=>x.paid).find(x=>x.id===item.id)?.rate,
-        file:contracts.find(c=>c.payment===item.id&&c.owner===key)?.id,
-        invoice:invoices.find(a=>a.payment===item.id)?.id,
-      }));
-    });
-    const files = contracts.filter(c=>c.owner===key).flatMap(c=>{
-      const tx=items.find(i=>i.id===c.payment&&i.state==="confirmed");
-      return tx?[{id:c.id,payment:tx.id,title:tx.reason,hash:c.fingerprint,date:today(+(tx.confirmedAt??tx.createdAt))}]:[];
-    });
-    const scheduled=items.some(i=>i.kind==="vesting" && i.state==="confirmed" &&
-      decodeAddress(String((i.detail as {recipient?:string}).recipient??""))?.paymentHash===key);
-    const streams = scheduled ? await (await import("./vesting")).schedulesOf(project).then(({found})=>
-      found.filter(x=>x.view.recipient.key===key).map(({view:s})=>({
-        id:s.id, kind:s.kind, end:today(s.end), available:money(s.unit,s.claimable,view.tokens.find(t=>t.unit===s.unit)).text,
-        total:money(s.unit,s.total,view.tokens.find(t=>t.unit===s.unit)).text
-      }))
-    ).catch(()=>null) : [];
-    return {slug,name:view.name,logo:project.logo,rows:agreements,history,files,streams,invoices,
-      needed:view.threshold,canRequest:!view.closed && !!recipients.length,totals:recipients.flatMap(person=>person.totals),
-      tokens:view.tokens,addresses:recipients.map(person=>person.address)};
-  }));
-  return groups.filter(project=>project!==null);
+  const projects = [...new Set([...signed, ...submitted, ...named].map((row) => row.slug))];
+  const groups = await Promise.all(
+    projects.map(async (slug) => {
+      const project = await projectRow(n, slug);
+      if (!project) return null;
+      const { view } = await loadProject(project);
+      const recipients = view.payees.filter((person) => person.key === key);
+      if (!recipients.length && !signed.some((x) => x.slug === slug) && !submitted.some((x) => x.slug === slug)) return null;
+      await freshPayments(n, slug);
+      const [agreements, work, items, contracts] = await Promise.all([
+        roster(view, key),
+        records(n, slug, "invoice"),
+        db
+          .select()
+          .from(payments)
+          .where(and(eq(payments.network, n), eq(payments.project, slug), inArray(payments.kind, ["payment", "vesting", "grant"])))
+          .orderBy(desc(payments.createdAt)),
+        records(n, slug, "contract"),
+      ]);
+      const invoices = work
+        .filter((w) => w.owner === key)
+        .map((w) => {
+          const a = w.payload as Invoice;
+          return {
+            id: w.id,
+            reference: (a.adjustment ? a.adjustment + " · " : "") + a.reference,
+            amount: money(a.token.unit, a.amount, a.token).text,
+            status: statusOf(w.phase, w.payment, items.find((s) => s.id === w.payment)?.state, a.due),
+            payment: w.payment,
+          };
+        });
+      const history = items.flatMap((item) => {
+        if (item.kind !== "payment" || item.state !== "confirmed") return [];
+        const lines = payslipsFor(n, paymentView(item), view.addresses.wallet, key, false);
+        return lines.map((line) => ({
+          id: item.id,
+          output: line.index,
+          date: today(+(item.confirmedAt ?? item.createdAt)),
+          reason: item.reason,
+          amount: money(
+            line.unit,
+            line.amount,
+            view.tokens.find((t) => t.unit === line.unit),
+          ).text,
+          rate: agreements.flatMap((x) => x.paid).find((x) => x.id === item.id)?.rate,
+          file: contracts.find((c) => c.payment === item.id && c.owner === key)?.id,
+          invoice: invoices.find((a) => a.payment === item.id)?.id,
+        }));
+      });
+      const files = contracts
+        .filter((c) => c.owner === key)
+        .flatMap((c) => {
+          const tx = items.find((i) => i.id === c.payment && i.state === "confirmed");
+          return tx
+            ? [{ id: c.id, payment: tx.id, title: tx.reason, hash: c.fingerprint, date: today(+(tx.confirmedAt ?? tx.createdAt)) }]
+            : [];
+        });
+      const scheduled = items.some(
+        (i) =>
+          i.kind === "vesting" &&
+          i.state === "confirmed" &&
+          decodeAddress(String((i.detail as { recipient?: string }).recipient ?? ""))?.paymentHash === key,
+      );
+      const streams = scheduled
+        ? await (
+            await import("./vesting")
+          )
+            .schedulesOf(project)
+            .then(({ found }) =>
+              found
+                .filter((x) => x.view.recipient.key === key)
+                .map(({ view: s }) => ({
+                  id: s.id,
+                  kind: s.kind,
+                  end: today(s.end),
+                  available: money(
+                    s.unit,
+                    s.claimable,
+                    view.tokens.find((t) => t.unit === s.unit),
+                  ).text,
+                  total: money(
+                    s.unit,
+                    s.total,
+                    view.tokens.find((t) => t.unit === s.unit),
+                  ).text,
+                })),
+            )
+            .catch(() => null)
+        : [];
+      return {
+        slug,
+        name: view.name,
+        logo: project.logo,
+        rows: agreements,
+        history,
+        files,
+        streams,
+        invoices,
+        needed: view.threshold,
+        canRequest: !view.closed && !!recipients.length,
+        totals: recipients.flatMap((person) => person.totals),
+        tokens: view.tokens,
+        addresses: recipients.map((person) => person.address),
+      };
+    }),
+  );
+  return groups.filter((project) => project !== null);
 }
 
 export function runFile(
@@ -485,7 +602,11 @@ export async function makeRun(
   const included = rows.filter((x) =>
     selection.some((s) => s.id === x.row.id && s.amount === x.timing.amount && s.through === x.timing.dates.at(-1)),
   );
-  if (!included.length || included.length !== selection.length || included.some((x) => !x.eligible || signers.includes(x.row.payee!)))
+  if (
+    !included.length ||
+    included.length !== selection.length ||
+    included.some((x) => !x.eligible || signers.includes(x.row.payee!))
+  )
     throw Error("Pay dates or eligibility changed. Review the due list again.");
   const lines = included.map((x) => ({
     agreement: x.row.id,

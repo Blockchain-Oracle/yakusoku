@@ -16,6 +16,8 @@ import { Identicon } from "@/components/yk/bits";
 export const metadata = { title: "Payroll" };
 function state(x: PersonPay) {
   const r = x.row;
+  if (x.transfer) return "Wallet change · pay on hold";
+  if (r.stage === "invited" && r.payee) return "New wallet · unsigned";
   if (r.stage === "invited") return +r.expiresAt <= Date.now() ? "Expired" : "Invited";
   if (r.stage === "active" && !x.approved) return "Wallet needs review";
   if (r.stage === "active" && r.terms.end && r.terms.end < today()) return "Ended";
@@ -71,7 +73,7 @@ export default async function Payroll({ params, searchParams }: PageProps<"/[net
   const r = selected?.row;
   const mail = emailOn();
   const edit =
-    r && ["invited", "returned", "draft"].includes(r.stage) ? { id: r.id, terms: r.terms, email: r.email ?? "" } : undefined;
+    r && !(r.stage==="invited"&&r.payee) && ["invited", "returned", "draft"].includes(r.stage) ? { id: r.id, terms: r.terms, email: r.email ?? "" } : undefined;
   return (
     <main className="desk stack account-body payroll">
       <div className="desk-row">
@@ -113,7 +115,7 @@ export default async function Payroll({ params, searchParams }: PageProps<"/[net
                   <small>
                     {+r.expiresAt <= Date.now()
                       ? "This link has expired."
-                      : "Anyone with the link can read these terms. It expires " + displayDate(today(+r.expiresAt)) + "."}
+                      : r.payee ? "Only the new wallet can sign. The request expires " + displayDate(today(+r.expiresAt)) + "." : "Anyone with the link can read these terms. It expires " + displayDate(today(+r.expiresAt)) + "."}
                   </small>
                   {r.invite && +r.expiresAt > Date.now() && (
                     <input aria-label="Private invite link" className="invite-link" readOnly value={invitationPath(r)} />

@@ -187,7 +187,9 @@ export function ReadBack({
   const vote = kind === "execute" && det.vote && typeof det.vote === "object" ? (det.vote as { yes: string; quorum: string; unit: string }) : null;
   const rules = [
     ...(vote ? [{ id: "vote", text: `Pays what the holders passed: yes ${money(vote.unit, vote.yes).text} reached the ${money(vote.unit, vote.quorum).text} it needed.` }] : []),
-    ...(spendsNothing ? allRules.filter((r) => r.kind === "signers" || (feeFromAccount && r.kind === "fee")) : allRules),
+    ...(kind==="pause" ? [{id:"pause",text:"Any one signer or overseer can pause outgoing payments."}]
+      : kind==="resume" ? [{id:"resume",text:view.overseers.length?view.overseerThreshold+" of "+view.overseers.length+" overseers must approve resuming payments.":view.threshold+" of "+view.members.length+" signers must approve resuming payments."}]
+      : spendsNothing ? allRules.filter((r) => r.kind === "signers" || (feeFromAccount && r.kind === "fee")) : allRules),
   ];
   const proposalHref = kind === "execute" && typeof det.proposal === "string" && peopleHref ? peopleHref.replace(/\/people$/, `/govern/${det.proposal}`) : null;
   const refundTo = kind === "execute" && typeof det.refund === "string" ? det.refund : null;
@@ -443,7 +445,7 @@ export function ReadBack({
         ) : (
         <Section title={rules.length === 1 ? "Account rule met" : `All ${rules.length} rules pass`} tone="kept">
           {spendsNothing && (
-            <p className="mb-2 text-[12.5px] leading-[17px] text-ink-2">This step has no payouts from the account. Only the applicable approval and fee rules are shown.</p>
+            <p className="mb-2 text-[12.5px] leading-[17px] text-ink-2">No funds leave the account. Only the approval and fee rules apply.</p>
           )}
           <ul className="space-y-1.5">
             {rules.map((r) => (

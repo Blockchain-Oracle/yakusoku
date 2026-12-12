@@ -310,3 +310,8 @@
 .pay-track li {border-top:4px solid var(--hairline);padding-top:7px;color:var(--ink-2);font-size:12px}
 .pay-track [data-past=true]{border-color:var(--brand);color:var(--ink);font-weight:600}
 @media(max-width:480px){.pay-wallet .terms-card{padding:14px}.pay-track li{font-size:10px}.pay-track{grid-template-columns:1.2fr 1fr .75fr 1.2fr}}
+
+.pay-wallet .pay-cap progress {appearance:none;border:0;border-radius:99px;overflow:hidden;background:var(--sunken)}
+.pay-wallet .pay-cap progress::-webkit-progress-bar {background:var(--sunken)}
+.pay-wallet .pay-cap progress::-webkit-progress-value {background:var(--brand);border-radius:99px}
+.pay-wallet .pay-cap progress::-moz-progress-bar {background:var(--brand);border-radius:99px}

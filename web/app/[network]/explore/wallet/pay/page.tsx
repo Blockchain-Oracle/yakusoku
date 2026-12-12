@@ -1,3 +1,6 @@
+import { ChangeAddress } from "./change-wallet";
+import { cancelTransfer } from "./wallet-actions";
+import { invitationPath } from "@/lib/server/pay-agreements";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, FileText } from "lucide-react";
@@ -91,7 +94,33 @@ export default async function MyPay({ params, searchParams }: PageProps<"/[netwo
                 </div>
               )}
             </div>
-            {current.map(({ row: r, approved, timing, pending, paid }) => {
+            {current.map(({ row: r, approved, timing, pending, paid, transfer }) => {
+              if (r.stage === "invited" && r.invite && r.payee)
+                return (
+                  <div className="terms-card stack" key={r.id}>
+                    <h2>Confirm your new payout wallet</h2>
+                    <Link className="pill" href={invitationPath(r)}>
+                      Review and sign pay terms
+                    </Link>
+                  </div>
+                );
+              if (transfer)
+                return (
+                  <div className="terms-card stack" key={r.id}>
+                    <h2>Wallet change requested</h2>
+                    <small>
+                      {transfer.stage === "invited"
+                        ? "Sign in to My pay with the new wallet and sign the terms."
+                        : "Waiting for your team to approve the new wallet."}{" "}
+                      Payroll is on hold until this is resolved.
+                    </small>
+                    {transfer.stage === "invited" && (
+                      <form action={cancelTransfer.bind(null, network, p.slug, transfer.id)}>
+                        <button className="pill">Cancel change</button>
+                      </form>
+                    )}
+                  </div>
+                );
               const t = r.terms,
                 active = r.stage === "active" && approved;
               const done = active && t.kind === "Fixed" && !timing.upcoming && !!paid.length;
@@ -137,7 +166,10 @@ export default async function MyPay({ params, searchParams }: PageProps<"/[netwo
                       View final receipt
                     </Link>
                   ) : active ? (
-                    <small>Paid to {shortAddress(r.address!)} · Each payment needs approval.</small>
+                    <>
+                      <small>Payout wallet · {shortAddress(r.address!)} · Each payment needs approval.</small>
+                      <ChangeAddress network={network} project={p.slug} agreement={r.id} locked={!!timing.dates.length} />
+                    </>
                   ) : (
                     <small>
                       {r.stage === "active"

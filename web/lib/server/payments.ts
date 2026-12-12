@@ -484,6 +484,14 @@ export async function draftPayment(
       await tx.insert(workFiles).values({ id: docId, encrypted });
     }
     if(run){
+      // Serialize starting a pay cycle against a change to its recipient.
+      for (const id of run.lines.map(line=>line.agreement).sort()) {
+        const [active]=await tx.select({id:payAgreements.id}).from(payAgreements)
+          .where(and(eq(payAgreements.id,id),eq(payAgreements.stage,"active"))).for("update");
+        const [held]=await tx.select({id:requests.id}).from(requests)
+          .where(and(eq(requests.kind,"wallet-change"),eq(requests.phase,"sent"),eq(requests.subject,id)));
+        if(!active||held)throw Error("A payout wallet changed. Refresh the pay run.");
+      }
       const claims=run.lines.flatMap(x=>x.dates.map(due=>({agreement:x.agreement,due,payment:id,rate:run.rate})));
       // A previous attempt may be rebuilt only after a definitive failure.
       for(const line of run.lines){
