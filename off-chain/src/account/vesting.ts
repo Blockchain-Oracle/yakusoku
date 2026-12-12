@@ -8,6 +8,7 @@ import {
   collateral,
   type IFetcher,
   mConStr0,
+  minCoin,
   output,
   type PartEntry,
   referenceInput,
@@ -21,6 +22,7 @@ import {
 import {
   cancelParts,
   claimParts,
+  requiredRemainder,
   sortVestingBundle,
   type VestingDatum,
   vestingDatumToData,
@@ -124,13 +126,40 @@ function oneInterval(parts: PartEntry[], validFrom: number): PartEntry[] {
   return [...parts.flatMap(flat).filter((p) => !isValidity(p)), validity({ from: validFrom })];
 }
 
+type MinimumParams = Parameters<typeof minCoin>[1];
+
+/** Use the same output shape and network parameters as buildPayment. */
+export function scheduleOutputMinimum(payout: Payout, params: MinimumParams): bigint {
+  return minCoin(output({ address: payout.address, value: payout.assets, datum: payout.datum }), params);
+}
+
+/** The library defaults to 1.5 ADA. An inline datum with tokens can need
+ * more. A completed part has no continuing output and keeps nothing. */
+export function vestingClaimFloor(v: Vesting, validFrom: number, params: MinimumParams): bigint {
+  const remainder = requiredRemainder(v.record, validFrom);
+  if (remainder.length === 0) return 0n;
+  const assets = Object.fromEntries(remainder.map(a => [a.policyId + a.assetName || "lovelace", a.total]));
+  const minimum = scheduleOutputMinimum({
+    address: v.utxo.output.address,
+    assets,
+    datum: { type: "inline", data: vestingDatumToData(v.record) },
+  }, params);
+  return minimum > 1_500_000n ? minimum : 1_500_000n;
+}
+
+function vestingClaimParts(v: Vesting, validFrom: number, params: MinimumParams) {
+  const floor = vestingClaimFloor(v, validFrom, params);
+  return claimParts({ vestingUtxo: v.utxo, datum: v.record, validFrom, minUtxoLovelace: floor });
+}
+
 /** The beneficiary takes what has vested; the rest stays locked. */
 export async function buildVestingClaim(builder: TxBuilder, v: Vesting, beneficiary: TxWallet, from: number): Promise<BuiltTx> {
   const validFrom = builder.timeAt(builder.slotAt(from, "up"));
   if (validFrom <= v.record.startTime) throw new Refused("nothing vested yet", "This vesting has not started.");
   const col = await ownCollateral(beneficiary);
+  const { params } = await builder.chain();
   return builder.build(
-    [claimParts({ vestingUtxo: v.utxo, datum: v.record, validFrom }), col.part],
+    [vestingClaimParts(v, validFrom, params), col.part],
     { payer: beneficiary, canSelect: col.canSelect },
   );
 }
@@ -141,8 +170,9 @@ export async function buildVestingClaims(builder: TxBuilder, vs: Vesting[], bene
   const open = vs.filter((v) => validFrom > v.record.startTime);
   if (open.length === 0) throw new Refused("nothing vested yet", "This vesting has not started.");
   const col = await ownCollateral(beneficiary);
+  const { params } = await builder.chain();
   return builder.build(
-    [oneInterval(open.map((v) => claimParts({ vestingUtxo: v.utxo, datum: v.record, validFrom })), validFrom), col.part],
+    [oneInterval(open.map((v) => vestingClaimParts(v, validFrom, params)), validFrom), col.part],
     { payer: beneficiary, canSelect: col.canSelect },
   );
 }
