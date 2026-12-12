@@ -7,7 +7,7 @@ import { NewProposalButton, StakeBox } from "@/components/app/govern/holders";
 import { ActionBox } from "@/components/yk/action";
 import { SignInButton } from "@/components/app/ctas";
 import { Chip, Glyph, Identicon, Label } from "@/components/yk/bits";
-import { duration, listWords, moment, tokenAmount } from "@/lib/format";
+import { duration, listWords, moment, money, tokenAmount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Network } from "@/lib/networks";
 import { loadProject } from "@/lib/server/accounts";
@@ -40,15 +40,15 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
     (p, i, a) => a.findIndex((x) => x.address === p.address) === i,
   );
   const voteOpen = g.steps.vote === "done";
-  const amt = (unit: string, q: string) => (tok && unit === tok.unit ? tokenAmount(tok, q) : tokenAmount({ unit, ticker: "₳", decimals: 6 }, q));
+  const amt = (unit: string, q: string) => (tok && unit === tok.unit ? tokenAmount(tok, q) : money(unit,q).text);
   const paysWords = (pays: ProposalView["pays"]) => pays.map((x) => `${amt(x.unit, x.amount)} to ${x.label}`).join(", ");
-  const myStake = mine.reduce((s, x) => s + BigInt(x.amount), 0n);
+  const proposalStake = mine.find((s) => (!s.delegate || s.delegate === you) && BigInt(s.amount) >= BigInt(g.dao?.thresholds.create ?? "0"));
   const toPropose = g.dao ? BigInt(g.dao.thresholds.create) : 0n;
   // The stake box is for holders: someone who holds the token or has staked it.
   const holder = mine.length > 0 || (held !== null && BigInt(held) > 0n);
   // Nothing staked yet, once the vote runs: staking is the one thing to do, so it comes first on phones and is
   // the page's primary. During setup the step still to do leads.
-  const stakeFirst = community && voteOpen && holder && myStake === 0n;
+  const stakeFirst = community && voteOpen && holder && mine.length === 0;
   const titles = Object.fromEntries(g.proposals.map((p) => [p.id, p.title]));
   // Each proposal's next step, said on its row.
   const next = (p: ProposalView): { line: string; act: string | null; to: number | null } => {
@@ -82,15 +82,15 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
         line={community ? "The holders vote; the stewards carry out exactly what passed." : "Hand this account to its token holders' vote."}
         action={
           community && viewer && tok ? (
-            myStake >= toPropose && myStake > 0n ? (
-              <NewProposalButton network={network} slug={project} g={g} account={view.name} balances={view.balances} payees={payees} staked={myStake.toString()} deposit={g.proposals[0]?.deposit ?? g.ended.find((e) => e.view)?.view?.deposit ?? null} fee={lastFeeOf(network, "propose", "")} />
+            proposalStake ? (
+              <NewProposalButton network={network} slug={project} g={g} account={view.name} balances={view.balances} payees={payees} staked={proposalStake.amount} deposit={g.proposals[0]?.deposit ?? g.ended.find((e) => e.view)?.view?.deposit ?? null} fee={lastFeeOf(network, "propose", "")} />
             ) : (
               // Proposing needs stake: the button waits, and says what to do first.
               <div className="flex flex-col items-start gap-1">
                 <button type="button" disabled className="inline-flex min-h-10 cursor-not-allowed items-center rounded-[10px] border border-hairline bg-raised px-4 text-[14px] text-ink-3">
                   New proposal
                 </button>
-                <span className="text-[12px] text-ink-3">Stake {tokenAmount(tok, toPropose.toString())} first</span>
+                <span className="text-[12px] text-ink-3">Requires {tokenAmount(tok, toPropose.toString())} in one position you own and control</span>
               </div>
             )
           ) : undefined
@@ -266,7 +266,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
           ) : (
             <div className="rounded-[18px] border border-hairline p-5 text-[13.5px] leading-5 text-ink-2">
               {voteOpen
-                ? `Holders stake ${g.token?.ticker ?? "the token"} here to propose and vote.${viewer ? ` Your wallet holds no ${g.token?.ticker ?? "token"}.` : ""}`
+                ? `Holders stake ${g.token?.ticker ?? "the token"} here to propose and vote.${viewer ? held === null ? " Wallet balance unavailable. Reload to check again." : ` Your wallet holds no ${g.token?.ticker ?? "token"}.` : ""}`
                 : g.steps.vote === "doing"
                   ? `Once the vote is set up on chain, holders stake ${g.token?.ticker ?? "the token"} here to propose and vote.`
                   : `Once the vote is set up, holders stake ${g.token?.ticker ?? "the token"} here to propose and vote.`}

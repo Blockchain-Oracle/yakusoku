@@ -4,7 +4,7 @@
 import "./globals.css";
 import { ErrorView } from "@/components/error-view";
 
-const themeScript = `(function(){try{var t=localStorage.getItem('yk-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');if(t==='dark'){document.documentElement.classList.add('dark')}}catch(e){}})();`;
+const themeScript = `(function(){try{var t=localStorage.getItem('yk-theme');if(t==='dark'){document.documentElement.classList.add('dark')}}catch(e){}})();`;
 
 export default function GlobalError(props: { error: Error & { digest?: string }; reset: () => void }) {
   return (

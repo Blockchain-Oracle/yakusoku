@@ -229,3 +229,44 @@ body:has(.market-page){background:var(--paper);color:var(--ink)}
  .launch-editor .reward-picker .inbox-tabs{gap:10px}
  .launch-editor .ledger-box{padding:17px}
 }
+
+/* A proposal is a decision shared by link, with its own context and ballot. */
+.decision-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:32px 40px;border-radius:25px;background:radial-gradient(ellipse at 83% 58%,#ffcda8,transparent 47%),#fff1e1;margin-bottom:23px;min-height:215px;position:relative;isolation:isolate}
+.decision-hero .art{width:25%;object-fit:contain;height:155px;filter:drop-shadow(0 12px 9px #5025171c)}
+.decision-hero h1{margin:12px 0;text-wrap:balance}
+.decision-hero p{font-size:16px;line-height:1.5;color:#614837}
+.decision-hero small{display:block;margin-top:10px;color:#75482e}
+.proposal-page,.proposal-page .back-link{overflow-wrap:anywhere}
+.proposal-layout{display:grid;gap:24px;grid-template-columns:minmax(0,1.53fr) minmax(340px,1fr);align-items:start}
+.proposal-steps,.proposal-content{display:grid;min-width:0;gap:20px;grid-template-columns:minmax(0,1fr)}
+.proposal-steps{grid-column:2;grid-row:1}
+.proposal-content{grid-column:1;grid-row:1}
+.proposal-page .proposal-action{border-radius:20px;background:var(--sheet);border:1px solid var(--hairline);box-shadow:none}
+.proposal-page .ledger-box p,.proposal-legend{font-size:14px}
+.proposal-page .ledger-box strong{font-size:14px;font-weight:560}
+.proposal-page .ledger-box h2{font-weight:570}
+.proposal-meter{position:relative;display:flex;height:64px;gap:2px;margin:30px 0 18px}
+.proposal-meter div{flex:1;border-radius:3px;mask:repeating-linear-gradient(90deg,#000 0 calc(1.5625% - 2px),transparent calc(1.5625% - 2px) 1.5625%)}
+.proposal-legend span:first-child::before{background:#ff622e}
+.proposal-legend span:nth-child(2)::before{background:#3b403e}
+.proposal-meter b{position:absolute;inset-block:-10%;border-left:2px dashed var(--ink)}
+.proposal-legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--hairline);margin-right:5px}
+@media(max-width:880px){
+ .proposal-layout{grid-template-columns:minmax(0,1fr);gap:18px}
+ .proposal-steps,.proposal-content{display:contents}
+ .proposal-action{order:1}
+ .proposal-steps .ledger-box{order:3}
+ .proposal-content>*{order:2}
+ .proposal-content:has(.proposal-meter)>:first-child{order:0}
+}
+@media(max-width:620px){
+ .decision-hero{padding:24px 20px;gap:8px}
+ .decision-hero h1{font-size:clamp(26px,7vw,34px)}
+ .decision-hero .art{position:absolute;width:74px;height:74px;right:8px;top:8px;z-index:-1}
+ .decision-hero>div>div{padding-right:60px;min-height:48px}
+ .decision-hero p{font-size:14px}
+ .proposal-meter{height:50px}
+ .proposal-meter div{mask:repeating-linear-gradient(90deg,#000 0 calc(2.5% - 1px),transparent calc(2.5% - 1px) 2.5%)}
+ .proposal-legend{font-size:13px}
+ .proposal-page .ledger-box,.proposal-page .proposal-action{padding:17px}
+}

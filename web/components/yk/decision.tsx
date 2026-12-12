@@ -1,7 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { PlaceKey } from "@/lib/places";
 import { Chip, Glyph, Identicon } from "./bits";
-import { DotMeter } from "./dots";
 
 /*
  * One shape for every decision: signatures (Team), tiers (Company), votes (Community).
@@ -126,42 +125,5 @@ export function DecisionRow({
       </div>
       <div className="flex sm:justify-end">{action}</div>
     </article>
-  );
-}
-
-export function QuorumMeter({ pct, quorum, yes, no, compact }: { pct: number; quorum: number; yes: string; no: string; compact?: boolean }) {
-  return (
-    <div>
-      <DotMeter value={pct} total={100} mark={quorum} segments={compact ? 40 : 60} label={`${pct}% of a ${quorum}% quorum`} />
-      <div className="mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1 font-mono text-[11px] text-ink-3">
-        <span>
-          <span className="text-ink">{pct}%</span> voted · quorum {quorum}%
-        </span>
-        <span>
-          Yes <span className="text-ink">{yes}</span> · No <span className="text-ink">{no}</span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/**
- * The ballot's meter: one row of dots for the stake that could vote, yes filled from the left, no after it
- * in a lighter ink, and a tick where yes passes (the quorum: the winning side needs that much).
- */
-export function VoteMeter({ yes, no, of, mark, label, segments = 60 }: { yes: number; no: number; of: number; mark: number; label: string; segments?: number }) {
-  const seg = (q: number) => (q > 0 && of > 0 ? Math.max(1, Math.round((q / of) * segments)) : 0);
-  const y = Math.min(segments, seg(yes));
-  const n = Math.min(segments - y, seg(no));
-  const at = of > 0 ? Math.min(segments, Math.round((mark / of) * segments)) : 0;
-  return (
-    <div className="relative w-full" role="meter" aria-label={label} aria-valuenow={yes} aria-valuemin={0} aria-valuemax={of}>
-      <div className="grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${segments}, minmax(0, 10px))`, justifyContent: "space-between" }}>
-        {Array.from({ length: segments }, (_, i) => (
-          <span key={i} className={cn("dot-in block h-[10px] rounded-[1.5px]", i < y ? "bg-dot" : i < y + n ? "bg-ink-3" : "bg-dot-empty")} style={{ animationDelay: `${i * 10}ms` }} />
-        ))}
-      </div>
-      <span className="absolute -top-[5px] h-[20px] w-[2px] bg-ink" style={{ left: `calc(${(at / segments) * 100}% - 1px)` }} aria-hidden />
-    </div>
   );
 }

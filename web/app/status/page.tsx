@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { PlainBar } from "@/components/plain-bar";
+import { PlainBar, PlainFooter } from "@/components/plain-bar";
 import { LiveTips } from "@/components/live-tips";
 import { readTips, type NetworkTip } from "@/lib/live/tips";
 import { log } from "@/lib/server/log";
@@ -23,23 +23,10 @@ export default async function Status() {
   return (
     <>
       <PlainBar />
-      <main className="mx-auto w-full max-w-[1120px] flex-1 px-4 pb-24 pt-14 sm:px-5 md:pt-20">
+      <main className="product-page">
         <LiveTips initial={tips} initialError={error} renderedAt={renderedAt} />
       </main>
-      <footer className="border-t border-hairline">
-        <div className="t-ui mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-2 px-4 py-5 text-ink-3 sm:px-5">
-          <span>
-            Chain data:{" "}
-            <a className="underline-offset-4 hover:text-ink hover:underline" href="https://demeter.run" target="_blank" rel="noreferrer">
-              Demeter
-            </a>{" "}
-            (Blockfrost-compatible API).
-          </span>
-          <a className="underline-offset-4 hover:text-ink hover:underline" href="/api/health">
-            Health
-          </a>
-        </div>
-      </footer>
+      <PlainFooter status />
     </>
   );
 }

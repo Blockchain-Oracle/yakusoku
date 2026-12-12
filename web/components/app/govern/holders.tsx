@@ -10,7 +10,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { Tick } from "@/components/yk/bits";
 import { Countdown } from "@/components/yk/countdown";
-import { VoteMeter } from "@/components/yk/decision";
 import { DotMeter } from "@/components/yk/dots";
 import { draftExecuteAction } from "@/lib/actions";
 import { addressProblem, decodeAddress, shortAddress } from "@/lib/address";
@@ -312,37 +311,15 @@ export type BallotProps = {
 export function Ballot(b: BallotProps) {
   const { p, token, you } = b;
   const t = (q: string | bigint) => tokenAmount(token, q);
-  const cast = p.uncounted.reduce((a, v) => [v.option === 0 ? a[0] + BigInt(v.stake) : a[0], v.option === 1 ? a[1] + BigInt(v.stake) : a[1]], [0n, 0n]);
-  const counting = p.phase === "counting" || p.phase === "decided";
-  // While voting, every vote cast; once counting starts, only what is counted decides.
-  const yes = BigInt(p.counted.yes) + (counting ? 0n : cast[0]);
-  const no = BigInt(p.counted.no) + (counting ? 0n : cast[1]);
+  const yes = BigInt(p.counted.yes);
+  const no = BigInt(p.counted.no);
   const quorum = BigInt(p.thresholds.execute);
-  const of = BigInt(b.circulating) > 0n ? BigInt(b.circulating) : quorum * 2n;
-  const free = b.mine.filter((s) => !s.locks.some((l) => l.proposal === p.id));
-  const weight = free.reduce((s, x) => (BigInt(x.amount) > s ? BigInt(x.amount) : s), 0n);
+  const of = BigInt(b.circulating);
+  // Match the transaction builder's first eligible position, including delegated stake.
+  const minimum = BigInt(p.phase === "draft" ? p.thresholds.cosign : p.thresholds.vote);
+  const eligible = b.mine.find(s=>!s.locks.some(l=>l.proposal===p.id) && BigInt(s.amount)>=minimum);
+  const weight = BigInt(eligible?.amount ?? "0");
   const staked = b.mine.reduce((s, x) => s + BigInt(x.amount), 0n);
-
-  const meter = (
-    <div>
-      <VoteMeter
-        yes={Number(yes)}
-        no={Number(no)}
-        of={Number(of)}
-        mark={Number(quorum)}
-        segments={48}
-        label={`${t(yes + no)} ${counting ? "counted" : "voted"}; yes passes at ${t(quorum)}`}
-      />
-      <div className="mt-2.5 flex flex-wrap justify-between gap-x-4 gap-y-1 font-mono text-[11px] text-ink-3">
-        <span>
-          <span className="text-ink">{t(yes + no)}</span> {counting ? "counted" : "voted"} · passes at yes {t(quorum)}
-        </span>
-        <span>
-          Yes <span className="text-ink">{t(yes)}</span> · No <span className="text-ink">{t(no)}</span>
-        </span>
-      </div>
-    </div>
-  );
   const head = (label: string, to: number, right?: React.ReactNode) => (
     <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
       <div>
@@ -367,7 +344,7 @@ export function Ballot(b: BallotProps) {
       {you ? (
         <>
           You are {b.youLabel ?? "this wallet"}
-          {staked > 0n ? `, a holder · ${t(staked)} staked` : b.signer ? ", a steward" : ""}.{" "}
+          {staked > 0n ? `, ${t(staked)} in voting positions` : b.signer ? ", a steward" : ""}.{" "}
         </>
       ) : null}
       {extra ? `${extra} ` : ""}
@@ -423,7 +400,6 @@ export function Ballot(b: BallotProps) {
     return (
       <div className="space-y-6">
         {head("Voting ends in", p.bounds.votingEnd, counts(weight, "Your stake counts"))}
-        {meter}
         {!you ? (
           <Visitor what="Holders with staked" token={token} />
         ) : weight === 0n ? (
@@ -436,7 +412,6 @@ export function Ballot(b: BallotProps) {
   if (p.phase === "closing")
     return (
       <div className="space-y-6">
-        {meter}
         <p className="text-[14px] leading-5 text-ink">
           Voting is over: {p.uncounted.length} vote{p.uncounted.length === 1 ? "" : "s"} cast. Start the count, then each vote is counted by the stake behind it.
         </p>
@@ -452,7 +427,6 @@ export function Ballot(b: BallotProps) {
     return (
       <div className="space-y-6">
         {head("Counting closes in", p.bounds.tallyEnd)}
-        {meter}
         {p.uncounted.length > 0 ? (
           <>
             <p className="text-[13.5px] leading-5 text-ink-2">
@@ -485,7 +459,7 @@ export function Ballot(b: BallotProps) {
       </div>
     );
   }
-  return <Decided b={b} meter={meter} who={who} />;
+  return <Decided b={b} who={who} />;
 }
 
 function VoteChoice({ b, weight, t, who }: { b: BallotProps; weight: bigint; t: (q: string | bigint) => string; who: (fee: string | null | undefined, extra?: string) => React.ReactNode }) {
@@ -524,12 +498,12 @@ function VoteChoice({ b, weight, t, who }: { b: BallotProps; weight: bigint; t: 
   );
 }
 
-function Decided({ b, meter, who }: { b: BallotProps; meter: React.ReactNode; who: (fee: string | null | undefined, extra?: string) => React.ReactNode }) {
+function Decided({ b, who }: { b: BallotProps; who: (fee: string | null | undefined, extra?: string) => React.ReactNode }) {
   const { p, network } = b;
   const [signers, setSigners] = useState(() => (b.you ? defaultSigners(b.members, b.threshold, b.you) : []));
   const d = useDraftItem(network);
   const passed = p.outcome.carries && p.outcome.winner === 0;
-  const pays = p.pays.map((x) => `${tokenAmount(x.unit === b.token.unit ? b.token : { unit: x.unit, ticker: "₳", decimals: 6 }, x.amount)} to ${x.label}`).join(", ");
+  const pays = p.pays.map((x) => `${x.unit === b.token.unit ? tokenAmount(b.token, x.amount) : money(x.unit, x.amount).text} to ${x.label}`).join(", ");
   // The try before this one died unsigned or unsent: say how, and that nothing moved.
   const lastTry = p.lastTry ? (
     <Link href={`/${network}/sign/${p.lastTry.id}`} className="flex items-start justify-between gap-3 rounded-md bg-sunken px-4 py-3 text-[13.5px] leading-5 text-ink-2 hover:text-ink">
@@ -567,7 +541,6 @@ function Decided({ b, meter, who }: { b: BallotProps; meter: React.ReactNode; wh
           )}
         </p>
         {p.ended.how === "executed" && p.ended.by.length > 0 && <p className="text-[13.5px] text-ink-2">Signed by {listWords(p.ended.by, "and")}, the stewards.</p>}
-        {meter}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           {tx ? (
             <a href={tx} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 font-mono text-[11.5px] uppercase tracking-[0.06em] text-blue hover:underline">
@@ -589,7 +562,6 @@ function Decided({ b, meter, who }: { b: BallotProps; meter: React.ReactNode; wh
   }
   return (
     <div className="space-y-5">
-      {meter}
       {passed ? (
         p.execute && ["collecting", "ready", "sending"].includes(p.execute.state) ? (
           <Link href={`/${network}/sign/${p.execute.id}`} className="flex items-center justify-between gap-3 rounded-md border border-hairline px-4 py-3 text-[14px] text-ink hover:border-ink-3">

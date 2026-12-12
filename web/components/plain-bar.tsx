@@ -1,19 +1,43 @@
 import { YakusokuMark } from "@/components/mark";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { ArrowUpRight } from "lucide-react";
+import Link from "next/link";
 
-/** The bar of the pages outside a network (Status, the component gallery): the same gutter as the app's, and a way in. */
+// A network-independent shell for recovery and live infrastructure information.
 export function PlainBar() {
   return (
-    <header className="sticky top-0 z-10 border-b border-hairline bg-paper/80 backdrop-blur">
-      <div className="mx-auto flex h-14 w-full max-w-[1264px] items-center gap-1.5 px-4 sm:px-8">
+    <header className="product-bar">
+      <div className="product-nav">
         <YakusokuMark />
-        <div className="ml-auto flex items-center gap-1">
-          <ThemeToggle />
-          <a href="/preprod/home" className="ml-1 inline-flex h-9 items-center rounded-md border border-hairline bg-raised px-3.5 text-[13.5px] text-ink transition-colors hover:bg-sheet">
-            Open the app
-          </a>
-        </div>
+        <Link className="pill primary ml-auto" href="/preprod/home">
+          Open app <ArrowUpRight size={16} />
+        </Link>
       </div>
     </header>
+  );
+}
+
+export function PlainFooter({ status = false }: { status?: boolean }) {
+  return (
+    <footer className="site-foot">
+      <YakusokuMark />
+      <nav aria-label="More">
+        <Link href="/preprod/home">Accounts</Link>
+        <Link href="/preprod/explore">Explore</Link>
+        {status ? (
+          <a href="https://demeter.run" target="_blank" rel="noreferrer">
+            Public network data by Demeter
+          </a>
+        ) : (
+          <Link href="/status">Status</Link>
+        )}
+      </nav>
+      {status ? (
+        <a href="/api/health">
+          Health <ArrowUpRight size={15} />
+        </a>
+      ) : (
+        <Link href="/preprod/explore/proof">Public proof</Link>
+      )}
+    </footer>
   );
 }
