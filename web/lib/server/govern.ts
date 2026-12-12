@@ -103,7 +103,8 @@ async function daoFor(network: Network, loaded: Loaded, g: GovernSetup) {
 
 function tokenFor(loaded: Loaded, g: GovernSetup) {
   if (!g.token?.seed) return null;
-  return import("yakusoku-off-chain").then(({ deriveToken, tokenUnits, tokenDeposit }) => {
+  // Through the server-only loader, never a bare import: Turbopack would bundle the package and its native LevelDB module.
+  return offchain().then(({ deriveToken, tokenUnits, tokenDeposit }) => {
     const token = deriveToken(loaded.scripts, g.token!.seed!);
     const units = tokenUnits(token, g.token!.terms.name);
     return { token, units, deposit: tokenDeposit(token) };
