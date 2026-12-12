@@ -112,7 +112,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       </div>
       {launch&&(onAccount||p.state==="confirmed")&&<header className="approval-heading">
         <Art name="launch"/>
-        <div><h1>{p.kind==="change"?"Accept the token policy":p.kind==="apply"?"Apply the token policy":p.kind==="launch"?"Issue "+String(p.detail.ticker):"Initial distribution"}</h1>
+        <div><h1>{p.kind==="change"?"Accept the token policy":p.kind==="apply"?"Apply the token policy":p.kind==="launch"?(p.state==="confirmed"?"Issued ":"Issue ")+String(p.detail.ticker):"Initial distribution"}</h1>
         <p>{NETWORK[network].label} · {p.state==="confirmed"?"Transaction receipt":view.name}</p></div>
         {p.state==="confirmed"&&<Link href={base+"/launch"} className="pill primary">Continue to token <ArrowRight size={16}/></Link>}
       </header>}
@@ -139,9 +139,9 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       </section>}
       {!onAccount && p.state === "confirmed" ? (
         <div className="mt-6 max-w-[560px]">
-          <h1 className="t-display-sm text-balance">{landedHeadline(p.kind, view.name)}</h1>
+          {!launch&&!reward&&<h1 className="t-display-sm text-balance">{landedHeadline(p.kind, view.name)}</h1>}
           <p className="mt-2 text-pretty text-[15px] leading-[22px] text-ink-2">
-            The chain checked it against every rule on the account&apos;s{" "}
+            Check the account rules and transaction history on the{" "}
             <Link href={`/${network}/${row.project}/proof`} className="text-blue underline-offset-[3px] hover:underline">
               Proof page
             </Link>

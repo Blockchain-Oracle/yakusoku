@@ -38,7 +38,7 @@ export function Receipt({ p, view, network, scheduleHref, start }: { start?: boo
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? "a signer";
   const tx = explorerTx(network, p.txHash);
   // A mint: what it made, into the account (its token's unit from the account's own tokens).
-  const issued = d.issuance as {unit:string;decimals:number;reserve:string}|undefined;
+  const issued = d.issuance as {unit:string;decimals:number;reserve:string;returned:string}|undefined;
   const tok = p.kind==="launch" ? (issued??(view.tokens.filter(t=>t.ticker===d.ticker).length===1?view.tokens.find(t=>t.ticker===d.ticker):undefined)) :undefined;
   const mint = tok && typeof d.supply === "string" ? { unit: tok.unit, supply: d.supply } : null;
   // The rules that came into it, as its read-back counts them: an item that moves none of the account's
@@ -75,9 +75,13 @@ export function Receipt({ p, view, network, scheduleHref, start }: { start?: boo
                 <Row l={`Home to ${view.name}`} r={money(stop.unit, stop.home).text} />
               </>
             )}
-            {mint && <Row l={`Minted into ${view.name}`} r={money(mint.unit, mint.supply).text} />}
-            {issued&&<Row l="Held with metadata" r={money("lovelace",issued.reserve).text}/>}
+            {mint && <Row l={`Minted into ${view.name}`} r={money(mint.unit, mint.supply, issued ? {ticker:String(d.ticker),decimals:issued.decimals} : undefined).text} />}
+            {issued&&<>
+              <Row l="Deposit to project" r={money("lovelace",issued.returned).text}/>
+              <Row l="Held with metadata" r={money("lovelace",issued.reserve).text}/>
+            </>}
             <Row l="Network fee" sub={feeBy ? `paid by ${possessive(feeBy)} wallet` : undefined} r={money("lovelace", p.fee).text} />
+            {issued&&<Row l="Metadata and fee" r={money("lovelace",BigInt(issued.reserve)+BigInt(p.fee)).text} strong/>}
             {totals.size > 0 && <div className="h-1.5" />}
             {[...totals].map(([unit, q], i) => (
               <Row key={unit} l={i === 0 ? `Total from ${view.name}` : ""} r={money(unit, q).text} strong />

@@ -99,14 +99,14 @@ export function WalletProvider({
   const [status, setStatus] = useState<Status>({ s: "idle" });
   const [connectOpen, setConnectOpen] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
-  const tried = useRef(false);
+  const tried = useRef<string | null>(null);
 
   const connect = useCallback(
     async (id: string, quiet = false): Promise<boolean> => {
       if (id.startsWith("devnet:")) {
         const name = id.slice(7);
         setStatus({ s: "enabling", name: `${name} (test wallet)` });
-        const r = await devnetWalletsAction(name);
+        const r = await devnetWalletsAction(name).catch(()=>({ok:false as const,error:"Couldn’t load this test wallet. Reconnect to try again."}));
         const w = r.ok ? r.value.find((x) => x.name === name) : undefined;
         if (!w) {
           setStatus({ s: "error", message: r.ok ? "No such test wallet." : r.error });
@@ -170,16 +170,16 @@ export function WalletProvider({
 
   // Reconnect the last wallet: silently when the wallet still allows this site.
   useEffect(() => {
-    if (tried.current) return;
-    tried.current = true;
     const last = localStorage.getItem(STORE(network));
+    if (tried.current === network + last) return;
     if (!last) return;
     if (last.startsWith("devnet:")) {
-      if (devnet) void connect(last, true);
+      if (devnet) {tried.current = network + last; void connect(last, true);}
       return;
     }
     // Wallets inject a moment after load.
     const t = setTimeout(async () => {
+      tried.current = network + last;
       const w = injectedWallets().find((x) => x.id === last);
       if (w && (await w.isEnabled().catch(() => false))) void connect(last, true);
     }, 300);

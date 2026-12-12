@@ -13,7 +13,7 @@ import { useMemo } from "react";
 import { Identicon } from "@/components/yk/bits";
 import { shortAddress } from "@/lib/address";
 import { CopyText } from "../copy-text";
-import { day, duration, listWords, moment, money, moneyShort, shortHash, tokenOf, usd, possessive } from "@/lib/format";
+import { day, duration, listWords, moment, money, shortHash, tokenOf, usd, possessive } from "@/lib/format";
 import type { CardRead } from "@/lib/server/cards";
 import { rulesOf } from "@/lib/rules";
 import type { AccountView } from "@/lib/server/accounts";
@@ -266,7 +266,8 @@ export function ReadBack({
           <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
             {p.reason ? `${p.reason.replace(/\.$/, "")}.` : itemTitle(kind, p.number ?? 0, p.detail)}
             <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">
-              {feeFromAccount ? `${view.name} pays only the network fee.` : `${feeBy} pays the network fee. The account balance stays the same.`}
+              {kind==="launch" ? `${feeBy} funds the metadata and pays the network fee. The 2 ADA reservation goes to ${view.name}.` :
+                feeFromAccount ? `${view.name} pays the network fee.` : `${feeBy} pays the network fee.`}
             </span>
           </p>
         )}
@@ -350,8 +351,8 @@ export function ReadBack({
           <div className="flex items-start gap-2.5 rounded-[12px] bg-sunken p-3.5 text-[13px] leading-5 text-ink-2">
             <Identicon seed={d.strays[0]!.address} size={16} />
             <span className="min-w-0">
-              {moneyShort("lovelace", d.strays.reduce((x, o) => x + o.value.lovelace, 0n)).text}{" "}
-              goes back to {d.payer ? `${possessive(d.payer)} wallet` : "the wallet that drafted it"}, which pays the network fee and holds the safety deposit every script transaction puts up.{" "}
+              {money("lovelace", d.strays.reduce((x, o) => x + o.value.lovelace, 0n)).text}{" "}
+              goes back to {d.payer ? `${possessive(d.payer)} wallet` : "the wallet that drafted it"} as change.{" "}
               <CopyText text={d.strays[0]!.address} label={shortAddress(d.strays[0]!.address)} className="font-mono text-[11.5px] text-ink-3" />
             </span>
           </div>
@@ -374,7 +375,7 @@ export function ReadBack({
             const after = d?.after.get(u) ?? before - (out.get(u) ?? 0n);
             if (before === 0n && after === 0n) return null;
             // A mint's wallet gets its starter's ada back from the store, beside the new token.
-            const starter = kind === "launch" && u === "lovelace" && after > before ? `${money("lovelace", after - before).text} more: the token's starter comes back from the account's store` : null;
+            const starter = kind === "launch" && u === "lovelace" && after > before ? `${money("lovelace", after - before).text} reservation returned to the project` : null;
             // A token never travels alone: each output carrying one holds a little ada too, the chain's minimum.
             const ride = u === "lovelace" && p.payouts.some((x) => x.unit !== "lovelace") ? paidOut("lovelace") - (out.get("lovelace") ?? 0n) : 0n;
             const rides = ride > 0n ? `${money("lovelace", ride).text} goes with the tokens: each payee's share carries a little ada, as the chain requires` : null;
@@ -573,6 +574,7 @@ function ChangeBlock({ det, view, open }: { det: Record<string, unknown>; view: 
   const purpose = det.purpose as { kind?: string; card?: string } | undefined;
   return (
     <Section title="What changes">
+      {det.previousBuild===true&&<p className="mt-3">This account uses an earlier contract. Approval also replaces the rule for receiving project payments. Campaigns tied to the earlier contract keep their original terms.</p>}
       <dl>
         {settings.deposits&&<div className="border-b border-hairline py-3">
            <dt className="text-sm font-medium">Accepted deposits after this change</dt>

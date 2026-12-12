@@ -174,14 +174,15 @@ export function ChainActionButton({
       </div>
     );
 
-  const busy = phase.p !== "idle";
+  const reconnecting = !w.connected && w.status.s === "enabling";
+  const busy = phase.p !== "idle" || reconnecting;
   return (
     <div className={cn("space-y-3", full && "w-full", className)}>
       {phase.p === "review" && (
         <TransactionReview network={network} slug={slug} review={phase} close={() => setPhase({ p: "idle" })} sign={sign} />
       )}
       <Btn variant={variant} full={full} busy={busy} disabled={disabled} onClick={go}>
-        {phase.p === "building"
+        {reconnecting ? "Connecting wallet…" : phase.p === "building"
           ? "Building…"
           : phase.p === "signing"
             ? "Confirm in your wallet…"

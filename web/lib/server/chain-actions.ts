@@ -40,7 +40,7 @@ export type ChainAction =
   | { kind: "tally"; id: string; own?: boolean }
   | { kind: "close"; id: string };
 
-export type Built = { tx: string; txHash: string; fee: string; scriptDeposit?:string;seedDeposit?:string; member?:{title:string;kind:import("yakusoku-off-chain").MembershipAction["kind"];amount:string;certificate?:string}; rewards?: {name:string; title:string; unit:string; paid:string}[] };
+export type Built = { tx: string; txHash: string; fee: string; ruleChange?:import("./changes").RuleReview; scriptDeposit?:string;seedDeposit?:string; member?:{title:string;kind:import("yakusoku-off-chain").MembershipAction["kind"];amount:string;certificate?:string}; rewards?: {name:string; title:string; unit:string; paid:string}[] };
 
 
 const g = globalThis as unknown as { __ykLastFee?: Map<string, string> };
@@ -96,7 +96,7 @@ export async function buildChainAction(
     }
     await prepareOperation(network,slug,tx.txHash,a.kind,tx.effect);
     keepFee(network, a, BigInt(tx.fee));
-    return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee), rewards: tx.rewards,member:tx.member,scriptDeposit,seedDeposit } };
+    return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee), ruleChange:tx.ruleChange,rewards: tx.rewards,member:tx.member,scriptDeposit,seedDeposit } };
   } catch (e) {
     const { view } = await loadProject(row);
     const r = refusal(e, view);
@@ -108,7 +108,7 @@ export async function buildChainAction(
   }
 }
 
-type Tx = { tx: string; txHash: string; fee: bigint; effect?:Effect; member?:Built["member"]; rewards?:Built["rewards"] };
+type Tx = { tx: string; txHash: string; fee: bigint; ruleChange?:Built["ruleChange"]; effect?:Effect; member?:Built["member"]; rewards?:Built["rewards"] };
 
 async function dispatch(network: Network, slug: string, a: ChainAction, payer: PayerInput, me: Me): Promise<Tx> {
   switch (a.kind) {

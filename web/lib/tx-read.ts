@@ -30,6 +30,7 @@ export type ReadTx = {
   networkId: number | null;
   /** Lovelace the certificates lock as deposits. */
   certificateDeposits: bigint;
+  certificateRefunds: bigint;
   certificates: number;
   mint: { unit: string; quantity: bigint }[];
   collateral: { txHash: string; index: number }[];
@@ -109,11 +110,14 @@ export function readTx(cborHex: string): ReadTx {
   });
 
   let certificateDeposits = 0n;
+  let certificateRefunds = 0n;
   const certs = list(get(4));
   for (const c of certs) {
     const cert = untag(c) as unknown[];
     const kind = Number(cert[0]);
     // 0: legacy stake registration (deposit from the key deposit, 2 ada); 7, 11, 12, 13: Conway registrations carry theirs.
+    if (kind === 1) certificateRefunds += 2_000_000n;
+    if (kind === 8) certificateRefunds += big(cert[2]);
     if (kind === 0) certificateDeposits += 2_000_000n;
     else if (kind === 7 || kind === 11 || kind === 12) certificateDeposits += big(cert[cert.length - 1]);
     else if (kind === 13) certificateDeposits += big(cert[cert.length - 1]);
@@ -133,6 +137,7 @@ export function readTx(cborHex: string): ReadTx {
     requiredSigners: list(get(14)).map(hex),
     networkId: get(15) === undefined ? null : Number(get(15)),
     certificateDeposits,
+    certificateRefunds,
     certificates: certs.length,
     mint,
     collateral: list(get(13)).map(readRef),

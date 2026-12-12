@@ -28,6 +28,8 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
     const refused = !!e && typeof e === "object" && "label" in e;
     if (refused) console.error("[action]", message);
     else console.error("[action]", e instanceof Error ? e.stack : message, (e as { details?: unknown })?.details ?? "");
+    if (/script evaluation failed|error evaluated.*script:|spent budget:/i.test(message))
+      return {ok:false,error:"The contract rejected this transaction during review. Nothing was submitted. Refresh the account and check the current rules before trying again."};
     return { ok: false, error: message.slice(0, 600) };
   }
 }

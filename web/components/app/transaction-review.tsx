@@ -41,6 +41,7 @@ export function TransactionReview({
   const { built, title, deposit, address } = review;
   const changed = connected?.address !== address || network !== review.network || slug !== review.slug;
   const rewards = built.rewards;
+  const change = built.ruleChange;
   const member = built.member;
   const membershipNotes = {
     join: "Your deposit goes to the vault. Your wallet also funds the ADA held with your membership certificate.",
@@ -96,18 +97,57 @@ export function TransactionReview({
           </div>
           <div className="tx-facts">
             <Dialog.Description className="text-[14px] text-ink-2">
-              {built.seedDeposit
-                ? "This reserves the token identity. The deposit is returned to the project account when the token is minted."
-                : built.scriptDeposit
-                  ? "Your wallet funds the ADA held with the published rules. It stays on chain so members can reuse the scripts."
-                  : member
-                    ? membershipNotes[member.kind]
-                    : rewards
-                      ? `One approval for ${rewards.length} ${rewards.length === 1 ? "reward" : "rewards"}. Each payment has its own receipt.`
-                      : deposit
-                        ? "Money added to this account follows its spending rules."
-                        : "Check the details before you approve this transaction."}
+              {change
+                ? change.stage === "apply"
+                  ? "Apply the approved terms after public notice. The account may still need its wallet rules updated."
+                  : "Update the wallet to match the approved terms. Existing payment records stay in place."
+                : built.seedDeposit
+                  ? "This reserves the token identity. The deposit is returned to the project account when the token is minted."
+                  : built.scriptDeposit
+                    ? "Your wallet funds the ADA held with the published rules. It stays on chain so members can reuse the scripts."
+                    : member
+                      ? membershipNotes[member.kind]
+                      : rewards
+                        ? `One approval for ${rewards.length} ${rewards.length === 1 ? "reward" : "rewards"}. Each payment has its own receipt.`
+                        : deposit
+                          ? "Money added to this account follows its spending rules."
+                          : "Check the details before you approve this transaction."}
             </Dialog.Description>
+            {change && (
+              <>
+                <div className="tx-item">
+                  <span>Account</span>
+                  <strong>{change.account}</strong>
+                </div>
+                <div className="tx-item">
+                  <span>Change</span>
+                  <strong>{change.what}</strong>
+                </div>
+                {change.previousBuild && (
+                  <p className="my-3 text-sm">
+                    This also replaces a recipient rule from an earlier contract. Existing campaigns keep their original terms.
+                  </p>
+                )}
+                {(change.removed.length > 0 || change.added.length > 0) && (
+                  <details className="my-4 text-sm">
+                    <summary className="cursor-pointer">
+                      Rules · {change.removed.length} removed, {change.added.length} added
+                    </summary>
+                    {[...change.removed, ...change.added].map((hash) => (
+                      <div key={hash} className="mt-2 break-all font-mono text-xs">
+                        {change.removed.includes(hash) ? "Remove" : "Add"} · {hash}
+                      </div>
+                    ))}
+                  </details>
+                )}
+                {change.registrationDelta && BigInt(change.registrationDelta) !== 0n && (
+                  <div className="tx-item">
+                    <span>{BigInt(change.registrationDelta) > 0n ? "Rule deposit" : "Rule refund"}</span>
+                    <strong>{money("lovelace", change.registrationDelta).text}</strong>
+                  </div>
+                )}
+              </>
+            )}
             {built.seedDeposit && (
               <div className="tx-item">
                 <span>Token deposit</span>

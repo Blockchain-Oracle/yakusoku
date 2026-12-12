@@ -21,7 +21,30 @@ import { lastFeeOf } from "./chain-actions";
 
 type Settings = { payees?: string[] | null; deposits?: [string, string[]][] };
 
+export type RuleReview = {
+  account: string;
+  what: string;
+  stage: "apply" | "swap";
+  removed: string[];
+  added: string[];
+  previousBuild: boolean;
+  registrationDelta?: string;
+};
+
+function reviewChange(loaded:Loaded,account:string,what:string,stage:RuleReview["stage"]):RuleReview {
+  const current=loaded.wallet?.datum;
+  const old=[...(current?.spenders??[]),...(current?.depositors??[])].map(r=>r.scriptHash);
+  const terms=stage==="apply"? loaded.terms.pending:loaded.terms.record;
+  if(!terms) throw new Error("Refresh to check the approved account rules.");
+  const next=[...terms.rules,...terms.depositors];
+  const removed=old.filter(h=>!next.includes(h));
+  const added=next.filter(h=>!old.includes(h));
+  const available=[...loaded.scripts.spenders,...loaded.scripts.depositors];
+  return {account,what,stage,removed,added,previousBuild:removed.some(h=>!available.some(rule=>rule.hash===h))};
+}
+
 export type ChangeDetail = {
+  previousBuild?: boolean;
   /** The change in one sentence: "Add Kofi's card as a payee". */
   what: string;
   /** The settings the new terms derive from. */
@@ -107,6 +130,13 @@ export async function draftChange(
   const from = await buildFrom(network);
   const { buildProposal } = await offchain();
   const { next, terms } = await nextOf(loaded, row.ref, detail);
+  const actual = loaded.wallet?.datum.spenders;
+  const previousBuild = actual?.some(entry=>!loaded.scripts.spenders.some(s=>s.hash===entry.scriptHash));
+  if(previousBuild){
+    const {walletRules}=await offchain();
+    walletRules(loaded);
+    detail={...detail,previousBuild:true};
+  }
   const payer = await payerFor(network, payerInput);
   // A proposal must land within its window; the notice counts from the window's end.
   const ttl = signingWindow(loaded.signers.threshold, chain.horizonMs);
@@ -225,13 +255,16 @@ async function applyContext(network: Network, slug: string) {
  * (`draftApply`).
  */
 export async function buildApplyTx(network: Network, slug: string, payerInput: PayerInput, signer: string | null) {
-  const { loaded, now } = await applyContext(network, slug);
+  const { loaded, now, row } = await applyContext(network, slug);
   const { overseers, overseerThreshold } = loaded.control.record;
   if (overseers.length > 0 && overseerThreshold > 1) throw new Error(`Applying this change takes ${overseerThreshold} overseers' signatures. Start it as an item for them to sign.`);
   if (overseers.length > 0 && (!signer || !overseers.includes(signer))) throw new Error("This account's overseers apply its changes.");
   const chain = await getChain(network);
   const { buildApply } = await offchain();
-  return buildApply(chain.builder, loaded, "terms", overseers.length > 0 ? [signer!] : [], await payerFor(network, payerInput), now);
+  const change=await openChange(network,slug,loaded);
+  const what=change?.s==="apply"?String((change.item.detail as ChangeDetail).what ?? change.item.reason):"Apply the terms approved on chain";
+  const tx=await buildApply(chain.builder, loaded, "terms", overseers.length > 0 ? [signer!] : [], await payerFor(network, payerInput), now);
+  return {...tx,ruleChange:reviewChange(loaded,row.name,what,"apply")};
 }
 
 /** An overseer starts the apply as an item the overseers' threshold signs. */
@@ -267,7 +300,12 @@ export async function buildSwapTx(network: Network, slug: string, payerInput: Pa
   const { next } = await nextOf(loaded, row.ref, st.item.detail as unknown as ChangeDetail);
   const chain = await getChain(network);
   const { buildRuleSwap } = await offchain();
-  return buildRuleSwap(chain.builder, loaded, next.scripts, await payerFor(network, payerInput));
+  const tx=await buildRuleSwap(chain.builder, loaded, next.scripts, await payerFor(network, payerInput));
+  const change=reviewChange(loaded,row.name,String((st.item.detail as ChangeDetail).what??st.item.reason),"swap");
+  const {readTx}=await import("../tx-read");
+  const body=readTx(tx.tx);
+  change.registrationDelta=String(body.certificateDeposits-body.certificateRefunds);
+  return {...tx,ruleChange:change};
 }
 
 /** A change as a page shows it. */

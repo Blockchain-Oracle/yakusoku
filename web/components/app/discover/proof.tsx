@@ -195,7 +195,7 @@ export async function Receipt({ network, input }: { network: Network; input: str
                     <b>{ada(a.quantity)}</b>
                   ) : (
                     <>
-                      <b>{quantity(a.quantity, 0)} base units</b>
+                      <b>{quantity(a.quantity, 0)} {a.quantity.toString()==="1"?"base unit":"base units"}</b>
                       <code>{a.unit}</code>
                     </>
                   )}
