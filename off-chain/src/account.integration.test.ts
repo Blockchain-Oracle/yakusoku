@@ -82,6 +82,7 @@ import {
   withBondScripts,
 } from "./account/bond.js";
 import { bundledBlueprint } from "./blueprint.js";
+import { buildMembership, readMembership, type MembershipAction } from "./account/membership.js";
 import { deployCore } from "../devnet-cip113/deploy.js";
 import { chainTime } from "./chain-time.js";
 import { resolveNetwork, waitForTx } from "./node.js";
@@ -1490,6 +1491,51 @@ describe.skipIf(!url || bundledBlueprint === null)("a membership season on the d
     const held = await provider.fetchAddressUTxOs(bond.memberAddress);
     expect(held.some((u) => u.output.amount.some((a) => a.unit === join.certificateUnit))).toBe(true);
     console.log("measured", json(measured));
+  });
+
+  it("lets an individual join, resume each step, retire and receive ADA from the vault", { timeout: 10 * MINUTES }, async () => {
+    const member = await person("member", 80_000_000n, true);
+    const read = () => readMembership(provider, deployment, bond, member.address);
+    const build = async (action: MembershipAction) =>
+      buildMembership(builder, provider, deployment, bond, member.address, member.wallet, action, await chainTime(provider));
+    const run = async (action: MembershipAction) => {
+      const {tx, amount} = await build(action);
+      const hash = await send("member: " + action.kind, tx, [member.wallet]);
+      console.log("membership receipt", action.kind, hash, String(amount));
+      return {fee:tx.fee, amount};
+    };
+    const vault = (await read()).vaults[0]!;
+    await run({kind:"join", vault:vault.ref});
+    const first = (await read()).certificates[0]!;
+    expect(first.step).toBe(0);
+    await refused("early withdrawal",()=>build({kind:"retire",certificate:first.ref}),"wrong step");
+    await refused("early step",()=>build({kind:"advance",certificate:first.ref}),"not due");
+    for(let i=0;i<TERMS.amounts.length;i++){
+      const pass = (await read()).certificates[0]!;
+      expect(pass.step).toBe(i);
+      while ((await chainTime(provider)) < pass.due + 1_000) await pause(2_000);
+      await run({kind:"advance",certificate:pass.ref});
+      expect((await read()).certificates[0]!.datum.start).toBe(first.datum.start);
+    }
+    const matured=await read();
+    const earned=TERMS.amounts.reduce((sum,q)=>sum+BigInt(q),0n);
+    expect(matured.coupons.reduce((sum,c)=>sum+c.amount,0n)).toBe(earned);
+    const rewards:MembershipAction={kind:"redeem",vault:matured.vaults[0]!.ref,coupons:matured.coupons.map(c=>c.ref)};
+    await run(rewards);
+    const finalPass=(await read()).certificates[0]!;
+    expect(finalPass.mature).toBe(true);
+    await run({kind:"retire",certificate:finalPass.ref});
+    const pending=await read();
+    expect(pending.certificates).toHaveLength(0);
+    expect(pending.coupons).toHaveLength(1);
+    expect(pending.coupons[0]!.amount).toBe(BigInt(TERMS.principal));
+    await refused("spent vouchers",()=>build({...rewards,vault:pending.vaults[0]!.ref}),"voucher changed");
+    const before=await lovelaceOf(member.address);
+    const paid=await run({kind:"redeem",vault:pending.vaults[0]!.ref,coupons:pending.coupons.map(c=>c.ref)});
+    const settled=await read();
+    expect(settled.coupons).toHaveLength(0);
+    expect(settled.vaults[0]!.balance).toBe(vault.balance-earned);
+    expect(await lovelaceOf(member.address)).toBe(before+BigInt(TERMS.principal)-paid.fee);
   });
 });
 

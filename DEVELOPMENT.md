@@ -84,3 +84,29 @@ Off-chain, `off-chain/src/account/` holds one module per kind of transaction (`c
 Use a separate Demeter preprod port key in the ignored root .env.local as DEMETER_API_KEY. Run `just frontend` to serve preprod on port 3000. The web development server runs with `just -f web/Justfile dev`. Use distinct databases for local chains and persistent deployments. Keep secrets and wallet keys out of logs and commits.
 
 For contract changes, run `just ci` with Yaci DevKit installed. Its first start downloads node and indexer binaries. Warm the cache first with `yaci-devkit up --enable-yaci-store` if needed. Stop the persistent local chain before running the isolated integration test. A normal `just test` can skip the devnet if Yaci is absent. A successful build alone says nothing about a public deployment. Check network-specific manifests and confirmed chain records.
+
+## Refundable memberships
+
+The web app and command line use the same transaction builders. Membership settings belong to an issuer and network. A member owns a certificate at the registry’s programmable address and receives vouchers in their personal wallet. Each step starts with a fresh read of unspent outputs. The vault pays ADA only at redemption.
+
+### Local setup
+
+1. Start the persistent Yaci chain with `just -f devnet/Justfile dev`. Keep the same chain running while following a season. The isolated integration suite manages a separate chain in CI.
+2. From `off-chain/`, run `npm run build` and `./node_modules/.bin/tsx devnet-cip113/local.ts`. This uses the local Yaci endpoints on ports 8080 and 10000. The command funds a disposable Devnet wallet, publishes the registry and saves its public references in the ignored `web/.data/devnet-membership.json`. For a custom web data directory, pass the directory path as the first argument.
+3. Run the command again to verify the registry. If the ledger was reset, archive the old local references before initializing a new registry. Public networks use their own registry configuration.
+4. Run `npm run dev` from `web/` and open `/devnet/explore/rewards#memberships`. With an account signer, create a season, review the terms, publish the rules, and register the policy. A restricted account must also authorize the vault, wait through notice, apply the change and update its wallet rules. Fund the vault from the account.
+5. In another browser profile, use a member’s wallet. Join a funded season, return after a step opens, collect each voucher and request the deposit voucher after the final step. Redeem from the vault. Verify the payment reference and fee before counting the deposit as returned.
+
+### Command line and recovery
+
+From `off-chain/`, run `npm start -- member-status <account>` with the issuer's local account and bond records and the member wallet selected. For a local registry append `--core ../web/.data/devnet-membership.json` to each command. The web database and the local command line account directory are separate. Use the season page for web-created seasons without local account records.
+
+| Action | Arguments following `npm start --` |
+| --- | --- |
+| Check a pass and unspent vouchers | `member-status <account>` |
+| Join a funded season | `member-join <account> --vault <transaction#index>` |
+| Collect the next reward | `member-collect <account> --certificate <transaction#index>` |
+| Request the refundable principal | `member-retire <account> --certificate <transaction#index>` |
+| Redeem selected outputs | `member-redeem <account> --vault <transaction#index> --vouchers <transaction#index>,<transaction#index>` |
+
+Check the network, account and address before signing. Use current references from the status command. If a submission loses its response, look up the original transaction and re-read the certificate, vault and voucher outputs before retrying. Other members can spend a vault output while you review. A new vault reference requires a fresh review.

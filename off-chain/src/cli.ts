@@ -71,7 +71,14 @@ Token and vote
 
 Bond (a membership season on a CIP-113 core)
   bond-open <name> --principal <ada> --every <30d> --coupons <ada,…> [--core <file>] [--sign]
-  bond-vault <name> <ada> [--sign] | bond-join <name> [--sign]`;
+  bond-vault <name> <ada> [--sign] | bond-join <name> [--sign]
+
+Personal membership (use the same --core <file> on devnet)
+  member-status <name>
+  member-join <name> --vault <txHash#index>
+  member-collect <name> --certificate <txHash#index>
+  member-retire <name> --certificate <txHash#index>
+  member-redeem <name> --vault <txHash#index> --vouchers <txHash#index,…>`;
 
 const GROUPS = [accountCommand, scheduleCommand, cardCommand, dropCommand, tokenCommand, bondCommand];
 

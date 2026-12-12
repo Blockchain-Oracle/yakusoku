@@ -38,7 +38,7 @@ import {
   referenceInput,
   spend,
   type TxBuilder,
-  type UTxO,
+  type UTxO, validity,
 } from "@meshsdk/core";
 
 import { teamParts } from "./control.js";
@@ -138,11 +138,13 @@ export async function buildBondOpen(
   terms: BondTerms,
   signers: string[],
   payer: Payer,
+  window?:{from:number;until:number},
 ): Promise<{ tx: BuiltTx; bond: AccountBond }> {
   const admin = loaded.scripts.scripts.bondAdmin;
   const bond = deriveBond(loaded.scripts, deployment, { seed: { txHash: seed.input.txHash, outputIndex: seed.input.outputIndex }, terms });
   const tx = await builder.build(
     [
+      window ? validity(window) : [],
       teamParts(loaded, signers, "only the team opens a bond"),
       spend.pubKey({ utxo: seed }),
       mint.plutus({
@@ -181,10 +183,12 @@ export async function buildBondRegister(
   covering: { utxo: UTxO; node: RegistryNode },
   signers: string[],
   payer: Payer,
+  window?:{from:number;until:number},
 ): Promise<BuiltTx> {
   const admin = loaded.scripts.scripts.bondAdmin;
   return builder.build(
     [
+      window ? validity(window) : [],
       teamParts(loaded, signers, "only the team opens a bond"),
       referenceInput({ utxo: record }),
       byReference(
