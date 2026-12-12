@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { governItemAction, saveTokenAction } from "@/lib/actions";
-import { decodeAddress } from "@/lib/address";
+import { addressProblem, decodeAddress } from "@/lib/address";
 import { money, parseAmount } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { GovernView } from "@/lib/server/govern";
@@ -186,7 +186,7 @@ function TokenForm({ network, slug, members, account }: Base) {
           {holders.map((h, i) => (
             <li key={i} className="grid grid-cols-1 gap-2 rounded-[12px] border border-hairline p-3 sm:grid-cols-[120px_1fr_130px_auto] sm:items-end">
               <TextField label="Name" value={h.label} onChange={(v) => setHolders((s) => s.map((x, j) => (j === i ? { ...x, label: v } : x)))} />
-              <TextField label="Address" value={h.address} mono onChange={(v) => setHolders((s) => s.map((x, j) => (j === i ? { ...x, address: v } : x)))} error={h.address && bad(h.address) ? "A wallet address on this network." : null} />
+              <TextField label="Address" value={h.address} mono onChange={(v) => setHolders((s) => s.map((x, j) => (j === i ? { ...x, address: v } : x)))} error={h.address.trim() ? addressProblem(h.address, network, { who: "A holder" }) : null} />
               <TextField label={ticker || "Amount"} value={h.amount} inputMode="decimal" onChange={(v) => setHolders((s) => s.map((x, j) => (j === i ? { ...x, amount: v } : x)))} />
               <Btn variant="ghost" aria-label={`Remove ${h.label || "holder"}`} onClick={() => setHolders((s) => s.filter((_, j) => j !== i))}>
                 Remove

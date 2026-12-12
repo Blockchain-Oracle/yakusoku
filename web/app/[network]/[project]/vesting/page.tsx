@@ -50,10 +50,15 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
   const units = ["lovelace", ...view.deposits.flatMap((d) => d.names.map((nm) => d.policy + nm))];
   const signer = role === "signer" && viewer;
   const now = Date.now();
-  // A schedule's reason lives on the item that locked it: the same recipient, amount and end.
+  // A schedule's reason lives on the item that locked it: the same recipient, amount and end. One its
+  // recipient moved to a new wallet keeps its terms but names the new wallet, so a stoppable one also
+  // matches on its terms alone when no schedule still pays the item's own recipient.
+  const terms = (d: Record<string, unknown>, s: ScheduleView) => String(d.amount) === s.total && Number(d.end) === s.end && (d.start === undefined || Number(d.start) === s.start);
   const locks = (p: (typeof mine)[number], s: ScheduleView) => {
     const d = (p.detail ?? {}) as Record<string, unknown>;
-    return p.kind === "vesting" && p.state === "confirmed" && d.recipient === s.recipient.address && String(d.amount) === s.total && Number(d.end) === s.end;
+    if (p.kind !== "vesting" || p.state !== "confirmed" || !terms(d, s)) return false;
+    if (d.recipient === s.recipient.address) return true;
+    return s.stoppable && !!d.stoppable && !schedules.some((x) => x.recipient.address === d.recipient && terms(d, x));
   };
   const reasonOf = (s: ScheduleView) => mine.find((p) => locks(p, s))?.reason ?? null;
   // What ended here: schedules this account locked that hold nothing now, and its stops, newest first.
@@ -146,14 +151,21 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
                 const reason = reasonOf(s);
                 const lock = s.cliff !== null && s.cliff === s.end;
                 return (
-                  <li key={s.id}>
-                    <Link href={`${base}/vesting/${s.id}`} className="group block rounded-[18px] bg-raised p-5 transition-colors duration-200 hover:bg-sheet">
+                  <li key={s.id} className="group relative rounded-[18px] bg-raised p-5 transition-colors duration-200 hover:bg-sheet has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-blue/50">
                       <div className="flex flex-col-reverse items-start gap-2 min-[400px]:flex-row min-[400px]:justify-between min-[400px]:gap-3">
                         <div className="min-w-0">
-                          <div className="line-clamp-2 text-pretty text-[15px] text-ink">{reason ?? `${lock ? "A lock" : "A vesting"} for ${s.recipient.label}`}</div>
+                          {/* The title's link covers the card; the person's link sits above it. */}
+                          <Link
+                            href={`${base}/vesting/${s.id}`}
+                            className="line-clamp-2 text-pretty text-[15px] text-ink outline-none after:absolute after:inset-0 after:rounded-[18px] after:content-['']"
+                          >
+                            {reason ?? `${lock ? "A lock" : "A vesting"} for ${s.recipient.label}`}
+                          </Link>
                           <div className="mt-1 flex min-w-0 items-center gap-2 text-[13px] text-ink-2">
                             <Identicon seed={s.recipient.address ?? s.recipient.key} size={16} />
-                            <span className="truncate">{s.recipient.label}</span>
+                            <Link href={`${base}/people#payees`} className="relative z-10 truncate underline-offset-[3px] hover:text-blue hover:underline">
+                              {s.recipient.label}
+                            </Link>
                             <span className="font-mono text-ink" title={money(s.unit, s.total).text}>
                               {moneyShort(s.unit, s.total).text}
                             </span>
@@ -185,7 +197,6 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
                           Open <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
                         </span>
                       </div>
-                    </Link>
                   </li>
                 );
               })}
@@ -202,7 +213,7 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
               {ended.map(({ p, id, outcome }) => (
                 <li key={p.id} className="flex flex-col gap-1 py-3 text-[14px] min-[640px]:flex-row min-[640px]:items-center min-[640px]:justify-between min-[640px]:gap-4">
                   <span className="min-w-0">
-                    <span className="mr-2 font-mono text-[11.5px] text-ink-3">{itemTitle(p.kind, p.number)}</span>
+                    <span className="mr-2 font-mono text-[11.5px] text-ink-3">{itemTitle(p.kind, p.number, p.detail)}</span>
                     {id ? (
                       <Link href={`${base}/vesting/${id}`} className="text-ink underline-offset-[3px] hover:text-blue hover:underline">
                         {p.reason}

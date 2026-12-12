@@ -9,6 +9,7 @@ import { PaymentCard } from "@/components/app/pay/payment-card";
 import { paymentView } from "@/lib/server/payments";
 import type { Network } from "@/lib/networks";
 import { cardRows, cardView } from "@/lib/server/cards";
+import { cardWords } from "@/lib/item-words";
 import { loadProject } from "@/lib/server/accounts";
 import { listPayments } from "@/lib/server/payments";
 import { freshPayments, projectContext } from "@/lib/server/project";
@@ -80,12 +81,12 @@ export default async function CardsPage({ params }: PageProps<"/[network]/[proje
 
         <section aria-labelledby="cards">
           <Label>
-            <span id="cards">{mine.length ? "All cards" : "Cards"} · {live.length}</span>
+            <span id="cards">{mine.length ? "All active cards" : "Active"} · {live.length}</span>
           </Label>
           {live.length === 0 ? (
             <div className="mt-3 flex flex-col gap-5 rounded-[18px] bg-raised p-6 sm:flex-row sm:items-center">
               {/* An empty card, its three facts in place: the limit, who it may pay, when it ends. */}
-              <div aria-hidden className="flex aspect-[1.586/1] w-full max-w-[240px] shrink-0 flex-col justify-between rounded-[14px] border-2 border-dashed border-hairline p-3.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-3">
+              <div aria-hidden className="flex aspect-[1.586/1] w-full max-w-[240px] shrink-0 flex-col justify-between rounded-[14px] border-2 border-dashed border-hairline p-3.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-2">
                 <span>limit · a week</span>
                 <span>pays · its payees</span>
                 <span>ends · a date</span>
@@ -110,21 +111,21 @@ export default async function CardsPage({ params }: PageProps<"/[network]/[proje
         {gone.length > 0 && (
           <section aria-labelledby="gone">
             <Label>
-              <span id="gone">Revoked, expired or not issued · {gone.length}</span>
+              <span id="gone">Ended · {gone.length}</span>
             </Label>
             <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
               {gone.map((c) => (
                 <li key={c.id}>
                   <Link href={`${base}/cards/${c.id}`} className="group flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 text-[14px]">
                     <span className="text-ink group-hover:text-blue">
-                      Card {c.number} · {c.label}
+                      {cardWords(c).label}
                     </span>
                     <span className="inline-flex items-center gap-1 text-ink-2" suppressHydrationWarning>
                       {c.state === "revoked"
                         ? `revoked${c.revokedAt ? ` ${day(c.revokedAt)}` : ""}${c.home ? ` · ${moneyShort("lovelace", c.home).text} came home` : ""}`
                         : c.state === "expired"
                           ? `expired${c.until ? ` ${day(c.until)}` : ""}`
-                          : "not issued, nothing moved"}
+                          : "never issued, nothing reached it"}
                       <ChevronRight className="size-3.5 text-ink-3" />
                     </span>
                   </Link>

@@ -47,14 +47,23 @@ export function hexToBech32(addressHex: string): string {
   return bech32.encode(networkId === 1 ? "addr" : "addr_test", bech32.toWords(bytes), 1023);
 }
 
-/** Why an address can't be used on this network, in words, or null. */
-export function addressProblem(input: string, network: Network, opts: { key?: boolean } = {}): string | null {
-  if (!input.trim()) return "Paste an address.";
-  const a = decodeAddress(input);
-  if (!a) return "That isn't a Cardano address.";
-  if (a.networkId !== NETWORK[network].networkId)
-    return a.networkId === 1 ? "That is a mainnet address; this account is on a test network." : "That is a test-network address; this account is on mainnet.";
-  if (opts.key && !a.keyPayment) return "A signer needs a wallet address (a key), not a script's.";
+/**
+ * Why an address can't be used on this network, in one line with its fix, or null. `key` (or `who`)
+ * refuses a script's address where a wallet is needed: a person's or an agent's.
+ */
+export function addressProblem(input: string, network: Network, opts: { key?: boolean; who?: string } = {}): string | null {
+  const text = input.trim();
+  if (!text) return "Paste an address.";
+  const net = NETWORK[network];
+  const prefix = net.networkId === 1 ? "addr1" : "addr_test1";
+  const a = decodeAddress(text);
+  if (!a)
+    return /^addr(_test)?1/.test(text)
+      ? `That address is cut short or mistyped: a ${net.label} address starts ${prefix} and runs about 100 characters. Copy it again from the wallet.`
+      : `That isn't a ${net.label} address: one starts ${prefix} and runs about 100 characters. Copy it from the wallet.`;
+  if (a.networkId !== net.networkId)
+    return `That address is for ${a.networkId === 1 ? "mainnet" : "a test network"}; this account is on ${net.label}. Use the wallet's ${net.label} address.`;
+  if ((opts.key || opts.who) && !a.keyPayment) return `That's a script's address. ${opts.who ?? "A signer"} needs a wallet's: a person's or an agent's.`;
   return null;
 }
 
@@ -68,3 +77,4 @@ export const shortAddress = (a: string) => {
   const head = sep > 0 && sep < 16 ? a.slice(0, sep + 1) : a.slice(0, 8);
   return `${head}…${a.slice(-6)}`;
 };
+

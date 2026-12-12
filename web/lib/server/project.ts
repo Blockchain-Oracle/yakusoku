@@ -141,6 +141,6 @@ export async function freshPayments(network: Network, slug: string) {
   const every = network === "devnet" ? 2_000 : 15_000;
   if (Date.now() - (lastRefresh.get(key) ?? 0) < every) return;
   lastRefresh.set(key, Date.now());
-  const { refreshOpenPayments } = await import("./payments");
-  await refreshOpenPayments(network, slug).catch(() => undefined);
+  const [{ refreshOpenPayments }, { backfillCardNumbers }] = await Promise.all([import("./payments"), import("./cards")]);
+  await Promise.all([refreshOpenPayments(network, slug).catch(() => undefined), backfillCardNumbers()]);
 }

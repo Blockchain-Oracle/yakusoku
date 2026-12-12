@@ -299,7 +299,9 @@ export function ProjectTabs({ tabs, operator, settingsHref, active: forced }: { 
     if (!n) return;
     // On a phone the selected tab may sit past the edge: bring it in, then measure.
     const on = n.querySelector<HTMLElement>("[aria-current=page]");
-    if (on && (on.offsetLeft + on.offsetWidth > n.scrollLeft + n.clientWidth || on.offsetLeft < n.scrollLeft)) n.scrollLeft = on.offsetLeft - 16;
+    // The row's edges fade over 32 px: a tab under the fade counts as cut, and comes to the middle.
+    if (on && (on.offsetLeft + on.offsetWidth > n.scrollLeft + n.clientWidth - 32 || on.offsetLeft < n.scrollLeft + 32))
+      n.scrollLeft = Math.max(0, on.offsetLeft - (n.clientWidth - on.offsetWidth) / 2);
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
@@ -402,30 +404,60 @@ export function LiveRefresh({ network }: { network: Network }) {
         Math.max(wait, 4_000 - since, 0),
       );
     };
-    const es = new EventSource("/api/events");
-    es.onopen = () => {
-      live = true;
-      setConn("open");
+    // Over HTTP/1.1 a browser opens at most six connections to one host, and each tab's stream holds one
+    // for good: a seventh tab's requests (its wallet reconnecting, say) would wait forever. So a tab
+    // that stays hidden lets its stream go, and opens it again when it's shown; the stream's first
+    // message (a snapshot) then reads the page again, so nothing is missed.
+    let es: EventSource | null = null;
+    let sleep: ReturnType<typeof setTimeout> | null = null;
+    const start = () => {
+      if (es) return;
+      es = new EventSource("/api/events");
+      es.onopen = () => {
+        live = true;
+        setConn("open");
+      };
+      es.onerror = () => {
+        live = false;
+        setConn("lost");
+      };
+      es.addEventListener("tip", (m) => {
+        const e = JSON.parse((m as MessageEvent).data) as { network: string; status: string; behind: number | null };
+        if (e.network !== network) return;
+        setBehind(e.status === "catching_up" && e.behind ? e.behind : null);
+        refresh(network === "devnet" ? 6_000 : 300);
+      });
+      es.addEventListener("app", (m) => {
+        const e = JSON.parse((m as MessageEvent).data) as { network: string; kind: string };
+        if (e.network !== network) return;
+        if (e.kind === "notification") window.dispatchEvent(new Event("yk:notification"));
+        refresh(250);
+      });
+      es.addEventListener("snapshot", () => refresh(0));
     };
-    es.onerror = () => {
+    const stop = () => {
+      es?.close();
+      es = null;
       live = false;
-      setConn("lost");
     };
-    es.addEventListener("tip", (m) => {
-      const e = JSON.parse((m as MessageEvent).data) as { network: string; status: string; behind: number | null };
-      if (e.network !== network) return;
-      setBehind(e.status === "catching_up" && e.behind ? e.behind : null);
-      refresh(network === "devnet" ? 6_000 : 300);
-    });
-    es.addEventListener("app", (m) => {
-      const e = JSON.parse((m as MessageEvent).data) as { network: string; kind: string };
-      if (e.network !== network) return;
-      if (e.kind === "notification") window.dispatchEvent(new Event("yk:notification"));
-      refresh(250);
-    });
-    es.addEventListener("snapshot", () => refresh(0));
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        sleep ??= setTimeout(() => {
+          sleep = null;
+          stop();
+        }, 15_000);
+        return;
+      }
+      if (sleep) clearTimeout(sleep);
+      sleep = null;
+      start();
+    };
+    if (document.visibilityState !== "hidden") start();
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      es.close();
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (sleep) clearTimeout(sleep);
+      stop();
       if (timer.current) clearTimeout(timer.current);
     };
   }, [network, router]);

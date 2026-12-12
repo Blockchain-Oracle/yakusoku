@@ -7,7 +7,7 @@
 
 import Link from "next/link";
 import { draftApplyAction } from "@/lib/actions";
-import { listWords, moment } from "@/lib/format";
+import { listWords, moment, moneyShort } from "@/lib/format";
 import { Countdown } from "@/components/yk/countdown";
 import type { Network } from "@/lib/networks";
 import type { ChangeView } from "@/lib/server/changes";
@@ -76,7 +76,10 @@ export function ChangeSteps({
       label: change.overseers.length ? `Applied by ${listWords(change.overseers, "or")}` : "Applied by any signer",
       detail:
         change.s === "apply" ? (
-          <ApplyNow network={network} slug={slug} change={change} you={you} overseer={overseer} />
+          <span className="block space-y-1.5">
+            <ApplyNow network={network} slug={slug} change={change} you={you} overseer={overseer} />
+            {you && (!change.needsOverseers || overseer) && <FeeLine fee={change.fees.apply} />}
+          </span>
         ) : at > 2 ? (
           "Applied"
         ) : change.overseers.length ? (
@@ -88,9 +91,12 @@ export function ChangeSteps({
       label: "The account's rules swapped to the new ones",
       detail:
         change.s === "swap" ? (
-          <ChainActionButton network={network} slug={slug} action={{ kind: "change-swap" }} what={`Swap the rules for change ${change.number}`} sentLine="The new rules are in force.">
-            Swap the rules
-          </ChainActionButton>
+          <span className="block space-y-1.5">
+            <ChainActionButton network={network} slug={slug} action={{ kind: "change-swap" }} what={`Swap the rules for change ${change.number}`} sentLine="The new rules are in force.">
+              Swap the rules
+            </ChainActionButton>
+            {you && <FeeLine fee={change.fees.swap} />}
+          </span>
         ) : at > 3 ? (
           "Swapped"
         ) : null,
@@ -131,6 +137,15 @@ export function ChangeSteps({
         );
       })}
     </ol>
+  );
+}
+
+/** What the step costs whoever sends it: the last such fee here, the exact one in the wallet. */
+function FeeLine({ fee }: { fee: string | null }) {
+  return (
+    <span className="block text-[12px] leading-[17px] text-ink-3">
+      {fee ? `Your wallet pays its network fee, about ${moneyShort("lovelace", fee).text}; the exact fee shows before you sign.` : "Your wallet pays its network fee; it shows before you sign."}
+    </span>
   );
 }
 

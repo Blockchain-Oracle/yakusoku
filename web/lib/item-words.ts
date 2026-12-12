@@ -12,13 +12,17 @@ const NOUN: Record<ItemKind, string> = {
   change: "Change",
   apply: "Apply",
   "card-wallet": "Card wallet",
-  "card-fund": "Card funding",
+  "card-fund": "Funding",
   launch: "Mint",
   execute: "Voted payment",
 };
 
 /** "Payment 4", "Change 5", "Card 6". */
-export function itemTitle(kind: string, number: number) {
+export function itemTitle(kind: string, number: number, detail?: unknown) {
+  // A card's items go by the card's own number: "Card 3's wallet", "Funding 7 · card 3".
+  const card = (detail as { cardNumber?: number } | null | undefined)?.cardNumber;
+  if (kind === "card-wallet" && card !== undefined) return `Card ${card}'s wallet`;
+  if (kind === "card-fund" && card !== undefined) return `Funding ${number} · card ${card}`;
   return `${NOUN[kind as ItemKind] ?? "Item"} ${number}`;
 }
 
@@ -96,6 +100,7 @@ export function landedHeadline(kind: string, account: string) {
 }
 
 /** A card in a sentence, "card 2 (Kojo, field sales)", and as a label, "Card 2 · Kojo, field sales": a holder's name never takes a possessive. */
-export function cardWords(c: { number: number; label: string }) {
-  return { inline: `card ${c.number} (${c.label})`, label: `Card ${c.number} · ${c.label}` };
+export function cardWords(c: { number: number; label: string; purpose?: string | null }) {
+  const who = c.purpose ? `${c.label}, ${c.purpose}` : c.label;
+  return { inline: `card ${c.number} (${who})`, label: `Card ${c.number} · ${who}` };
 }

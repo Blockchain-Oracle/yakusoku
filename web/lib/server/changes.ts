@@ -17,6 +17,7 @@ import { offchain } from "./offchain";
 import { payerFor, type PayerInput } from "./opening";
 import { type BuiltItem, type PaymentRow, storeItem } from "./payments";
 import { publishApp } from "./app-events";
+import { lastFeeOf } from "./chain-actions";
 
 type Settings = { payees?: string[] | null; deposits?: [string, string[]][] };
 
@@ -288,6 +289,8 @@ export function changeView(c: ChangeState | null, view: AccountView) {
     signers: (c.item.signers as string[]).length,
     /** Its transaction, once it is on chain (anyone can check it). */
     txHash: c.item.state === "confirmed" ? c.item.txHash : null,
+    /** The last apply's and swap's network fee on this network, for "about ₳ x" before the wallet shows it exactly. */
+    fees: { apply: lastFeeOf(view.network, "change-apply", ""), swap: lastFeeOf(view.network, "change-swap", "") },
   };
 }
 export type ChangeView = NonNullable<ReturnType<typeof changeView>>;

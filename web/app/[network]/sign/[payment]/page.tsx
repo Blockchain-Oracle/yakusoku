@@ -19,7 +19,7 @@ import { loadProject } from "@/lib/server/accounts";
 import { termsOfTx } from "@/lib/server/vesting";
 import { getChain } from "@/lib/server/chain";
 import { offchainServer } from "@/lib/server/offchain";
-import { cardReadOf } from "@/lib/server/cards";
+import { backfillCardNumbers, cardReadOf } from "@/lib/server/cards";
 import { moneyShort, possessive } from "@/lib/format";
 
 export const metadata = { title: "Sign" };
@@ -29,6 +29,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   const { network: n, payment } = await params;
   const network = n as Network;
   if (!/^[0-9a-f]{12}$/.test(payment)) notFound();
+  await backfillCardNumbers();
   const row = await refreshPayment(network, payment).catch(() => null);
   if (!row) notFound();
   const ctx = await projectContext(network, row.project);
@@ -85,7 +86,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       <ProjectTabs operator={false} settingsHref={`${base}/settings`} tabs={accountTabs(base, ctx.needsMe, ctx.row.template, ctx.needsByPlace)} active={placeOfKind(p.kind, p.detail)} />
       <main className="mx-auto w-full max-w-[1100px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
       <div className="flex flex-wrap items-center gap-2">
-        <Label>{itemTitle(p.kind, p.number)}</Label>
+        <Label>{itemTitle(p.kind, p.number, p.detail)}</Label>
         <Chip tone={chip.tone}>{chip.text}</Chip>
       </div>
       {!onAccount && p.state === "confirmed" ? (
@@ -105,7 +106,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       ) : !onAccount ? (
         <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
           <div>
-            <h1 className="t-display-sm text-balance">{p.kind === "payment" ? `A payment from ${view.name}.` : `${itemTitle(p.kind, p.number)} on ${view.name}.`}</h1>
+            <h1 className="t-display-sm text-balance">{p.kind === "payment" ? `A payment from ${view.name}.` : `${itemTitle(p.kind, p.number, p.detail)} on ${view.name}.`}</h1>
             <p className="mt-2 text-pretty text-[15px] leading-[22px] text-ink-2">
               {p.signed.length} of {p.signers.length} signed. Signers connect to read it back.
             </p>
@@ -151,7 +152,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
           )}
           <div className="lg:sticky lg:top-[88px] lg:self-start">
             <ActionBox>
-              <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} landedFirst={landedFirst} beforeOnItsWay={beforeOnItsWay} origin={origin} headline={card && p.kind === "card-wallet" ? { title: `Card ${card.number} · ${card.label}`, sub: `up to ${moneyShort("lovelace", card.cap).text} ${card.periodLabel}${card.payees ? `, paying ${card.payees.length === 1 ? card.payees[0]!.label : `${card.payees.length} payees`}` : ""}` } : null} />
+              <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} cardAddress={card?.address ?? null} landedFirst={landedFirst} beforeOnItsWay={beforeOnItsWay} origin={origin} headline={card && p.kind === "card-wallet" ? { title: `Card ${card.number} · ${card.label}`, sub: `up to ${moneyShort("lovelace", card.cap).text} ${card.periodLabel}${card.payees ? `, paying ${card.payees.length === 1 ? card.payees[0]!.label : `${card.payees.length} payees`}` : ""}` } : null} />
             </ActionBox>
           </div>
         </div>

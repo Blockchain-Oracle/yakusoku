@@ -156,7 +156,7 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
                       <Link href={`/${network}/${n.project}/${n.place}`} className="hover:text-ink hover:underline">
                         {n.projectName} · {PLACE_LABEL[n.place]}
                       </Link>
-                      {n.kind !== "payment" && <span className="font-mono text-[11px] text-ink-3">{itemTitle(n.kind, n.number)}</span>}
+                      {n.kind !== "payment" && <span className="font-mono text-[11px] text-ink-3">{itemTitle(n.kind, n.number, n.detail)}</span>}
                       {n.step ? <Chip tone="accent">Notice over</Chip> : <Chip tone="waiting">{left > 0 ? `Closes in ${duration(left)}` : "Closing"}</Chip>}
                     </div>
                     <Link href={href} className="mt-2.5 block text-[18px] leading-6 tracking-[-0.015em] text-ink hover:underline">
@@ -272,7 +272,7 @@ const TEMPLATE: Record<string, string> = { team: "Team payroll", company: "Compa
 const ROLE: Record<string, string> = { signer: "Signer", overseer: "Overseer", holder: "Card holder", payee: "Payee" };
 
 function blankCard(p: AccountCard | Parameters<typeof accountCards>[1][number]): AccountCard {
-  return { lovelace: null, spent: null, cap: null, resetsAt: null, threshold: null, members: null, paused: false, toSign: 0, waiting: 0, cardCount: 0, ...p };
+  return { lovelace: null, spent: null, cap: null, resetsAt: null, threshold: null, members: null, paused: false, toSign: 0, waiting: 0, cardCount: 0, change: null, ...p };
 }
 
 function AccountCardView({ c, network, adaUsd }: { c: AccountCard; network: Network; adaUsd: number | null }) {
@@ -288,9 +288,13 @@ function AccountCardView({ c, network, adaUsd }: { c: AccountCard; network: Netw
           ? { tone: "refused", text: "Paused" }
           : c.lovelace === null
             ? { tone: undefined, text: "Couldn't read it" }
-            : c.waiting
-              ? { tone: undefined, text: `${c.waiting} waiting on others` }
-              : { tone: "kept", text: "All clear" };
+            : c.change?.yours
+              ? { tone: "waiting", text: c.change.step === "swap" ? "1 to swap" : "1 to apply" }
+              : c.change
+                ? { tone: undefined, text: c.change.step === "notice" ? "Change in its notice" : c.change.step === "swap" ? "Rules to swap" : "Change waits on an overseer" }
+                : c.waiting
+                  ? { tone: undefined, text: `${c.waiting} waiting on others` }
+                  : { tone: "kept", text: "All clear" };
   return (
     <Link href={`/${network}/${c.slug}`} className="group flex h-full flex-col rounded-lg bg-raised p-5 transition-colors duration-200 hover:bg-sheet">
       <div className="flex items-center gap-3">

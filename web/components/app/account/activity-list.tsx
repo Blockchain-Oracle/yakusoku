@@ -30,7 +30,7 @@ export function describe(h: HistoryItem, view: AccountView): string {
   if (h.kind === "opened") return "Opened, every rule switched on.";
   if (h.kind === "deposit") return `${into.map((d) => money(d.unit, d.quantity).text).join(" and ")} added${h.from ? ` by ${name(h.from)}` : ""}.`;
   if (h.kind === "payment") {
-    const item = h.payment ? ` · ${itemTitle(h.payment.kind, h.payment.number)}${h.payment.reason ? `, ${h.payment.reason}` : ""}` : "";
+    const item = h.payment ? ` · ${itemTitle(h.payment.kind, h.payment.number, h.payment.detail)}${h.payment.reason ? `, ${h.payment.reason}` : ""}` : "";
     const d = h.payment?.detail;
     if (h.payment?.kind === "vesting") return `${isLock(d) ? "Locked for" : "Vested to"} ${d?.label ?? (d?.recipient ? name(d.recipient) : "its recipient")}${item}.`;
     if (h.payment?.kind === "stop") return `Stopped ${d?.recipient ?? "a"} vesting; ${money(d?.unit ?? "lovelace", d?.home ?? "0").text} came home${item}.`;
@@ -80,7 +80,7 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
     <>
       {" · "}
       <Link href={`/${network}/sign/${h.payment.id}`} className={linkLook}>
-        {itemTitle(h.payment.kind, h.payment.number)}
+        {itemTitle(h.payment.kind, h.payment.number, h.payment.detail)}
       </Link>
       {h.payment.reason ? `, ${h.payment.reason}` : ""}
     </>

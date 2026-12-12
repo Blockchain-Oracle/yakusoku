@@ -43,6 +43,8 @@ export type NeedsYou = {
   number: number;
   /** payment, vesting, change, card-wallet…: the sentence says what signing does. */
   kind: string;
+  /** The item's own detail (a card's items carry the card's number for their title). */
+  detail?: unknown;
   /** The account's place the item belongs to (a card's payee change lives on Cards). */
   place: "pay" | "vesting" | "cards" | "govern" | "proof";
   reason: string;
@@ -60,6 +62,7 @@ export type NeedsYou = {
 };
 
 export async function needsYou(network: Network, keyHash: string): Promise<NeedsYou[]> {
+  await (await import("./cards")).backfillCardNumbers();
   const { db } = await getDb();
   const open = await db.select().from(payments).where(and(eq(payments.network, network), inArray(payments.state, ["collecting", "ready"])));
   const mine = open.filter((p) => (p.signers as string[]).includes(keyHash) && !(p.signed as string[]).includes(keyHash));
@@ -92,6 +95,7 @@ export async function needsYou(network: Network, keyHash: string): Promise<Needs
     projectColor: rows.get(p.project)?.color ?? null,
     number: p.number,
     kind: p.kind,
+    detail: p.detail,
     place: placeOfKind(p.kind, p.detail),
     reason: p.reason,
     payouts: p.payouts as NeedsYou["payouts"],
@@ -157,6 +161,8 @@ export type AccountCard = MyProject & {
   waiting: number;
   /** Cards issued here and not revoked: a Company's first place. */
   cardCount: number;
+  /** A change of the account's rules past its signatures: in its notice, ready to apply (by this person or not), or to swap. */
+  change: { step: "notice" | "apply" | "swap"; number: number; yours: boolean } | null;
 };
 
 export async function accountCards(network: Network, mine: MyProject[], keyHash: string): Promise<AccountCard[]> {
@@ -172,13 +178,22 @@ export async function accountCards(network: Network, mine: MyProject[], keyHash:
       const here = open.filter((x) => x.project === p.slug);
       const toSign = here.filter((x) => (x.signers as string[]).includes(keyHash) && !(x.signed as string[]).includes(keyHash)).length;
       const waiting = here.length - toSign;
-      const empty = { ...p, lovelace: null, spent: null, cap: null, resetsAt: null, threshold: null, members: null, paused: false, toSign, waiting, cardCount };
+      const empty = { ...p, lovelace: null, spent: null, cap: null, resetsAt: null, threshold: null, members: null, paused: false, toSign, waiting, cardCount, change: null };
       if (p.state !== "open") return empty;
       try {
         const row = await projectRow(network, p.slug);
         if (!row) return empty;
-        const { view } = await loadProject(row);
+        const { view, loaded } = await loadProject(row);
         const limit = view.limits.find((l) => l.unit === "lovelace");
+        const ch = await openChange(network, p.slug, loaded).catch(() => null);
+        const change: AccountCard["change"] =
+          ch?.s === "waiting"
+            ? { step: "notice", number: ch.item.number, yours: false }
+            : ch?.s === "apply"
+              ? { step: "apply", number: ch.item.number, yours: ch.needsOverseers ? p.role === "overseer" : p.role === "signer" }
+              : ch?.s === "swap"
+                ? { step: "swap", number: ch.item.number, yours: p.role === "signer" }
+                : null;
         return {
           ...p,
           lovelace: view.balances.find((b) => b.unit === "lovelace")?.quantity ?? "0",
@@ -191,6 +206,7 @@ export async function accountCards(network: Network, mine: MyProject[], keyHash:
           toSign,
           waiting,
           cardCount,
+          change,
         };
       } catch {
         // The chain didn't answer: the card still names the account and links to it.

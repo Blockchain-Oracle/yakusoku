@@ -60,29 +60,54 @@ export function LiveTips({
   useEffect(() => {
     setNow(Date.now());
     const grace = setTimeout(() => setGraceOver(true), 5000);
-    const es = new EventSource("/api/events");
-    es.onopen = () => setConn("open");
-    es.onerror = () => setConn("reconnecting"); // the browser retries on its own (retry: 3000)
-    es.addEventListener("snapshot", (m) => {
-      // Sent first on every connection: the whole state, so nothing missed while away stays missed.
-      setTips((JSON.parse((m as MessageEvent).data) as { tips: NetworkTip[] }).tips);
-      setDbError(null);
-    });
-    es.addEventListener("tip", (m) => {
-      const e = JSON.parse((m as MessageEvent).data);
-      setTips((p) => merge(p, { network: e.network, height: e.height, hash: e.hash, time: e.time, status: e.status, behind: e.behind, error: null }));
-    });
-    es.addEventListener("rollback", (m) => {
-      const e = JSON.parse((m as MessageEvent).data);
-      setTips((p) => merge(p, { network: e.network, height: e.toHeight }, true));
-    });
-    es.addEventListener("status", (m) => {
-      const e = JSON.parse((m as MessageEvent).data);
-      setTips((p) => merge(p, { network: e.network, status: e.status, error: e.error }));
-    });
+    // A tab hidden for a while lets its stream go (six connections to a host over HTTP/1.1, one per
+    // tab's stream) and opens it again when shown; the first message, a snapshot, brings it up to date.
+    let es: EventSource | null = null;
+    let sleep: ReturnType<typeof setTimeout> | null = null;
+    const start = () => {
+      if (es) return;
+      const s = new EventSource("/api/events");
+      es = s;
+      s.onopen = () => setConn("open");
+      s.onerror = () => setConn("reconnecting"); // the browser retries on its own (retry: 3000)
+      s.addEventListener("snapshot", (m) => {
+        // Sent first on every connection: the whole state, so nothing missed while away stays missed.
+        setTips((JSON.parse((m as MessageEvent).data) as { tips: NetworkTip[] }).tips);
+        setDbError(null);
+      });
+      s.addEventListener("tip", (m) => {
+        const e = JSON.parse((m as MessageEvent).data);
+        setTips((p) => merge(p, { network: e.network, height: e.height, hash: e.hash, time: e.time, status: e.status, behind: e.behind, error: null }));
+      });
+      s.addEventListener("rollback", (m) => {
+        const e = JSON.parse((m as MessageEvent).data);
+        setTips((p) => merge(p, { network: e.network, height: e.toHeight }, true));
+      });
+      s.addEventListener("status", (m) => {
+        const e = JSON.parse((m as MessageEvent).data);
+        setTips((p) => merge(p, { network: e.network, status: e.status, error: e.error }));
+      });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        sleep ??= setTimeout(() => {
+          sleep = null;
+          es?.close();
+          es = null;
+        }, 15_000);
+        return;
+      }
+      if (sleep) clearTimeout(sleep);
+      sleep = null;
+      start();
+    };
+    if (document.visibilityState !== "hidden") start();
+    document.addEventListener("visibilitychange", onVisibility);
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => {
-      es.close();
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (sleep) clearTimeout(sleep);
+      es?.close();
       clearInterval(tick);
       clearTimeout(grace);
     };

@@ -10,13 +10,14 @@ import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { askTopUpAction, fundCardAction, proposeCardPayeeAction } from "@/lib/actions";
-import { decodeAddress } from "@/lib/address";
+import { addressProblem, decodeAddress } from "@/lib/address";
 import { listWords, money, moneyShort, moment, parseAmount, shortHash, possessive } from "@/lib/format";
 import { cardWords } from "@/lib/item-words";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import type { CardView } from "@/lib/server/cards";
 import { cn } from "@/lib/utils";
 import { Identicon } from "@/components/yk/bits";
+import { Countdown } from "@/components/yk/countdown";
 import { PinnedAction } from "@/components/yk/pinned-action";
 import { ChainActionButton, defaultSigners, SignersPick, TroubleNote, useDraftItem } from "../chain-action";
 import { ChangeSteps } from "../change-steps";
@@ -89,8 +90,9 @@ function Who({ who, fee, line }: { who: string | null; fee?: string | null; line
 }
 
 /** The phone bar: what waits on you, and a button that brings the box's own controls into view. */
-function Bar({ top, sub, button }: { top: string; sub: string; button: string }) {
+function Bar({ top, sub, button, onGo }: { top: string; sub: string; button: string; onGo?: () => void }) {
   const go = () => {
+    onGo?.();
     const box = document.getElementById("card-action");
     box?.scrollIntoView({ behavior: "smooth", block: "center" });
     window.setTimeout(() => box?.querySelector<HTMLElement>("input, button:not([disabled])")?.focus({ preventScroll: true }), 450);
@@ -119,7 +121,7 @@ function Issuing({ network, slug, c, issuer, you, youLabel, members }: Ctx) {
   if (step && step.name !== "wallet")
     return (
       <div className="space-y-3">
-        <div className="t-label">Issuing · step {step.name === "seeds" ? 1 : 2} of 3</div>
+        <div className="t-label">Issuing, {step.name === "seeds" ? 1 : 2} of 3</div>
         <p className="text-pretty text-[14px] leading-5 text-ink">
           Send {STEP_WORD[step.name]}. {step.name === "seeds" ? "It makes the card's one-off tokens; the record goes next." : "It writes the card's terms on chain; the signers sign its wallet next."}
         </p>
@@ -129,7 +131,7 @@ function Issuing({ network, slug, c, issuer, you, youLabel, members }: Ctx) {
             <ChainActionButton network={network} slug={slug} full action={{ kind: "card-step", card: c.id, step: step.name as "seeds" | "records" }} what={`Send ${STEP_WORD[step.name]} for ${c.label}`} sentLine="Sent.">
               Send {STEP_WORD[step.name]}
             </ChainActionButton>
-            <Bar top={`Send ${STEP_WORD[step.name]}`} sub={`Card ${c.number} · ${c.label}`} button="Send it" />
+            <Bar top={`Send ${STEP_WORD[step.name]}`} sub={`Card ${c.number}, issuing ${step.name === "seeds" ? 1 : 2} of 3`} button="Send it" />
           </>
         ) : (
           <p className="text-[13.5px] leading-5 text-ink-2">Waiting for {you ? "the signer who started it" : "its issuer"} to send it.</p>
@@ -143,7 +145,7 @@ function Issuing({ network, slug, c, issuer, you, youLabel, members }: Ctx) {
   const waitingOn = w.signerKeys.filter((k) => !w.signedKeys.includes(k)).map((k) => members.find((m) => m.key === k)?.label ?? "a signer");
   return (
     <div className="space-y-3">
-      <div className="t-label">Issuing · step 3 of 3</div>
+      <div className="t-label">Issuing, 3 of 3</div>
       <p className="text-pretty text-[14px] leading-5 text-ink">
         The card&apos;s wallet: {w.signed} of {w.signers} signed. {waitingOn.length ? `Waiting for ${listWords(waitingOn, "and")}.` : "Every signature is in."}
       </p>
@@ -180,7 +182,7 @@ function Granting({ network, slug, c, signer, you, youLabel, members, threshold,
           Draft the payee change
         </Btn>
         <TroubleNote trouble={d.trouble} />
-        <Bar top="Draft the payee change" sub={`Card ${c.number} · ${c.label}`} button="Draft it" />
+        <Bar top="Draft the payee change" sub={`For card ${c.number}`} button="Draft it" />
       </div>
     ) : (
       <p className="text-[13.5px] leading-5 text-ink-2">Waiting for a signer to propose the card as one of {possessive(account)} payees.</p>
@@ -190,11 +192,14 @@ function Granting({ network, slug, c, signer, you, youLabel, members, threshold,
     const applyMine = ch.s === "apply" && (!ch.needsOverseers || (overseer && !!you));
     return (
       <div className="space-y-3">
-        <div className="t-label">Adding the card as a payee · change {ch.number}</div>
-        {applyMine && <Who who={youLabel ? `${youLabel}, ${ch.needsOverseers ? "an overseer" : "a signer"}` : null} line="your wallet pays the fee" />}
+        <div className="t-label">
+          <span className="max-[359px]:hidden">Adding the card as a payee · change {ch.number}</span>
+          <span className="min-[360px]:hidden">Payee change {ch.number}</span>
+        </div>
+        {applyMine && <Who who={youLabel ? `${youLabel}, ${ch.needsOverseers ? "an overseer" : "a signer"}` : null} />}
         <ChangeSteps network={network} slug={slug} change={ch} you={you} overseer={overseer} />
-        {applyMine && <Bar top={`Apply change ${ch.number}`} sub="The notice is over" button="Apply" />}
-        {ch.s === "swap" && signer && <Bar top="Swap the rules" sub={`Change ${ch.number} is applied`} button="Swap" />}
+        {applyMine && <Bar top={`Apply change ${ch.number}`} sub="The notice is over" button="Apply it" />}
+        {ch.s === "swap" && signer && <Bar top="Swap the rules" sub={`Change ${ch.number} is applied`} button="Swap rules" />}
       </div>
     );
   }
@@ -226,6 +231,24 @@ function HolderPay({ network, slug, c, payees, youLabel }: Ctx) {
   const label = (x: string) => listed?.find((p) => p.address === x)?.label ?? payees.find((p) => p.address === x)?.label ?? null;
   if (c.state === "frozen" || c.state === "expired")
     return <p className="text-[13.5px] leading-5 text-ink-2">{c.state === "frozen" ? "The account froze this card; it pays nothing until it is unfrozen." : "This card is past its end date; it pays nothing more."}</p>;
+  // What's left is less than a payment and its fee: the period's limit is used. Say when it comes back.
+  if (c.state === "limit")
+    return (
+      <div className="space-y-4">
+        <div className="t-label">Limit used · {periodWord(c.periodLabel)}</div>
+        <p className="text-pretty text-[14px] leading-5 text-ink">
+          Your card has used {periodWord(c.periodLabel)}&apos;s {moneyShort("lovelace", c.cap).text}. It can pay again on{" "}
+          <span suppressHydrationWarning className="whitespace-nowrap">
+            {moment(c.resetsAt)}
+          </span>
+          .
+        </p>
+        <Countdown to={new Date(c.resetsAt).toISOString()} label="It can pay again in" size={3} />
+        <p className="text-pretty text-[12.5px] leading-[18px] text-ink-3">
+          The {moneyShort("lovelace", c.left).text} left is less than a payment and its fee. A top-up adds money to the card, not limit; the limit resets on its own.
+        </p>
+      </div>
+    );
   return (
     <div className="space-y-4">
       <div className="t-label">Pay with your card</div>
@@ -245,7 +268,7 @@ function HolderPay({ network, slug, c, payees, youLabel }: Ctx) {
           </ul>
         </fieldset>
       ) : (
-        <TextField label="To" value={to} onChange={setTo} mono placeholder={network === "mainnet" ? "addr1…" : "addr_test1…"} hint={toOk && label(to.trim()) ? label(to.trim()) : undefined} />
+        <TextField label="To" value={to} onChange={setTo} mono placeholder={network === "mainnet" ? "addr1…" : "addr_test1…"} hint={toOk && label(to.trim()) ? label(to.trim()) : undefined} error={to.trim() ? addressProblem(to, network) : null} />
       )}
       <TextField
         label="Amount"
@@ -297,7 +320,7 @@ function HolderPay({ network, slug, c, payees, youLabel }: Ctx) {
           >
             Pay {q && q >= 1_000_000n ? moneyShort("lovelace", q).text : ""}
           </ChainActionButton>
-          <Bar top={`${moneyShort("lovelace", c.spendable).text} to spend`} sub={`Card ${c.number} · ${c.label}`} button="Pay" />
+          <Bar top={`${moneyShort("lovelace", c.spendable).text} to spend`} sub={`On card ${c.number}`} button={q && q >= 1_000_000n ? "Pay" : "Enter an amount"} />
         </>
       )}
       {!w.connected && <p className="text-[12.5px] text-ink-3">Connect this card&apos;s wallet to pay.</p>}
@@ -321,6 +344,15 @@ function Fund({ network, slug, c, you, youLabel, members, threshold, account, ac
           holds {moneyShort("lovelace", c.held).text}
         </span>
       </div>
+      {c.state === "limit" && (
+        <p className="text-pretty text-[13px] leading-5 text-ink-2">
+          Its limit is used until{" "}
+          <span suppressHydrationWarning className="whitespace-nowrap">
+            {moment(c.resetsAt)}
+          </span>
+          . A top-up adds money, not limit: it spends again after the reset.
+        </p>
+      )}
       {waiting.map((f) => (
         <Link key={f.id} href={`/${network}/sign/${f.id}`} className="block text-[13.5px] text-blue hover:underline">
           Funding of {moneyShort("lovelace", f.amount).text} waits for signatures · open
@@ -344,21 +376,25 @@ function Fund({ network, slug, c, you, youLabel, members, threshold, account, ac
           {you && <SignersPick members={members} threshold={threshold} you={you} value={signers} onChange={setSigners} />}
           <Who who={youLabel ? `${youLabel}, a signer` : null} line="its fee shows on the item before anyone signs" />
           <Btn
-            full={first}
-            variant={first ? "primary" : "quiet"}
+            full
             busy={d.busy}
             disabled={q === null || q < 1_000_000n}
             onClick={() => d.draft("Connect the wallet you signed in with.", (payer) => fundCardAction(network, slug, c.id, q!.toString(), signers, payer))}
           >
-            Draft the funding{q && q >= 1_000_000n ? ` of ${moneyShort("lovelace", q).text}` : ""}
+            Draft the {first ? "funding" : "top-up"}
+            {q && q >= 1_000_000n ? ` of ${moneyShort("lovelace", q).text}` : ""}
           </Btn>
           <TroubleNote trouble={d.trouble} />
-          {first && waiting.length === 0 && <Bar top="Fund the card" sub={`It holds ${moneyShort("lovelace", c.held).text}`} button="Fund it" />}
+          {first && waiting.length === 0 && <Bar top="Fund the card" sub={`It holds ${moneyShort("lovelace", c.held).text}`} button="Draft funding" />}
+          {!first && waiting.length === 0 && you && you !== c.holder.key && <Bar top="Top up the card" sub={`It holds ${moneyShort("lovelace", c.held).text}`} button="Draft top-up" />}
         </>
       ) : (
-        <Btn variant="quiet" onClick={() => setOpen(true)}>
-          Top up
-        </Btn>
+        <>
+          <Btn variant="quiet" onClick={() => setOpen(true)}>
+            Top up
+          </Btn>
+          {waiting.length === 0 && you && you !== c.holder.key && <Bar top="Top up the card" sub={`It holds ${moneyShort("lovelace", c.held).text}`} button="Top up" onGo={() => setOpen(true)} />}
+        </>
       )}
     </div>
   );
@@ -371,8 +407,8 @@ function Revoke({ network, slug, c, account }: Ctx) {
       {sure ? (
         <>
           <p className="text-pretty text-[13.5px] leading-5 text-ink">
-            Revoke {cardWords(c).inline}? It stops at once and the {moneyShort("lovelace", c.held).text} in it comes home to {account}. Any one signer can do this alone; your wallet pays the
-            fee.
+            Revoke {cardWords(c).inline}? It stops at once and the {money("lovelace", c.held).text} in it comes home to {account}. Any one signer can do this alone; your wallet pays the
+            fee{c.revokeFee ? `, about ${moneyShort("lovelace", c.revokeFee).text}` : ""}.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <ChainActionButton network={network} slug={slug} action={{ kind: "card-revoke", card: c.id }} what={`Revoke ${cardWords(c).inline}`} sentLine="Revoked. Everything came home.">
@@ -403,7 +439,7 @@ function Revoked({ network, c, account }: Ctx) {
       {c.revokeTx && (
         <p className="font-mono text-[12px] text-ink-3">
           {href ? (
-            <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-blue">
+            <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue hover:underline">
               {shortHash(c.revokeTx)} <ExternalLink className="size-3" />
             </a>
           ) : (

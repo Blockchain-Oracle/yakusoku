@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CopyText } from "@/components/app/copy-text";
 import { ProgramIdentity } from "@/components/app/program-identity";
+import { LinkButton } from "@/components/app/ctas";
 import { ScheduleActions } from "@/components/app/vesting/schedule-actions";
 import { UnlockCalendar } from "@/components/app/vesting/unlock-calendar";
 import { ActionBox } from "@/components/yk/action";
@@ -106,7 +107,7 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
                   <li key={ref} className="flex items-center gap-2 font-mono text-[12px] text-ink-2">
                     <CopyText text={ref} label={`${shortHash(hash!)}#${ix}`} />
                     {href && (
-                      <a href={href} target="_blank" rel="noreferrer" aria-label="On the explorer" className="text-ink-3 hover:text-blue">
+                      <a href={href} target="_blank" rel="noreferrer" aria-label="On the explorer" className="text-blue hover:text-ink">
                         <ExternalLink className="size-3" />
                       </a>
                     )}
@@ -164,7 +165,7 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
               <span className="inline-flex items-center gap-1.5 font-mono text-[12px]">
                 tx <CopyText text={lastClaim.tx} label={shortHash(lastClaim.tx)} />
                 {explorerTx(network, lastClaim.tx) && (
-                  <a href={explorerTx(network, lastClaim.tx)!} target="_blank" rel="noreferrer" aria-label="On the explorer" className="text-ink-3 hover:text-blue">
+                  <a href={explorerTx(network, lastClaim.tx)!} target="_blank" rel="noreferrer" aria-label="On the explorer" className="text-blue hover:text-ink">
                     <ExternalLink className="size-3" />
                   </a>
                 )}
@@ -263,7 +264,9 @@ async function Gone({ network, project, id, name, row, view }: { network: Networ
           <ProgramIdentity compact name={name} color={view.color} sub={`${view.threshold} of ${view.members.length} signers`} className="mb-6 lg:hidden" />
           <div className="flex flex-wrap items-center gap-2">
             <Glyph place="vesting" size={14} />
-            <Label>{stop ? `${noun} · stopped` : end?.how === "home" ? `${noun} · recovered` : end ? `${noun} · claimed in full` : `${noun} · ended`}</Label>
+            <Label>
+              {stop ? `${noun} · stopped` : end?.how === "home" ? `${noun} · recovered` : end?.how === "moved" ? `${noun} · moved` : end ? `${noun} · claimed in full` : `${noun} · ended`}
+            </Label>
           </div>
           {stop ? (
             <h1 className="t-display-sm mt-3 text-balance">
@@ -281,6 +284,13 @@ async function Gone({ network, project, id, name, row, view }: { network: Networ
                 {end.home.length ? `; its ${sum(end.home)} fee reserve came home to ${name}` : ""}.
               </span>
             </h1>
+          ) : end?.how === "moved" ? (
+            <h1 className="t-display-sm mt-3 text-balance">
+              {what}: moved to a new wallet.{" "}
+              <span className="text-ink-2">
+                Its recipient moved it on {when(end.at)}; the same terms go on there, and the new wallet claims from now on.
+              </span>
+            </h1>
           ) : end?.how === "home" ? (
             <h1 className="t-display-sm mt-3 text-balance">
               {what}: its recovery date passed and what was never claimed came home.{" "}
@@ -292,6 +302,23 @@ async function Gone({ network, project, id, name, row, view }: { network: Networ
             <h1 className="t-display-sm mt-3 text-balance">
               {what} holds nothing now. <span className="text-ink-2">Its recipient claimed it all, or what was never claimed came home after its recovery date.</span>
             </h1>
+          )}
+          {end?.how === "moved" && end.next && (
+            <div className="mt-5 space-y-3">
+              {end.to && (
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px]">
+                  <span className="text-ink-2">Now vesting to</span>
+                  <Identicon seed={end.to} size={20} />
+                  {who ? (
+                    <Link href={`${base}/people#payees`} className="text-blue underline-offset-[3px] hover:underline">
+                      {who}
+                    </Link>
+                  ) : null}
+                  <CopyText text={end.to} label={shortAddress(end.to)} className="min-w-0 truncate font-mono text-[12.5px] text-ink-2" />
+                </div>
+              )}
+              <LinkButton href={`${base}/vesting/${end.next}`}>Open it where it is now</LinkButton>
+            </div>
           )}
           {end?.to && end.how === "claimed" && (
             <div className="mt-5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px]">
@@ -307,7 +334,7 @@ async function Gone({ network, project, id, name, row, view }: { network: Networ
               <span>tx</span>
               <CopyText text={txHash} label={shortHash(txHash)} />
               {tx && (
-                <a href={tx} target="_blank" rel="noreferrer" aria-label="On the explorer" className="text-ink-3 hover:text-blue">
+                <a href={tx} target="_blank" rel="noreferrer" aria-label="On the explorer" className="text-blue hover:text-ink">
                   <ExternalLink className="size-3.5" />
                 </a>
               )}

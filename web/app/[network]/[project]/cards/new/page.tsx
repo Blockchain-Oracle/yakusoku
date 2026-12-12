@@ -28,6 +28,15 @@ export default async function IssueCardPage({ params, searchParams }: PageProps<
       <h1 className="t-display-sm mt-4 text-balance">
         Issue a card. <span className="text-ink-2">Its own small wallet, with a limit each period and the payees it may pay.</span>
       </h1>
+      {from && (
+        <p className="mt-3 text-pretty text-[14px] leading-5 text-ink-2">
+          Filled in from{" "}
+          <Link href={`${base}/cards/${fromId}`} className="text-blue underline-offset-[3px] hover:underline">
+            card {from.source.number}
+          </Link>
+          {from.source.state === "planned" || from.source.state === "abandoned" ? ", which was never issued" : from.source.state === "revoked" ? ", which was revoked" : ""}. Change anything before you issue it.
+        </p>
+      )}
       <div className="mt-10">
         {ctx.role === "signer" && ctx.viewer ? (
           <IssueCard network={network} view={ctx.view} you={ctx.viewer.keyHash} firstCard={firstCard} from={from} />

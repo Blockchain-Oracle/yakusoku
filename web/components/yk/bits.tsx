@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { decodeAddress } from "@/lib/address";
 import type { PlaceKey } from "@/lib/places";
 
 /* Label: Geist Mono 11, +0.06em, uppercase, ink-3 */
@@ -77,9 +78,12 @@ export function Amount({
 
 /* A 5×5 identicon made of square dots, mirrored, from any string. Same language as the dot fields. */
 export function Identicon({ seed, size = 20, you }: { seed: string; size?: number; you?: boolean }) {
+  // One person, one picture: an address draws from its payment key's hash, so a screen that knows
+  // only the key hash (or the base address, or the enterprise one) draws the same face.
+  const key = (seed.startsWith("addr") && decodeAddress(seed)?.paymentHash) || seed;
   let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
   const cells: boolean[] = [];

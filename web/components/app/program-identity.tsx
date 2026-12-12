@@ -5,7 +5,7 @@
 import { cn } from "@/lib/utils";
 import { ProjectMark } from "./shell";
 
-export function ProgramIdentity({ name, color, sub, compact, className }: { name: string; color?: string | null; sub: string; compact?: boolean; className?: string }) {
+export function ProgramIdentity({ name, color, sub, compact, className }: { name: string; color?: string | null; sub: React.ReactNode; compact?: boolean; className?: string }) {
   if (compact)
     return (
       <div className={cn("flex min-w-0 items-center gap-2.5", className)}>

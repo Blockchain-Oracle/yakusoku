@@ -8,7 +8,7 @@
 import { Check, ExternalLink, Link2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { draftPaymentAction, sendPaymentAction, signPaymentAction } from "@/lib/actions";
 import { decodeAddress } from "@/lib/address";
 import { duration, listWords, moment, money, shortHash, possessive } from "@/lib/format";
@@ -26,6 +26,7 @@ import { LinkButton } from "../ctas";
 import { useWallet } from "../wallet";
 import { itemTitle, payoutVerb, isLock } from "@/lib/item-words";
 import { placeOfKind } from "@/lib/account-tabs";
+import { useDecoded } from "./read-back";
 
 type Landed = { number: number; id: string } | null;
 
@@ -38,6 +39,7 @@ export function SignPanel({
   beforeOnItsWay = false,
   headline,
   origin,
+  cardAddress,
 }: {
   p: PaymentView;
   view: AccountView;
@@ -50,8 +52,14 @@ export function SignPanel({
   headline?: { title: string; sub: string } | null;
   /** Where an item that isn't a plain payment is drafted again (its card, its schedule, its proposal): the button and the line above it. */
   origin?: { href: string; cta: string; line: string } | null;
+  /** A card's own wallet, for a card's items: an output to it isn't change to an unnamed payer. */
+  cardAddress?: string | null;
 }) {
   const w = useWallet();
+  // Who pays the fee, read from the same bytes as the read-back beside it: never a second guess.
+  const known = useMemo(() => (cardAddress ? [cardAddress] : []), [cardAddress]);
+  const decoded = useDecoded(p, view, known);
+  const feeFrom = !decoded || decoded.feeFromAccount ? view.name : decoded.payer ? `${possessive(decoded.payer)} wallet` : "the drafter's wallet";
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ title: string; message: string; tone?: "waiting" } | null>(null);
@@ -86,6 +94,8 @@ export function SignPanel({
       ? `${headAmount} · ${p.detail.label}`
       : p.kind === "stop" && typeof p.detail?.recipient === "string"
         ? `Stop · ${p.detail.recipient}`
+        : p.kind === "card-fund" && typeof p.detail?.cardNumber === "number"
+          ? `${headAmount} to card ${p.detail.cardNumber}`
         : p.payouts.length
           ? `${headAmount} · ${forWho.replace(/^(to|in|for) /, "")}`
           : (headline?.title ?? p.reason);
@@ -98,10 +108,10 @@ export function SignPanel({
 
   const sign = async () => {
     setProblem(null);
-    if (!w.connected) return w.openConnect(`Connect the wallet you signed in with. It signs ${itemTitle(p.kind, p.number).toLowerCase()}.`);
+    if (!w.connected) return w.openConnect(`Connect the wallet you signed in with. It signs ${itemTitle(p.kind, p.number, p.detail).toLowerCase()}.`);
     setBusy(true);
     try {
-      const witnesses = await w.signTx(p.tx, `${itemTitle(p.kind, p.number)} · ${what} · fee ${fee}`);
+      const witnesses = await w.signTx(p.tx, `${itemTitle(p.kind, p.number, p.detail)} · ${what} · fee ${fee}`);
       const r = await signPaymentAction(network, p.id, witnesses);
       if (!r.ok) setProblem({ title: "Your signature wasn't added", message: r.error });
       router.refresh();
@@ -118,7 +128,7 @@ export function SignPanel({
 
   const rebuild = async () => {
     setProblem(null);
-    if (!w.connected) return w.openConnect(`Connect the wallet you signed in with to build ${itemTitle(p.kind, p.number).toLowerCase()} again.`);
+    if (!w.connected) return w.openConnect(`Connect the wallet you signed in with to build ${itemTitle(p.kind, p.number, p.detail).toLowerCase()} again.`);
     setBusy(true);
     try {
       const r = await draftPaymentAction(network, view.slug, { payouts: p.payouts, signers: p.signers, reason: p.reason, link: p.link ?? undefined }, await w.payer());
@@ -174,7 +184,7 @@ export function SignPanel({
         )}
         {split && <div className="mt-1 text-pretty text-[12.5px] leading-[18px] text-ink-2">{split}</div>}
         <div className="t-amount mt-0.5 text-[12.5px] text-ink-3">
-          fee {fee} ·{"\u00a0"}from {typeof p.detail?.feeBy === "string" ? `${possessive(p.detail.feeBy)} wallet` : view.name}
+          fee {fee} ·{"\u00a0"}from {feeFrom}
         </div>
       </div>
       <SignatureDots
@@ -361,7 +371,7 @@ export function SignPanel({
         <Btn full busy={busy} disabled={wrongWallet || beforeOnItsWay} onClick={sign}>
           {signLabel}
         </Btn>
-        <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? `Yours is the last signature: it sends ${itemTitle(p.kind, p.number).toLowerCase()}.` : `${waiting.length - 1} more after you.`}</p>
+        <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? `Yours is the last signature: it sends ${itemTitle(p.kind, p.number, p.detail).toLowerCase()}.` : `${waiting.length - 1} more after you.`}</p>
       </div>
       {problemBox}
       <PinnedAction until="lg">

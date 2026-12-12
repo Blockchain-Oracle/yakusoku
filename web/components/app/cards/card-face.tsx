@@ -8,20 +8,21 @@ import { day, money, moneyShort } from "@/lib/format";
 import type { CardView } from "@/lib/server/cards";
 import { cn } from "@/lib/utils";
 
-export const CARD_STAGE: Record<CardView["stage"], { text: string; tone: "kept" | "waiting" | "refused" | "accent" | "ink" | undefined }> = {
-  issuing: { text: "issuing", tone: undefined },
-  "to-propose": { text: "payee change next", tone: undefined },
-  signatures: { text: "change to sign", tone: "waiting" },
-  notice: { text: "waiting its notice", tone: "waiting" },
-  apply: { text: "ready to apply", tone: undefined },
-  swap: { text: "rules to swap", tone: undefined },
-  unfunded: { text: "needs funding", tone: undefined },
-  active: { text: "active", tone: "kept" },
-  limit: { text: "limit used", tone: "refused" },
-  frozen: { text: "frozen", tone: "refused" },
-  expired: { text: "expired", tone: "ink" },
-  revoked: { text: "revoked", tone: "ink" },
-  abandoned: { text: "not issued", tone: "ink" },
+/** Each stage's chip, and the word it shortens to on a 320 px face (DESIGN: shorten the label, don't shrink it). */
+export const CARD_STAGE: Record<CardView["stage"], { text: string; short: string; tone: "kept" | "waiting" | "refused" | "accent" | "ink" | undefined }> = {
+  issuing: { text: "issuing", short: "issuing", tone: undefined },
+  "to-propose": { text: "payee change next", short: "change next", tone: undefined },
+  signatures: { text: "change to sign", short: "to sign", tone: "waiting" },
+  notice: { text: "waiting its notice", short: "notice", tone: "waiting" },
+  apply: { text: "ready to apply", short: "to apply", tone: undefined },
+  swap: { text: "rules to swap", short: "to swap", tone: undefined },
+  unfunded: { text: "needs funding", short: "unfunded", tone: undefined },
+  active: { text: "active", short: "active", tone: "kept" },
+  limit: { text: "limit used", short: "limit used", tone: "waiting" },
+  frozen: { text: "frozen", short: "frozen", tone: "refused" },
+  expired: { text: "expired", short: "expired", tone: "ink" },
+  revoked: { text: "revoked", short: "revoked", tone: "ink" },
+  abandoned: { text: "not issued", short: "not issued", tone: "ink" },
 };
 
 const periodWord = (label: string) => (label === "a month" ? "this month" : label === "a week" ? "this week" : label === "a day" ? "today" : "this period");
@@ -34,8 +35,9 @@ export function CardFace({ c, account, className }: { c: CardView; account: stri
   const st = CARD_STAGE[c.stage];
   const pays = dead ? c.history.filter((h) => h.kind === "pay").length : c.periodPays.length;
   const ends = c.until ? day(c.until, { year: true }) : null;
+  // An ended card counts its payments in the footer, unless the dots' "no payments" has said it already.
   const foot = dead
-    ? [c.state === "revoked" && c.revokedAt ? `revoked ${day(c.revokedAt)}` : c.state === "expired" && ends ? `ended ${ends}` : null, `${pays} payment${pays === 1 ? "" : "s"} in all`]
+    ? [c.state === "revoked" && c.revokedAt ? `revoked ${day(c.revokedAt)}` : c.state === "expired" && ends ? `ended ${ends}` : null, pays > 0 ? `${pays} payment${pays === 1 ? "" : "s"} in all` : null]
     : [live ? `resets ${day(c.resetsAt)}` : null, ends ? `ends ${ends}` : "no end date"];
   return (
     <div
@@ -53,19 +55,29 @@ export function CardFace({ c, account, className }: { c: CardView; account: stri
           style={{ backgroundImage: "radial-gradient(rgba(255,255,255,.55) 1px, transparent 1.2px)", backgroundSize: "7px 7px", maskImage: "linear-gradient(120deg, black, transparent 60%)" }}
         />
       )}
-      <div className="relative flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-        <div className="min-w-0 max-[359px]:basis-full">
-          <div className={cn("truncate font-mono text-[10.5px] uppercase tracking-[0.08em]", dead ? "text-ink-3" : "opacity-75")}>
-            {account} · card {c.number}
+      {/* The account and the card's state on one line, the holder's name the whole width under it. */}
+      <div className="relative min-w-0">
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className={cn("flex min-w-0 items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.08em]", dead ? "text-ink-3" : "")}>
+            <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded-[4px] font-sans text-[10px] normal-case tracking-normal", dead ? "bg-ink/10 text-ink-2" : "bg-white/25 text-white")}>
+              {account.trim().charAt(0).toUpperCase()}
+            </span>
+            <span className={cn("truncate", dead ? "" : "opacity-75")}>
+              {account} · card {c.number}
+            </span>
           </div>
-          <div className="mt-1 flex min-w-0 items-center gap-2 text-[16px] tracking-[-0.015em] sm:text-[17px]">
-            <Identicon seed={c.holder.address} size={18} />
-            <span className="truncate">{c.label}</span>
-          </div>
+          <Chip tone={dead ? st.tone : undefined} className={cn("shrink-0", dead ? "" : "bg-white/15 text-white")}>
+            <span className="max-[359px]:hidden">{st.text}</span>
+            <span className="min-[360px]:hidden">{st.short}</span>
+          </Chip>
         </div>
-        <Chip tone={dead ? st.tone : undefined} className={dead ? "" : "bg-white/15 text-white"}>
-          {st.text}
-        </Chip>
+        <div className="mt-1.5 flex min-w-0 items-center gap-2 text-[16px] tracking-[-0.015em] sm:text-[17px]">
+          <Identicon seed={c.holder.address} size={18} />
+          <span className="truncate">
+            {c.label}
+            {c.purpose && <span className={dead ? "text-ink-3" : "opacity-70"}> · {c.purpose}</span>}
+          </span>
+        </div>
       </div>
       <div className="relative">
         {dead ? (

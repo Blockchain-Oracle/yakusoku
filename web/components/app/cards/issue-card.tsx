@@ -8,7 +8,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { planCardAction } from "@/lib/actions";
-import { decodeAddress, shortAddress } from "@/lib/address";
+import { addressProblem, decodeAddress, shortAddress } from "@/lib/address";
 import { day, listWords, money, parseAmount, possessive } from "@/lib/format";
 import { Identicon } from "@/components/yk/bits";
 import { NETWORK, type Network } from "@/lib/networks";
@@ -30,12 +30,17 @@ export function IssueCard({ network, view, you, firstCard, from }: { network: Ne
   // a Company opens with none but its own addresses, so its cards pay who the issuer picks.
   const listed = view.ref.settings.payees;
   // A holder signs with a wallet key: People with one (not another card's or a script's address).
-  const people = view.payees.filter((p) => decodeAddress(p.address)?.keyPayment);
+  // Everyone the account knows by name, signers and overseers too, once each.
+  const people = [...view.payees, ...view.members, ...view.overseers]
+    .filter((p): p is typeof p & { address: string } => !!p.address && !!decodeAddress(p.address)?.keyPayment)
+    .filter((p, i, all) => all.findIndex((x) => decodeAddress(x.address)?.paymentHash === decodeAddress(p.address)?.paymentHash) === i);
   const shared = listed && view.payees.length > 0 ? view.payees : null;
   // "Issue it again" starts from the card that never finished: its holder, limit, payees and their names.
   const known = (a: string) => view.payees.some((p) => p.address === a);
   const [holder, setHolder] = useState(from?.holder ?? "");
   const [label, setLabel] = useState(from?.label ?? "");
+  // What the card is for, apart from who holds it: "Kojo" holds the "travel" card.
+  const [purpose, setPurpose] = useState(from?.purpose ?? "");
   const [cap, setCap] = useState(from ? String(Number(BigInt(from.cap)) / 1e6) : "200");
   const [period, setPeriod] = useState<Period>(from?.period ?? "month");
   const [pays, setPays] = useState<"account" | "any" | "these">(from ? (from.payees ? "these" : "any") : shared ? "account" : "these");
@@ -52,7 +57,7 @@ export function IssueCard({ network, view, you, firstCard, from }: { network: Ne
   const [trouble, setTrouble] = useState<Trouble | null>(null);
 
   const h = decodeAddress(holder.trim());
-  const holderProblem = !holder.trim() ? null : !h || h.networkId !== NETWORK[network].networkId ? `An address on ${NETWORK[network].label}.` : !h.keyPayment ? "A wallet address (a person's or an agent's), not a script." : null;
+  const holderProblem = holder.trim() ? addressProblem(holder, network, { who: "A card's holder" }) : null;
   const lovelace = parseAmount(cap, 6);
   const extra = other
     .split(/[\s,]+/)
@@ -72,7 +77,7 @@ export function IssueCard({ network, view, you, firstCard, from }: { network: Ne
     if (!label.trim()) return "Name the holder.";
     if (lovelace === null || lovelace < 1_000_000n) return "A limit of at least ₳1.";
     if (pays === "these" && these.length === 0) return "Pick at least one payee.";
-    if (pays === "these" && badExtra.length) return `${shortAddress(badExtra[0])} isn't an address on ${NETWORK[network].label}.`;
+    if (pays === "these" && badExtra.length) return `${shortAddress(badExtra[0])}: ${addressProblem(badExtra[0]!, network)}`;
     if (untilMs !== null && !(untilMs > Date.now())) return "An end date in the future.";
     if (signers.length < view.threshold) return `Pick ${view.threshold} signers.`;
     return null;
@@ -95,6 +100,7 @@ export function IssueCard({ network, view, you, firstCard, from }: { network: Ne
         {
           holder: holder.trim(),
           label: label.trim(),
+          purpose: purpose.trim() || undefined,
           cap: lovelace!.toString(),
           period,
           until: untilMs,
@@ -139,8 +145,16 @@ export function IssueCard({ network, view, you, firstCard, from }: { network: Ne
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField label="Holder's wallet address" value={holder} onChange={setHolder} mono placeholder={network === "mainnet" ? "addr1…" : "addr_test1…"} error={holderProblem} />
-        <TextField label="Holder's name" value={label} onChange={setLabel} placeholder="Efua, design" maxLength={60} />
+        <TextField label="Holder's name" value={label} onChange={setLabel} placeholder="Efua" maxLength={60} />
       </div>
+      <TextField
+        label="What it's for (optional)"
+        value={purpose}
+        onChange={setPurpose}
+        placeholder="design tools, travel"
+        maxLength={40}
+        hint={purpose.trim() && label.trim() ? `It reads "${label.trim()}'s ${purpose.trim()} card".` : "A short name for the card, apart from who holds it."}
+      />
 
       <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[1fr_auto]">
         <TextField label="Limit" value={cap} onChange={setCap} inputMode="decimal" suffix="₳" />
@@ -204,9 +218,9 @@ export function IssueCard({ network, view, you, firstCard, from }: { network: Ne
                   return (
                     <li key={a} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] bg-sunken px-3 py-2">
                       <Identicon seed={a} size={16} />
-                      <span className={cn("font-mono text-[12px]", bad ? "text-refused-text" : "text-ink-2")}>{bad ? `${shortAddress(a)} · not an address here` : shortAddress(a)}</span>
+                      <span className={cn("font-mono text-[12px]", bad ? "text-refused-text" : "text-ink-2")}>{bad ? `${shortAddress(a)} · not a ${NETWORK[network].label} address` : shortAddress(a)}</span>
                       {!bad && (
-                        <label className="ml-auto flex min-w-0 flex-1 items-center gap-2 sm:max-w-[240px]">
+                        <label className="flex min-w-0 items-center gap-2 max-[479px]:basis-full sm:ml-auto sm:max-w-[240px] min-[480px]:flex-1">
                           <span className="sr-only">Name for {shortAddress(a)}</span>
                           <input
                             value={names[a] ?? ""}

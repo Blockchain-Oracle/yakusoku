@@ -172,7 +172,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
             {change.what}.{" "}
             <span className="text-ink-2">
               {change.s === "waiting" && change.applyAfter
-                ? `It can't apply before ${new Date(change.applyAfter).toUTCString().slice(5, 22)} UTC; until then the rules below stay in force.`
+                ? `It can't apply before ${moment(change.applyAfter)}; until then the rules below stay in force.`
                 : "Until it is in force, the rules below are the ones the chain checks."}
             </span>
           </h2>

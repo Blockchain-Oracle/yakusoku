@@ -113,7 +113,7 @@ export function ChainActionButton({
         <div className="min-w-0 text-[13.5px] leading-5">
           <div className="text-ink">{phase.landed ? (sentLine ?? "On chain.") : "Sent. Waiting for the next block…"}</div>
           {explorerTx(network, phase.txHash) ? (
-            <a href={explorerTx(network, phase.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[12px] text-ink-3 hover:text-blue">
+            <a href={explorerTx(network, phase.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[12px] text-blue hover:underline">
               {shortHash(phase.txHash)}
               <ExternalLink className="size-3" />
             </a>
@@ -215,7 +215,7 @@ export function SignersPick({
                   }}
                   className="size-4 accent-[var(--color-blue)]"
                 />
-                <Identicon seed={m.address ?? m.key} size={16} />
+                <Identicon seed={m.address ?? m.key} size={16} you={m.key === you} />
                 {m.label}
                 {m.key === you && " (you)"}
               </label>

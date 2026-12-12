@@ -1391,7 +1391,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                           On chain
                           {s.txHash &&
                             (explorerTx(network, s.txHash) ? (
-                              <a href={explorerTx(network, s.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[11.5px] text-ink-3 hover:text-ink">
+                              <a href={explorerTx(network, s.txHash)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-[11.5px] text-blue hover:underline">
                                 {s.txHash.slice(0, 8)}…{s.txHash.slice(-6)} <ExternalLink className="size-3" />
                               </a>
                             ) : (

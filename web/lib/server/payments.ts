@@ -720,7 +720,7 @@ async function notifyLanded(p: PaymentRow) {
       kind: "paid",
       project: p.project,
       item: p.id,
-      title: p.kind === "payment" || !paid ? (p.kind === "payment" ? `${row?.name ?? p.project} paid ${paid}` : `${row?.name ?? p.project}: ${itemTitle(p.kind, p.number).toLowerCase()} is on chain`) : `${row?.name ?? p.project} paid ${paid}`,
+      title: p.kind === "payment" || !paid ? (p.kind === "payment" ? `${row?.name ?? p.project} paid ${paid}` : `${row?.name ?? p.project}: ${itemTitle(p.kind, p.number, p.detail).toLowerCase()} is on chain`) : `${row?.name ?? p.project} paid ${paid}`,
       body: p.reason,
       href: `/${p.network}/sign/${p.id}`,
     });

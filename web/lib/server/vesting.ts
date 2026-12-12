@@ -493,8 +493,13 @@ type TxUtxos = {
 export type ScheduleEnd = {
   tx: string;
   at: number;
-  /** "claimed": the last of it went to its recipient; "home": it came back to the account (recovered after its date). */
-  how: "claimed" | "home";
+  /**
+   * "claimed": the last of it went to its recipient; "home": it came back to the account (recovered after
+   * its date); "moved": its recipient moved it to a new wallet, and it goes on there as `next`.
+   */
+  how: "claimed" | "home" | "moved";
+  /** A moved one's page now (its datum names the new wallet, so its id is new). */
+  next?: string;
   /** Who got it (the recipient's address), and what went where, ada left out unless it is the schedule's own asset. */
   to: string | null;
   toRecipient: Amount[];
@@ -525,6 +530,18 @@ export async function scheduleEnd(row: ProjectRow, id: string): Promise<Schedule
       if (spent.length === 0) continue;
       // A claim that leaves some behind puts the same schedule back; the last one doesn't.
       if (u.outputs.some((o) => o.address === script && o.inline_datum && keyOf(o.inline_datum) === id)) return null;
+      // A move puts it back under a new recipient: the same terms, a new datum, so a new id.
+      const onward = script === loaded.scripts.addresses.stream ? u.outputs.find((o) => o.address === script && o.inline_datum && keyOf(o.inline_datum) !== id) : undefined;
+      if (onward) {
+        const { streamOf } = await offchain();
+        let to: string | null = null;
+        try {
+          to = streamOf(onward.inline_datum!, loaded.scripts.settings.networkId).recipientAddress;
+        } catch {}
+        const moved: ScheduleEnd = { tx: t.tx_hash, at: t.block_time * 1000, how: "moved", to, next: keyOf(onward.inline_datum!), toRecipient: [], home: [] };
+        ends.set(key, moved);
+        return moved;
+      }
       const heldUnits = new Set(spent.flatMap((i) => i.amount.map((a) => a.unit)));
       const sum = (outs: TxUtxos["outputs"]) => {
         const m = new Map<string, bigint>();

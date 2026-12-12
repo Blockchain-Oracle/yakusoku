@@ -165,15 +165,15 @@ export function ReadBack({
 
   return (
     // A payslip: typeset on sheet paper, no radius, a ruled top edge (DESIGN, Place objects: Pay).
-    <article className={cn("border border-hairline bg-sheet", className)} aria-label={`${slip}${p.number !== undefined ? ` for ${itemTitle(kind, p.number).toLowerCase()}` : ""}`}>
-      <header className="flex items-center justify-between gap-3 border-b-[3px] border-double border-ink/70 px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-3 sm:px-5">
-        <span className="min-w-0 truncate">
+    <article className={cn("border border-hairline bg-sheet", className)} aria-label={`${slip}${p.number !== undefined ? ` for ${itemTitle(kind, p.number, p.detail).toLowerCase()}` : ""}`}>
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b-[3px] border-double border-ink/70 px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-3 sm:px-5">
+        <span className="shrink-0">
           {slip}
           <span className="max-[399px]:hidden"> · {view.name}</span>
         </span>
         {p.number !== undefined && (
-          <span className="shrink-0">
-            {itemTitle(kind, p.number)}
+          <span className="ml-auto text-right">
+            {itemTitle(kind, p.number, p.detail)}
             {dead && <span className="ml-2 rounded-[3px] border border-ink-3/60 px-1.5 py-px text-ink-2">not sent</span>}
           </span>
         )}
@@ -216,7 +216,7 @@ export function ReadBack({
           </p>
         ) : (
           <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
-            {p.reason ? `${p.reason.replace(/\.$/, "")}.` : itemTitle(kind, p.number ?? 0)}
+            {p.reason ? `${p.reason.replace(/\.$/, "")}.` : itemTitle(kind, p.number ?? 0, p.detail)}
             <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">
               {feeFromAccount ? `No money leaves ${view.name}; it pays only its network fee.` : `No money leaves ${view.name}; ${feeBy} pays the network fee.`}
             </span>
@@ -343,7 +343,8 @@ export function ReadBack({
           {pending && <p className="mt-2.5 text-[12px] leading-[17px] text-ink-3">Checked on these exact bytes when built, and again when sent.</p>}
         </Section>
 
-        <Section title={`Who signs · ${p.signed.length} of ${p.signers.length} signed`}>
+        <Section title={dead && p.signed.length === 0 ? "Who was to sign" : `Who signs · ${p.signed.length} of ${p.signers.length} signed`}>
+          {dead && p.signed.length === 0 && <p className="mb-2.5 text-[12.5px] leading-[18px] text-ink-2">Nobody signed before it closed.</p>}
           <ul className="space-y-2">
             {p.signers.map((k) => {
               const done = p.signed.includes(k);
@@ -363,7 +364,7 @@ export function ReadBack({
                   {/* A dead payment's signatures count for nothing: no colours, and nobody is waited on. */}
                   <span className={cn("ml-auto flex items-center gap-1 font-mono text-[11.5px]", dead ? "text-ink-3" : done ? "text-kept-text" : "text-waiting-text")}>
                     {done ? <Check className="size-3.5" /> : !dead && <span className="size-1.5 rounded-[1px] bg-waiting" />}
-                    {done ? "signed" : dead ? "not needed" : "waiting"}
+                    {done ? "signed" : dead ? "didn't sign" : "waiting"}
                   </span>
                 </li>
               );
@@ -527,10 +528,10 @@ function Row({ label, before, after, note }: { label: string; before?: string; a
         </span>
         {note && (
           <span className="t-amount block text-pretty text-[11.5px] text-ink-3">
+            {/* The value on the row's first line, each part of its detail on a line of its own: never cut mid-phrase. */}
             {note.split(" · ").map((seg, i) => (
-              <span key={i} className="max-[479px]:block">
-                {i > 0 && <span className="max-[479px]:hidden"> · </span>}
-                <span className={seg.length <= 30 ? "whitespace-nowrap" : undefined}>{seg}</span>
+              <span key={i} className="block">
+                {seg}
               </span>
             ))}
           </span>

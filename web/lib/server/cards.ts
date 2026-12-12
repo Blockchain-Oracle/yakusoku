@@ -7,16 +7,16 @@
 
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, max } from "drizzle-orm";
+import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { CardRef, CardTerms, Loaded, LoadedCard } from "yakusoku-off-chain";
-import { decodeAddress, shortAddress } from "../address";
+import { addressProblem, decodeAddress, shortAddress } from "../address";
 import { getDb } from "../db";
-import { cards } from "../db/schema";
+import { cards, payments } from "../db/schema";
 import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
 import { publishApp } from "./app-events";
 import { chainNow, getChain } from "./chain";
-import { type ChainAction, afterSubmit } from "./chain-actions";
+import { type ChainAction, afterSubmit, lastFeeOf } from "./chain-actions";
 import { type ChangeView, changeView, draftChange, openChange } from "./changes";
 import { notify } from "./notifications";
 import { offchain, offchainServer } from "./offchain";
@@ -27,7 +27,14 @@ import { cardWords } from "../item-words";
 export type CardRow = typeof cards.$inferSelect;
 
 type StoredTerms = Omit<CardTerms, "cap"> & { cap: string };
-type StoredRef = { seeds: CardRef["seeds"]; terms: StoredTerms; /** Names the issuer gave the card's own payees. */ names?: Record<string, string> };
+type StoredRef = {
+  seeds: CardRef["seeds"];
+  terms: StoredTerms;
+  /** Names the issuer gave the card's own payees. */
+  names?: Record<string, string>;
+  /** What the card is for ("travel"), apart from who holds it. */
+  purpose?: string;
+};
 type Step = { name: string; txHash: string; tx: string; fee: string; needs: string[]; sentAt: number | null; landedAt: number | null; until: number };
 type HistoryEntry = {
   txHash: string;
@@ -57,7 +64,10 @@ export type CardPeriod = keyof typeof CARD_PERIODS;
 
 export type CardInput = {
   holder: string;
+  /** The holder's name ("Kojo"). */
   label: string;
+  /** What the card is for ("travel"), if the issuer names it. */
+  purpose?: string;
   /** Lovelace a period. */
   cap: string;
   period: CardPeriod;
@@ -103,8 +113,8 @@ export async function planCardIssue(
   const { loaded, view } = await loadProject(row, { fresh: true });
   if (!loaded.signers.members.includes(issuer.keyHash)) throw new Error("Only the account's signers issue cards.");
   const holder = decodeAddress(input.holder.trim());
-  if (!holder || holder.networkId !== NETWORK[network].networkId) throw new Error(`The holder's address isn't an address on ${NETWORK[network].label}.`);
-  if (!holder.paymentHash || !holder.keyPayment) throw new Error("A card's holder signs with a wallet key: use a person's or an agent's wallet address.");
+  const holderProblem = addressProblem(input.holder, network, { who: "A card's holder" });
+  if (holderProblem || !holder) throw new Error(holderProblem ?? "Paste the holder's wallet address.");
   const label = input.label.trim().slice(0, 60);
   if (!label) throw new Error("Name the card's holder.");
   const cap = BigInt(input.cap);
@@ -135,7 +145,8 @@ export async function planCardIssue(
       .filter(([a, n]) => terms.payees?.includes(a) && typeof n === "string" && n.trim())
       .map(([a, n]) => [a, n.trim().slice(0, 40)]),
   );
-  const ref: StoredRef = { seeds: card.ref.seeds, terms: { ...terms, cap: terms.cap.toString() }, names };
+  const purpose = input.purpose?.trim().slice(0, 40) || undefined;
+  const ref: StoredRef = { seeds: card.ref.seeds, terms: { ...terms, cap: terms.cap.toString() }, names, ...(purpose ? { purpose } : {}) };
   const created = await db.transaction(async (tx) => {
     const [m] = await tx.select({ n: max(cards.number) }).from(cards).where(and(eq(cards.network, network), eq(cards.project, slug)));
     const [c] = await tx
@@ -151,9 +162,9 @@ export async function planCardIssue(
     issuer,
     {
       kind: "card-wallet",
-      detail: { card: id, label, cap: terms.cap.toString(), interval: terms.interval, address: card.address },
+      detail: { card: id, cardNumber: created.number, label, cap: terms.cap.toString(), interval: terms.interval, address: card.address },
       payouts: [],
-      reason: `Issue a card to ${label}: up to ${Number(cap) / 1e6} ada ${period.label}`,
+      reason: `Issue a card to ${label}: up to ₳ ${Number(cap) / 1e6} ${period.label}`,
       link: null as never,
       reads: ["control", "signers"],
       after: records.txHash,
@@ -174,13 +185,13 @@ export async function cardRow(network: Network, slug: string, id: string): Promi
 }
 
 /** A card's terms as the issue form's starting values: "Issue it again" after a card that never finished. */
-export type CardDraft = { holder: string; label: string; cap: string; period: CardPeriod; payees: string[] | null; names: Record<string, string>; until: number | null };
+export type CardDraft = { holder: string; label: string; cap: string; period: CardPeriod; payees: string[] | null; names: Record<string, string>; until: number | null; source: { number: number; state: string }; purpose: string };
 export async function cardDraftFrom(network: Network, slug: string, id: string): Promise<CardDraft | null> {
   const c = await cardRow(network, slug, id);
   if (!c) return null;
   const ref = c.ref as unknown as StoredRef;
   const period = (Object.keys(CARD_PERIODS) as CardPeriod[]).find((k) => CARD_PERIODS[k].ms === ref.terms.interval) ?? "month";
-  return { holder: c.holderAddress, label: c.label, cap: ref.terms.cap, period, payees: ref.terms.payees ?? null, names: ref.names ?? {}, until: ref.terms.until ?? null };
+  return { holder: c.holderAddress, label: c.label, cap: ref.terms.cap, period, payees: ref.terms.payees ?? null, names: ref.names ?? {}, until: ref.terms.until ?? null, source: { number: c.number, state: c.state }, purpose: ref.purpose ?? "" };
 }
 
 export async function cardRows(network: Network, slug: string): Promise<CardRow[]> {
@@ -221,7 +232,10 @@ const cardFor = async (network: Network, loaded: Loaded, c: CardRow) => {
 export type CardView = {
   id: string;
   number: number;
+  /** The holder's name. */
   label: string;
+  /** What the card is for, when its issuer named it. */
+  purpose: string | null;
   holder: { address: string; key: string };
   address: string;
   state: "planned" | "abandoned" | "granting" | "unfunded" | "active" | "limit" | "frozen" | "expired" | "revoked";
@@ -239,6 +253,8 @@ export type CardView = {
   road: { key: string; text: string; state: "done" | "now" | "next"; at: number | null; tx: string | null; note: string | null }[];
   /** A recent payment's fee, or the build's first guess: the holder's box says it before Pay. */
   feeGuess: string;
+  /** The last revoke's network fee here, for the confirm's "about ₳ x". */
+  revokeFee: string | null;
   cap: string;
   interval: number;
   periodLabel: string;
@@ -284,6 +300,10 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
     }
   }
   const frozen = loaded.control.record.frozen.includes(scripts.wallet.hash);
+  // The smallest payment the card can still make: an output's minimum (about ₳ 1) and its fee, both
+  // counted in the limit. Left with less than that, the period's limit is used, whatever crumbs remain.
+  const payFee = BigInt([...((c.history as HistoryEntry[]) ?? [])].reverse().find((h) => h.kind === "pay" && h.fee)?.fee ?? "900000");
+  const least = 1_000_000n + payFee;
   const state: CardView["state"] =
     c.state === "revoked"
       ? "revoked"
@@ -301,7 +321,7 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
                   ? "granting"
                   : lovelace <= CARD_FLOOR
                     ? "unfunded"
-                    : spent >= cap
+                    : spent >= cap || cap - spent < least
                       ? "limit"
                       : "active";
   const steps = (c.steps as Step[]).map((s) => ({
@@ -356,11 +376,15 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
           {
             key: "payee",
             text: "Listed as one of the account's payees",
-            done: payeeStep === "done",
+            done: payeeStep === "done" || (c.state === "revoked" && !!confirmed(changeItem)),
             at: confirmed(changeItem)?.at ?? null,
             tx: confirmed(changeItem)?.tx ?? null,
             note:
-              typeof payeeStep === "object"
+              c.state === "revoked" && confirmed(changeItem)
+                ? listed.includes(scripts.address)
+                  ? "Still on the payee list; a change of the rules takes it off"
+                  : "Since taken off the payee list"
+                : typeof payeeStep === "object"
                 ? payeeStep.s === "collecting"
                   ? `The change: ${payeeStep.signed} of ${payeeStep.signers} signed`
                   : payeeStep.s === "waiting"
@@ -383,16 +407,28 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
     ...raw.map((x, i) => ({ key: x.key, text: x.text, state: (x.done ? "done" : !ended && i === firstOpen ? "now" : "next") as "done" | "now" | "next", at: x.at, tx: x.tx, note: x.note })),
     revokeEntry
       ? { key: "revoked", text: "Revoked; everything came home", state: "done" as const, at: revokeEntry.at, tx: revokeEntry.txHash, note: null }
-      : { key: "spends", text: "Spends, within its limit", state: (firstOpen === -1 && !ended ? "done" : "next") as "done" | "next", at: null, tx: null, note: null },
+      : {
+          key: "spends",
+          text: state === "expired" ? "Spent within its limit, until its end date" : "Spends, within its limit",
+          // While it can spend, spending is where it is now: the current step, not a finished one.
+          state: (firstOpen === -1 && !ended ? (state === "expired" ? "done" : "now") : "next") as "done" | "now" | "next",
+          at: null,
+          tx: null,
+          note: null,
+        },
   ];
   const lastFee = [...history].reverse().find((h) => h.kind === "pay" && h.fee)?.fee;
   return {
     id: c.id,
     number: c.number,
     label: c.label,
+    purpose: ref.purpose ?? null,
     holder: { address: c.holderAddress, key: c.holderKey },
     road,
-    feeGuess: lastFee ?? "500000",
+    // Until the card has paid once, a card payment's measured fee (about ₳ 0.85), rounded up so what
+    // "fits" never overstates.
+    feeGuess: lastFee ?? "900000",
+    revokeFee: lastFeeOf(network, "card-revoke", ""),
     address: scripts.address,
     state,
     stage,
@@ -433,6 +469,66 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
 }
 
 /** A card's terms as its items' read-back shows them, from its record: what the signers agree to. */
+const gb = globalThis as unknown as { __ykCardNumbers?: Promise<void> };
+/**
+ * Card items made before they carried their card's number get it, once a run: every title then says
+ * "Card 3's wallet" by the card's own number, never by the item's place in the account's sequence.
+ */
+export function backfillCardNumbers(): Promise<void> {
+  return (gb.__ykCardNumbers ??= (async () => {
+    const { db } = await getDb();
+    const rows = await db.select().from(payments).where(inArray(payments.kind, ["card-wallet", "card-fund"]));
+    const todo = rows.filter((r) => {
+      const d = (r.detail ?? {}) as { card?: string; cardNumber?: number };
+      return !!d.card && d.cardNumber === undefined;
+    });
+    if (todo.length === 0) return;
+    const all = await db.select({ id: cards.id, network: cards.network, number: cards.number }).from(cards);
+    for (const r of todo) {
+      const d = r.detail as { card: string };
+      const c = all.find((x) => x.id === d.card && x.network === r.network);
+      // The card's number for its title, and its sentence in the one money form ("₳ 100", never "100 ada").
+      if (c) await db.update(payments).set({ detail: { ...d, cardNumber: c.number }, reason: r.reason.replace(/up to ([\d.]+) ada /, "up to ₳ $1 ") }).where(eq(payments.id, r.id));
+    }
+  })().catch((e) => {
+    gb.__ykCardNumbers = undefined;
+    console.warn("[cards] numbering items:", e instanceof Error ? e.message : e);
+  }));
+}
+
+/** What a card that was never issued left behind: its landed steps' fees, and what its record locked. */
+export type AbandonedCost = {
+  /** The landed steps' fees, from the issuer's wallet. */
+  fees: string;
+  /** The card's wallet script, kept at the account's store: it comes home in the store's sweep after a close. */
+  store: string;
+  /** The holder's record: a card's record closes only with its wallet, and this one's was never made. */
+  record: string;
+};
+
+export async function abandonedCost(network: Network, slug: string, id: string): Promise<AbandonedCost | null> {
+  const [row, c] = await Promise.all([projectRow(network, slug), cardRow(network, slug, id)]);
+  if (!row || !c) return null;
+  const landed = (c.steps as Step[]).filter((s) => s.landedAt);
+  const fees = landed.reduce((n, s) => n + BigInt(s.fee || "0"), 0n);
+  let store = 0n;
+  let record = 0n;
+  const rec = landed.find((s) => s.name === "records");
+  if (rec) {
+    const { loaded } = await loadProject(row);
+    const { deriveCard } = await offchain();
+    const card = deriveCard(loaded.scripts, refOf(c.ref as StoredRef));
+    const chain = await getChain(network);
+    const u = (await chain.provider.get(`txs/${rec.txHash}/utxos`).catch(() => null)) as { outputs?: { address: string; amount: { unit: string; quantity: string }[] }[] } | null;
+    for (const o of u?.outputs ?? []) {
+      const l = BigInt(o.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0");
+      if (o.address === loaded.scripts.addresses.store) store += l;
+      else if (o.address === card.signersAddress) record += l;
+    }
+  }
+  return { fees: fees.toString(), store: store.toString(), record: record.toString() };
+}
+
 export type CardRead = {
   number: number;
   /** The card's own page. */
@@ -521,7 +617,7 @@ export async function draftCardFund(
       payouts: [top.payout],
       parts: top.parts,
       check: [{ address: scripts.address, payee: scripts.address, unit: "lovelace", amount: amount.toString(), label: cardWords(c).label }],
-      spec: { kind: "card-fund", detail: { card: id, label: c.label }, reason: `Fund ${cardWords(c).inline}`, ask: `funding ${cardWords(c).inline}` },
+      spec: { kind: "card-fund", detail: { card: id, cardNumber: c.number, label: c.label }, reason: `Fund ${cardWords(c).inline}`, ask: `funding ${cardWords(c).inline}` },
     };
   });
 }

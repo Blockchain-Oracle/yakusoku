@@ -56,7 +56,7 @@ export async function partsOf(network: Network, row: ProjectRow, loaded: Loaded,
       note: c.state === "revoked" ? "Revoked: its rules are unregistered and its wallet is closed." : null,
       facts: [
         `Held by ${c.label}, ${shortAddress(c.holderAddress)}, who pays alone.`,
-        `${t.payees ? `Pays only ${listWords(t.payees.map(named), "and")}` : "Pays anyone"}, at most ${money("lovelace", t.cap.toString()).text} ${periodWords(t.interval)}${t.until === null ? ", with no end date" : `, until ${day(t.until, { year: true })}`}.`,
+        `${t.payees ? `Pays only ${listWords(t.payees.map((a) => (c.ref as { names?: Record<string, string> }).names?.[a]?.trim() || named(a)), "and")}` : "Pays anyone"}, at most ${money("lovelace", t.cap.toString()).text} ${periodWords(t.interval)}${t.until === null ? ", with no end date" : `, until ${day(t.until, { year: true })}`}.`,
         "Any one of the account's signers can revoke it; everything in it comes home.",
       ],
       address: k.address,

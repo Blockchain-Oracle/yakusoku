@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { draftStopAction } from "@/lib/actions";
-import { decodeAddress, shortAddress } from "@/lib/address";
+import { addressProblem, decodeAddress, shortAddress } from "@/lib/address";
 import { moment, money, moneyShort, possessive } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { ScheduleView } from "@/lib/server/vesting";
@@ -176,7 +176,7 @@ export function ScheduleActions({
                 onChange={setTo}
                 mono
                 placeholder={network === "mainnet" ? "addr1…" : "addr_test1…"}
-                error={to && !toOk ? "A wallet address on this network." : null}
+                error={to.trim() ? addressProblem(to, network, { who: "The new wallet" }) : null}
               />
               <div className="flex flex-wrap gap-2">
                 <ChainActionButton

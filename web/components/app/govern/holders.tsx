@@ -7,7 +7,7 @@
 
 import { useState } from "react";
 import { draftExecuteAction } from "@/lib/actions";
-import { decodeAddress, shortAddress } from "@/lib/address";
+import { addressProblem, decodeAddress, shortAddress } from "@/lib/address";
 import { money, parseAmount, quantity, tokenAmount } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { GovernView, ProposalView, StakeView } from "@/lib/server/govern";
@@ -154,7 +154,7 @@ function NewProposal({ network, slug, g, balances, payees, close }: { network: N
                     ))}
                   </div>
                 )}
-                <TextField label="To" value={r.address} mono onChange={(v) => setRows((s) => s.map((x, j) => (j === i ? { ...x, address: v } : x)))} placeholder={network === "mainnet" ? "addr1…" : "addr_test1…"} />
+                <TextField label="To" value={r.address} mono onChange={(v) => setRows((s) => s.map((x, j) => (j === i ? { ...x, address: v } : x)))} placeholder={network === "mainnet" ? "addr1…" : "addr_test1…"} error={r.address.trim() ? addressProblem(r.address, network) : null} />
                 <div className="grid grid-cols-[1fr_auto] items-end gap-2">
                   <TextField label="Amount" value={r.amount} inputMode="decimal" suffix={word(r.unit)} onChange={(v) => setRows((s) => s.map((x, j) => (j === i ? { ...x, amount: v } : x)))} />
                   {units.length > 1 && (
