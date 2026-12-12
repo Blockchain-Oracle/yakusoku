@@ -5,7 +5,7 @@
 import "server-only";
 import { offchainServer, offchain } from "./offchain";
 import type { Chain } from "yakusoku-off-chain/server";
-import type { Network } from "../networks";
+import { NETWORK, type Network } from "../networks";
 import { getConfig } from "./config";
 
 export type NetworkAvailability = { network: Network; open: boolean; reason: string | null };
@@ -68,5 +68,28 @@ export function forgetChain(network: Network): void {
 export async function chainNow(network: Network): Promise<number> {
   const { chainTime } = await offchain();
   const chain = await getChain(network);
-  return chainTime(chain.provider);
+  // One busy moment at the indexer shouldn't fail a signature: try again twice. (A failed request
+  // surfaces from the provider as "XMLHttpRequest is not defined", its browser-only error parser.)
+  for (let i = 0; ; i++) {
+    try {
+      return await chainTime(chain.provider);
+    } catch (e) {
+      if (i >= 2) throw new Error(`Couldn't read the chain's time from ${NETWORK[network].label}. Try again in a moment.`, { cause: e });
+      await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+    }
+  }
+}
+
+/**
+ * "Now" for building a transaction. The chain's time comes from the last block the reader has seen; a
+ * reader running behind would give every item a window that closes before anyone can sign it, so it
+ * refuses plainly instead. (On the devnet the window is 4 minutes; elsewhere blocks are rarely 3 apart.)
+ */
+export async function buildFrom(network: Network): Promise<number> {
+  const t = await chainNow(network);
+  const chain = await getChain(network);
+  const behind = Date.now() - t;
+  if (behind > Math.min(chain.horizonMs / 2, 3 * 60_000))
+    throw new Error(`${NETWORK[network].label}'s reader is ${Math.round(behind / 60_000) || 1} minute${Math.round(behind / 60_000) > 1 ? "s" : ""} behind the chain, so anything built now would close before it could land. Try again in a minute.`);
+  return t;
 }

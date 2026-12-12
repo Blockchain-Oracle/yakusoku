@@ -21,7 +21,7 @@ import { KEEP_LOVELACE } from "../rules";
 import { condition, LABEL_CONDITION, type Condition } from "../graph/conditions";
 import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
-import { chainNow, getChain } from "./chain";
+import { buildFrom, chainNow, getChain } from "./chain";
 import { onItemConfirmed } from "./item-hooks";
 import { payerFor, type PayerInput } from "./opening";
 import { publishApp } from "./app-events";
@@ -378,7 +378,7 @@ export async function draftPayment(
   input = { ...input, signers: picked };
 
   const chain = await getChain(network);
-  const from = await chainNow(network);
+  const from = await buildFrom(network);
   const pre = await preflight(loaded, view, input.payouts, input.signers, from);
   if (!pre.ok) {
     await recordRefusal(network, slug, drafter, input, pre.refusal);
@@ -804,6 +804,20 @@ export function paymentView(p: PaymentRow) {
 export type PaymentView = ReturnType<typeof paymentView>;
 
 /**
+ * Who paid the fee, for an item stored before that was recorded: the same rule as at storing (the
+ * drafter's wallet got change back, so it put up the inputs), so the box, read-back and receipt agree.
+ */
+export function withFeeBy(p: PaymentView, view: AccountView): PaymentView {
+  if (typeof p.detail?.feeBy === "string" || !p.tx) return p;
+  const drafter = [...view.members, ...view.overseers].find((m) => m.key === p.drafterKey);
+  if (!drafter?.address || p.payouts.some((x) => x.address === drafter.address)) return p;
+  try {
+    if (readTx(p.tx).outputs.some((o) => o.address === drafter.address)) return { ...p, detail: { ...p.detail, feeBy: drafter.label } };
+  } catch {}
+  return p;
+}
+
+/**
  * A signer's attempt the rules refused before anything was signed: kept, so the proof page shows the
  * rule holding (PROOF-01). It moved no money and has no transaction.
  */
@@ -869,7 +883,7 @@ export async function draftPaymentItem(
     return { ok: false, refusal: { label: "not enough signers", message: `Pick exactly ${loaded.signers.threshold} signers.`, fix: null } };
 
   const chain = await getChain(network);
-  const from = await chainNow(network);
+  const from = await buildFrom(network);
   let made;
   try {
     made = await make(loaded, view, from);

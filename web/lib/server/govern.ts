@@ -25,7 +25,7 @@ import { projects, voters } from "../db/schema";
 import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
 import { publishApp } from "./app-events";
-import { chainNow, getChain } from "./chain";
+import { buildFrom, chainNow, getChain } from "./chain";
 import { type ChainAction, afterSubmit } from "./chain-actions";
 import { asItem, type ChangeView, changeView, draftChange, openChange } from "./changes";
 import { offchain } from "./offchain";
@@ -44,6 +44,8 @@ type ProposalNote = {
   link: string | null;
   by: string;
   at: number;
+  /** The names its proposer gave each payee, by address: the chain keeps only addresses. */
+  names?: Record<string, string>;
   /** When each step was sent: the timeline shows these, not the windows' ends. */
   times?: { backed?: number; accepted?: number; votingEnded?: number; counted?: number };
   votes?: VoteNote[];
@@ -191,8 +193,11 @@ type Namers = ReturnType<typeof namers>;
 function namers(network: Network, view: AccountView, g: GovernSetup) {
   const holderOfKey = (k: string) => g.token?.holders.find((h) => decodeAddress(h.address)?.paymentHash === k)?.label;
   const named = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.payees.find((p) => p.key === k)?.label ?? holderOfKey(k);
+  // Someone the account doesn't list keeps the name a proposal gave them.
+  const proposed = (a: string) => Object.values(g.proposals ?? {}).find((x) => x.names?.[a])?.names?.[a];
   return {
-    label: (a: string) => view.payees.find((p) => p.address === a)?.label ?? g.token?.holders.find((h) => h.address === a)?.label ?? named(decodeAddress(a)?.paymentHash ?? "") ?? shortAddress(a),
+    label: (a: string) =>
+      view.payees.find((p) => p.address === a)?.label ?? g.token?.holders.find((h) => h.address === a)?.label ?? named(decodeAddress(a)?.paymentHash ?? "") ?? proposed(a) ?? shortAddress(a),
     /** A proposer, by their key. */
     nameOfKey: (k: string) => named(k) ?? "a holder",
     /** A voter, by their key: named, or the short address their key makes. */
@@ -314,7 +319,8 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
     : [];
   const t = d?.dao.ref.terms;
   return {
-    mode: view.mode,
+    // "switching" while an applied switch waits for its swap: the page keeps the setup open on that last step.
+    mode: community ? "community" : view.mode === "community" ? "switching" : view.mode,
     token: g.token
       ? { name: g.token.terms.name, ticker: g.token.terms.ticker, decimals: g.token.terms.decimals, supply: g.token.terms.supply, unit: units?.fungible ?? null, holders: g.token.holders, seeded: !!g.token.seed, inWallet }
       : null,
@@ -419,7 +425,7 @@ export async function draftMint(network: Network, slug: string, drafter: { keyHa
   const picked = [...new Set([drafter.keyHash, ...signers])].filter((k) => loaded.signers.members.includes(k)).slice(0, loaded.signers.threshold);
   if (picked.length < loaded.signers.threshold) throw new Error(`Pick ${loaded.signers.threshold} signers, yourself among them.`);
   const chain = await getChain(network);
-  const now = await chainNow(network);
+  const now = await buildFrom(network);
   const { buildLaunch } = await offchain();
   const terms = tokenTermsOf(g.token.terms);
   const built = await buildLaunch(chain.builder, chain.provider as never, loaded, { seed: g.token.seed }, terms, picked, await payerFor(network, payerInput));
@@ -583,7 +589,7 @@ export async function buildGovernAction(
   const payer = await payerFor(network, payerInput);
   const who = await payerKey(payer);
   const off = await offchain();
-  const from = await chainNow(network);
+  const from = await buildFrom(network);
   const signer = () => {
     if (!loaded.signers.members.includes(me.keyHash)) throw new Error("Only the account's signers set up its vote.");
   };
@@ -703,7 +709,14 @@ export async function buildGovernAction(
       const r = await off.buildPropose(chain.builder, loaded, d.dao, settings, pos.utxo, { wallet: payer as never, keyHash: who.keyHash }, payload, from, 2 * 60_000);
       afterSubmit(r.tx.txHash, async () => {
         await rememberVoter(network, who.keyHash, who.address);
-        await patchGovern(network, slug, (g0) => ({ ...g0, proposals: { ...(g0.proposals ?? {}), [r.id]: { title, link: a.link.trim() || null, by: who.keyHash, at: Date.now() } } }));
+        // A name typed for a payee (never a short address standing in for one) is kept with the proposal.
+        const names = Object.fromEntries(
+          a.pays.filter((x) => x.label?.trim() && !x.label.includes("…")).map((x) => [decodeAddress(x.address.trim())?.bech32 ?? x.address.trim(), x.label.trim().slice(0, 40)]),
+        );
+        await patchGovern(network, slug, (g0) => ({
+          ...g0,
+          proposals: { ...(g0.proposals ?? {}), [r.id]: { title, link: a.link.trim() || null, by: who.keyHash, at: Date.now(), ...(Object.keys(names).length ? { names } : {}) } },
+        }));
       });
       return r.tx as unknown as Tx;
     }

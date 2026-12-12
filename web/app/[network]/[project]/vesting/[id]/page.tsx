@@ -14,7 +14,7 @@ import { explorerTx, type Network } from "@/lib/networks";
 import { listPayments } from "@/lib/server/payments";
 import { lastFeeOf } from "@/lib/server/chain-actions";
 import { projectContext } from "@/lib/server/project";
-import { lastClaimOf, scheduleById, scheduleEnd, scheduleIdOfTx } from "@/lib/server/vesting";
+import { lastClaimOf, movedFrom, scheduleById, scheduleEnd, scheduleIdOfTx } from "@/lib/server/vesting";
 import { loadProject } from "@/lib/server/accounts";
 import { isLock } from "@/lib/item-words";
 import { shortAddress } from "@/lib/address";
@@ -234,11 +234,25 @@ async function Gone({ network, project, id, name, row, view }: { network: Networ
   const d = (stop?.detail ?? {}) as Record<string, unknown>;
   // The item that made it: its reason names what ended, and its dates say whether it was a lock.
   const { loaded } = await loadProject(row);
-  const made = (
-    await Promise.all(
-      rows.filter((p) => p.kind === "vesting" && p.state === "confirmed" && p.tx).map(async (p) => ((await scheduleIdOfTx(loaded, p.tx!).catch(() => null)) === id ? p : null)),
-    )
-  ).find((p) => p !== null);
+  const madeOf = async (sid: string) =>
+    (
+      await Promise.all(
+        rows.filter((p) => p.kind === "vesting" && p.state === "confirmed" && p.tx).map(async (p) => ((await scheduleIdOfTx(loaded, p.tx!).catch(() => null)) === sid ? p : null)),
+      )
+    ).find((p) => p !== null);
+  // A moved schedule has no item of its own: its name is on the one it was moved from (a move can follow a move).
+  let made = await madeOf(id);
+  let moved = false;
+  for (let sid = id, hops = 0; !made && hops < 3; hops++) {
+    const prev = await movedFrom(row, sid).catch(() => null);
+    if (!prev) break;
+    sid = prev;
+    made = await madeOf(sid);
+    moved = true;
+  }
+  // A moved schedule pays its recipient's new wallet: say whose it is rather than its short address.
+  const firstName = (made?.detail as { label?: string } | undefined)?.label;
+  const recipientWords = (r: unknown) => (typeof r === "string" && r.includes("…") && moved && firstName ? `${possessive(firstName)} new wallet` : String(r ?? "its recipient"));
   const noun = isLock(made?.detail as Record<string, unknown> | undefined) ? "A lock" : "A vesting";
   const end = stop ? null : await scheduleEnd(row, id).catch(() => null);
   const who = end?.to ? (view.payees.find((p) => p.address === end.to)?.label ?? view.members.find((m) => m.address === end.to)?.label ?? null) : null;
@@ -250,7 +264,10 @@ async function Gone({ network, project, id, name, row, view }: { network: Networ
       {moment(t)}
     </span>
   );
-  const what = made?.reason ?? `${noun.toLowerCase().replace(/^an? /, "This ")}`;
+  // Its name, else what it held and for whom (from the stop that ended it), else "This vesting".
+  const what =
+    made?.reason ??
+    (d.total ? `The ${moneyShort(String(d.unit ?? "lovelace"), String(d.total)).text} ${noun.toLowerCase().replace(/^an? /, "")} to ${String(d.recipient)}` : noun.replace(/^an? /i, "This "));
   return (
     <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-24 pt-8 sm:px-8 md:pt-10">
       <Link href={`${base}/vesting`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
@@ -275,7 +292,7 @@ async function Gone({ network, project, id, name, row, view }: { network: Networ
               </h1>
               <p className="mt-3 max-w-[56ch] text-pretty text-[16px] leading-6 text-ink-2">
                 {/* A headline is a summary: two places, the exact amount on hover (the receipt has it exact). */}
-                {String(d.recipient)} got{" "}
+                {recipientWords(d.recipient)} got{" "}
                 <span title={money(String(d.unit ?? "lovelace"), String(d.toRecipient ?? "0")).text}>{moneyShort(String(d.unit ?? "lovelace"), String(d.toRecipient ?? "0")).text}</span> and{" "}
                 <span title={money(String(d.unit ?? "lovelace"), String(d.home ?? "0")).text}>{moneyShort(String(d.unit ?? "lovelace"), String(d.home ?? "0")).text}</span> came home
                 {stop.confirmedAt ? <>, on {when(new Date(stop.confirmedAt).getTime())}</> : null}.

@@ -9,6 +9,7 @@ import { payments } from "../db/schema";
 import { isNetwork, type Network } from "../networks";
 import type { Slot } from "@/components/yk/promise-row";
 import { day } from "../format";
+import { decodeAddress } from "../address";
 import { loadProject, projectRow, roleOf, type AccountView, type ProjectRow } from "./accounts";
 import { viewer, type Viewer } from "./auth";
 import { availability } from "./chain";
@@ -51,9 +52,11 @@ export const projectContext = cache(async (networkParam: string, slug: string): 
       const place = placeOfKind(p.kind, p.detail);
       needsByPlace[place] = (needsByPlace[place] ?? 0) + 1;
     }
-    // On an open account the chain says who is who.
-    // On the holders' vote there is no payee list: the people it named as holders are its holders.
-    const chainRole = v ? (roleOf(view, v.keyHash) ?? (view.mode === "community" && people[v.keyHash]?.role === "payee" ? "holder" : null)) : null;
+    // On an open account the chain says who is who. On the holders' vote there is no payee list: the
+    // people it named as payees, and its token's first holders (listed by the token change), are its holders.
+    const firstHolders = ((row.setup ?? {}) as { govern?: { token?: { holders?: { address: string }[] } } }).govern?.token?.holders ?? [];
+    const named = (key: string) => people[key]?.role === "payee" || firstHolders.some((h) => decodeAddress(h.address)?.paymentHash === key);
+    const chainRole = v ? (roleOf(view, v.keyHash) ?? (view.mode === "community" && named(v.keyHash) ? "holder" : null)) : null;
     return { kind: "open", row, view, viewer: v, role: chainRole, openPayments: open.filter((p) => p.state !== "collecting" || p.validUntil > now).length, needsMe, needsByPlace };
   } catch (e) {
     return { kind: "error", row, viewer: v, role, message: e instanceof Error ? e.message : String(e) };

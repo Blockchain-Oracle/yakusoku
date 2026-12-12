@@ -9,7 +9,20 @@ import type { AccountView } from "@/lib/server/accounts";
 import type { HistoryItem } from "@/lib/server/history";
 import { isLock, itemTitle } from "@/lib/item-words";
 
+/** What a mint made, from what came into the account: its token, never the ada starter beside it. */
+const mintedOf = (h: HistoryItem) => {
+  const t = h.delta.find((d) => d.unit !== "lovelace" && BigInt(d.quantity) > 0n);
+  return t ? money(t.unit, t.quantity).text : null;
+};
+
+/** "Kojo's vesting", or "the vesting to addr_test1…33sqve" when its recipient has no name (never "addr…'s"). */
+const vestingOf = (recipient?: unknown) =>
+  typeof recipient !== "string" || !recipient ? "a vesting" : recipient.includes("…") ? `the vesting to ${recipient}` : `${possessive(recipient)} vesting`;
+
 type Who = { label: string | null; address: string; href: string | null };
+
+/** Someone the account no longer lists (a holder once the vote replaced the payee list) keeps the name the item gave them. */
+const named = (who: Who, label?: string): Who => (who.label || !label || label.includes("…") ? who : { ...who, label });
 
 /** Who an address is to this account: a payee by address, a signer or overseer by its payment key. */
 function whoIs(address: string, view: AccountView, base: string): Who {
@@ -33,11 +46,14 @@ export function describe(h: HistoryItem, view: AccountView): string {
     const item = h.payment ? ` · ${itemTitle(h.payment.kind, h.payment.number, h.payment.detail)}${h.payment.reason ? `, ${h.payment.reason}` : ""}` : "";
     const d = h.payment?.detail;
     if (h.payment?.kind === "vesting") return `${isLock(d) ? "Locked for" : "Vested to"} ${d?.label ?? (d?.recipient ? name(d.recipient) : "its recipient")}${item}.`;
-    if (h.payment?.kind === "stop") return `Stopped ${d?.recipient ?? "a"} vesting; ${money(d?.unit ?? "lovelace", d?.home ?? "0").text} came home${item}.`;
-    const to = h.paid.map((p) => `${name(p.address)} ${money(p.unit, p.quantity).text}`).join(", ");
+    if (h.payment?.kind === "stop") return `Stopped ${vestingOf(d?.recipient)}; ${money(d?.unit ?? "lovelace", d?.home ?? "0").text} came home${item}.`;
+    // A mint's reason says the same thing again: its title is enough.
+    if (h.payment?.kind === "launch") return `Minted ${mintedOf(h) ?? "its token"} into the account · ${itemTitle("launch", h.payment.number, h.payment.detail)}.`;
+    const to = h.paid.map((p) => `${whoIs(p.address, view, "").label ?? p.label ?? shortAddress(p.address)} ${money(p.unit, p.quantity).text}`).join(", ");
     return `Paid ${to}${item}.`;
   }
-  return "The account's records changed.";
+  // A transaction on the wallet that moves no money is the rules being swapped in once a change is applied.
+  return "A change came into force: the wallet now runs its rules.";
 }
 
 const linkLook = "text-blue underline-offset-[3px] hover:underline";
@@ -51,6 +67,9 @@ function Person({ who }: { who: Who }) {
         <Link href={who.href} className={linkLook} title={who.address}>
           {who.label}
         </Link>
+      ) : who.label ? (
+        // Named by the item, but not someone the account lists: the name, without a link to People.
+        <span title={who.address}>{who.label}</span>
       ) : (
         <span className="font-mono text-[12.5px]" title={who.address}>
           {shortAddress(who.address)}
@@ -97,7 +116,18 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
   if (h.kind === "payment" && h.payment?.kind === "stop")
     return (
       <>
-        Stopped {d?.recipient ? `${d.recipient}'s` : "a"} vesting; the rest came home{item}.
+        Stopped {vestingOf(d?.recipient)}; the rest came home{item}.
+      </>
+    );
+  if (h.kind === "payment" && h.payment?.kind === "launch")
+    return (
+      <>
+        Minted {mintedOf(h) ?? "its token"} into the account
+        {" · "}
+        <Link href={`/${network}/sign/${h.payment.id}`} className={linkLook}>
+          {itemTitle("launch", h.payment.number, h.payment.detail)}
+        </Link>
+        .
       </>
     );
   if (h.kind === "payment")
@@ -107,7 +137,7 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
         {h.paid.map((p, i) => (
           <span key={`${p.address}-${p.unit}`}>
             {i > 0 && (i === h.paid.length - 1 ? " and " : ", ")}
-            <Person who={whoIs(p.address, view, base)} />
+            <Person who={named(whoIs(p.address, view, base), p.label)} />
           </span>
         ))}
         {item}.
@@ -119,7 +149,8 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
 /** The money a movement moved: in with +, out with −; exact, in mono, right-aligned. */
 /** What the movement did to the account, unit by unit: a payment's figure includes its network fee, so the list adds up to the balance. */
 function amountOf(h: HistoryItem): string[] {
-  const out = h.kind === "payment" && h.payment?.kind !== "stop";
+  // A payment shows what left; a stop and a mint what came in (the schedule's money home, the new token).
+  const out = h.kind === "payment" && h.payment?.kind !== "stop" && h.payment?.kind !== "launch";
   const moved = h.delta.filter((d) => (out ? BigInt(d.quantity) < 0n : BigInt(d.quantity) > 0n));
   return moved.map((d) => {
     const q = BigInt(d.quantity);

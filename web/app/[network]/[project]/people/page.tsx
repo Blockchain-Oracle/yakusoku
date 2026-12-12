@@ -4,9 +4,12 @@ import { InviteControl, JoinNudge } from "@/components/app/account/invite";
 import { ActionBox } from "@/components/yk/action";
 import { CopyText } from "@/components/app/copy-text";
 import { Chip, Identicon, Label } from "@/components/yk/bits";
-import { shortAddress } from "@/lib/address";
-import { money } from "@/lib/format";
+import { decodeAddress, shortAddress } from "@/lib/address";
+import { money, tokenAmount } from "@/lib/format";
 import type { Network } from "@/lib/networks";
+import { loadProject } from "@/lib/server/accounts";
+import { governView } from "@/lib/server/govern";
+import { listPayments } from "@/lib/server/payments";
 import { invitesOf, joinedKeys } from "@/lib/server/people";
 import { projectContext, projectHistory } from "@/lib/server/project";
 
@@ -31,6 +34,20 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
       paid.set(x.address, m);
     }
   const canInvite = role === "signer";
+  // On the holders' vote there is no payee list: a passed vote names every payment. Its people are the
+  // stewards who carry out what passed, and the holders: what each was given and has staked.
+  const community = view.mode === "community";
+  const g = community ? await governView(network, ctx.row, (await loadProject(ctx.row)).loaded, view, await listPayments(network, project)) : null;
+  const tok = g?.token?.unit ? { unit: g.token.unit, ticker: g.token.ticker, decimals: g.token.decimals } : null;
+  const holders = new Map<string, { key: string; label: string; address: string | null; given: string | null; staked: bigint }>();
+  for (const h of g?.token?.holders ?? []) {
+    const k = decodeAddress(h.address)?.paymentHash;
+    if (k) holders.set(k, { key: k, label: h.label || shortAddress(h.address), address: h.address, given: h.amount, staked: 0n });
+  }
+  for (const s of g?.stakes ?? []) {
+    const r = holders.get(s.owner) ?? { key: s.owner, label: s.ownerLabel, address: null, given: null, staked: 0n };
+    holders.set(s.owner, { ...r, staked: r.staked + BigInt(s.amount) });
+  }
   const tier = view.limits.flatMap((l) => l.tiers.filter((t) => t.needs === "overseers").map((t) => money(l.unit, t.over).text))[0];
 
   // A row's end (joined, invite, paid): beside the name on wide screens; under 400 px on its own
@@ -76,17 +93,34 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
 
   return (
     <>
-      <TabHead ctx={ctx} title="People." line={`${view.threshold} of ${view.members.length} sign every payment.`} />
+      <TabHead
+        ctx={ctx}
+        title="People."
+        line={community ? `The holders vote; ${view.threshold} of ${view.members.length} stewards carry out what passed.` : `${view.threshold} of ${view.members.length} sign every payment.`}
+      />
       <main className="mx-auto grid w-full max-w-[1264px] flex-1 grid-cols-1 gap-12 px-4 pt-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:pt-10">
         <div className="min-w-0 space-y-12">
           <section aria-labelledby="signers">
             <Label>
-              <span id="signers">Signers · {view.members.length}</span>
+              <span id="signers">
+                {community ? "Stewards" : "Signers"} · {view.members.length}
+              </span>
             </Label>
-            <p className="mt-2 max-w-[40em] text-[14px] leading-5 text-ink-2">Any signer drafts a payment; it leaves once enough of them have signed.</p>
+            <p className="mt-2 max-w-[40em] text-[14px] leading-5 text-ink-2">
+              {community
+                ? "They carry out what a vote passed, exactly as it passed: no payment of their own leaves the account."
+                : "Any signer drafts a payment; it leaves once enough of them have signed."}
+            </p>
             <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
               {view.members.map((m) => (
-                <Person key={m.key} k={m.key} label={m.label} address={m.address} r="signer" chips={payeeKeys.has(m.key) ? <Chip>also a payee</Chip> : null} />
+                <Person
+                  key={m.key}
+                  k={m.key}
+                  label={m.label}
+                  address={m.address}
+                  r="signer"
+                  chips={payeeKeys.has(m.key) ? <Chip>also a payee</Chip> : community && holders.has(m.key) ? <Chip>also a holder</Chip> : null}
+                />
               ))}
             </ul>
           </section>
@@ -114,6 +148,54 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
             </section>
           )}
 
+          {community ? (
+            <section aria-labelledby="holders">
+              {/* Links to the payees land here on the holders' vote. */}
+              <div id="payees" aria-hidden />
+              <Label>
+                <span id="holders">Holders · {holders.size}</span>
+              </Label>
+              <p className="mt-2 max-w-[40em] text-[14px] leading-5 text-ink-2">
+                Staked {tok?.ticker ?? "tokens"} proposes and votes. Money leaves only as a passed vote says, and the chain checks every payment against it.{" "}
+                <Link href={`/${network}/${project}/govern`} className="whitespace-nowrap text-blue underline-offset-[3px] hover:underline">
+                  Stake and vote on Govern
+                </Link>
+              </p>
+              {holders.size === 0 ? (
+                <p className="mt-3 border-y border-hairline py-6 text-[14px] text-ink-3">No holders yet.</p>
+              ) : (
+                <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
+                  {[...holders.values()].map((h) => (
+                    <li key={h.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3.5">
+                      <Identicon seed={h.address ?? h.key} size={22} you={viewer?.keyHash === h.key} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={viewer?.keyHash === h.key ? "text-[15px] text-blue" : "text-[15px] text-ink"}>
+                            {h.label}
+                            {viewer?.keyHash === h.key && " (you)"}
+                          </span>
+                          {memberKeys.has(h.key) && <Chip>also a steward</Chip>}
+                        </div>
+                        {h.address ? (
+                          <CopyText text={h.address} label={shortAddress(h.address)} className="font-mono text-[11.5px] text-ink-3" />
+                        ) : (
+                          <span className="font-mono text-[11.5px] text-ink-3">key {h.key.slice(0, 10)}…</span>
+                        )}
+                      </div>
+                      {tok && (
+                        <div className={`${end} font-mono text-[12.5px] text-ink-2`}>
+                          <div>
+                            <span className="text-ink">{tokenAmount(tok, h.staked.toString())}</span> staked
+                          </div>
+                          {h.given && <div className="text-ink-3">given {tokenAmount(tok, h.given)}</div>}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : (
           <section aria-labelledby="payees">
             <Label>
               <span id="payees">Payees · {view.payees.length}</span>
@@ -153,9 +235,10 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
               </ul>
             )}
           </section>
+          )}
 
           <p className="max-w-[40em] text-[13.5px] leading-5 text-ink-2">
-            Adding or removing anyone waits {view.noticeMs < 86_400_000 ? `${Math.round(view.noticeMs / 60_000)} minutes` : `${Math.round(view.noticeMs / 86_400_000)} days`} in public{view.overseers.length ? ", and the overseers approve it" : ""}.{" "}
+            {community ? "Changing the stewards or the rules waits" : "Adding or removing anyone waits"} {view.noticeMs < 86_400_000 ? `${Math.round(view.noticeMs / 60_000)} minutes` : `${Math.round(view.noticeMs / 86_400_000)} days`} in public{view.overseers.length ? ", and the overseers approve it" : ""}.{" "}
             <Link href={`/${network}/${project}/proof#people`} className="whitespace-nowrap text-blue underline-offset-[3px] hover:underline">
               See it in the proof
             </Link>

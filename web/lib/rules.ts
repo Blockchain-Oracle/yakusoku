@@ -57,7 +57,10 @@ export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
     id: "signers",
     kind: "signers",
     script: "accountRules",
-    text: `${v.threshold} of ${v.members.length} sign every payment: ${list(v.members.map((m) => m.label))}.`,
+    text:
+      v.mode === "community"
+        ? `${v.threshold} of ${v.members.length} stewards sign to carry out each passed vote: ${list(v.members.map((m) => m.label))}.`
+        : `${v.threshold} of ${v.members.length} sign every payment: ${list(v.members.map((m) => m.label))}.`,
   });
   if (v.overseers.length)
     out.push({
@@ -70,7 +73,7 @@ export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
     id: "notice",
     kind: "notice",
     script: "applyNoClose",
-    text: `A change to signers, payees or limits waits ${v.noticeMs < 86_400_000 ? `${Math.round(v.noticeMs / 60_000)} minutes` : duration(v.noticeMs)}, in public.`,
+    text: `A change to ${v.mode === "community" ? "the stewards or the rules" : "signers, payees or limits"} waits ${v.noticeMs < 86_400_000 ? `${Math.round(v.noticeMs / 60_000)} minutes` : duration(v.noticeMs)}, in public.`,
     now: v.pending.applyAfter ? `A change can apply ${v.pending.applyAfter > now ? `in ${duration(v.pending.applyAfter - now)}` : "now"}` : undefined,
   });
   out.push(
@@ -95,7 +98,7 @@ export function headline(v: AccountView): { sentence: string; consequence: strin
   const much = cap ? `, at most ${money(cap.unit, cap.cap!).text} every ${PERIOD(cap.interval)}` : "";
   return {
     sentence: `${who}${much}.`,
-    consequence: `${v.threshold} of ${v.members.length} sign each payment${v.overseers.length ? `; ${list(v.overseers.map((o) => o.label))} ${v.overseers.length === 1 ? "watches" : "watch"}` : ""}.`,
+    consequence: `${v.threshold} of ${v.members.length} ${v.mode === "community" ? "stewards carry out each passed vote" : "sign each payment"}${v.overseers.length ? `; ${list(v.overseers.map((o) => o.label))} ${v.overseers.length === 1 ? "watches" : "watch"}` : ""}.`,
   };
 }
 

@@ -10,7 +10,7 @@ import { shortAddress } from "../address";
 import { money, possessive } from "../format";
 import type { Network } from "../networks";
 import { type AccountView, loadProject, projectRow, type ProjectRow } from "./accounts";
-import { chainNow, getChain } from "./chain";
+import { buildFrom, chainNow, getChain } from "./chain";
 import { offchain } from "./offchain";
 import { payerFor, type PayerInput } from "./opening";
 import { draftPaymentItem, type PaymentRow, type Refusal, storeItem } from "./payments";
@@ -411,7 +411,7 @@ export async function draftStop(network: Network, slug: string, drafter: { keyHa
   const picked = [...new Set([drafter.keyHash, ...signers])].filter((k) => loaded.signers.members.includes(k)).slice(0, loaded.signers.threshold);
   if (picked.length < loaded.signers.threshold) throw new Error(`Pick ${loaded.signers.threshold} signers, yourself among them.`);
   const chain = await getChain(network);
-  const from = await chainNow(network);
+  const from = await buildFrom(network);
   const ttl = stopWindow(chain.horizonMs);
   const { buildStreamStop } = await offchain();
   const s = r.schedule.stream;
@@ -465,7 +465,7 @@ export async function buildScheduleTx(network: Network, slug: string, id: string
   const r = await scheduleById(network, slug, id);
   if (!r?.schedule) throw new Error("This schedule holds nothing now.");
   const chain = await getChain(network);
-  const from = await chainNow(network);
+  const from = await buildFrom(network);
   const payer = await payerFor(network, payerInput);
   const { buildVestingClaims, buildStreamClaim, buildStreamMove, credentialOfAddress } = await offchain();
   const f = r.schedule;
@@ -510,6 +510,32 @@ export type ScheduleEnd = {
 };
 
 const ends = ((globalThis as unknown as { __ykEnds?: Map<string, ScheduleEnd> }).__ykEnds ??= new Map());
+const froms = ((globalThis as unknown as { __ykFroms?: Map<string, string | null> }).__ykFroms ??= new Map());
+
+/**
+ * The schedule a moved one came from: a move spends the old schedule and puts the same terms back under the
+ * new wallet, so the new one has no item of its own and its name lives on the one it was moved from.
+ * Null for a schedule an item made (its first output came from the account's wallet, not the script).
+ */
+export async function movedFrom(row: ProjectRow, id: string): Promise<string | null> {
+  const key = `${row.network}/${row.slug}/${id}`;
+  if (froms.has(key)) return froms.get(key)!;
+  const { loaded } = await loadProject(row);
+  const chain = await getChain(row.network as Network);
+  const script = loaded.scripts.addresses.stream;
+  const listed = (await chain.provider.get(`addresses/${script}/transactions?order=desc&count=25`).catch(() => [])) as { tx_hash: string }[];
+  for (const t of Array.isArray(listed) ? listed : []) {
+    const u = (await chain.provider.get(`txs/${t.tx_hash}/utxos`).catch(() => null)) as TxUtxos | null;
+    if (!u?.outputs?.some((o) => o.address === script && o.inline_datum && keyOf(o.inline_datum) === id)) continue;
+    const ins = u.inputs.filter((i) => i.address === script && i.inline_datum);
+    // A part claim puts the same schedule back: look further back for the transaction that first made it.
+    if (ins.some((i) => keyOf(i.inline_datum!) === id)) continue;
+    const prev = ins[0] ? keyOf(ins[0].inline_datum!) : null;
+    froms.set(key, prev);
+    return prev;
+  }
+  return null;
+}
 
 /**
  * The transaction that spent a schedule for the last time, read from its script's own history: a claim

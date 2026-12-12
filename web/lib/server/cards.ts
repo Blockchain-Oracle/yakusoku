@@ -15,7 +15,7 @@ import { cards, payments, projects } from "../db/schema";
 import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
 import { publishApp } from "./app-events";
-import { chainNow, getChain } from "./chain";
+import { buildFrom, chainNow, getChain } from "./chain";
 import { type ChainAction, afterSubmit, lastFeeOf } from "./chain-actions";
 import { type ChangeView, changeView, draftChange, openChange } from "./changes";
 import { notify } from "./notifications";
@@ -691,7 +691,7 @@ export async function buildCardAction(
   const { live } = await cardFor(network, loaded, c);
   if (!live) throw new Error("The card's wallet isn't on chain: it was revoked, or isn't issued yet.");
   const chain = await getChain(network);
-  const from = await chainNow(network);
+  const from = await buildFrom(network);
   const payer = await payerFor(network, payerInput);
 
   if (a.kind === "card-pay") {

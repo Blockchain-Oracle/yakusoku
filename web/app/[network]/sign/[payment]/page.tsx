@@ -12,7 +12,7 @@ import { Chip, Label } from "@/components/yk/bits";
 import { SignInButton } from "@/components/app/ctas";
 import type { Network } from "@/lib/networks";
 import { accountTabs, placeOfKind } from "@/lib/account-tabs";
-import { landedFirstOf, listPayments, paymentView, refreshPayment } from "@/lib/server/payments";
+import { landedFirstOf, listPayments, paymentView, refreshPayment, withFeeBy } from "@/lib/server/payments";
 import { itemLine, itemTitle, movesMoney, landedHeadline } from "@/lib/item-words";
 import { adaPrice } from "@/lib/server/prices";
 import { projectContext } from "@/lib/server/project";
@@ -36,7 +36,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   const ctx = await projectContext(network, row.project);
   if (ctx.kind !== "open") notFound();
   const { view, role, viewer } = ctx;
-  const p = paymentView(row);
+  const p = withFeeBy(paymentView(row), view);
   const onAccount = role === "signer" || role === "overseer";
   const [price, rows] = await Promise.all([adaPrice(network).catch(() => null), p.state === "stale" ? listPayments(network, row.project) : Promise.resolve([])]);
   const base = `/${network}/${row.project}`;

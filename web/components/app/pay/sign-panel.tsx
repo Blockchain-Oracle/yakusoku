@@ -24,7 +24,7 @@ import { CopyText } from "../copy-text";
 import { Btn, Problem } from "../form";
 import { LinkButton } from "../ctas";
 import { useWallet } from "../wallet";
-import { itemTitle, payoutVerb, isLock } from "@/lib/item-words";
+import { itemTitle, landedVerb, payoutVerb, isLock } from "@/lib/item-words";
 import { placeOfKind } from "@/lib/account-tabs";
 import { useDecoded } from "./read-back";
 
@@ -88,7 +88,9 @@ export function SignPanel({
         ? `${verb.to} ${p.payouts[0]!.label}`
         : `${verb.to} ${new Set(p.payouts.map((x) => x.address)).size} payees`;
   const headAmount = [...sums].map(([u, q]) => money(u, q).text).join(" + ");
-  const split = p.payouts.length > 1 ? p.payouts.map((x) => `${money(x.unit, x.amount).text} ${x.label.charAt(0).toLowerCase()}${x.label.slice(1)}`).join(" · ") : null;
+  // A part's label runs on after its amount: a phrase reads in lower case ("vesting for Kojo"), a name never does.
+  const run = (l: string) => (/^(Vesting|Its|The|A|An|Lock|Card)\b/.test(l) ? `${l.charAt(0).toLowerCase()}${l.slice(1)}` : `to ${l}`);
+  const split = p.payouts.length > 1 ? p.payouts.map((x) => `${money(x.unit, x.amount).text} ${run(x.label)}`).join(" · ") : null;
   const barTop =
     p.kind === "vesting" && typeof p.detail?.label === "string"
       ? `${headAmount} · ${p.detail.label}`
@@ -225,10 +227,10 @@ export function SignPanel({
             <span suppressHydrationWarning>
               {at ? (
                 <>
-                  Paid {duration(Date.now() - at)} ago <span className="whitespace-nowrap">({moment(at)}).</span>
+                  {landedVerb(p.kind)} {duration(Date.now() - at)} ago <span className="whitespace-nowrap">({moment(at)}).</span>
                 </>
               ) : (
-                "Paid."
+                `${landedVerb(p.kind)}.`
               )}
             </span>
           }

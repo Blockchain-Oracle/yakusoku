@@ -87,7 +87,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
     const q = back.get(r.id);
     if (!q || !r.now) return r;
     const unit = r.id.split("-").slice(2).join("-");
-    return { ...r, now: `${r.now} · ${money(unit, q).text} came home from stopped schedules, and still counts` };
+    return { ...r, now: `${r.now} · ${money(unit, q).text} of it came home from stopped schedules and still counts toward the total` };
   });
   const change = changeView(await openChange(network, project).catch(() => null), view);
   const pendingChange = change && change.s !== "in-force" && change.s !== "lost" ? change : null;

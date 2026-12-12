@@ -149,7 +149,7 @@ export function IssueCard({
                   setLabel(p.label);
                 }}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[13px] transition-colors",
+                  "inline-flex h-8 items-center gap-1.5 rounded-[6px] border px-2.5 text-[13px] transition-colors",
                   holder.trim() === p.address ? "border-blue bg-blue-tint text-ink" : "border-hairline text-ink-2 hover:bg-sunken hover:text-ink",
                 )}
               >

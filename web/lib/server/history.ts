@@ -21,8 +21,8 @@ export type HistoryItem = {
   kind: "deposit" | "payment" | "opened" | "change";
   /** Net change of the wallet by unit (positive in, negative out); the account's own tokens left out. */
   delta: Amount[];
-  /** Outputs to people (a payment's payees), by address. */
-  paid: { address: string; unit: string; quantity: string }[];
+  /** Outputs to people (a payment's payees), by address, with the name the item was drafted with when it has one. */
+  paid: { address: string; unit: string; quantity: string; label?: string }[];
   /** Who sent a deposit: the first input's address. */
   from: string | null;
   payment: {
@@ -108,7 +108,7 @@ async function read(view: AccountView): Promise<HistoryItem[]> {
         kind !== "payment"
           ? []
           : p
-            ? (p.payouts as { address: string; unit: string; amount: string }[]).map((x) => ({ address: x.address, unit: x.unit, quantity: x.amount }))
+            ? (p.payouts as { address: string; unit: string; amount: string; label?: string }[]).map((x) => ({ address: x.address, unit: x.unit, quantity: x.amount, label: x.label }))
             : b.outputs
                 .filter((o) => !own.has(o.address) && !payers.has(o.address))
                 .flatMap((o) => o.amount.map((a) => ({ address: o.address, unit: a.unit, quantity: a.quantity })));

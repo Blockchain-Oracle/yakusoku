@@ -37,7 +37,13 @@ export function Receipt({ p, view, network, scheduleHref, start }: { start?: boo
   if (!feeBy) totals.set("lovelace", (totals.get("lovelace") ?? 0n) + BigInt(p.fee));
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? "a signer";
   const tx = explorerTx(network, p.txHash);
-  const rules = rulesOf(view).length;
+  // A mint: what it made, into the account (its token's unit from the account's own tokens).
+  const tok = p.kind === "launch" ? view.tokens.find((t) => t.ticker === d.ticker) : undefined;
+  const mint = tok && typeof d.supply === "string" ? { unit: tok.unit, supply: d.supply } : null;
+  // The rules that came into it, as its read-back counts them: an item that moves none of the account's
+  // money meets only who signs, and the fee cap when the account pays the fee.
+  const spendsNothing = p.payouts.length === 0 && p.kind !== "change" && p.kind !== "stop";
+  const rules = rulesOf(view).filter((r) => !spendsNothing || r.kind === "signers" || (!feeBy && r.kind === "fee")).length;
 
   return (
     <figure className={start ? "w-full max-w-[420px]" : "mx-auto w-full max-w-[420px]"} aria-label={`Receipt for ${itemTitle(p.kind, p.number, p.detail).toLowerCase()}`}>
@@ -68,6 +74,7 @@ export function Receipt({ p, view, network, scheduleHref, start }: { start?: boo
                 <Row l={`Home to ${view.name}`} r={money(stop.unit, stop.home).text} />
               </>
             )}
+            {mint && <Row l={`Minted into ${view.name}`} r={money(mint.unit, mint.supply).text} />}
             <Row l="Network fee" sub={feeBy ? `paid by ${possessive(feeBy)} wallet` : undefined} r={money("lovelace", p.fee).text} />
             {totals.size > 0 && <div className="h-1.5" />}
             {[...totals].map(([unit, q], i) => (
@@ -87,7 +94,7 @@ export function Receipt({ p, view, network, scheduleHref, start }: { start?: boo
               </p>
             )}
             <p className="text-ink-2">Signed by {listWords(p.signed.map(nameOf), "and")}</p>
-            <p className="text-ink-2">Checked on chain against all {rules} rules</p>
+            <p className="text-ink-2">{rules === 1 ? "Checked on chain against the one rule that applies" : spendsNothing ? `Checked on chain against the ${rules} rules that apply` : `Checked on chain against all ${rules} rules`}</p>
             <Rule />
             <p className="break-all text-center text-[10.5px] leading-[1.5] tracking-[0.04em] text-ink-2">{p.txHash}</p>
           </div>

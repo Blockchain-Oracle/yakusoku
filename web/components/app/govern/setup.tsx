@@ -12,7 +12,7 @@ import { useState } from "react";
 import { governItemAction, saveTokenAction } from "@/lib/actions";
 import { addressProblem, decodeAddress } from "@/lib/address";
 import { Check, ChevronRight } from "lucide-react";
-import { money, parseAmount } from "@/lib/format";
+import { listWords, money, parseAmount } from "@/lib/format";
 import { DotBar } from "@/components/yk/dots";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { GovernView } from "@/lib/server/govern";
@@ -68,9 +68,9 @@ export function GovernSetup(p: Base) {
     ) : null,
     holders: g.token ? (
       <>
-        {g.token.holders.map((h, i) => (
+        {g.token.holders.map((h, i, all) => (
           <span key={h.address}>
-            {i > 0 && ", "}
+            {i > 0 && (i === all.length - 1 ? " and " : ", ")}
             <Link href={`${p.base}/people#payees`} className="text-blue hover:underline">
               {h.label || "a holder"}
             </Link>{" "}
@@ -275,7 +275,11 @@ function TokenForm({ network, slug, members, account }: Base) {
         </p>
       </fieldset>
       <TroubleNote trouble={trouble} />
-      {problem && <p className="text-[12.5px] text-ink-3">{problem}</p>}
+      {problem && (
+        <p role="status" className="text-[13px] leading-[19px] text-refused-text">
+          {problem}
+        </p>
+      )}
       <Btn busy={busy} disabled={!!problem} onClick={save}>
         Save the token
       </Btn>
@@ -300,9 +304,9 @@ function HoldersStep(p: Base) {
       label={`Give the holders their ${g.token?.ticker ?? "tokens"}`}
       line={
         <>
-          {g.token?.holders.map((h, i) => (
+          {g.token?.holders.map((h, i, all) => (
             <span key={h.address}>
-              {i > 0 && ", "}
+              {i > 0 && (i === all.length - 1 ? " and " : ", ")}
               <Link href={`${p.base}/people#payees`} className="text-blue hover:underline">
                 {h.label || "a holder"}
               </Link>{" "}
@@ -358,35 +362,40 @@ function DaoForm({ network, slug, g, fees }: Base) {
   const [tally, setTally] = useState(short ? "3" : "10");
   const t = g.token?.ticker ?? "";
   const n = (v: string) => Number(v);
-  const problem =
-    [create, cosign, accept, vote, execute].some((x) => !/^\d+$/.test(x) || BigInt(x) <= 0n)
-      ? "Every threshold is a whole number above zero."
-      : BigInt(cosign) > BigInt(accept)
-        ? "Co-signing can't ask for more than accepting."
-        : BigInt(execute) > supply
-          ? "The quorum can't exceed the supply."
-          : held > 0n && BigInt(execute) > held
-            ? `No vote could pass: holders hold ${tokenWords(g, held)}, less than ${tokenWords(g, execute)}.`
+  const whole = (x: string) => /^\d+$/.test(x) && BigInt(x) > 0n;
+  // The refusal, and the fields that cause it: each is marked, and the line by the button says why.
+  const [problem, at]: [string | null, string[]] = ![create, cosign, accept, vote, execute].every(whole)
+    ? ["Every threshold is a whole number above zero.", (["create", "cosign", "accept", "vote", "execute"] as const).filter((k) => !whole({ create, cosign, accept, vote, execute }[k]))]
+    : BigInt(cosign) > BigInt(accept)
+      ? ["Co-signing can't ask for more than accepting.", ["cosign", "accept"]]
+      : BigInt(execute) > supply
+        ? ["The quorum can't exceed the supply.", ["execute"]]
+        : held > 0n && BigInt(execute) > held
+          ? [`No vote could pass: holders hold ${tokenWords(g, held)}, less than ${tokenWords(g, execute)}.`, ["execute"]]
           : [draft, voting, tally].some((x) => !(n(x) >= 1))
-            ? "Each phase lasts at least a minute."
-            : null;
+            ? ["Each phase lasts at least a minute.", (["draft", "voting", "tally"] as const).filter((k) => !(n({ draft, voting, tally }[k]) >= 1))]
+            : [null, []];
+  const bad = (k: string) => at.includes(k);
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <TextField label={`To propose (${t} staked)`} value={create} onChange={setCreate} inputMode="decimal" />
-        <TextField label={`To co-sign a draft (${t})`} value={cosign} onChange={setCosign} inputMode="decimal" />
-        <TextField label={`To accept a draft (${t} behind it)`} value={accept} onChange={setAccept} inputMode="decimal" />
-        <TextField label={`To vote (${t} staked)`} value={vote} onChange={setVote} inputMode="decimal" />
+        <TextField label={`To propose (${t} staked)`} value={create} onChange={setCreate} inputMode="decimal" invalid={bad("create")} />
+        <TextField label={`To co-sign a draft (${t})`} value={cosign} onChange={setCosign} inputMode="decimal" invalid={bad("cosign")} />
+        <TextField label={`To accept a draft (${t} behind it)`} value={accept} onChange={setAccept} inputMode="decimal" invalid={bad("accept")} />
+        <TextField label={`To vote (${t} staked)`} value={vote} onChange={setVote} inputMode="decimal" invalid={bad("vote")} />
         <TextField
           label={`To pass: yes needs (${t})`}
           value={execute}
           onChange={setExecute}
           inputMode="decimal"
           className="sm:col-span-2"
+          invalid={bad("execute")}
           hint={
-            held > 0n && /^\d+$/.test(execute)
+            held > 0n && /^\d+$/.test(execute) && BigInt(execute) <= held
               ? `Holders hold ${tokenWords(g, held)}; the account keeps the rest. Yes passes at ${tokenWords(g, execute)}, ${Math.round(Number((BigInt(execute) * 1000n) / held) / 10)}% of what holders hold.`
-              : "The quorum: the winning side's stake must reach this."
+              : held > 0n
+                ? `Holders hold ${tokenWords(g, held)}; the account keeps the rest. The winning side's stake must reach this.`
+                : "The quorum: the winning side's stake must reach this."
           }
         />
       </div>
@@ -395,21 +404,21 @@ function DaoForm({ network, slug, g, fees }: Base) {
         const big = /^\d+$/.test(execute) ? holders.filter((h) => BigInt(h.amount) >= BigInt(execute)) : [];
         return big.length > 0 ? (
           <p className="rounded-md bg-waiting/10 px-3.5 py-2.5 text-[13px] leading-[19px] text-ink">
-            {big.map((h) => h.label || "A holder").join(", ")} {big.length === 1 ? "holds" : "each hold"} enough to pass a vote alone ({big.map((h) => tokenWords(g, h.amount)).join(", ")}). Raise the quorum above that if no one holder should decide.
+            {listWords(big.map((h) => `${h.label || "a holder"} (${tokenWords(g, h.amount)})`), "and").replace(/^a /, "A ")} {big.length === 1 ? "holds" : "each hold"} enough to pass a vote alone. Raise the quorum above that if no one holder should decide.
           </p>
         ) : null;
       })()}
       <fieldset>
         <legend className="t-label mb-2">Each phase, in minutes</legend>
         <div className="grid grid-cols-3 gap-3">
-          <TextField label="Draft" value={draft} onChange={setDraft} inputMode="numeric" />
-          <TextField label="Voting" value={voting} onChange={setVoting} inputMode="numeric" />
-          <TextField label="Count" value={tally} onChange={setTally} inputMode="numeric" />
+          <TextField label="Draft" value={draft} onChange={setDraft} inputMode="numeric" invalid={bad("draft")} />
+          <TextField label="Voting" value={voting} onChange={setVoting} inputMode="numeric" invalid={bad("voting")} />
+          <TextField label="Count" value={tally} onChange={setTally} inputMode="numeric" invalid={bad("tally")} />
         </div>
       </fieldset>
       {short && <p className="text-[12.5px] leading-[18px] text-ink-2">Short windows for this test network; a real project picks days.</p>}
       <p className="text-[12.5px] leading-[18px] text-ink-2">
-        One wallet, no other signatures: opening it takes an output of only ada (₳ 3 or more) from your wallet, which holds the vote&apos;s settings. {walletFee(fees.open)}
+        One wallet, no other signatures: it puts ₳ 3 or more of your ada into the record that holds the vote&apos;s settings. {walletFee(fees.open)}
       </p>
       {problem && <p className="text-[12.5px] text-ink-3">{problem}</p>}
       <ChainActionButton

@@ -293,7 +293,7 @@ function NewVesting({ network, view, you, units, door, close }: { network: Netwo
             <button
               type="button"
               onClick={() => setAmount(money(unit, max).value)}
-              className="h-8 rounded-full border border-hairline bg-raised px-3 text-[12.5px] text-ink-2 hover:bg-sheet hover:text-ink"
+              className="h-8 rounded-[6px] border border-hairline bg-raised px-3 text-[12.5px] text-ink-2 hover:bg-sheet hover:text-ink"
             >
               Max · {moneyShort(unit, max).text}
             </button>

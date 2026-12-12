@@ -11,6 +11,7 @@ import { Named, peopleOf } from "@/components/yk/named";
 import { shortAddress } from "@/lib/address";
 import { listWords, money, relative, shortHash } from "@/lib/format";
 import { explorerTx, type Network } from "@/lib/networks";
+import { itemTitle, landedVerb } from "@/lib/item-words";
 import { DEAD } from "@/lib/payment-states";
 import { refusalTitle } from "@/lib/rules";
 import { landedFirstOf, listPayments, paymentView } from "@/lib/server/payments";
@@ -48,6 +49,8 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
   const label = (a: string) => view.payees.find((p) => p.address === a)?.label ?? shortAddress(a);
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? "a signer";
   const empty = view.balances.every((b) => b.unit !== "lovelace" || BigInt(b.quantity) <= 25_000_000n);
+  // On the holders' vote only a passed proposal moves money: the stewards carry it out from Govern.
+  const community = view.mode === "community";
 
   type Line = {
     key: string;
@@ -55,8 +58,8 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
     text: string;
     tone: "kept" | "refused" | "ink";
     amount: string;
-    /** The payment's own page (its read-back, or its receipt once landed). */
-    payment: { number: number; href: string } | null;
+    /** The item's own page (its read-back, or its receipt once landed), by its title ("Mint 2"). */
+    payment: { title: string; href: string } | null;
     sub: string;
     hash: string | null;
   };
@@ -66,6 +69,9 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
       const amount = payouts.map((x) => money(x.unit, x.amount).text).join(" + ");
       const refusal = p.state === "refused" ? (JSON.parse(p.error ?? "{}") as { label?: string; message?: string }) : null;
       const signers = (p.signed as string[]).map(nameOf);
+      // A payment says who it paid; every other item says what it did, in its own word ("Minted", "Locked").
+      const pays = !p.kind || p.kind === "payment" || p.kind === "execute";
+      const who = listWords(payouts.map((x) => x.label), "and");
       return {
         key: p.id,
         at: (p.confirmedAt ?? p.updatedAt).getTime(),
@@ -73,11 +79,11 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
           p.state === "refused"
             ? `Refused before anyone signed: ${refusalTitle(refusal?.label ?? "a rule said no").toLowerCase()}`
             : p.state === "discarded"
-              ? `Discarded: pay ${payouts.map((x) => x.label).join(" and ")}`
-              : `Paid ${payouts.map((x) => x.label).join(" and ")}`,
+              ? pays ? `Discarded: pay ${who}` : "Discarded"
+              : pays ? `Paid ${who}` : landedVerb(p.kind),
         tone: p.state === "confirmed" ? "kept" : p.state === "refused" ? "refused" : "ink",
         amount,
-        payment: p.state === "refused" ? null : { number: p.number, href: `/${network}/sign/${p.id}` },
+        payment: p.state === "refused" ? null : { title: itemTitle(p.kind ?? "payment", p.number, p.detail), href: `/${network}/sign/${p.id}` },
         sub:
           p.state === "refused"
             ? `${payouts.map((x) => `${x.label} ${money(x.unit, x.amount).text}`).join(", ")} · ${refusal?.message ?? ""}`
@@ -91,7 +97,7 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
       (h): Line => ({
         key: h.hash,
         at: h.time,
-        text: `Paid ${h.paid.map((x) => label(x.address)).join(" and ")}`,
+        text: `Paid ${listWords(h.paid.map((x) => label(x.address)), "and")}`,
         tone: "kept",
         amount: h.paid.map((x) => money(x.unit, x.quantity).text).join(" + "),
         payment: null,
@@ -106,9 +112,11 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
       <TabHead
         ctx={ctx}
         title="Pay."
-        line="Nothing leaves outside the rules."
+        line={community ? "Money leaves only as the holders' vote passed." : "Nothing leaves outside the rules."}
         action={
-          role === "signer" && viewer ? (
+          community ? (
+            <LinkButton href={`${base}/govern`}>Proposals</LinkButton>
+          ) : role === "signer" && viewer ? (
             empty ? (
               // Only its opening deposit: adding money comes first, and the button says so.
               <div className="flex flex-wrap items-center gap-2">
@@ -129,7 +137,15 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
             </Label>
             {live.length === 0 ? (
               <div className="mt-3 rounded-[18px] bg-raised p-5 text-[14px] leading-5 text-ink-2">
-                {empty && role === "signer" ? (
+                {community ? (
+                  <>
+                    Nothing waiting. On the holders&apos; vote, money leaves only as a passed proposal says: the stewards carry it out from its page on{" "}
+                    <Link href={`${base}/govern`} className="text-blue hover:underline">
+                      Govern
+                    </Link>
+                    .
+                  </>
+                ) : empty && role === "signer" ? (
                   <>
                     Nothing waiting, and {view.name} holds only its opening deposit.{" "}
                     <Link href={`${base}/deposit`} className="text-blue hover:underline">
@@ -197,7 +213,7 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
                             <>
                               {" · "}
                               <Link href={l.payment.href} className="text-blue underline-offset-[3px] hover:underline">
-                                payment {l.payment.number}
+                                {l.payment.title}
                               </Link>
                             </>
                           )}

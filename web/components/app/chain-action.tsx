@@ -8,7 +8,7 @@
 
 import { Check, ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { buildActionAction, submitActionAction, txOnChainAction } from "@/lib/actions";
 import { moneyShort, shortHash } from "@/lib/format";
 import { explorerTx, type Network } from "@/lib/networks";
@@ -58,6 +58,15 @@ export function ChainActionButton({
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ p: "idle" });
   const [trouble, setTrouble] = useState<Trouble | null>(null);
+  // One confirmation, where the person is looking: the line in place while this stays on the page;
+  // the corner note only when the refresh that follows the landing replaces it (a step that moves on).
+  const justLanded = useRef<{ line: string; txHash: string } | null>(null);
+  useEffect(
+    () => () => {
+      if (justLanded.current) postLanded(justLanded.current.line, justLanded.current.txHash, network);
+    },
+    [network],
+  );
 
   useEffect(() => {
     if (phase.p !== "sent" || phase.landed) return;
@@ -65,7 +74,8 @@ export function ChainActionButton({
       const r = await txOnChainAction(network, phase.txHash);
       if (r.ok && r.value) {
         setPhase({ ...phase, landed: true });
-        postLanded(sentLine ?? "On chain.", phase.txHash, network);
+        justLanded.current = { line: sentLine ?? "On chain.", txHash: phase.txHash };
+        window.setTimeout(() => (justLanded.current = null), 5_000);
         router.refresh();
       }
     }, network === "devnet" ? 1_500 : 5_000);

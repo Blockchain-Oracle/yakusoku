@@ -71,7 +71,7 @@ export function itemLine(kind: string, reason: string, detail: Record<string, un
     case "card-fund":
       return `${reason}: ada moves from the account into the card's wallet, where its limit applies.`;
     case "launch":
-      return `${reason}. The policy allows one mint, into the account; no one can mint more.`;
+      return `${reason}. It can happen once, into the account, and never again: no one can mint more.`;
     case "vesting":
       return `${reason}. Once sent, the schedule is on chain and its recipient claims as it unlocks. ${detail.stoppable ? "The account can stop it." : "Nobody can stop it, not even the signers."}`;
     case "stop":
@@ -104,6 +104,29 @@ export function landedHeadline(kind: string, account: string) {
       return "The token is minted, once.";
     default:
       return `${account} paid this.`;
+  }
+}
+
+/** The one word for when it landed, "Paid 1 hour ago", by what it did: a change paid nobody. */
+export function landedVerb(kind: string | undefined) {
+  switch (kind) {
+    case "vesting":
+      return "Locked";
+    case "stop":
+      return "Stopped";
+    case "change":
+    case "card-wallet":
+      return "Landed";
+    case "apply":
+      return "Applied";
+    case "card-fund":
+      return "Funded";
+    case "launch":
+      return "Minted";
+    case "execute":
+      return "Carried out";
+    default:
+      return "Paid";
   }
 }
 

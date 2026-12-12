@@ -122,7 +122,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
               )}
             </>
           ) : role === "signer" || role === "overseer" ? (
-            <NeedsYouBox base={base} network={network} role={role} needs={mine} />
+            <NeedsYouBox base={base} network={network} role={role} needs={mine} community={view.mode === "community"} />
           ) : (
             <CheckBox name={view.name} payees={view.payees} paidTo={paidTo} depositHref={`${base}/deposit`} />
           )}
@@ -184,11 +184,14 @@ function NeedsYouBox({
   network,
   role,
   needs,
+  community,
 }: {
   base: string;
   network: Network;
   role: "signer" | "overseer";
   needs: Awaited<ReturnType<typeof needsYou>>;
+  /** On the holders' vote a signer is a steward: money leaves from a passed proposal, never a new payment. */
+  community: boolean;
 }) {
   const first = needs[0];
   return (
@@ -235,14 +238,14 @@ function NeedsYouBox({
         <div className="flex gap-2">
           {role === "signer" && (
             <Link
-              href={`${base}/pay?new=1`}
+              href={community ? `${base}/govern` : `${base}/pay?new=1`}
               className={
                 first
                   ? "inline-flex h-10 flex-1 items-center justify-center rounded-[10px] border border-hairline bg-raised px-3 text-[14px] text-ink hover:bg-sheet"
                   : "inline-flex h-10 flex-1 items-center justify-center rounded-[10px] bg-ink px-3 text-[14px] text-on-primary hover:opacity-85"
               }
             >
-              New payment
+              {community ? "Proposals" : "New payment"}
             </Link>
           )}
           <Link href={`${base}/deposit`} className="inline-flex h-10 flex-1 items-center justify-center rounded-[10px] border border-hairline bg-raised px-3 text-[14px] text-ink hover:bg-sheet">

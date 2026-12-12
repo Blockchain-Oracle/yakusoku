@@ -124,7 +124,7 @@ export function StakeBox({
 
 // ---- proposing ---------------------------------------------------------------------------------------
 
-type Row = { address: string; unit: string; amount: string };
+type Row = { address: string; name: string; unit: string; amount: string };
 
 type NewProposalProps = {
   network: Network;
@@ -156,7 +156,7 @@ function NewProposal({ network, slug, g, account, balances, payees, staked, depo
   const tokT = { unit: tok.unit ?? "", ticker: tok.ticker, decimals: tok.decimals };
   const [title, setTitle] = useState("");
   const [link, setLink] = useState("");
-  const [rows, setRows] = useState<Row[]>([{ address: payees[0]?.address ?? "", unit: "lovelace", amount: "" }]);
+  const [rows, setRows] = useState<Row[]>([{ address: payees[0]?.address ?? "", name: payees[0]?.label ?? "", unit: "lovelace", amount: "" }]);
   const parsed = rows.map((r) => ({
     ...r,
     q: parseAmount(r.amount, dec(r.unit)),
@@ -181,7 +181,8 @@ function NewProposal({ network, slug, g, account, balances, payees, staked, depo
           : short
             ? `${account} holds ${money(short[0], held.get(short[0]) ?? 0n, ext(short[0])).text}; this asks for ${money(short[0], short[1], ext(short[0])).text}.`
             : null;
-  const label = (a: string) => payees.find((p) => p.address === a.trim())?.label ?? (a.trim() ? shortAddress(a.trim()) : "…");
+  // A payee goes by the name typed for them, else the name the account knows, else their short address.
+  const label = (r: Row) => r.name.trim() || payees.find((p) => p.address === r.address.trim())?.label || (r.address.trim() ? shortAddress(r.address.trim()) : "…");
   const set = (i: number, patch: Partial<Row>) => setRows((s) => s.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
     <>
@@ -200,7 +201,7 @@ function NewProposal({ network, slug, g, account, balances, payees, staked, depo
                         key={p.address}
                         type="button"
                         aria-pressed={r.address === p.address}
-                        onClick={() => set(i, { address: p.address })}
+                        onClick={() => set(i, { address: p.address, name: p.label })}
                         className={cn("rounded-[6px] border px-2.5 py-1 text-[12.5px]", r.address === p.address ? "border-ink bg-sheet text-ink" : "border-hairline text-ink-2 hover:text-ink")}
                       >
                         {p.label}
@@ -209,6 +210,13 @@ function NewProposal({ network, slug, g, account, balances, payees, staked, depo
                   </div>
                 )}
                 <TextField label="To" value={r.address} mono onChange={(v) => set(i, { address: v })} placeholder={network === "mainnet" ? "addr1…" : "addr_test1…"} error={r.address.trim() ? addressProblem(r.address, network) : null} />
+                <TextField
+                  label="Their name (optional)"
+                  value={r.name}
+                  onChange={(v) => set(i, { name: v })}
+                  maxLength={40}
+                  placeholder="Who this pays, as holders will read it"
+                />
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                   {/* One unit control: with a choice of asset the toggle says the unit, so the field doesn't repeat it. */}
                   <TextField label="Amount" value={r.amount} inputMode="decimal" suffix={units.length > 1 ? undefined : word(r.unit)} onChange={(v) => set(i, { amount: v })} />
@@ -222,13 +230,13 @@ function NewProposal({ network, slug, g, account, balances, payees, staked, depo
               </li>
             ))}
           </ul>
-          <Btn variant="quiet" className="mt-2" onClick={() => setRows((s) => [...s, { address: "", unit: "lovelace", amount: "" }])}>
+          <Btn variant="quiet" className="mt-2" onClick={() => setRows((s) => [...s, { address: "", name: "", unit: "lovelace", amount: "" }])}>
             Add a payee
           </Btn>
         </fieldset>
         <section className="rounded-[14px] bg-raised p-4 text-[13.5px] leading-5" aria-label="Before you propose">
           <p className="text-ink">
-            {parsed.filter((r) => r.q).map((r) => `${money(r.unit, r.q!, ext(r.unit)).text} to ${label(r.address)}`).join(", ") || "Nothing yet"}, once, from {account}.
+            {parsed.filter((r) => r.q).map((r) => `${money(r.unit, r.q!, ext(r.unit)).text} to ${label(r)}`).join(", ") || "Nothing yet"}, once, from {account}.
           </p>
           <ul className="mt-2 space-y-1 text-ink-2">
             {[...asked].map(([u, q]) => {
@@ -262,7 +270,7 @@ function NewProposal({ network, slug, g, account, balances, payees, staked, depo
             slug={slug}
             className="min-w-0 flex-1"
             disabled={!!problem}
-            action={{ kind: "propose", title: title.trim(), link: link.trim(), pays: parsed.map((r) => ({ address: r.address.trim(), unit: r.unit, amount: (r.q ?? 0n).toString(), label: label(r.address) })) }}
+            action={{ kind: "propose", title: title.trim(), link: link.trim(), pays: parsed.map((r) => ({ address: r.address.trim(), unit: r.unit, amount: (r.q ?? 0n).toString(), label: label(r) })) }}
             what={`Propose: ${title.trim()}`}
             connect="Connect the wallet that staked."
             sentLine="Proposed. It opens as a draft for holders to back."
@@ -467,7 +475,12 @@ export function Ballot(b: BallotProps) {
             )}
           </>
         ) : (
-          <p className="text-[13.5px] leading-5 text-ink-2">Every vote is counted. The result is final at {clock(p.bounds.tallyEnd)}, when counting closes.</p>
+          // Every vote counted: the outcome is known now, and only becomes final when counting closes.
+          <p className="text-[13.5px] leading-5 text-ink-2">
+            {yes >= quorum && yes > no
+              ? `Every vote is counted: yes reached ${t(quorum)}, so it passes. It is final at ${clock(p.bounds.tallyEnd)}, when counting closes; then the stewards carry it out.`
+              : `Every vote is counted: ${yes < quorum ? `yes is short of ${t(quorum)}` : "yes doesn't outweigh no"}, so it doesn't pass. It is final at ${clock(p.bounds.tallyEnd)}, when counting closes; then anyone can close it and the deposit goes home.`}
+          </p>
         )}
       </div>
     );

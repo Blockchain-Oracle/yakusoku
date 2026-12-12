@@ -36,7 +36,8 @@ export function useDecoded(p: Pick<PaymentView, "tx" | "payouts"> & { detail?: R
       const after = new Map<string, bigint>();
       for (const o of home) {
         after.set("lovelace", (after.get("lovelace") ?? 0n) + o.value.lovelace);
-        for (const a of o.value.assets) after.set(a.unit, (after.get(a.unit) ?? 0n) + a.quantity);
+        // The marker rides on the account's output to say which one it is; it is not money, as on the balance.
+        for (const a of o.value.assets) if (a.unit !== view.marker) after.set(a.unit, (after.get(a.unit) ?? 0n) + a.quantity);
       }
       // Every payout the draft names must be in the bytes, to that address, for at least that much.
       let mismatch: Mismatch = null;
@@ -339,13 +340,16 @@ export function ReadBack({
             if (before === 0n && after === 0n) return null;
             // A mint's wallet gets its starter's ada back from the store, beside the new token.
             const starter = kind === "launch" && u === "lovelace" && after > before ? `${money("lovelace", after - before).text} more: the token's starter comes back from the account's store` : null;
+            // A token never travels alone: each output carrying one holds a little ada too, the chain's minimum.
+            const ride = u === "lovelace" && p.payouts.some((x) => x.unit !== "lovelace") ? paidOut("lovelace") - (out.get("lovelace") ?? 0n) : 0n;
+            const rides = ride > 0n ? `${money("lovelace", ride).text} goes with the tokens: each payee's share carries a little ada, as the chain requires` : null;
             return (
               <Row
                 key={u}
                 label={unitLabel(u)}
                 before={money(u, before).text}
                 after={money(u, after).text}
-                note={dead ? `${view.name} holds ${money(u, now).text} now` : (starter ?? usd(u, after, adaUsd))}
+                note={dead ? `${view.name} holds ${money(u, now).text} now` : (starter ?? rides ?? usd(u, after, adaUsd))}
               />
             );
           })}
@@ -382,7 +386,7 @@ export function ReadBack({
             </p>
           </Section>
         ) : (
-        <Section title={`All ${rules.length} rules pass`} tone="kept">
+        <Section title={rules.length === 1 ? "Its one rule passes" : `All ${rules.length} rules pass`} tone="kept">
           {spendsNothing && (
             <p className="mb-2 text-[12.5px] leading-[17px] text-ink-2">It spends nothing of {possessive(view.name)}, so its payee and limit rules don&rsquo;t come into it.</p>
           )}

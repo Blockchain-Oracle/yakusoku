@@ -12,7 +12,7 @@ import { getDb } from "../db";
 import { payments, projects } from "../db/schema";
 import type { Network } from "../networks";
 import { type AccountView, invalidate, loadProject, type Person, projectRow, type ProjectRow } from "./accounts";
-import { chainNow, getChain } from "./chain";
+import { buildFrom, chainNow, getChain } from "./chain";
 import { offchain } from "./offchain";
 import { payerFor, type PayerInput } from "./opening";
 import { type BuiltItem, type PaymentRow, storeItem } from "./payments";
@@ -104,7 +104,7 @@ export async function draftChange(
   const picked = [...new Set(signers.includes(drafter.keyHash) ? signers : [drafter.keyHash, ...signers])].filter((k) => loaded.signers.members.includes(k));
   if (picked.length < loaded.signers.threshold) throw new Error(`Pick ${loaded.signers.threshold} signers, yourself among them.`);
   const chain = await getChain(network);
-  const from = await chainNow(network);
+  const from = await buildFrom(network);
   const { buildProposal } = await offchain();
   const { next, terms } = await nextOf(loaded, row.ref, detail);
   const payer = await payerFor(network, payerInput);
@@ -214,7 +214,7 @@ async function applyContext(network: Network, slug: string) {
   if (!row) throw new Error("No such account.");
   const { loaded, view } = await loadProject(row, { fresh: true });
   if (!loaded.terms.pending) throw new Error("No change is waiting to be applied.");
-  const now = await chainNow(network);
+  const now = await buildFrom(network);
   if (now < (loaded.terms.applyAfter ?? 0)) throw new Error("The notice period hasn't passed yet.");
   return { row, loaded, view, now };
 }

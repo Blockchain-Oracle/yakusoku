@@ -30,7 +30,7 @@ export type AccountView = {
   color: string | null;
   state: "open" | "closed";
   createdAt: string;
-  /** The wallet's value by unit. */
+  /** The wallet's value by unit, its marker left out. */
   balances: { unit: string; quantity: string }[];
   /** Tokens this account made (its governance token): ticker and decimals for every amount of it. */
   tokens: Token[];

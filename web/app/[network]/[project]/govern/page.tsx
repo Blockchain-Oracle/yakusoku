@@ -5,8 +5,9 @@ import { Left } from "@/components/app/live-time";
 import { GovernSetup } from "@/components/app/govern/setup";
 import { NewProposalButton, StakeBox } from "@/components/app/govern/holders";
 import { ActionBox } from "@/components/yk/action";
+import { SignInButton } from "@/components/app/ctas";
 import { Chip, Glyph, Identicon, Label } from "@/components/yk/bits";
-import { listWords, moment, tokenAmount } from "@/lib/format";
+import { duration, listWords, moment, tokenAmount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Network } from "@/lib/networks";
 import { loadProject } from "@/lib/server/accounts";
@@ -45,8 +46,9 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
   const toPropose = g.dao ? BigInt(g.dao.thresholds.create) : 0n;
   // The stake box is for holders: someone who holds the token or has staked it.
   const holder = mine.length > 0 || (held !== null && BigInt(held) > 0n);
-  // Nothing staked yet: staking is the one thing to do, so it comes first on phones and is the page's primary.
-  const stakeFirst = voteOpen && holder && myStake === 0n;
+  // Nothing staked yet, once the vote runs: staking is the one thing to do, so it comes first on phones and is
+  // the page's primary. During setup the step still to do leads.
+  const stakeFirst = community && voteOpen && holder && myStake === 0n;
   const titles = Object.fromEntries(g.proposals.map((p) => [p.id, p.title]));
   // Each proposal's next step, said on its row.
   const next = (p: ProposalView): { line: string; act: string | null; to: number | null } => {
@@ -84,7 +86,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
               <NewProposalButton network={network} slug={project} g={g} account={view.name} balances={view.balances} payees={payees} staked={myStake.toString()} deposit={g.proposals[0]?.deposit ?? g.ended.find((e) => e.view)?.view?.deposit ?? null} fee={lastFeeOf(network, "propose", "")} />
             ) : (
               // Proposing needs stake: the button waits, and says what to do first.
-              <div className="flex flex-col items-start gap-1 sm:items-end">
+              <div className="flex flex-col items-start gap-1">
                 <button type="button" disabled className="inline-flex min-h-10 cursor-not-allowed items-center rounded-[10px] border border-hairline bg-raised px-4 text-[14px] text-ink-3">
                   New proposal
                 </button>
@@ -195,7 +197,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
             <section aria-labelledby="stakes">
               <Label>
                 <span id="stakes">
-                  Staked · {tokenAmount(tok, staked)} in {g.stakes.length} stake{g.stakes.length === 1 ? "" : "s"}
+                  {g.stakes.length === 0 ? "Staked" : `Staked · ${tokenAmount(tok, staked)} in ${g.stakes.length} stake${g.stakes.length === 1 ? "" : "s"}`}
                 </span>
               </Label>
               {g.stakes.length === 0 ? (
@@ -237,10 +239,14 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
               <dl className="mt-3 divide-y divide-hairline border-y border-hairline text-[14px]">
                 {[
                   ["To propose", `${tokenAmount(tok, g.dao.thresholds.create)} staked`],
+                  ["To co-sign a draft", `${tokenAmount(tok, g.dao.thresholds.cosign)} staked`],
                   ["To accept a draft", `${tokenAmount(tok, g.dao.thresholds.accept)} behind it`],
                   ["To vote", `${tokenAmount(tok, g.dao.thresholds.vote)} staked`],
                   ["To pass", `yes reaches ${tokenAmount(tok, g.dao.thresholds.execute)}`],
-                  ["Draft · voting · count", `${g.dao.timings.draft / 60_000} · ${g.dao.timings.voting / 60_000} · ${g.dao.timings.tally / 60_000} min`],
+                  // In the unit each length reads best in: minutes on a test network, days on a real one.
+                  ["Drafting lasts", duration(g.dao.timings.draft)],
+                  ["Voting lasts", duration(g.dao.timings.voting)],
+                  ["Counting lasts", duration(g.dao.timings.tally)],
                 ].map(([k, v]) => (
                   <div key={k} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3">
                     <dt className="text-ink-2">{k}</dt>
@@ -264,6 +270,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
                 : g.steps.vote === "doing"
                   ? `Once the vote is set up on chain, holders stake ${g.token?.ticker ?? "the token"} here to propose and vote.`
                   : `Once the vote is set up, holders stake ${g.token?.ticker ?? "the token"} here to propose and vote.`}
+              {voteOpen && !viewer && <SignInButton className="mt-4" label={`Connect to stake ${g.token?.ticker ?? "the token"}`} />}
             </div>
           )}
         </aside>
