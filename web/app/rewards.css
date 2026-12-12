@@ -529,3 +529,15 @@
     width: 100%;
   }
 }
+.earn-board {display:grid;gap:18px;min-width:0}
+.earn-board h2{font-size:21px;font-weight:550;letter-spacing:-.035em}
+.earn-kinds{display:flex;gap:3px;flex-wrap:wrap;background:var(--sheet);border-radius:22px;padding:3px}
+.earn-kinds button{font-size:13px;padding:7px 12px;border-radius:21px}
+.earn-kinds [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.earn-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:16px}
+.earn-item{overflow-wrap:anywhere;display:flex;flex-direction:column;gap:18px;padding:21px;border-radius:20px;border:1px solid var(--hairline);background:var(--paper);font-size:14px}
+.earn-item:hover,.earn-item:focus-visible{border-color:var(--ink)}
+.earn-item h3{font-weight:550;font-size:21px;letter-spacing:-.035em}
+.earn-item strong{display:block;font-weight:520;font-size:26px;letter-spacing:-.04em}
+.earn-item p,.earn-item small,.earn-item footer{color:var(--ink-2);line-height:1.5;font-size:13px}
+.earn-item footer{margin-top:auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;border-top:1px solid var(--hairline);padding-top:14px}

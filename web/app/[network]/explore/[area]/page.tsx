@@ -1,3 +1,4 @@
+import {earn} from "@/lib/server/earn";
 import { RewardDirectory } from "@/components/app/rewards";
 import { and, eq, count } from "drizzle-orm";
 import { Places } from "@/components/app/discover/places";
@@ -73,7 +74,8 @@ export default async function Explore({ params, searchParams }: Props) {
       const account = projects.find((p) => p.slug === slug);
       return account ? [{ slug, id, name, account: account.name }] : [];
     });
-    return <RewardDirectory seasons={seasons} key={address} signedIn={!!me} {...{ network, address, watch, problem, data, projects }} />;
+    const offers=await earn(network,accounts,funding,seasons,watch&&!problem?address:"");
+    return <RewardDirectory offers={offers} seasons={seasons} key={address} signedIn={!!me} {...{ network, address, watch, problem, data, projects }} />;
   }
   return <Places network={network} area={area} viewer={me?.keyHash} params={await searchParams} />;
 }

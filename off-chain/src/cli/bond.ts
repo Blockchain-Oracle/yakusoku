@@ -128,7 +128,7 @@ export async function bondCommand(s: Session, command: string, args: string[]): 
             .map((x) => Number(lovelace(x.trim()))),
           reserve: lovelace(flags.reserve ?? "5"),
         };
-        const opening = await buildBondOpen(s.builder, loaded, deployment, seed, terms, signers(s, sign), s.wallet);
+        const opening = await buildBondOpen(s.builder, loaded, deployment, seed, terms, signers(s, sign), s.wallet, undefined, {get:path=>s.provider.get(path),devnet:s.env.provider.kind==="yaci"});
         writeFile(name!, "bond", opening.bond.ref);
         if (!(await finish(s, opening.tx, "open the bond's record"))) return true;
       }

@@ -20,8 +20,8 @@ const ada = (q: bigint | string | number) => money("lovelace", q).text;
 
 const status = {
   join: "Membership started",
-  advance: "Reward voucher issued",
-  retire: "Deposit voucher issued",
+  advance: "Reward collected",
+  retire: "Deposit requested",
   redeem: "Vault paid your wallet",
 };
 
@@ -188,10 +188,10 @@ export function MemberWallet({ network, slug, pass, signedIn }: Base & { pass: P
         <h2>Enrollment hasn’t opened</h2>
         <p>
           {pass.stage === "allow"
-            ? "The issuer needs approval to fund this vault. Check back after the account’s notice period."
+            ? "The issuer needs approval to fund this season. Check back after the account’s notice period."
             : pass.stage === "fund"
-              ? "The membership is registered. Enrollment opens when the issuer funds the vault."
-              : "The issuer needs to publish and register the rules, then fund the vault."}
+              ? "The membership is registered. Enrollment opens when the issuer funds this season."
+              : "The issuer needs to publish and register the rules, then fund this season."}
         </p>
       </section>
     );
@@ -199,7 +199,7 @@ export function MemberWallet({ network, slug, pass, signedIn }: Base & { pass: P
     <div className="inbox-stack">
       {vaults.length > 1 && (
         <label className="ledger-box campaign-form">
-          Vault
+          Reward fund
           <select value={vault?.id} onChange={(e) => setVault(e.target.value)}>
             {vaults.map((v) => (
               <option key={v.id} value={v.id}>
@@ -223,9 +223,9 @@ export function MemberWallet({ network, slug, pass, signedIn }: Base & { pass: P
             <h2>{receipts.length ? "Your membership history" : "Join this season"}</h2>
             <p>
               {terms.amounts.length === 1 ? "One reward after" : terms.amounts.length + " rewards, one every"}{" "}
-              {memberInterval(terms.interval / 60000)}. Collect each reward, then request and redeem the deposit voucher.
+              {memberInterval(terms.interval / 60000)}. Collect each reward, then request your deposit and redeem it for ADA.
             </p>
-            <p>Redemption depends on the vault’s available balance. Each transaction has a network fee.</p>
+            <p>Redemption depends on the funds available. Each transaction has a network fee.</p>
             <ChainActionButton
               network={network}
               slug={slug}
@@ -244,13 +244,13 @@ export function MemberWallet({ network, slug, pass, signedIn }: Base & { pass: P
           <div className="reward-line">
             <h2>{c.mature ? "Deposit ready to request" : "Your membership"}</h2>
             <small>
-              Step {c.step} of {terms.amounts.length}
+              {c.step} of {terms.amounts.length} collected
             </small>
           </div>
           <progress className="member-progress" value={c.step} max={terms.amounts.length} />
           <p>
             {c.mature
-              ? "Request your voucher, then redeem it for ADA."
+              ? "Request your deposit, then redeem it for ADA."
               : c.ready
                 ? "Your next reward is available."
                 : "Next reward on " + moment(c.due)}
@@ -261,8 +261,8 @@ export function MemberWallet({ network, slug, pass, signedIn }: Base & { pass: P
               network={network}
               slug={slug}
               action={{ kind: "member", id, step: { kind: c.mature ? "retire" : "advance", certificate: c.ref } }}
-              what={c.mature ? "Request deposit voucher" : "Collect reward voucher"}
-              sentLine="Voucher issued. Redeem it to receive ADA."
+              what={c.mature ? "Request deposit back" : "Collect reward"}
+              sentLine="Ready to redeem for ADA."
               className="mt-5"
             >
               {c.mature ? "Request deposit" : "Collect reward"} · {ada(c.amount)}
@@ -279,16 +279,16 @@ export function MemberWallet({ network, slug, pass, signedIn }: Base & { pass: P
           <div className="claim-total">{ada(balance)}</div>
           <p>
             {enough
-              ? "These vouchers are in your wallet. Redeem them to receive ADA."
-              : "The vault needs more funds. Your vouchers remain in your wallet."}
+              ? "Redeem the balance in your wallet to receive ADA."
+              : "The season needs more funds. Your balance stays in your wallet."}
           </p>
           <ChainActionButton
             network={network}
             slug={slug}
             action={{ kind: "member", id, step: { kind: "redeem", vault: vault.ref, coupons: coupons.map((c) => c.ref) } }}
-            what="Redeem vouchers for ADA"
+            what="Redeem balance for ADA"
             disabled={!enough}
-            sentLine="Vault payout confirmed."
+            sentLine="Redemption confirmed."
             className="mt-5"
           >
             Review redemption

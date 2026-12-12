@@ -10,10 +10,10 @@ import { membershipIndex, membershipView } from "@/lib/server/memberships";
 import { changeView, openChange } from "@/lib/server/changes";
 import { listPayments } from "@/lib/server/payments";
 import { NETWORK } from "@/lib/networks";
-import { memberInterval, money, shortHash } from "@/lib/format";
+import { memberInterval, moneyShort, shortHash } from "@/lib/format";
 
 export const metadata = { title: "Memberships" };
-const ada = (q: string | number | bigint) => money("lovelace", q).text;
+const ada = (q: string | number | bigint) => moneyShort("lovelace", q).text;
 export default async function Membership({ params, searchParams }: PageProps<"/[network]/[project]/membership">) {
   const { network: n, project: slug } = await params;
   const ctx = await projectContext(n, slug);
@@ -42,7 +42,9 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
   const pass = selected ? await membershipView(network, slug, id, viewer?.address ?? "").catch(() => null) : null;
   const change = pass?.stage === "allow" ? changeView(await openChange(network, slug), view) : null;
   const pending = operator
-    ? (await listPayments(network, slug)).filter((p) => p.kind === "membership" && ["collecting", "ready", "sending"].includes(p.state))
+    ? (await listPayments(network, slug)).filter(
+        (p) => p.kind === "membership" && ["collecting", "ready", "sending"].includes(p.state),
+      )
     : [];
 
   return (
@@ -65,10 +67,12 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
           <h1>{create ? "New season" : (selected?.name ?? "Memberships")}</h1>
           {pass ? (
             <p>
-              {ada(pass.terms.principal)} deposit · {pass.terms.amounts.length} {pass.terms.amounts.length === 1 ? "reward" : "rewards"}
+              Deposit {ada(pass.terms.principal)} to earn up to {ada(pass.metrics.benefits)} over{" "}
+              {memberInterval((pass.terms.interval * pass.terms.amounts.length) / 60000)}. Collect each reward, then request your
+              deposit back. Payouts depend on available funds.
             </p>
           ) : (
-            <p>Collect rewards in steps and redeem your deposit at the end.</p>
+            <p>Choose a season to see what you can earn, when it pays and how to get your deposit back.</p>
           )}
           {!create && !id && operator && (
             <div className="reward-tools">
@@ -105,7 +109,9 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
           ))}
           {!all.length && (
             <p>
-              {operator ? "Create a season to set the deposit, rewards and term." : "There are no confirmed seasons for this account yet."}
+              {operator
+                ? "Create a season to set the deposit, rewards and term."
+                : "There are no confirmed seasons for this account yet."}
             </p>
           )}
         </section>
@@ -132,7 +138,13 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
                     : "Another rule change is pending"}
                 </h2>
                 <p className="mb-5">{change.what}</p>
-                <ChangeSteps network={network} slug={slug} change={change} you={viewer?.keyHash ?? null} overseer={role === "overseer"} />
+                <ChangeSteps
+                  network={network}
+                  slug={slug}
+                  change={change}
+                  you={viewer?.keyHash ?? null}
+                  overseer={role === "overseer"}
+                />
               </section>
             ) : operator && (!pass || pass.stage !== "live") ? (
               <IssueMembership
@@ -150,23 +162,57 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
           <aside className="ledger-box review-claim">
             {pass ? (
               <>
-                <h2>Season terms</h2>
+                <h2>How it works</h2>
                 <div className="tx-item">
                   Deposit <strong>{ada(pass.terms.principal)}</strong>
                 </div>
                 <div className="tx-item">
-                  Reward per step <strong>{ada(pass.terms.amounts[0])}</strong>
+                  Reward per {memberInterval(pass.terms.interval / 60000).replace(/^1 /, "")}{" "}
+                  <strong>{ada(pass.terms.amounts[0])}</strong>
                 </div>
                 <div className="tx-item">
-                  Step length <strong>{memberInterval(pass.terms.interval / 60000)}</strong>
+                  Rewards <strong>{pass.terms.amounts.length}</strong>
                 </div>
                 <div className="tx-item">
-                  Vault balance <strong>{ada(pass.vaults.reduce((sum, v) => sum + BigInt(v.balance), 0n))}</strong>
+                  Joined through Yakusoku <strong>{pass.metrics.members}</strong>
                 </div>
-                <div className="tx-item">
-                  Policy <CopyText text={pass.terms.policy} label={shortHash(pass.terms.policy)} />
-                </div>
-                <p>Each reward and deposit voucher must be redeemed from a funded vault. The balance can change as other members redeem.</p>
+                <h3 className="mt-6 font-medium">Funds for members</h3>
+                <p>
+                  {ada(pass.metrics.available)} available now
+                  {pass.metrics.outstanding && pass.metrics.outstanding !== "0"
+                    ? " against " + ada(pass.metrics.outstanding) + " in deposits and promised rewards."
+                    : "."}
+                </p>
+                {pass.metrics.percent !== null && (
+                  <>
+                    <progress
+                      aria-label="Estimated coverage"
+                      className="member-progress"
+                      value={Math.min(100, pass.metrics.percent)}
+                      max={100}
+                    />
+                    <p>{pass.metrics.percent}% estimated coverage</p>
+                  </>
+                )}
+                <p>
+                  Based on joins and redemptions confirmed here. Activity elsewhere may change the amount owed. Other members can
+                  redeem first. Network fees apply.
+                </p>
+                {!!pass.metrics.leaders.length && (
+                  <>
+                    <h3 className="mt-6 font-medium">Most rewards collected</h3>
+                    {pass.metrics.leaders.map((leader, i) => (
+                      <div className="tx-item" key={i}>
+                        {i + 1}. {leader.label}
+                        <strong>{ada(leader.value)}</strong>
+                      </div>
+                    ))}
+                  </>
+                )}
+                <details className="mt-5">
+                  <summary className="cursor-pointer text-sm">Verify membership policy</summary>
+                  <CopyText text={pass.terms.policy} label={shortHash(pass.terms.policy)} />
+                </details>
                 <Link href={"/" + network + "/sign/" + id} className="fund-link">
                   Opening receipt <ArrowUpRight size={16} />
                 </Link>
@@ -179,11 +225,14 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
                   Account signers approve the terms. Publish the rules, register the policy and fund the vault.{" "}
                   {view.ref.settings.payees
                     ? "This account also needs to approve the vault as a payee." +
-                      (view.noticeMs ? " Allow " + memberInterval(view.noticeMs / 60000) + " for notice after the signing window closes." : "")
+                      (view.noticeMs
+                        ? " Allow " + memberInterval(view.noticeMs / 60000) + " for notice after the signing window closes."
+                        : "")
                     : ""}
                 </p>
                 <p>
-                  The issuer’s wallet pays the setup fees and locks ADA with the reference scripts. The account funds the reward budget.
+                  The issuer’s wallet pays the setup fees and locks ADA with the reference scripts. The account funds the reward
+                  budget.
                 </p>
               </>
             )}

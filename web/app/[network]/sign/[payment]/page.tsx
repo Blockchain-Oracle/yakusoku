@@ -115,7 +115,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       : p.state === "collecting"
         ? { tone: "waiting", text: `signing · ${p.signed.length} of ${p.signers.length}` }
         : p.state === "ready" || p.state === "sending"
-          ? { tone: "waiting", text: p.state === "sending" ? "sent" : "ready" }
+          ? { tone: "waiting", text: p.state === "sending" ? "checking confirmation" : "ready" }
           : p.state === "failed" || p.state === "refused"
             ? { tone: "refused", text: p.state }
             : { tone: "ink", text: p.state === "stale" ? "out of date" : p.state };

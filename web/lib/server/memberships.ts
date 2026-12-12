@@ -1,4 +1,6 @@
 import "server-only";
+import {membershipMetrics} from "../membership-metrics";
+import {shortAddress} from "../address";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -86,7 +88,7 @@ export async function mySeasons(network: Network, address: string) {
           eq(operations.network, network),
           eq(operations.kind, "member"),
           eq(operations.state, "confirmed"),
-          sql`${operations.effect}->>'address' = ${address}`,
+
         ),
       ),
   ]);
@@ -133,10 +135,15 @@ export async function membershipView(network: Network, slug: string, id: string,
           eq(operations.kind, "member"),
           eq(operations.state, "confirmed"),
           sql`${operations.effect}->>'id' = ${id}`,
-          sql`${operations.effect}->>'address' = ${address}`,
+
         ),
       ),
   ]);
+  const available=state.vaults.reduce((sum,v)=>sum+off.vaultAvailable(v.utxo,bond,params),0n);
+  const metrics=membershipMetrics(terms.principal,terms.amounts,available,ops.flatMap(({effect})=>{
+    const e=effect as MembershipEffect|null;
+    return e?.area==="membership"&&e.id===id?[e]:[];
+  }));
   const receipts = ops
     .flatMap((x) => {
       const e = x.effect as MembershipEffect | null;
@@ -160,6 +167,7 @@ export async function membershipView(network: Network, slug: string, id: string,
     terms,
     stage,
     receipts,
+    metrics:{...metrics,leaders:metrics.leaders.map(({address:wallet,value})=>({label:shortAddress(wallet),value}))},
     vaultAddress: bond.vaultAddress,
     vaults: state.vaults.map((v) => ({
       ref: v.ref,
@@ -232,7 +240,7 @@ export async function draftMembership(network: Network, slug: string, me: Actor,
       .filter((u) => u.output.amount.length === 1 && u.output.amount[0].unit === "lovelace" && !u.output.scriptRef)
       .sort((a, b) => Number(BigInt(b.output.amount[0].quantity) - BigInt(a.output.amount[0].quantity)))[0];
     if (!seed) throw new Error("Choose a wallet that holds an ADA-only output.");
-    const { tx, bond } = await off.buildBondOpen(chain.builder, loaded, deployment, seed, terms, signers, payer, { from, until });
+    const { tx, bond } = await off.buildBondOpen(chain.builder, loaded, deployment, seed, terms, signers, payer, { from, until }, {get:path=>chain.provider.get(path),devnet:network==="devnet"});
     const membership: Terms = {
       ...terms,
       name,

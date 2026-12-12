@@ -41,6 +41,7 @@ import {
   type UTxO, validity,
 } from "@meshsdk/core";
 
+import { registeredModules } from "./registration.js";
 import { teamParts } from "./control.js";
 import { outRefToData, seedName } from "./data.js";
 import { type Payout, Refused } from "./pay.js";
@@ -139,9 +140,12 @@ export async function buildBondOpen(
   signers: string[],
   payer: Payer,
   window?:{from:number;until:number},
+  registry?:Parameters<typeof registeredModules>[0],
 ): Promise<{ tx: BuiltTx; bond: AccountBond }> {
   const admin = loaded.scripts.scripts.bondAdmin;
   const bond = deriveBond(loaded.scripts, deployment, { seed: { txHash: seed.input.txHash, outputIndex: seed.input.outputIndex }, terms });
+  const credentials = [...new Set(bond.bond.withdrawCredentials.map(s=>scriptHashOf(s)))];
+  const active = registry ? await registeredModules(registry, credentials, loaded.scripts.addresses.wallet.startsWith("addr_test")?0:1) : new Set<string>();
   const tx = await builder.build(
     [
       window ? validity(window) : [],
@@ -157,8 +161,8 @@ export async function buildBondOpen(
         value: { [bond.recordUnit]: 1n },
         datum: { type: "inline", data: recordToData(bond.bond, deployment, terms.reserve) },
       }),
-      bond.bond.withdrawCredentials.map((s) =>
-        certificate.legacyStakeRegistration({ stake: { type: "SCRIPT", value: scriptHashOf(s) } }),
+      credentials.filter(hash=>!active.has(hash)).map(hash =>
+        certificate.legacyStakeRegistration({ stake: { type: "SCRIPT", value: hash } }),
       ),
     ],
     { payer },

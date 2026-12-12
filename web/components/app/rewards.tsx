@@ -10,6 +10,8 @@ import type { portfolio } from "@/lib/server/portfolio";
 import { ProjectMark } from "./shell";
 import { SignInButton } from "./ctas";
 import { PendingClaim } from "./pending";
+import type { earn } from "@/lib/server/earn";
+import { Left } from "./live-time";
 import { Art } from "./art";
 
 export function AddressLookup({
@@ -88,6 +90,7 @@ export function AddressLookup({
 
 type Project = { name: string; color: string | null; slug: string; signer: boolean; count: number };
 export function RewardDirectory({
+  offers,
   network,
   projects,
   seasons,
@@ -98,6 +101,7 @@ export function RewardDirectory({
   signedIn,
 }: {
   network: Network;
+  offers: Awaited<ReturnType<typeof earn>>;
   projects: Project[];
   seasons: { id: string; name: string; slug: string; account: string }[];
   data: Awaited<ReturnType<typeof portfolio>> | null;
@@ -109,9 +113,12 @@ export function RewardDirectory({
   const path = "/" + network + "/explore/rewards";
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<"funded" | "manage" | "all">(projects.some((p) => p.count) ? "funded" : "all");
+  const [kind, filter] = useState("All");
+  const listings = offers.listings.filter((l) => kind === "All" || kind === l.kind);
   const canFund = projects.some((p) => p.signer);
   const visible = projects.filter(
-    (p) => (scope === "all" || (scope === "manage" ? p.signer : p.count > 0)) && p.name.toLowerCase().includes(query.trim().toLowerCase()),
+    (p) =>
+      (scope === "all" || (scope === "manage" ? p.signer : p.count > 0)) && p.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const entries = data ? [...data.ready, ...data.upcoming] : [];
   const collected = data?.receipts.filter((r) => r.art === "gift" || r.art === "medal") ?? [];
@@ -146,6 +153,58 @@ export function RewardDirectory({
           {problem}
         </p>
       )}
+      <section className="earn-board" aria-label="Current rewards">
+        <div className="reward-line flex-wrap">
+          <h2>Current rewards</h2>
+          <div className="earn-kinds">
+            {["All", "Campaign", "Membership"].map((k) => (
+              <button key={k} aria-pressed={kind === k} onClick={() => filter(k)}>
+                {k === "All" ? k : k + "s"}
+              </button>
+            ))}
+          </div>
+        </div>
+        {offers.failed.length > 0 && <p role="status">Couldn’t verify all rewards from {offers.failed.join(", ")}.</p>}
+        <div className="earn-list">
+          {listings.map((l) => {
+            const project = projects.find((p) => p.slug === l.slug)!;
+            return (
+              <Link key={l.href} href={l.href} className="earn-item">
+                <div className="reward-line">
+                  <ProjectMark slug={l.slug} name={project.name} color={project.color} size={32} />
+                  <span className="flex-1">{project.name}</span>
+                  <ArrowUpRight size={17} />
+                </div>
+                <div>
+                  <small>
+                    {l.kind} · {l.status}
+                  </small>
+                  <h3>{l.title}</h3>
+                </div>
+                <div>
+                  <small>{l.kind === "Campaign" ? "Total funded" : "Maximum rewards per membership"}</small>
+                  <strong>{l.amount}</strong>
+                  {l.usd && (
+                    <small>
+                      {l.usd} · {l.source} {NETWORK[network].test && "reference"}
+                    </small>
+                  )}
+                </div>
+                <p>{l.rule}</p>
+                <footer>
+                  {l.people}
+                  {l.until && <Left to={l.until} prefix={l.status === "Open" ? "Closes in " : "Opens in "} />}
+                </footer>
+              </Link>
+            );
+          })}
+        </div>
+        {!listings.length && (
+          <p>
+            No verified {kind === "All" ? "rewards" : kind.toLowerCase() + "s"} open on {NETWORK[network].label} right now.
+          </p>
+        )}
+      </section>
       <div className="benefit-grid">
         <div>
           {data && (

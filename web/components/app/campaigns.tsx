@@ -255,7 +255,7 @@ export function ClaimList({
           const claimed = c.receipts.length > 0 && c.due === "0";
           const status = claimed ? "Collected" : c.eligible ? "Available" : c.state;
           return (
-            <article key={c.id} className="reward-record">
+            <article key={c.id} id={"campaign-"+c.id} className="reward-record scroll-mt-28">
               <div className="reward-line">
                 <div className="reward-title">
                   {mine && c.eligible && (
@@ -286,6 +286,7 @@ export function ClaimList({
                       : "Claim by " + moment(c.ends)}
                 </span>
               </div>
+              <p>Only wallets on the funded list can collect. Each wallet can claim its listed amount once in this period.</p>
               {c.due !== null && BigInt(c.due) > 0n && (
                 <div className="reward-line reward-due">
                   <span>{c.eligible ? "Available to claim" : c.state === "Ended" ? "Uncollected at close" : "Listed amount"}</span>
