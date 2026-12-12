@@ -4,11 +4,13 @@ import { Plus, Vote, LockKeyhole, ArrowUpRight } from "lucide-react";
 import { Art, Cardano } from "../art";
 import { NETWORK, type Network } from "@/lib/networks";
 import { decisions, directory, issues, publicRecords } from "@/lib/server/discovery";
-import { marketPools, council } from "@/lib/server/public-feeds";
+import { marketPools } from "@/lib/server/public-feeds";
+import { council } from "@/lib/server/cardano-actions";
+import { NetworkDecisions } from "./network-decisions";
 import { Landscape, Terrain } from "./scenery";
 import { ChooseProject, Issues, Pools } from "./market";
 import { CheckReceipt, Receipt } from "./proof";
-import { Motions, NetworkDecisions, Records } from "./forum";
+import { Motions, Records } from "./forum";
 import { Directory } from "./tools";
 
 type Projects = Awaited<ReturnType<typeof directory>>;
@@ -25,8 +27,9 @@ function Loading({ text }: { text: string }) {
 async function Prices() {
   return <Pools {...await marketPools()} />;
 }
-async function NetworkActions({ net }: { net: "preprod" | "mainnet" }) {
-  return <NetworkDecisions data={await council(net)} />;
+async function NetworkActions({ network }: { network: Network }) {
+  const net=network==="devnet"?"preprod":network;
+  return <NetworkDecisions network={network} data={await council(net)} />;
 }
 async function DaoActions({ network, projects }: { network: Network; projects: Projects }) {
   return <Motions network={network} {...await decisions(network, projects)} />;
@@ -115,8 +118,8 @@ export async function Places({
         </div>
       </main>
     );
-  const chain = view === "cardano";
-  const net = network === "preprod" ? "preprod" : "mainnet";
+  const chain = view !== "projects";
+  const net = network === "mainnet" ? "mainnet" : "preprod";
   const path = "/" + network + "/explore/governance";
   const ordered = accounts.filter(a=>a.dao);
   return (
@@ -126,12 +129,8 @@ export async function Places({
         <div className="browse-line">
           <div className="forum-badge">{chain ? <Cardano /> : <Vote />}</div>
           <nav className="wallet-switch" aria-label="Governance views">
-            <Link href={path} aria-current={!chain ? "page" : undefined} aria-pressed={!chain}>
-              Projects
-            </Link>
-            <Link href={path + "?view=cardano"} aria-current={chain ? "page" : undefined} aria-pressed={chain}>
-              Cardano
-            </Link>
+            <Link href={path} aria-current={chain ? "page" : undefined} aria-pressed={chain}>Cardano</Link>
+            <Link href={path + "?view=projects"} aria-current={!chain ? "page" : undefined} aria-pressed={!chain}>Projects</Link>
           </nav>
         </div>
         <div className="browse-line">
@@ -139,7 +138,7 @@ export async function Places({
             <h1>{chain ? "Cardano governance" : "Community governance"}</h1>
             <p>
               {chain
-                ? (net === "preprod" ? "Preprod" : "Mainnet") + " · Recent network actions · Read only"
+                ? (net === "preprod" ? "Preprod" : "Mainnet") + " · Network proposals and votes"
                 : NETWORK[network].label + " · Decisions by project token holders"}
             </p>
           </div>
@@ -151,11 +150,11 @@ export async function Places({
           )}
         </div>
       </section>
-      <div className="forum-body" key={view}>
+      <div className={chain ? "forum-body chain-board" : "forum-body"} key={view}>
         <Suspense fallback={<Loading text="Reading proposals" />}>
-          {chain ? <NetworkActions net={net} /> : <DaoActions network={network} projects={projects} />}
+          {chain ? <NetworkActions network={network} /> : <DaoActions network={network} projects={projects} />}
         </Suspense>
-        <Directory accounts={ordered} title="Project governance" network={network} path="govern" />
+        {!chain && <Directory accounts={ordered} title="Project governance" network={network} path="govern" />}
       </div>
     </main>
   );

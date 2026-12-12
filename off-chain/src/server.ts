@@ -12,6 +12,7 @@ import {
   MeshWallet,
   type NetworkInput,
   output,
+  vote,
   resolvePaymentKeyHash,
   resolveTxHash,
   signedKeyHashes,
@@ -27,7 +28,7 @@ import { Ed25519PublicKey, getPublicKeyFromCoseKey } from "@meshsdk/core-cst";
 import { type ChainProvider, createProvider, resolveNetwork } from "./node.js";
 import { demeterBaseUrl } from "./provider/chain.js";
 
-export { addWitnesses, resolveTxHash, checkSignature, deserializeAddress, MeshWallet, resolvePaymentKeyHash, signedKeyHashes, toMeshUtxo, TxBuildError, TxBuilder };
+export { vote, addWitnesses, resolveTxHash, checkSignature, deserializeAddress, MeshWallet, resolvePaymentKeyHash, signedKeyHashes, toMeshUtxo, TxBuildError, TxBuilder };
 export type { UTxO };
 export type { ChainProvider };
 

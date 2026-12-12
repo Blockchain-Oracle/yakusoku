@@ -15,6 +15,7 @@ export type Cip30Api = {
   signData(addr: string, payload: string): Promise<{ signature: string; key: string }>;
   submitTx(tx: string): Promise<string>;
   getExtensions?(): Promise<{ cip: number }[]>;
+  cip95?: { getPubDRepKey(): Promise<string> };
   cip142?: { getNetworkMagic(): Promise<number> };
   experimental?: { getCollateral?(): Promise<string[] | null> };
 };

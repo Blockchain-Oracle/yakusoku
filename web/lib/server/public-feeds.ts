@@ -1,6 +1,6 @@
 import "server-only";
-import { clean, quantity } from "../format";
-import { explorerTx } from "../networks";
+import { clean } from "../format";
+
 
 // Public mainnet asset identifiers. An identically named asset, or a testnet
 // asset with the same policy bytes, must never inherit a pool's price.
@@ -24,19 +24,6 @@ type PoolPair = {
   volume?: { h24?: number };
   liquidity?: { usd?: number };
 };
-type Action = {
-  proposal_id: string;
-  proposal_tx_hash: string;
-  proposal_type: string;
-  meta_json?: { body?: { title?: unknown; abstract?: unknown } };
-  expiration: number;
-  enacted_epoch: number | null;
-  ratified_epoch: number | null;
-  expired_epoch: number | null;
-  dropped_epoch: number | null;
-  withdrawal?: { amount: string }[];
-};
-
 // Keep the original read time with the data. Never re-label cached quotes as fresh.
 async function rows<T>(url: string) {
   const response = await fetch(url, {
@@ -88,48 +75,4 @@ export async function marketPools() {
     }),
   );
   return { pairs: result.filter((p) => p !== null), unavailable: result.filter((p) => !p).length };
-}
-export async function council(net: "preprod" | "mainnet") {
-  const api = "https://" + (net === "preprod" ? "preprod" : "api") + ".koios.rest/api/v1/";
-  try {
-    const [tip, list] = await Promise.all([
-      rows<{ epoch_no: number; block_time: number }>(api + "tip"),
-      rows<Action>(api + "proposal_list?order=block_time.desc&limit=35"),
-    ]);
-    const epoch = tip.items[0]?.epoch_no;
-    if (!Number.isSafeInteger(epoch)) return null;
-    const proposals = list.items.flatMap((p) => {
-      if (!/^gov_action1[a-z0-9]+$/.test(p.proposal_id) || !/^[a-f0-9]{64}$/.test(p.proposal_tx_hash) || !Number.isInteger(p.expiration))
-        return [];
-      const body = p.meta_json?.body;
-      const kind = clean(p.proposal_type.replace(/([a-z])([A-Z])/g, "$1 $2"), 72);
-      const title = typeof body?.title === "string" ? clean(body.title, 180) : "";
-      const detail = typeof body?.abstract === "string" ? clean(body.abstract, 3500) : "";
-      const state =
-        p.enacted_epoch != null
-          ? "Enacted"
-          : p.ratified_epoch != null
-            ? "Ratified"
-            : p.expired_epoch != null || p.dropped_epoch != null || p.expiration <= epoch
-              ? "Closed"
-              : "Voting";
-      const withdrawal = p.withdrawal?.reduce((sum, w) => sum + BigInt(w.amount), 0n) ?? 0n;
-      return [
-        {
-          id: p.proposal_id,
-          title: title || kind + " · " + p.proposal_id.slice(11, 21),
-          detail,
-          kind,
-          state,
-          expires: p.expiration,
-          href: explorerTx(net, p.proposal_tx_hash)!,
-          value: withdrawal > 0n ? quantity(withdrawal, 6) + (net === "mainnet" ? " ADA" : " tADA") : null,
-        },
-      ];
-    });
-    if (list.items.length && !proposals.length) return null;
-    return { epoch, proposals, at: tip.items[0].block_time * 1000 };
-  } catch {
-    return null;
-  }
 }

@@ -4,8 +4,8 @@ import Link from "next/link";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { moment, shortHash } from "@/lib/format";
 import type { Decision, Listing, RecordItem } from "@/lib/server/discovery";
-import type { council } from "@/lib/server/public-feeds";
-import { CopyButton } from "../copy-text";
+
+
 import { ProjectMark } from "../shell";
 import { Find, Filters, Empty, Refresh } from "./tools";
 
@@ -104,57 +104,6 @@ export function Motions({ network, motions, missing }: { network: string; motion
     </section>
   );
 }
-export function NetworkDecisions({ data }: { data: Awaited<ReturnType<typeof council>> }) {
-  const { query, search, scope, choose, matches, reset } = useBrowse();
-  if (!data)
-    return (
-      <div className="browse-empty" role="status">
-        Cardano’s proposal feed is unavailable. <Refresh />
-      </div>
-    );
-  const rows = data.proposals.filter((p) => (scope === "All" || scope === p.state) && matches(p.title + " " + p.kind + " " + p.id));
-  return (
-    <section>
-      <div className="browse-line">
-        <h2>Network proposals</h2>
-        <Find query={query} change={search} label="Search network proposals" />
-      </div>
-      <div className="browse-line browse-note">
-        Koios · Epoch {data.epoch} · {moment(data.at)} <Refresh interval={90000} />
-      </div>
-      <Filters options={["All", "Voting", "Ratified", "Enacted", "Closed"]} value={scope} set={choose} />
-      {rows.map((p) => (
-        <details key={p.id} className="motion-entry">
-          <summary>
-            <div className="browse-line">
-              <span className="decision-state" data-state={p.state}>
-                {p.state}
-              </span>
-              <small>{p.state === "Voting" ? "Expires in epoch " + p.expires : p.kind}</small>
-            </div>
-            <h3>{p.title}</h3>
-            <div className="browse-line">
-              <span>{p.value ?? p.kind}</span>
-              <span>
-                Read action <ChevronRight size={15} />
-              </span>
-            </div>
-          </summary>
-          <p>{p.detail || "No abstract was supplied by this feed."}</p>
-          <div className="browse-line">
-            <code>{shortHash(p.id)}</code>
-            <CopyButton text={p.id} what="action ID" label="Copy action ID" />
-          </div>
-          <a className="browse-account" href={p.href} target="_blank" rel="noreferrer">
-            View on Cardano <ArrowUpRight size={16} />
-          </a>
-        </details>
-      ))}
-      {!rows.length && <Empty text="No matching proposals in this feed." reset={reset} />}
-    </section>
-  );
-}
-
 export function Records({ network, accounts, items }: { network: string; accounts: Listing[]; items: RecordItem[] }) {
   const { query, search, scope, choose, matches, reset } = useBrowse();
   const [limit, setLimit] = useState(12);

@@ -310,3 +310,81 @@ body:has(.market-page){background:var(--paper);color:var(--ink)}
 .record-note{margin:14px 0;line-height:1.55}
 .receipt-summary{display:grid;gap:5px;margin:20px 0;border-block:1px solid var(--hairline);padding:18px 0;overflow-wrap:anywhere}
 .receipt-summary strong{font-size:20px;font-weight:540;letter-spacing:-.02em}
+
+/* Cardano action directory and proposal */
+.forum-body.chain-board {display:block}
+.chain-row,.chain-time,.chain-tabs,.chain-tabs button,.chain-foot b,.chain-controls,.chain-sort,.chain-sort label,.chain-meta,.chain-choices button,.chain-ballot summary {display:flex;align-items:center;gap:8px}
+.chain-row,.chain-controls,.chain-ballot summary {justify-content:space-between;flex-wrap:wrap}
+.chain-heading span,.chain-caption,.network-proposal small,.chain-card p,.chain-card small,.chain-meta,.chain-cast p {color:var(--ink-2)}
+.chain-heading span {font-weight:400;font-size:16px}
+.chain-controls {margin:18px 0;gap:16px}
+.chain-tabs {flex-wrap:wrap;gap:6px}
+.chain-tabs button,.chain-sort label,.chain-sort>select {font-size:13px;line-height:18px;border:1px solid var(--hairline);border-radius:24px;padding:9px 13px;background:var(--sheet);color:var(--ink);cursor:pointer}
+.chain-tabs button:hover,.chain-sort label:hover,.chain-sort>select:hover {border-color:var(--ink-3)}
+.chain-tabs button span {font-variant-numeric:tabular-nums;opacity:.7;font-size:12px}
+.chain-tabs button[aria-pressed=true] {background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.chain-sort {flex-wrap:wrap}
+.chain-sort select {cursor:pointer;max-width:165px}
+.chain-sort option {background:var(--sheet);color:var(--ink)}
+.chain-cards {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.chain-card,.chain-cast,.chain-source {display:flex;flex-direction:column;padding:22px;gap:14px;border:1px solid var(--hairline);border-radius:20px;background:var(--sheet);min-width:0}
+.chain-card {transition:border-color .18s,box-shadow .18s;gap:8px}
+.chain-card:hover,.chain-card:focus-visible {border-color:var(--accent);box-shadow:0 6px 25px rgb(0 0 0 / .035)}
+.chain-time {font-size:13px;font-weight:550;font-variant-numeric:tabular-nums}
+.chain-time[data-live=true],.chain-foot b {color:var(--accent)}
+.chain-card h3 {margin-top:10px;line-height:1.21;font-size:21px;letter-spacing:-.025em;font-weight:540;overflow-wrap:anywhere}
+.chain-card p {font-size:14px;margin-bottom:12px;overflow-wrap:anywhere}
+.chain-foot {margin-top:auto;border-top:1px solid var(--hairline);padding-top:14px;font-size:13px}
+.chain-foot small {font-size:12px}
+.chain-foot b {font-weight:550}
+.network-proposal {max-width:1080px;padding-block:28px 72px;overflow-wrap:anywhere}
+.network-proposal :is(.chain-main,aside,.chain-overview,.chain-ledger) {min-width:0}
+.chain-hero {padding:32px 0 26px;margin-bottom:26px;border-bottom:1px solid var(--hairline)}
+.chain-hero h1 {font-size:clamp(28px,4vw,46px);letter-spacing:-.045em;line-height:1.1;max-width:34ch;margin:18px 0;font-weight:550}
+.chain-meta,.chain-caption {font-size:14px;line-height:1.5;flex-wrap:wrap}
+.chain-hero .chain-time {font-size:16px}
+.chain-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,32%);gap:clamp(28px,5vw,62px)}
+.chain-layout aside {display:flex;flex-direction:column;gap:14px;align-self:start;position:sticky;top:105px}
+.network-proposal h2 {font-size:21px;font-weight:550;letter-spacing:-.025em;line-height:1.25}
+.chain-overview section,.chain-code,.chain-ledger {margin-top:28px}
+.chain-overview p,.chain-cast p {font-size:15px;line-height:1.65;white-space:pre-wrap}
+.chain-overview p {margin-top:10px}
+.network-proposal code,.chain-code pre {display:block;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.65}
+.network-proposal code {margin:8px 0}
+.chain-code pre {padding:18px;background:var(--sunken);border-radius:14px;margin-top:12px;max-height:65vh;overflow:auto}
+.chain-choices,.chain-tally {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.chain-choices button {font-size:14px;justify-content:center;gap:4px;min-height:42px;border:1px solid var(--hairline);border-radius:12px;cursor:pointer}
+.chain-choices button[aria-pressed=true] {border-color:var(--accent);color:var(--accent);background:var(--accent-tint)}
+.chain-cast .pill {justify-content:center;min-height:44px}
+.chain-cast p[role=alert] {color:var(--refused-text);font-size:14px}
+.chain-review {display:grid;gap:4px;font-size:14px}
+.chain-review details[open] code {max-height:160px;overflow:auto}
+.chain-review summary,.chain-ballot summary {cursor:pointer}
+.chain-ledger {scroll-margin-top:128px}
+.chain-ledger .chain-tabs,.chain-ledger .browse-find {margin-top:16px}
+.chain-tally {margin:16px 0 8px;gap:12px}
+.chain-tally>div {display:grid;gap:5px;font-size:14px}
+.chain-tally strong {font-size:24px;letter-spacing:-.02em}
+.chain-tally>div>div {overflow:hidden;border-radius:8px;background:var(--sunken)}
+.chain-tally i {display:block;height:6px;background:var(--ink-3)}
+.chain-tally i[data-choice=yes] {background:var(--accent)}
+.chain-tally i[data-choice=no] {background:var(--ink)}
+.chain-ballot {padding:16px 0;border-bottom:1px solid var(--hairline);font-size:14px}
+.chain-ballot small {display:block;margin-top:5px}
+.chain-ballot b[data-choice=yes] {color:var(--accent)}
+@media(max-width:810px){
+ .chain-layout,.chain-cards {grid-template-columns:minmax(0,1fr)}
+ .chain-layout aside {position:static;grid-row:1}
+ .chain-source {display:none}
+ .chain-hero {padding:20px 0;margin-bottom:18px}
+ .chain-card,.chain-cast {padding:17px}
+ .chain-sort {width:100%;justify-content:space-between}
+ .chain-sort select {max-width:134px}
+ .chain-card h3 {font-size:19px}
+ .chain-main>.chain-tabs button,.chain-sort label,.chain-sort>select {padding-inline:10px}
+}
+@media(max-width:380px){
+ .chain-main>.chain-tabs svg,.chain-sort svg {display:none}
+ .chain-sort select {max-width:118px}
+ .chain-choices button {font-size:12px}
+}
