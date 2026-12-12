@@ -1,6 +1,6 @@
 import {GrantReview} from "@/components/app/business/grant-review";
 import type {GrantPlan} from "@/lib/business";
-import {getPayment} from "@/lib/server/payments";
+import {getPayment,reviewFeedback} from "@/lib/server/payments";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProjectColour } from "@/components/app/shell";
@@ -42,6 +42,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   if (ctx.kind !== "open") notFound();
   const { view, role, viewer } = ctx;
   const p = withFeeBy(paymentView(row), view);
+  const feedback=await reviewFeedback(row,viewer?.keyHash);
   const grantId = p.kind==="grant" ? p.id : (p.kind==="release"||p.kind==="recovery") ? String(p.detail.grant) : null;
   const grant = grantId ? grantId===p.id ? row : await getPayment(network,grantId) : null;
   const plan = grant?.project===row.project&&grant.kind==="grant" ? grant.detail as GrantPlan : null;
@@ -139,6 +140,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         <Label>{itemTitle(p.kind, p.number, p.detail)}</Label>
         <Chip tone={chip.tone}>{chip.text}</Chip>
       </div>
+      {feedback&&<section className="ledger-box mt-4"><h2>Payment declined</h2><p className="whitespace-pre-wrap break-words">{feedback}</p></section>}
       {onAccount&&typeof p.detail.invoice==="string"&&<Link className="pill mt-4" href={base+"/pay/invoices?id="+p.detail.invoice}>Review private invoice</Link>}
       {!launch&&!reward&&onAccount&&<header className="approval-heading">
         <Art name={place==="govern"?"vote":card?"wallet":p.kind==="payment"?"payroll":"safe"}/>

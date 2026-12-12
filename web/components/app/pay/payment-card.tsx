@@ -118,7 +118,7 @@ export function PaymentCard({
     ) : (
       (LINE[p.state]?.(p, waiting.map(nameOf)) ?? p.state)
     );
-  const mayDiscard = ["collecting", "ready", "stale", "expired", "failed"].includes(p.state) && (you === p.drafterKey || (!!you && p.signers.includes(you)));
+  const mayDiscard = !(p.kind==="payment" && p.state==="collecting" && you!==p.drafterKey) && ["collecting", "ready", "stale", "expired", "failed"].includes(p.state) && (you === p.drafterKey || (!!you && p.signers.includes(you)));
 
   if (compact && dead)
     return (

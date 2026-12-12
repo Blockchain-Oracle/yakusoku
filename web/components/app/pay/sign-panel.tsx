@@ -342,7 +342,7 @@ export function SignPanel({
         <div className="flex flex-wrap items-center gap-2">
           {shareLink}
           {openPay}
-          <DiscardItem network={network} id={p.id} what={itemTitle(p.kind, p.number, p.detail)} />
+          <DiscardItem review={p.kind==="payment"&&you!==p.drafterKey} network={network} id={p.id} what={itemTitle(p.kind, p.number, p.detail)} />
         </div>
         <PinnedAction until="lg">
           <BarText tone="kept" top="You signed" sub={`Waiting for ${waitingNames}`} />
@@ -385,7 +385,7 @@ export function SignPanel({
       </div>
       {problemBox}
       <div className="flex justify-center">
-        <DiscardItem network={network} id={p.id} what={itemTitle(p.kind, p.number, p.detail)} />
+        <DiscardItem review={p.kind==="payment"&&you!==p.drafterKey} network={network} id={p.id} what={itemTitle(p.kind, p.number, p.detail)} />
       </div>
       <PinnedAction until="lg">
         <BarText
@@ -403,7 +403,8 @@ export function SignPanel({
 }
 
 /** A signer calls off an item nobody has sent: it never reaches the chain, and the place drafts it again if wanted. */
-function DiscardItem({ network, id, what }: { network: Network; id: string; what: string }) {
+function DiscardItem({ network, id, what,review }: { network: Network; id: string; what: string; review:boolean }) {
+  const [reason,write]=useState("");
   const router = useRouter();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -411,28 +412,33 @@ function DiscardItem({ network, id, what }: { network: Network; id: string; what
   if (!asking)
     return (
       <button onClick={() => setAsking(true)} className="h-9 rounded-[8px] px-3 text-[13px] text-ink-2 hover:bg-sunken hover:text-ink">
-        Discard it
+        {review?"Decline payment":"Discard it"}
       </button>
     );
   return (
     <span className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
-      Discard {what.toLowerCase()}? Nothing was sent.
+      {review ? <label className="basis-full">
+        Why are you declining?
+        <textarea className="my-2 w-full rounded-xl border border-hairline bg-sheet p-3 text-sm text-ink" required maxLength={280} value={reason} onChange={e=>write(e.target.value)} />
+        This cancels the payment and sends your reason to its author.
+      </label> : <>Discard {what.toLowerCase()}? Nothing was sent.</>}
       <Btn variant="ghost" onClick={() => setAsking(false)}>
         Keep
       </Btn>
       <Btn
         variant="quiet"
+        disabled={review&&!reason.trim()}
         busy={busy}
         onClick={async () => {
           setBusy(true);
           setError(null);
-          const r = await discardPaymentAction(network, id);
+          const r = await discardPaymentAction(network, id, review?reason:undefined);
           setBusy(false);
           if (!r.ok) return setError(r.error);
           router.refresh();
         }}
       >
-        Discard
+        {review?"Send decision":"Discard"}
       </Btn>
       {error && <span className="basis-full text-refused-text">{error}</span>}
     </span>

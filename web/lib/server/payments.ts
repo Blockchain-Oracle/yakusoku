@@ -793,16 +793,29 @@ export async function refreshOpenPayments(network: Network, slug: string): Promi
   for (const o of open) await refreshPayment(network, o.id).catch(() => null);
 }
 
-export async function discardPayment(network: Network, id: string, by: string): Promise<PaymentRow> {
+export async function discardPayment(network: Network, id: string, by: string, reason?:string): Promise<PaymentRow> {
   const p = await getPayment(network, id);
   if (!p) throw new Error("No such payment.");
   if (!["collecting", "ready", "stale", "expired", "failed"].includes(p.state)) throw new Error(`A ${p.state} payment can't be discarded.`);
   if (!(p.signers as string[]).includes(by) && p.drafterKey !== by) throw new Error("Only its signers can discard a payment.");
   const { db } = await getDb();
+  const review = p.kind==="payment" && p.state==="collecting" && by!==p.drafterKey;
+  const why=typeof reason==="string"?reason.trim():"";
+  if(review && (!why || why.length>280))throw Error("Give the payment author a reason of up to 280 characters.");
   const [u] = await db.update(payments).set({ state: "discarded", closedBy: by, updatedAt: new Date(), version: p.version + 1 }).where(and(eq(payments.id,id),eq(payments.version,p.version))).returning();
   if (!u) throw new Error("This payment just changed. Reload to check its current status.");
+  if(review)await notify({network,recipientKey:p.drafterKey,kind:"payment-declined",project:p.project,item:id,
+    title:"Payment "+p.number+" was declined",body:why,href:"/"+network+"/sign/"+id});
   await publishApp({ kind: "payment", network, project: p.project, id });
   return u;
+}
+
+export async function reviewFeedback(p:PaymentRow,key?:string) {
+  if(!key||p.state!=="discarded"||p.kind!=="payment"||![p.closedBy,p.drafterKey].includes(key))return null;
+  const {notifications:n}=await import("../db/schema");
+  const {db}=await getDb();
+  const [row]=await db.select({body:n.body}).from(n).where(and(eq(n.network,p.network),eq(n.project,p.project),eq(n.recipientKey,p.drafterKey),eq(n.item,p.id),eq(n.kind,"payment-declined")));
+  return row?.body??null;
 }
 
 async function notifyLanded(p: PaymentRow) {

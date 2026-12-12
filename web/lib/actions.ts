@@ -263,11 +263,12 @@ export async function sendPaymentAction(network: string, id: string) {
   });
 }
 
-export async function discardPaymentAction(network: string, id: string) {
+export async function discardPaymentAction(network: string, id: string, reason?: string) {
   return run(async () => {
     const v = await signedIn();
     const { discardPayment, paymentView } = await import("./server/payments");
-    return paymentView(await discardPayment(net(network), id, v.keyHash));
+    if (v.network!==network)throw Error("Sign in on the payment network.");
+    return paymentView(await discardPayment(net(network), id, v.keyHash, reason));
   });
 }
 
