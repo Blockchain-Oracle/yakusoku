@@ -4,7 +4,7 @@ import type { Network } from "../networks";
 import { matchScheduleIds, type ScheduleLine } from "../schedule-list";
 import { listPayments, type PaymentRow } from "./payments";
 import type { ProjectRow } from "./accounts";
-import { legacyScheduleIdOfTx, scheduleEnd, scheduleIdOfTx, schedulesOf, termsOfTx } from "./vesting";
+import { fundsSchedule, legacyScheduleIdOfTx, scheduleEnd, scheduleIdOfTx, schedulesOf, termsOfTx } from "./vesting";
 
 // Parse the original funding transactions locally. Looking up an agreement by
 // matching a recipient, amount and date can merge two separate releases.
@@ -12,14 +12,14 @@ export async function scheduleList(row: ProjectRow) {
   const asOf = Date.now();
   const [{ found, loaded, skipped }, payments] = await Promise.all([schedulesOf(row, asOf), listPayments(row.network as Network, row.slug)]);
   const live = found.map((f) => f.view).sort((a, b) => a.start - b.start);
-  const mine = payments.filter((p) => p.kind === "vesting" || p.kind === "stop");
+  const mine = payments.filter((p) => fundsSchedule(p) || p.kind === "stop");
   const confirmed = mine.filter((p) => p.state === "confirmed");
   const stops = confirmed.filter((p) => p.kind === "stop");
   const stopKey = (p: PaymentRow) => String((p.detail as { schedule?: string })?.schedule ?? "");
   const needAliases = stops.some((p) => /^[0-9a-f]{16}$/.test(stopKey(p)));
   const funded = await Promise.all(
     confirmed
-      .filter((p) => p.kind === "vesting")
+      .filter((p) => fundsSchedule(p))
       .map(async (p) => ({
         p,
         id: p.tx ? await scheduleIdOfTx(loaded, p.tx).catch(() => null) : null,

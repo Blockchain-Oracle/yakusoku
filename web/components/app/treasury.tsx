@@ -86,7 +86,7 @@ export function Queue({
                 {n.reason || itemTitle(n.kind, n.number, n.detail)}
                 <small>
                   {n.projectName} · {n.step?.button ?? n.signed + " of " + n.needed + " signed"}
-                  {remaining > 0 ? " · " + duration(remaining) + " left" : " · Check expiry"}
+                  {n.state==="review" ? "" : remaining > 0 ? " · " + duration(remaining) + " left" : " · Check expiry"}
                 </small>
                 {!!n.signedBy.length && <small>Signed by {n.signedBy.map((s) => s.label).join(", ")}</small>}
                 {n.caps.map((c) => (

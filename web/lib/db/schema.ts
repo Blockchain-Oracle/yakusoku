@@ -370,3 +370,29 @@ export const operations = pgTable("operations", {
   appliedAt: timestamp("applied_at", {withTimezone:true}),
   createdAt: timestamp("created_at", {withTimezone:true}).notNull().defaultNow(),
 },t=>[primaryKey({columns:[t.network,t.hash]}),index("operations_pending").on(t.network,t.state,t.submittedAt)]);
+
+// Business records are never sent with a public payment view. Changes to the
+// review and the payment that resolves it share a database transaction.
+export const requests = pgTable("work_requests", {
+  id: text("id").primaryKey(),
+  network: text("network").notNull(),
+  project: text("project").notNull(),
+  kind: text("kind").notNull(),
+  owner: text("owner").notNull(),
+  parent: text("parent"),
+  subject: text("subject").notNull(),
+  revision: integer("revision").notNull().default(0),
+  phase: text("phase").notNull().default("sent"),
+  payment: text("payment"),
+  payload: jsonb("payload").notNull(),
+  fingerprint: text("fingerprint").notNull(),
+  decision: text("decision"),
+  decidedBy: text("decided_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, t=>[index("work_by_project").on(t.network,t.project,t.kind),index("work_by_owner").on(t.network,t.owner),
+  uniqueIndex("work_successor").on(t.parent),uniqueIndex("work_payment").on(t.payment),
+  uniqueIndex("work_active_subject").on(t.network,t.project,t.kind,t.subject).where(sql`phase <> 'declined'`)]);
+export const workFiles = pgTable("work_files", {
+  id: text("id").primaryKey().references(()=>requests.id,{onDelete:"cascade"}),
+  encrypted: text("encrypted").notNull(),
+});

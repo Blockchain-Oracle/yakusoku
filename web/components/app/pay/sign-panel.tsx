@@ -64,7 +64,7 @@ export function SignPanel({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ title: string; message: string; tone?: "waiting" } | null>(null);
   const [sending, setSending] = useState(false);
-  const member = (k: string) => view.members.find((m) => m.key === k) ?? view.overseers.find((m) => m.key === k);
+  const member = (k: string) => view.members.find((m) => m.key === k) ?? view.overseers.find((m) => m.key === k) ?? view.payees.find((m) => m.key === k);
   const nameOf = (k: string) => member(k)?.label ?? "a signer";
   const waiting = p.signers.filter((k) => !p.signed.includes(k));
   const waitingNames = listWords(waiting.map(nameOf), "and");
@@ -112,7 +112,7 @@ export function SignPanel({
   const open = left > 10 * 365 * 86_400_000;
   const isSigner = !!you && view.members.some((m) => m.key === you);
   // Only a payment is rebuilt here from its payees; any other item is drafted again where it started.
-  const rebuildsHere = p.kind === "payment" && p.detail?.govern!=="handout";
+  const rebuildsHere = p.kind === "payment" && !p.detail?.invoice && p.detail?.govern!=="handout";
   const again = origin ?? { href: pay, cta: `Draft it again in ${placeName}`, line: `Draft it again in ${placeName}; everyone signs the new one.` };
 
   const sign = async () => {

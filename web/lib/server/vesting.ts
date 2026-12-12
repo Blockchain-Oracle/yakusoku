@@ -389,6 +389,10 @@ function lineStart(atCliff: bigint, rest: bigint, cliff: number, end: number) {
   return Math.round(end - Number((BigInt(end - cliff) * (atCliff + rest)) / rest));
 }
 
+export function fundsSchedule(p: { kind: string; detail: unknown }) {
+  return p.kind === "vesting" || (p.kind === "release" && (p.detail as { vested?: boolean })?.vested === true);
+}
+
 export async function scheduleById(network: Network, slug: string, id: string) {
   const row = await projectRow(network, slug);
   if (!row) return null;
@@ -398,7 +402,7 @@ export async function scheduleById(network: Network, slug: string, id: string) {
   else if (/^[a-f0-9]{16}$/.test(id)) {
     for (const item of all.found) if (item.view.legacyIds.includes(id)) matches.add(item.view.id);
     for (const p of await listPayments(network, slug)) {
-      if (p.kind !== "vesting" || p.state !== "confirmed" || !p.tx) continue;
+      if (!fundsSchedule(p) || p.state !== "confirmed" || !p.tx) continue;
       if ((await legacyScheduleIdOfTx(all.loaded, p.tx)) !== id) continue;
       const canonical = await scheduleIdOfTx(all.loaded, p.tx);
       if (canonical) matches.add(canonical);

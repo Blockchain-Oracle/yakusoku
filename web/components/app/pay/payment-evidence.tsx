@@ -131,7 +131,7 @@ export function AttachEvidence({ onChange, publicLink }: { onChange: (value: Evi
   );
 }
 
-export function CheckEvidence({ evidence, expanded = false }: { evidence?: PaymentEvidence | null; expanded?: boolean }) {
+export function CheckEvidence({ evidence, expanded = false, scope="the whole transaction" }: { scope?:string; evidence?: PaymentEvidence | null; expanded?: boolean }) {
   if (!evidence) return null;
   return (
     <details className="my-3 min-w-0 text-left text-sm font-normal text-ink" open={expanded || undefined}>
@@ -142,7 +142,7 @@ export function CheckEvidence({ evidence, expanded = false }: { evidence?: Payme
       <div className="mt-2 grid min-w-0 gap-3 rounded-xl border border-hairline bg-sheet p-3">
         <Fingerprint value={evidence} />
         <small className="text-[12px] leading-5 text-ink-2">
-          Applies to the whole transaction. Compare on this device without uploading anything.{" "}
+          Applies to {scope}. Compare on this device without uploading anything.{" "}
           {evidence.kind === "link" ? "The page itself can change." : "A match confirms identical contents only."}
         </small>
         <Original key={evidence.sha256 + evidence.kind} kind={evidence.kind} expected={evidence} />

@@ -15,7 +15,8 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { Loaded } from "yakusoku-off-chain";
 import { getDb } from "../db";
-import { payments } from "../db/schema";
+import { linkRequest, type RequestLink } from "./request-link";
+import { payments,requests,workFiles } from "../db/schema";
 import { decodeAddress, shortAddress } from "../address";
 import { day, duration, moment, money, moneyShort, possessive } from "../format";
 import { KEEP_LOVELACE } from "../rules";
@@ -77,7 +78,7 @@ function bodyRefs(tx: BodyRefs): { ref: string; address: string }[] {
 }
 
 /** Kinds of item, each approved together by the signers and sent by the last signature. */
-export type ItemKind = "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
+export type ItemKind = "grant" | "release" | "recovery" | "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
 
 const refOf = (u: { input: { txHash: string; outputIndex: number } }) => `${u.input.txHash}#${u.input.outputIndex}`;
 const parseRef = (r: string) => ({ txHash: r.split("#")[0]!, outputIndex: Number(r.split("#")[1]) });
@@ -361,6 +362,7 @@ export async function draftPayment(
   drafter: { keyHash: string; address: string },
   input: DraftInput,
   payerInput: PayerInput,
+  request?: RequestLink,
 ): Promise<{ ok: true; payment: PaymentRow } | { ok: false; refusal: Refusal }> {
   const row = await projectRow(network, slug);
   if (!row || row.state !== "open") throw new Error("No open account here.");
@@ -410,6 +412,11 @@ export async function draftPayment(
     }
     throw e;
   }
+  if(request){
+    const x=input.payouts[0],out=readTx(built.tx.tx).outputs[0];
+    const amount=x.unit==="lovelace"?out?.value.lovelace:out?.value.assets.find(a=>a.unit===x.unit)?.quantity;
+    if(!out||out.address!==x.address||amount!==BigInt(x.amount))throw Error("The network minimum changes this payout. Ask for a revised invoice.");
+  }
   if (evidence) {
     const actual = evidenceOfTx(built.tx.tx);
     if (actual?.kind !== evidence.kind || actual.sha256 !== evidence.sha256 ||
@@ -439,6 +446,7 @@ export async function draftPayment(
         project: slug,
         number: (m?.n ?? 0) + 1,
         state: "collecting",
+        detail: request ? { invoice: request.id } : {},
         payouts: input.payouts.map((p) => ({ address: p.address, label: p.label, unit: p.unit, amount: p.amount })),
         reason: input.reason,
         link: input.link ?? null,
@@ -454,6 +462,7 @@ export async function draftPayment(
         validUntil: built.until,
       })
       .returning();
+    if (request) await linkRequest(tx, network, slug, request, id);
     return p!;
   });
   for (const k of input.signers.filter((k) => k !== drafter.keyHash)) {
@@ -482,6 +491,8 @@ export type BuiltItem = {
 };
 
 export type ItemSpec = {
+  document?:{id:string;owner:string;fingerprint:string;encrypted:string;payload:Record<string,unknown>};
+  request?: RequestLink;
   kind: ItemKind;
   detail: Record<string, unknown>;
   /** What leaves, for the queue and the payee totals: one row per output that matters. */
@@ -560,6 +571,12 @@ export async function storeItem(network: Network, slug: string, drafter: { keyHa
         validUntil: built.until,
       })
       .returning();
+    if(spec.document){
+      const {id:docId,encrypted,...fields}=spec.document;
+      await tx.insert(requests).values({...fields,id:docId,kind:"contract",subject:id,payment:id,phase:"linked",network,project:slug});
+      await tx.insert(workFiles).values({id:docId,encrypted});
+    }
+    if (spec.request) await linkRequest(tx, network, slug, spec.request, id);
     return p!;
   });
   const who = view.members.find((m) => m.key === drafter.keyHash)?.label ?? "A signer";
@@ -598,7 +615,7 @@ export async function signPayment(network: Network, id: string, witnesses: strin
     }
     const required = p.signers as string[];
     const merged = await mergeWitness(p.tx, witnesses);
-    if (p.kind === "payment" && evidenceOfTx(p.tx) && !evidenceOfTx(merged.tx))
+    if ((p.kind === "payment" || p.kind === "grant") && evidenceOfTx(p.tx) && !evidenceOfTx(merged.tx))
       throw new Error("The signature did not preserve this payment’s evidence. Reopen the original payment.");
     const strangers = merged.added.filter((k) => !required.includes(k));
     if (strangers.length) throw new Error("This wallet isn't one of the signers picked for this payment.");
@@ -766,6 +783,24 @@ async function notifyLanded(p: PaymentRow) {
   const payouts=p.payouts as (PayoutInput & {label?:string})[];
   const amount=(x:PayoutInput)=>money(x.unit,x.amount,issued?.unit===x.unit?issued.terms:undefined).text;
   const team=new Set([p.drafterKey, ...(p.signers as string[])]);
+  if (p.kind === "grant" || p.kind === "release" || p.kind === "recovery") {
+    const network = p.network as Network;
+    const origin = p.kind === "grant" ? p : await getPayment(network, (p.detail as {grant: string}).grant);
+    if (!origin || origin.kind !== "grant" || origin.project !== p.project) return;
+    const plan = origin.detail as import("../business").GrantPlan;
+    const account = row && await loadProject(row).catch(() => null);
+    for (const member of account?.view.members ?? []) team.add(member.key);
+    for (const reviewer of plan.reviewers) team.add(reviewer);
+    if (plan.arbiter) team.add(plan.arbiter);
+    team.add(plan.owner);
+    const title = p.kind === "grant" ? "Milestone grant funded" : p.kind === "recovery" ? "Grant balance returned" :
+      "Tranche " + ((p.detail as {index: number}).index + 1) + " released";
+    await Promise.allSettled([...team].map(recipientKey => notify({
+      network, recipientKey, kind: p.kind, project: p.project, item: p.id, title, body: plan.title,
+      href: `/${network}/${p.project}/pay/milestones?id=${origin.id}`,
+    })));
+    return;
+  }
   if(p.kind==="vesting"||p.kind==="stop"){
     const detail=p.detail as {recipient?:string;recipientAddress?:string;schedule?:string};
     const key=decodeAddress(detail.recipientAddress??detail.recipient??"");
@@ -981,6 +1016,8 @@ export async function draftPaymentItem(
     if (r) return { ok: false, refusal: r };
     throw e;
   }
+  if(made.spec.kind==="grant"&&made.spec.document&&evidenceOfTx(built.tx.tx)?.sha256!==made.spec.document.fingerprint)
+    throw Error("The grant agreement fingerprint did not match the transaction.");
   const payment = await storeItem(network, slug, drafter, { ...made.spec, payouts: made.check }, { tx: built.tx as never, fee: built.fee, from: built.from, until: built.until }, loaded, view);
   return { ok: true, payment };
 }

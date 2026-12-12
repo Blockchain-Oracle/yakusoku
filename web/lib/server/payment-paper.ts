@@ -156,7 +156,7 @@ export function paymentPaper(network: Network, title: string, instant: number | 
     doc.save().translate(x, y).scale(0.8).path("M0 1H9.9L13.6 7.2 8.7 15ZM19.9 1H30L14.4 25H4.3Z").fill(inks.accent).restore();
     put("Yakusoku", x + 30, y - 3, { font: "display", size: 18 });
   }
-  function page(heading: string, number: number, sub: string) {
+  function page(heading: string, number: number | string, sub: string) {
     doc.addPage();
     doc.rect(0, 0, doc.page.width, doc.page.height).fill(inks.paper);
     mark(left, 34);
@@ -167,12 +167,12 @@ export function paymentPaper(network: Network, title: string, instant: number | 
     put(badge, right - badgeWidth + 20, 35, { size: 9.5, font: "medium" });
     rule(73);
     put(heading, left, 89, { font: "display", size: 32, width: 340 });
-    label("Payment " + number, 365, 91, { width: 192, align: "right", size: 10, ink: inks.ink });
+    label(typeof number === "number" ? "Payment " + number : number, 365, 91, { width: 192, align: "right", size: 10, ink: inks.ink });
     put(sub, 365, 108, { width: 192, align: "right", size: 10, ink: inks.muted });
   }
   // Vector contours repeat the orange rings of the personal wallet, without
   // embedding a screenshot or losing detail on a printed statement.
-  function balance(labelText: string, amount: string, detail: string) {
+  function balance(labelText: string, amount: string, detail: string, paid = true) {
     const y = 145,
       h = 122;
     doc.save().roundedRect(left, y, span, h, 15).clip();
@@ -198,6 +198,7 @@ export function paymentPaper(network: Network, title: string, instant: number | 
       put(amount.slice(split + 1), left + 21, y + 62, { size: 13, font: "medium", ink: inks.white, width: 387 });
     } else put(amount, left + 20, y + 33, { size: 36, font: "display", ink: inks.white, width: 387 });
     put(detail, left + 21, y + 89, { ink: "#f5ebe3", size: 10.5, width: 373 });
+    if (!paid) return;
     const x = right - 67,
       sy = y + 61;
     doc.save().rotate(12, { origin: [x, sy] });

@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // `next dev` would write agent instructions into this folder; the entry carries none (rules §5).
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  experimental: { agentUpgrade: false, serverActions: { bodySizeLimit: "6mb" } },
 };
 
 export default nextConfig;

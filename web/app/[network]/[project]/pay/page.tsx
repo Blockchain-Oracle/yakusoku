@@ -76,7 +76,7 @@ export default async function PayPage({ params, searchParams }: PageProps<"/[net
       const who = listWords(payouts.map((x) => x.label), "and");
       return {
         key: p.id,
-        repeat: p.kind === "payment" && p.state === "confirmed" && role === "signer" && !community && !view.paused && !view.closed
+        repeat: p.kind === "payment" && !(p.detail as { invoice?: string })?.invoice && p.state === "confirmed" && role === "signer" && !community && !view.paused && !view.closed
           ? base + "/pay/new?payroll=1&repeat=" + encodeURIComponent(p.id)
           : undefined,
         at: (p.confirmedAt ?? p.updatedAt).getTime(),
@@ -130,6 +130,11 @@ export default async function PayPage({ params, searchParams }: PageProps<"/[net
           ) : undefined
         }
       />
+      {!community&&<nav className="desk flex flex-wrap gap-2 pt-5" aria-label="Business payments">
+        {(onAccount||role==="payee")&&<Link className="pill" href={base+"/pay/invoices"}>Invoices</Link>}
+        {view.payees.some(p=>p.key===you)&&<Link className="pill primary" href={base+"/pay/invoices?new=1"}>Request payment</Link>}
+        <Link className="pill" href={base+"/pay/milestones"}>Milestones</Link>
+      </nav>}
       <main className="desk grid flex-1 grid-cols-1 gap-10 pt-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:pt-10">
         <div className="min-w-0 space-y-12">
           <section aria-labelledby="queue">

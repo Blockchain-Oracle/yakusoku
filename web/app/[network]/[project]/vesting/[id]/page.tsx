@@ -11,7 +11,7 @@ import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { listPayments } from "@/lib/server/payments";
 import { lastFeeOf } from "@/lib/server/chain-actions";
 import { projectContext } from "@/lib/server/project";
-import { termsOfTx, scheduleById, scheduleEnd, scheduleIdOfTx } from "@/lib/server/vesting";
+import { fundsSchedule, termsOfTx, scheduleById, scheduleEnd, scheduleIdOfTx } from "@/lib/server/vesting";
 import { loadProject } from "@/lib/server/accounts";
 import { ReleaseSplit } from "@/components/app/vesting/release-split";
 import { ScheduleShare } from "@/components/app/vesting/schedule-share";
@@ -107,7 +107,7 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
     .then((l) => l.history(s.id, s.refs))
     .catch(() => null);
   const made = (await listPayments(network, project)).find(
-    (p) => p.kind === "vesting" && p.state === "confirmed" && p.txHash === id.split("-")[0],
+    (p) => fundsSchedule(p) && p.state === "confirmed" && p.txHash === id.split("-")[0],
   );
   const stopFee = s.stoppable ? ((await listPayments(network, project).catch(() => [])).find((p) => p.kind === "stop")?.fee ?? null) : null;
   const lock = s.cliff === s.end;
@@ -324,7 +324,7 @@ async function Gone({
   const stop = rows.find((p) => p.kind === "stop" && p.state === "confirmed" && p.txHash === end?.tx);
   const d = (stop?.detail ?? {}) as Record<string, unknown>;
   const { loaded } = await loadProject(row);
-  const funding = rows.find((p) => p.kind === "vesting" && p.state === "confirmed" && p.txHash === id.split("-")[0]);
+  const funding = rows.find((p) => fundsSchedule(p) && p.state === "confirmed" && p.txHash === id.split("-")[0]);
   const made = funding?.tx && (await scheduleIdOfTx(loaded, funding.tx)) === id ? funding : null;
   const terms = made?.tx ? await termsOfTx(loaded, made.tx) : null;
   const noun = isLock(made?.detail as Record<string, unknown> | undefined)

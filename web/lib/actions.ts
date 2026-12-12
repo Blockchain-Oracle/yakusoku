@@ -527,3 +527,13 @@ export async function draftMembershipAction(network:string,slug:string,input:imp
     return draftMembership(net(network),slug,await drafterOf(payer),input,payer);
   });
 }
+
+export async function payInvoiceAction(network:string,slug:string,id:string,revision:number,payer:PayerInput,signers:string[]){
+  return item(async()=> (await import("./server/work-requests")).invoicePayment(net(network),slug,id,revision,payer,signers));
+}
+export async function fundGrantAction(network:string,slug:string,input:import("./business").GrantInput,signers:string[],payer:PayerInput,form:FormData){
+ return item(async()=> (await import("./server/milestones")).fundGrant(net(network),slug,input,signers,payer,form));
+}
+export async function releaseGrantAction(network:string,slug:string,id:string,choice:import("./server/milestones").ReleaseRequest,payer:PayerInput){
+ return item(async()=> (await import("./server/milestones")).resolveGrant(net(network),slug,id,choice,payer));
+}

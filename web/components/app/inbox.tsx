@@ -415,6 +415,7 @@ export function InboxPage({
               {!watch &&
                 (tab === "Approvals" || (tab === "Overview" && !!data.approvals.length)) &&
                 list("Needs your signature", data.approvals, "You’re up to date.")}
+              {!watch && (tab==="Documents" || tab==="Overview") && data.work.length>0 && list("Invoices and milestones", data.work, "")}
               {!watch && tab === "Documents" && <WalletDocuments {...{ network, address, hidden }} />}
               {!watch && (tab === "Overview" || tab === "Receipts") && (
                 <section className="ledger-box">

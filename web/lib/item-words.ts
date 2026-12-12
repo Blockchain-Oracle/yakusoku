@@ -3,9 +3,10 @@
 
 import { exactMoment, moneyShort } from "./format";
 
-export type ItemKind = "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
+export type ItemKind = "grant" | "release" | "recovery" | "membership" | "campaign" | "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
 
 const NOUN: Record<ItemKind, string> = {
+  grant: "Milestone grant", release: "Tranche release", recovery: "Grant return",
   payment: "Payment",
   campaign: "Campaign",
   membership: "Membership",
@@ -44,6 +45,7 @@ export function isLock(detail: Record<string, unknown> | null | undefined) {
 
 /** How an item's outputs read: "Pay ₳ 25 to Abena", "Vest ₳ 300 to Kojo", "Lock ₳ 300 for Kojo". */
 export function payoutVerb(kind: string | undefined, detail?: Record<string, unknown> | null): { verb: string; to: string } {
+  if(kind==="grant")return {verb:"Set aside",to:"for"};
   if (kind === "vesting") return isLock(detail) ? { verb: "Lock", to: "for" } : { verb: "Vest", to: "to" };
   return kind === "card-fund" ? { verb: "Move", to: "to" } : { verb: "Pay", to: "to" };
 }
@@ -58,12 +60,15 @@ export function vestingWords(kind: string | undefined, detail: unknown): string 
 
 /** Whether an item moves money out of the account (its read-back leads with who gets what). */
 export function movesMoney(kind: string) {
-  return kind === "campaign" || kind === "payment" || kind === "vesting" || kind === "card-fund" || kind === "execute" || kind === "stop";
+  return kind === "grant" || kind === "campaign" || kind === "payment" || kind === "vesting" || kind === "card-fund" || kind === "execute" || kind === "stop";
 }
 
 /** The one line above the read-back: what signing this does, in words. */
 export function itemLine(kind: string, reason: string, detail: Record<string, unknown>) {
   switch (kind) {
+    case "grant": return "Fund the grant. Named reviewers or the arbiter can release each tranche before the deadline.";
+    case "release": return detail.ruling ? "The arbiter releases this tranche against the submitted evidence." : "The selected reviewers release this tranche against the submitted evidence.";
+    case "recovery": return "Return the remaining tranches and reserve to the account.";
     case "change":
       return `A change to the account's terms: ${reason}. Once sent, it waits the account's notice before anyone can apply it.`;
     case "apply":
@@ -92,6 +97,7 @@ export function itemLine(kind: string, reason: string, detail: Record<string, un
 /** The headline once an item is on chain, from what it did: a payment was paid, a change only waits its notice. */
 export function landedHeadline(kind: string, account: string) {
   switch (kind) {
+    case "grant": return "Milestone grant funded"; case "release": return "Tranche released"; case "recovery": return "Grant balance returned";
     case "vesting":
       return `${account} locked this schedule.`;
     case "stop":
@@ -118,6 +124,7 @@ export function landedHeadline(kind: string, account: string) {
 /** The one word for when it landed, "Paid 1 hour ago", by what it did: a change paid nobody. */
 export function landedVerb(kind: string | undefined) {
   switch (kind) {
+    case "grant": return "Funded"; case "release": return "Released"; case "recovery": return "Returned";
     case "vesting":
       return "Locked";
     case "stop":

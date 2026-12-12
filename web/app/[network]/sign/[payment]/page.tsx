@@ -1,3 +1,6 @@
+import {GrantReview} from "@/components/app/business/grant-review";
+import type {GrantPlan} from "@/lib/business";
+import {getPayment} from "@/lib/server/payments";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProjectColour } from "@/components/app/shell";
@@ -39,7 +42,10 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   if (ctx.kind !== "open") notFound();
   const { view, role, viewer } = ctx;
   const p = withFeeBy(paymentView(row), view);
-  const onAccount = role === "signer" || role === "overseer";
+  const grantId = p.kind==="grant" ? p.id : (p.kind==="release"||p.kind==="recovery") ? String(p.detail.grant) : null;
+  const grant = grantId ? grantId===p.id ? row : await getPayment(network,grantId) : null;
+  const plan = grant?.project===row.project&&grant.kind==="grant" ? grant.detail as GrantPlan : null;
+  const onAccount = role === "signer" || role === "overseer" || (!!plan&&!!viewer&&p.signers.includes(viewer.keyHash));
   if (p.state === "confirmed" && p.kind === "payment") {
     const price = onAccount ? await adaPrice(network).catch(() => null) : null;
     return (
@@ -83,7 +89,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
     title:p.detail.stage==="fund"?"Fund the vault":p.detail.stage==="register"?"Register the policy":"Approve the terms",
     sub:issued?.name??String(p.detail.seasonName??view.name)
   }:null;
-  const origin = purpose?.kind==="recipients"?{href:base+"/people#payees",cta:"View recipients",line:"Check the current list and any pending approval before proposing a change."}:launch?{href:base+"/launch",cta:"Return to Launchpad",line:"Check the token’s current state before preparing a new transaction."}:membership?{href:issued?base+"/membership?new=1":memberHref,cta:"Review membership",line:"Check the season and its current status before requesting new signatures."}:campaign?{href:base+"/campaigns?new=1",cta:"Return to campaign funding",line:"Review the campaign before asking for new signatures."}:
+  const origin = plan?{href:base+"/pay/milestones"+(p.kind==="grant"&&p.state!=="confirmed"?"":"?id="+grantId),cta:"Milestones",line:"Check the latest release and approval status before continuing."}:typeof p.detail.invoice==="string"?{href:base+"/pay/invoices?id="+p.detail.invoice,cta:"Open invoice",line:"Return to the invoice to check its payment status before drafting again."}:purpose?.kind==="recipients"?{href:base+"/people#payees",cta:"View recipients",line:"Check the current list and any pending approval before proposing a change."}:launch?{href:base+"/launch",cta:"Return to Launchpad",line:"Check the token’s current state before preparing a new transaction."}:membership?{href:issued?base+"/membership?new=1":memberHref,cta:"Review membership",line:"Check the season and its current status before requesting new signatures."}:campaign?{href:base+"/campaigns?new=1",cta:"Return to campaign funding",line:"Review the campaign before asking for new signatures."}:
     card && p.kind === "card-wallet"
       ? card.neverIssued
         ? { href: card.issueAgainHref, cta: "Issue the card again", line: "Issue the card again with the same terms; the signers sign the new card's wallet." }
@@ -100,7 +106,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   // One word per state, the same as Pay's: "paid" for the end, neutral for what moved no money.
   const chip: { tone: "kept" | "waiting" | "refused" | "ink"; text: string } =
     p.state === "confirmed"
-      ? { tone: "kept", text: movesMoney(p.kind) ? (p.kind === "campaign" ? "funded" : p.kind === "vesting" ? "locked" : p.kind === "stop" ? "stopped" : "paid") : "on chain" }
+      ? { tone: "kept", text: p.kind==="recovery"?"returned":p.kind==="release"?"released":movesMoney(p.kind) ? (p.kind === "grant" || p.kind === "campaign" ? "funded" : p.kind === "vesting" ? "locked" : p.kind === "stop" ? "stopped" : "paid") : "on chain" }
       : p.state === "collecting"
         ? { tone: "waiting", text: `signing · ${p.signed.length} of ${p.signers.length}` }
         : p.state === "ready" || p.state === "sending"
@@ -128,6 +134,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         <Label>{itemTitle(p.kind, p.number, p.detail)}</Label>
         <Chip tone={chip.tone}>{chip.text}</Chip>
       </div>
+      {onAccount&&typeof p.detail.invoice==="string"&&<Link className="pill mt-4" href={base+"/pay/invoices?id="+p.detail.invoice}>Review private invoice</Link>}
       {!launch&&!reward&&onAccount&&<header className="approval-heading">
         <Art name={place==="govern"?"vote":card?"wallet":p.kind==="payment"?"payroll":"safe"}/>
         <div><h1>{p.kind==="payment"?(p.state==="collecting"?"Review payment":"Payment "+p.number):itemTitle(p.kind,p.number,p.detail)}</h1>
@@ -162,7 +169,11 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         </details>
         {p.state==="confirmed"&&<Link href={base+"/campaigns"} className="inline-block mt-4 underline">Check a reward</Link>}
       </section>}
-      {!onAccount && p.state === "confirmed" ? (
+      {plan && p.state === "confirmed" ? (
+        <div className="mt-6 max-w-3xl">
+          <GrantReview p={p} plan={plan} view={view} viewer={viewer?.keyHash} />
+        </div>
+      ) : !onAccount && p.state === "confirmed" ? (
         <div className="mt-6 max-w-[560px]">
           {!launch&&!reward&&<h1 className="t-display-sm text-balance">{landedHeadline(p.kind, view.name)}</h1>}
           <p className="mt-2 text-pretty text-[15px] leading-[22px] text-ink-2">
@@ -220,7 +231,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
               {beforeOnItsWay && (
                 <p className="mb-5 px-3 text-pretty text-[13px] leading-[19px] text-waiting-text min-[400px]:px-0">It builds on a step that is still on its way to the chain; signing opens once that step lands.</p>
               )}
-              <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} peopleHref={`/${network}/${row.project}/people`} terms={terms} card={card} scheduleHref={scheduleHref} />
+              {plan?<GrantReview p={p} plan={plan} view={view} viewer={viewer?.keyHash}/>: <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} peopleHref={`/${network}/${row.project}/people`} terms={terms} card={card} scheduleHref={scheduleHref} />}
             </div>
           )}
           <div className="lg:sticky lg:top-[88px] lg:self-start">

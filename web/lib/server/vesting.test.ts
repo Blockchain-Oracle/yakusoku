@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Vesting } from "yakusoku-off-chain";
 import { hexToBech32 } from "../address";
 import type { ProjectRow } from "./accounts";
-import { draftVesting, schedulesOf } from "./vesting";
+import { draftVesting, fundsSchedule, schedulesOf } from "./vesting";
 
 const mocks = vi.hoisted(() => ({
   vestings: vi.fn(),
@@ -153,4 +153,11 @@ describe("ADA vesting balances", () => {
       payouts: [{ assets: { lovelace: 5_000_000n } }, { assets: { lovelace: 5_000_000n } }],
     });
   });
+});
+
+it("includes vested milestone releases in schedule history after the last claim", () => {
+  expect(fundsSchedule({ kind: "release", detail: { vested: true } })).toBe(true);
+  expect(fundsSchedule({ kind: "release", detail: { vested: false } })).toBe(false);
+  expect(fundsSchedule({ kind: "recovery", detail: { vested: true } })).toBe(false);
+  expect(fundsSchedule({ kind: "vesting", detail: null })).toBe(true);
 });

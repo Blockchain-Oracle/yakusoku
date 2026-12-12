@@ -293,6 +293,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
       });
   }
   return {
+    work: signedIn ? await (await import("./work-inbox")).myWork(network,key) : [],
     memberships,
     stakes,
     positions,
