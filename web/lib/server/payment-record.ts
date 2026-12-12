@@ -3,7 +3,8 @@ import { Decoder } from "cbor-x";
 import type { Loaded } from "yakusoku-off-chain";
 import { clean, money } from "../format";
 import { NETWORK, type Network } from "../networks";
-import { evidenceOfTx } from "../payment-evidence";
+import { cliffLabel } from "../cliff";
+import { evidenceOfTx, signedMetadata } from "../payment-evidence";
 import { checkPaymentHeader, paymentOutputs, requirePayment, sameKeys, type PaymentHeader, type PaymentRecord } from "../payment-record";
 import { readTx, type ReadTx } from "../tx-read";
 import { loadProject, projectRow, roleOf } from "./accounts";
@@ -18,15 +19,20 @@ const decoder = new Decoder({ mapsAsObjects: false, useRecords: false });
 /** Only the auxiliary bytes bound to signed body field 7 can supply a fingerprint.
  * A stale view, an unrecognized commitment or a conflicting indexer hash fails closed. */
 export function receiptEnvelope(p: Pick<PaymentView, "tx" | "evidence">, auxiliaryHash?: string | null) {
+  return spendingEnvelope(p, "payment", auxiliaryHash);
+}
+
+export function spendingEnvelope(p: Pick<PaymentView, "tx" | "evidence">, kind: string, auxiliaryHash?: string | null) {
   const [body, , valid, auxiliary] = decoder.decode(Buffer.from(p.tx, "hex"));
   requirePayment(valid === true && body instanceof Map);
   const evidence = evidenceOfTx(p.tx);
   if (body.has(7) || auxiliary != null || auxiliaryHash || p.evidence) {
     const commitment = body.get(7);
+    // Vesting can commit to a cliff schedule instead of payment evidence.
+    const cliff = kind === "vesting" ? signedMetadata(p.tx, cliffLabel) : null;
     requirePayment(
-      evidence &&
-        p.evidence?.kind === evidence.kind &&
-        p.evidence.sha256 === evidence.sha256 &&
+      (Array.isArray(cliff) && cliff.length === 3 && cliff[0] === "yakusoku-cliff-v1" && !p.evidence ||
+        evidence && p.evidence?.kind === evidence.kind && p.evidence.sha256 === evidence.sha256) &&
         commitment instanceof Uint8Array &&
         (!auxiliaryHash || Buffer.from(commitment).toString("hex") === auxiliaryHash),
     );
@@ -38,7 +44,7 @@ type Records = Record<"wallet" | "control" | "terms" | "signers", string>;
 
 /** The current account determines access. The referenced records at the time
  * of payment determine which signers, limits and scripts were in force. */
-async function ruleResults(
+export async function ruleResults(
   loaded: Loaded,
   p: PaymentView,
   tx: ReadTx,

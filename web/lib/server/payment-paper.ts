@@ -285,5 +285,5 @@ export function paymentPaper(network: Network, title: string, instant: number | 
     doc.end();
     return data;
   }
-  return { doc, page, put, wrap, label, code, rule, balance, verification, finish, button, arrow, measure, summary };
+  return { doc, page, put, wrap, label, code, rule, balance, verification, finish, qr, button, arrow, measure, summary };
 }

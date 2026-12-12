@@ -46,6 +46,8 @@ export function describe(h: HistoryItem, view: AccountView): string {
   if (h.kind === "payment") {
     const item = h.payment ? ` · ${itemTitle(h.payment.kind, h.payment.number, h.payment.detail)}${h.payment.reason ? `, ${h.payment.reason}` : ""}` : "";
     const d = h.payment?.detail;
+    if (h.payment?.kind === "grant") return `Funded a milestone grant for ${d?.label ?? "the vendor"}${item}.`;
+    if (h.payment?.kind === "recovery") return `Unreleased funds and reserve returned to the account${item}.`;
     if (h.payment?.kind === "vesting") return `${isLock(d) ? "Locked for" : "Vested to"} ${d?.label ?? (d?.recipient ? name(d.recipient) : "its recipient")}${item}.`;
     if (h.payment?.kind === "stop") return `Stopped ${vestingOf(d?.recipient)}; ${money(d?.unit ?? "lovelace", d?.home ?? "0").text} came home${item}.`;
     // A mint's reason says the same thing again: its title is enough.
@@ -106,6 +108,8 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
     </>
   );
   const d = h.payment?.detail;
+  if (h.payment?.kind === "grant") return <>Funded a milestone grant for {d?.label ?? "the vendor"}{item}.</>;
+  if (h.payment?.kind === "recovery") return <>Unreleased funds and reserve returned to the account{item}.</>;
   if (h.kind === "payment" && h.payment?.kind === "vesting")
     return (
       <>
@@ -151,7 +155,7 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
 /** What the movement did to the account, unit by unit: a payment's figure includes its network fee, so the list adds up to the balance. */
 function amountOf(h: HistoryItem): string[] {
   // A payment shows what left; a stop and a mint what came in (the schedule's money home, the new token).
-  const out = h.kind === "payment" && h.payment?.kind !== "stop" && h.payment?.kind !== "launch";
+  const out = h.kind === "payment" && h.payment?.kind !== "stop" && h.payment?.kind !== "launch" && h.payment?.kind !== "recovery";
   const moved = h.delta.filter((d) => (out ? BigInt(d.quantity) < 0n : BigInt(d.quantity) > 0n));
   return moved.map((d) => {
     const q = BigInt(d.quantity);
