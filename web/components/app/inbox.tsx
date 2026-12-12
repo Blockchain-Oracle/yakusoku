@@ -148,6 +148,13 @@ export function InboxPage({
   const [check, showCheck] = useState(watch);
   const [tab, select] = useState("Overview");
   const tabs = watch ? ["Overview", "Cards", "Receipts"] : ["Overview", "Cards", "Votes", "Membership", "Approvals", "Receipts"];
+  useEffect(() => {
+    const active = document.querySelector<HTMLElement>('#wallet-content .inbox-tabs [aria-pressed="true"]');
+    const bar = active?.parentElement;
+    if (!bar || !active) return;
+    const start = active.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+    if (start < 0 || start + active.offsetWidth > bar.clientWidth) bar.scrollLeft += start - (bar.clientWidth - active.offsetWidth) / 2;
+  }, [tab]);
   const amounts = data?.amounts ?? [];
   const settling = !!data?.checking.length;
   const incomplete = !!data?.missing.length;
@@ -315,18 +322,26 @@ export function InboxPage({
                 <>
                   {data.ready.length ? (
                     <Claims network={network} address={address} hidden={hidden} items={data.ready} checking={data.checking} />
-                  ) : settling ? null : (
-                    list(
-                      "Ready to claim",
-                      data.ready,
-                      incomplete ? "No claims found in the accounts we could check." : "No rewards or releases are ready for this address.",
-                    )
+                  ) : settling || data.upcoming.length ? null : (
+                    <section className="ledger-box wallet-clear" id="claims">
+                      <div>
+                        <h2>{incomplete ? "No claims found so far" : watch ? "No claims due" : "You’re all caught up"}</h2>
+                        <p>
+                          {incomplete
+                            ? "Some projects could not be checked."
+                            : "No rewards or scheduled releases are due for this address."}
+                        </p>
+                        <Link
+                          className="fund-link"
+                          href={"/" + network + "/explore/rewards" + (watch ? "?address=" + encodeURIComponent(address) : "")}
+                        >
+                          Explore rewards <ArrowRight size={15} />
+                        </Link>
+                      </div>
+                      <Art name="airdrop" />
+                    </section>
                   )}
-                  {list(
-                    "Coming up",
-                    data.upcoming,
-                    incomplete ? "Some rewards or schedules are unavailable." : "No upcoming releases for this address.",
-                  )}
+                  {data.upcoming.length > 0 && list("Coming up", data.upcoming, "")}
                 </>
               )}
               {!watch &&

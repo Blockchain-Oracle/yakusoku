@@ -308,6 +308,14 @@ export function ClaimList({
                       <CopyButton text={ref} what="receipt reference" label="Copy receipt" />
                     </div>
                     <code>
+                      <Link
+                        className="underline"
+                        prefetch={false}
+                        href={"/" + network + "/explore/proof?receipt=" + encodeURIComponent(ref)}
+                      >
+                        Verify output #{r.index}
+                      </Link>{" "}
+                      ·{" "}
                       {url ? (
                         <a className="underline" href={url} target="_blank" rel="noreferrer">
                           {ref}

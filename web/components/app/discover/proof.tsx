@@ -1,0 +1,220 @@
+import Link from "next/link";
+import { ArrowLeft, ArrowUpRight, CheckCircle2, Search } from "lucide-react";
+import { and, eq } from "drizzle-orm";
+import { getDb } from "@/lib/db";
+import { payments, operations } from "@/lib/db/schema";
+import { getChain } from "@/lib/server/chain";
+import { NETWORK, explorerTx, type Network } from "@/lib/networks";
+import { quantity } from "@/lib/format";
+import { CopyButton } from "../copy-text";
+import { Art } from "../art";
+import type { ClaimEffect } from "@/lib/server/campaigns";
+
+export function CheckReceipt({ network, input = "" }: { network: Network; input?: string }) {
+  const path = "/" + network + "/explore/proof";
+  return (
+    <section className="proof-search">
+      <Art name="proof" />
+      <div>
+        <small>{NETWORK[network].label} · Public record</small>
+        <h1>Verify a receipt</h1>
+        <p>Check the destination and amount on Cardano. No wallet needed.</p>
+        <form action={path} role="search" key={input}>
+          <Search size={18} />
+          <input
+            name="receipt"
+            defaultValue={input}
+            aria-label="Transaction ID or receipt"
+            placeholder="Transaction ID or ID#output"
+            required
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={100}
+          />
+          <button className="connect-wallet">Verify</button>
+        </form>
+      </div>
+    </section>
+  );
+}
+async function inspect(network: Network, hash: string) {
+  try {
+    const { provider } = await getChain(network);
+    // The two providers return different output shapes on fetchTxInfo.
+    const tx = await provider.fetchTxInfo(hash);
+    // Yaci reports a height without a block hash. Require inclusion evidence from either provider.
+    if (tx.hash !== hash || (!tx.block && !(Number.isSafeInteger(tx.blockHeight) && tx.blockHeight! > 0))) return null;
+    if (tx.validContract !== true) return { valid: tx.validContract };
+    const outputs = await provider.fetchUTxOs(hash);
+    if (!outputs.length || !outputs.every((r) => r.input.txHash === hash && Number.isInteger(r.input.outputIndex))) return null;
+    return { valid: true as const, tx, outputs };
+  } catch {
+    return null;
+  }
+}
+export async function Receipt({ network, input }: { network: Network; input: string }) {
+  const path = "/" + network + "/explore/proof";
+  const match = /^([a-f0-9]{64})(?:#(0|[1-9]\d{0,5}))?$/i.exec(input.trim());
+  const hash = match?.[1].toLowerCase();
+  const index = match?.[2] === undefined ? null : Number(match[2]);
+  const heading = (
+    <>
+      <Link className="back-link mb-5" href={path}>
+        <ArrowLeft size={16} />
+        Public proof
+      </Link>
+      <CheckReceipt network={network} input={input.slice(0, 100)} />
+    </>
+  );
+  const problem = (title: string, text: string) => (
+    <main className="product-page">
+      {heading}
+      <section className="ledger-box" role="alert">
+        <h2>{title}</h2>
+        <p>{text}</p>
+      </section>
+    </main>
+  );
+  if (!hash)
+    return problem(
+      "Check the receipt format",
+      "Enter the 64-character transaction ID. To check a single output, include its number after #.",
+    );
+  const result = await inspect(network, hash);
+  if (!result)
+    return problem(
+      "We couldn’t verify this transaction",
+      "Check the network and ID. The transaction may still be confirming or the provider may be unavailable. Keep the receipt and check again before paying.",
+    );
+  if (!result.tx || !result.outputs)
+    return result.valid === false
+      ? problem("The transaction failed", "The script did not pass. This transaction cannot prove a payout.")
+      : problem("Validation status unavailable", "The network has a record of this transaction. Its script result could not be verified.");
+  const { tx, outputs } = result;
+  const visible = outputs.filter((o) => index === null || index === o.input.outputIndex);
+  if (!visible.length)
+    return problem(
+      "Output not found",
+      "The transaction exists, but has no output #" + index + ". Remove the output number to inspect all destinations.",
+    );
+  const context = await (async () => {
+    const { db } = await getDb();
+    const [[payment], [op]] = await Promise.all([
+      db
+        .select({ slug: payments.project, id: payments.id })
+        .from(payments)
+        .where(and(eq(payments.network, network), eq(payments.txHash, hash), eq(payments.state, "confirmed"))),
+      db
+        .select({ slug: operations.project, kind: operations.kind, effect: operations.effect })
+        .from(operations)
+        .where(and(eq(operations.network, network), eq(operations.hash, hash), eq(operations.state, "confirmed"))),
+    ]);
+    return { payment, op };
+  })().catch(() => null);
+  const op = context?.op;
+  const claims = op?.kind === "campaign-claim" ? (op.effect as ClaimEffect) : null;
+  const outside = explorerTx(network, hash);
+  const ada = (q: string) => quantity(q, 6) + " " + NETWORK[network].ada;
+  return (
+    <main className="product-page proof-detail">
+      <Link className="back-link mb-5" href={path}>
+        <ArrowLeft size={16} /> Public proof
+      </Link>
+      <section className="ledger-box receipt-paper">
+        <div className="receipt-banner">
+          <div>
+            <small>Cardano · {NETWORK[network].label}</small>
+            <h1>{index === null ? "Transaction receipt" : "Receipt for output #" + index}</h1>
+            {index !== null && (
+              <strong>
+                {visible[0].output.amount
+                  .map((a) => (a.unit === "lovelace" ? ada(a.quantity) : quantity(a.quantity, 0) + " token base units"))
+                  .join(" + ")}
+              </strong>
+            )}
+          </div>
+          <Art name="proof" />
+        </div>
+        <div className="browse-line">
+          <h2>
+            <CheckCircle2 size={22} /> Confirmed on {NETWORK[network].label}
+          </h2>
+          <CopyButton text={hash} what="transaction ID" label="Copy ID" />
+        </div>
+        <code>{hash}</code>
+        <div className="browse-line">
+          <span>
+            {tx.blockHeight != null ? "Block " + tx.blockHeight : "Slot " + tx.slot} · Network fee {ada(tx.fees)}
+          </span>
+          {outside && (
+            <a href={outside} rel="noreferrer" target="_blank">
+              Open explorer <ArrowUpRight size={15} />
+            </a>
+          )}
+        </div>
+        {context?.payment && (
+          <Link className="underline" href={"/" + network + "/sign/" + context.payment.id}>
+            See approvals
+          </Link>
+        )}
+        {op && (
+          <Link className="underline" href={"/" + network + "/" + op.slug + "/proof"}>
+            View account rules
+          </Link>
+        )}
+      </section>
+      <section className="ledger-box">
+        <div className="browse-line">
+          <h2>{index === null ? "Outputs (" + outputs.length + ")" : "Output #" + index}</h2>
+          {index !== null && (
+            <Link className="underline" href={path + "?receipt=" + hash}>
+              All outputs
+            </Link>
+          )}
+        </div>
+        {visible.map(({ input, output }) => {
+          const ref = hash + "#" + input.outputIndex;
+          const claim = claims?.lines.find((c) => c.outputIndex === input.outputIndex);
+          const verified =
+            claim &&
+            claims?.address === output.address &&
+            output.amount.some((a) => a.unit === claim.unit && BigInt(a.quantity) >= BigInt(claim.paid));
+          return (
+            <article key={ref}>
+              <div className="browse-line">
+                <b>
+                  #{input.outputIndex}
+                  {verified ? " · Reward payout" : ""}
+                </b>
+                <CopyButton text={ref} what="receipt" label="Copy receipt" />
+              </div>
+              <code>{output.address}</code>
+              {output.amount.map((a) => (
+                <div key={a.unit}>
+                  {a.unit === "lovelace" ? (
+                    <b>{ada(a.quantity)}</b>
+                  ) : (
+                    <>
+                      <b>{quantity(a.quantity, 0)} base units</b>
+                      <code>{a.unit}</code>
+                    </>
+                  )}
+                </div>
+              ))}
+              {verified && claim.unit !== "lovelace" && <p>The ADA held alongside the token is part of this output.</p>}
+              {index === null && (
+                <Link className="underline" href={path + "?receipt=" + encodeURIComponent(ref)}>
+                  Open this output
+                </Link>
+              )}
+            </article>
+          );
+        })}
+      </section>
+      <details className="receipt-lookup">
+        <summary>Check another receipt</summary>
+        <CheckReceipt network={network} />
+      </details>
+    </main>
+  );
+}

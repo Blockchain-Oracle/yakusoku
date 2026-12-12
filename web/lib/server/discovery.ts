@@ -1,0 +1,206 @@
+import "server-only";
+import { and, desc, eq } from "drizzle-orm";
+import { getDb } from "../db";
+import { payments, operations } from "../db/schema";
+import { quantity } from "../format";
+import { itemTitle } from "../item-words";
+import type { Network } from "../networks";
+import { allProjects, loadProject } from "./accounts";
+import { governOf, governView, type ProposalView } from "./govern";
+import { listPayments } from "./payments";
+import type { ClaimEffect } from "./campaigns";
+
+export type Listing = { name: string; slug: string; color: string | null; signer: boolean; dao: boolean };
+export type Issue = {
+  project: Listing;
+  name: string;
+  ticker: string;
+  supply: string;
+  unit: string | null;
+  at: number;
+  id: string;
+  hash: string;
+  distributed: boolean;
+};
+export type Decision = {
+  project: Listing;
+  id: string;
+  title: string;
+  status: string;
+  at: number;
+  deadline: number | null;
+  yes: string | null;
+  no: string | null;
+  token: string | null;
+  support: number | null;
+  detail: string;
+};
+
+export async function directory(network: Network, key?: string) {
+  const rows = (await allProjects(network)).filter((row) => row.state === "open");
+  const accounts: Listing[] = rows.map((row) => ({
+    slug: row.slug,
+    name: row.name,
+    color: row.color,
+    dao: !!governOf(row).dao,
+    signer: !!key && (row.people as Record<string, { role: string }>)?.[key]?.role === "signer",
+  }));
+  return { rows, accounts };
+}
+async function settledItems(network: Network) {
+  const { db } = await getDb();
+  return db
+    .select({
+      id: payments.id,
+      slug: payments.project,
+      kind: payments.kind,
+      number: payments.number,
+      hash: payments.txHash,
+      at: payments.confirmedAt,
+    })
+    .from(payments)
+    .where(and(eq(payments.network, network), eq(payments.state, "confirmed")))
+    .orderBy(desc(payments.confirmedAt));
+}
+export async function issues(network: Network, { accounts, rows }: Awaited<ReturnType<typeof directory>>) {
+  const settled = await settledItems(network);
+  const issued: Issue[] = [];
+  const plans: string[] = [];
+  for (const [index, row] of rows.entries()) {
+    const project = accounts[index];
+    const { token, handout } = governOf(row);
+    const mint = settled.find((p) => p.slug === row.slug && p.kind === "launch");
+    if (!token || !mint) {
+      if (project.signer && token) plans.push(row.slug);
+      continue;
+    }
+    const { name, ticker, supply, decimals } = token.terms;
+    issued.push({
+      project,
+      name,
+      ticker,
+      unit: token.unit ?? null,
+      supply: quantity(supply, decimals),
+      at: mint.at?.getTime() ?? 0,
+      id: mint.id,
+      hash: mint.hash,
+      distributed: !!handout && settled.some((x) => x.slug === row.slug && x.id === handout),
+    });
+  }
+  return { issued: issued.sort((a, b) => b.at - a.at), plans };
+}
+
+function decision(project: Listing, p: ProposalView, token: { ticker: string; decimals: number } | null): Decision {
+  // Count each token once. The tally consumes the vote input.
+  const weight = (option: number, base: string) =>
+    p.uncounted.reduce((s, v) => (v.option === option ? s + BigInt(v.stake) : s), BigInt(base));
+  const yes = weight(0, p.counted.yes),
+    no = weight(1, p.counted.no);
+  const status =
+    p.ended?.how === "executed"
+      ? "Executed"
+      : p.ended
+        ? "Closed"
+        : {
+            draft: "Gathering support",
+            missed: "Missed threshold",
+            voting: "Voting",
+            closing: "Voting ended",
+            counting: "Counting",
+            decided: p.outcome.carries && p.outcome.winner === 0 ? "Passed" : "Rejected",
+          }[p.phase];
+  const deadline = p.ended
+    ? null
+    : p.phase === "draft"
+      ? p.bounds.draftEnd
+      : p.phase === "voting"
+        ? p.bounds.votingEnd
+        : p.phase === "counting"
+          ? p.bounds.tallyEnd
+          : null;
+  const show = token && p.phase !== "draft" && p.phase !== "missed";
+  return {
+    project,
+    id: p.id,
+    title: p.title,
+    status,
+    deadline,
+    at: p.ended?.at ?? p.bounds.start,
+    yes: show ? quantity(yes, token.decimals) : null,
+    no: show ? quantity(no, token.decimals) : null,
+    token: token?.ticker ?? null,
+    support: show && yes + no > 0n ? Number((yes * 10000n) / (yes + no)) / 100 : null,
+    detail:
+      p.phase === "draft" && token
+        ? quantity(p.cosigned, token.decimals) + " " + token.ticker + " backing"
+        : p.pays.length + " " + (p.pays.length === 1 ? "payment" : "payments"),
+  };
+}
+export async function decisions(network: Network, { accounts, rows }: Awaited<ReturnType<typeof directory>>) {
+  const motions: Decision[] = [],
+    missing: Listing[] = [];
+  // Each DAO reads several script addresses. Bound concurrency on shared public providers.
+  for (const [index, row] of rows.entries()) {
+    const project = accounts[index];
+    if (!project.dao) continue;
+    try {
+      const [{ loaded, view }, items] = await Promise.all([loadProject(row), listPayments(network, row.slug)]);
+      const g = await governView(network, row, loaded, view, items);
+      for (const p of g.proposals) motions.push(decision(project, p, g.token));
+      for (const p of g.ended) {
+        if (g.proposals.some((o) => o.id === p.id)) continue;
+        motions.push(
+          p.view
+            ? decision(project, p.view, g.token)
+            : {
+                project,
+                id: p.id,
+                title: p.title,
+                at: p.at,
+                status: p.how === "executed" ? "Executed" : "Closed",
+                deadline: null,
+                support: null,
+                yes: null,
+                no: null,
+                token: null,
+                detail: "Decision recorded",
+              },
+        );
+      }
+    } catch {
+      missing.push(project);
+    }
+  }
+  return { motions: motions.sort((a, b) => Number(b.status === "Voting") - Number(a.status === "Voting") || b.at - a.at), missing };
+}
+export type RecordItem = { slug: string; hash: string; title: string; at: number; outputs: number[]; signId?: string };
+export async function publicRecords(network: Network) {
+  const { db } = await getDb();
+  const [shared, wallet] = await Promise.all([
+    settledItems(network),
+    db
+      .select({
+        slug: operations.project,
+        hash: operations.hash,
+        kind: operations.kind,
+        at: operations.confirmedAt,
+        effect: operations.effect,
+      })
+      .from(operations)
+      .where(and(eq(operations.network, network), eq(operations.state, "confirmed"))),
+  ]);
+  const entries: RecordItem[] = shared.map((r) => ({
+    slug: r.slug,
+    hash: r.hash,
+    title: itemTitle(r.kind, r.number),
+    at: r.at?.getTime() ?? 0,
+    outputs: [],
+    signId: r.id,
+  }));
+  for (const op of wallet) {
+    const outputs = op.kind === "campaign-claim" ? (op.effect as ClaimEffect).lines.map((l) => l.outputIndex) : [];
+    const title = outputs.length ? "Reward claim" : op.kind.replace(/-/g, " ").replace(/^./, (s) => s.toUpperCase());
+    entries.push({ slug: op.slug, hash: op.hash, title, at: op.at?.getTime() ?? 0, outputs });
+  }
+  return entries.sort((a, b) => b.at - a.at);
+}

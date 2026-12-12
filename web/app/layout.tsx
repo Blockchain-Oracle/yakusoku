@@ -5,6 +5,7 @@ import "./front.css";
 import "./product.css";
 import "./workspace.css";
 import "./rewards.css";
+import "./discovery.css";
 import { ThemeSync } from "@/components/theme-sync";
 export async function generateMetadata(): Promise<Metadata> {
   return {
