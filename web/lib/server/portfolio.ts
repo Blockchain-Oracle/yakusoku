@@ -45,7 +45,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
             } else if(c.state==="Under review"&&due>0n){
               upcoming.push({title:c.title,line:row.name+" · Under review until "+day(c.opens,{year:true}),at:c.opens,value:money(c.unit,due).text,href,art:"gift"});
             }
-            for(const r of c.receipts)receipts.push({title:c.title,line:row.name+" · "+r.hash.slice(0,8)+"…#"+r.index,value:money(c.unit,r.paid).text,href});
+            for(const r of c.receipts)receipts.push({title:c.title,line:row.name+" · "+r.hash.slice(0,8)+"…#"+r.index,value:money(c.unit,r.paid).text,art:"gift",href:href+"#receipt-"+r.hash+"-"+r.index});
           }
         } catch {missing.push(row.name)}
       }

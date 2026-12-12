@@ -3,10 +3,11 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import type { Loaded, Season, SeasonReceipt } from "yakusoku-off-chain";
 import { readTx } from "../tx-read";
+import { rewardList } from "../reward-list";
 import { addressProblem } from "../address";
 import { getDb } from "../db";
 import { operations, payments } from "../db/schema";
-import { clean, money, parseAmount, tokenOf } from "../format";
+import { clean, money, tokenOf } from "../format";
 import type { Network } from "../networks";
 import { loadProject, projectRow } from "./accounts";
 import { buildFrom, chainNow, getChain } from "./chain";
@@ -67,11 +68,8 @@ export async function draftCampaign(network:Network,slug:string,me:{keyHash:stri
   const unit=input.unit;
   if(!view.balances.some(b=>b.unit===unit))throw new Error("Choose an asset in this account.");
   const token=view.tokens.find(t=>t.unit===unit)??tokenOf(unit);
-  const entitled=input.list.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map((line,index)=>{
-    const [address,value,extra]=line.split(",").map(x=>x.trim());
-    const amount=parseAmount(value??"",token.decimals);
-    const problem=addressProblem(address??"",network,{key:true});
-    if(problem||!amount||amount<0n||amount>=2n**128n||extra!==undefined)throw new Error(`Row ${index+1} · ${problem||"Use an address and a positive amount separated by a comma."}`);
+  const entitled=rewardList(input.list,network,token.decimals).map(({address,amount,index,problem})=>{
+    if(problem)throw new Error("Row "+(index+1)+" · "+problem);
     return {address,amount};
   });
   if(!entitled.length)throw new Error("Add at least one recipient.");

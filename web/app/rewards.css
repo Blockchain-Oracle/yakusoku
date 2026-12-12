@@ -1,0 +1,422 @@
+.benefits {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.reward-stage,
+.reward-line,
+.reward-label,
+.reward-tools,
+.reward-line a,
+.reward-line > button,
+.reward-line > span,
+.reward-title,
+.reward-meta,
+.reward-meta span,
+.fund-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reward-stage,
+.reward-line {
+  justify-content: space-between;
+}
+.reward-stage {
+  background: radial-gradient(ellipse at 76% 77%, #ffbd80, transparent 65%), #fff0da;
+  border-radius: 24px;
+  color: #161715;
+  padding: 20px 6%;
+  overflow: hidden;
+  min-height: 264px;
+}
+.reward-stage > div {
+  min-width: 0;
+}
+.reward-stage h1 {
+  margin: 12px 0;
+  font-size: clamp(38px, 5vw, 58px);
+}
+.reward-stage p {
+  max-width: 42ch;
+  line-height: 1.48;
+  color: #5b4435;
+  font-size: 16px;
+}
+.reward-stage > .art {
+  width: 25%;
+  margin-right: 3%;
+  filter: drop-shadow(0 22px 11px #923b1420);
+}
+.reward-stage .reward-label {
+  color: #5b4435;
+  font-size: 13px;
+  font-weight: 550;
+  flex-wrap: wrap;
+}
+.reward-tools {
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+.reward-tools .pill:not(.primary) {
+  background: #ffffffb8;
+  color: #161715;
+  border: 1px solid #551a0615;
+}
+.reward-tools .pill:not(.primary):hover {
+  background: white;
+}
+.benefit-grid,
+.campaign-layout {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+}
+.benefit-grid > div {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.benefits .ledger-box {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.benefits .money-line .art {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+.benefits .money-line strong {
+  text-align: right;
+}
+.benefits .money-line {
+  font-size: 14px;
+}
+.benefits .money-line small {
+  margin-top: 4px;
+}
+.reward-line {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.reward-line > button,
+.trail,
+.fund-link {
+  font-size: 13px;
+  font-weight: 540;
+}
+.reward-line > button:hover,
+.trail a:hover,
+.fund-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.reward-projects .inbox-tabs {
+  margin: 15px 0;
+}
+.reward-find {
+  width: 100%;
+  border-radius: 12px;
+  background: var(--sunken);
+  font-size: 14px;
+  padding: 11px 14px;
+}
+.project-rewards {
+  background: radial-gradient(ellipse at 78% 78%, #ffd077, transparent 60%), #fff2d1;
+  min-height: 202px;
+  padding: 16px 4%;
+}
+.project-rewards h1 {
+  font-size: clamp(32px, 4vw, 46px);
+}
+.project-rewards > .art {
+  width: 18%;
+  max-height: 186px;
+  object-fit: contain;
+}
+.project-rewards .network-tag {
+  color: inherit;
+}
+.campaign-layout {
+  grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
+}
+.reward-record {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.reward-record:first-child {
+  padding-top: 0;
+}
+.reward-record:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.reward-title {
+  gap: 12px;
+  flex: 1 1 230px;
+  min-width: 0;
+}
+.reward-title input {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  accent-color: var(--ink);
+}
+.reward-title .art {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+.reward-title h2 {
+  font-size: 19px;
+  line-height: 1.24;
+}
+.reward-state {
+  font-size: 12px;
+  border-radius: 32px;
+  background: var(--sunken);
+  color: var(--ink-2);
+  padding: 5px 10px;
+  font-weight: 560;
+}
+.reward-state[data-current="true"] {
+  background: #e4f6e8;
+  color: #145d34;
+}
+.reward-meta {
+  margin: 12px 0 18px;
+  flex-wrap: wrap;
+  color: var(--ink-2);
+  gap: 6px 16px;
+  font-size: 13px;
+}
+.reward-receipt,
+.reward-due {
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  font-size: 14px;
+  scroll-margin-top: 124px;
+}
+.reward-receipt[data-focused="true"],
+.reward-receipt:target {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 4px #ff501715;
+}
+.reward-receipt code {
+  display: block;
+  word-break: break-all;
+  line-height: 1.55;
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-top: 8px;
+}
+.reward-receipt .reward-line > span {
+  font-weight: 550;
+}
+.reward-receipt .reward-line > span svg {
+  color: var(--color-kept-text);
+}
+.fund-link {
+  width: fit-content;
+  margin-top: 14px;
+}
+.review-claim {
+  position: sticky;
+  top: 104px;
+}
+.review-claim > .art {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  margin-bottom: 14px;
+}
+.review-claim .pill {
+  margin-top: 18px;
+}
+.review-claim small {
+  margin: 6px 0 18px;
+}
+.claim-total {
+  margin-top: 12px;
+  font-size: 30px;
+  letter-spacing: -0.045em;
+  font-weight: 600;
+}
+@media (max-width: 850px) {
+  .benefit-grid,
+  .campaign-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .review-claim {
+    position: static;
+  }
+  .reward-stage {
+    min-height: 214px;
+  }
+}
+@media (max-width: 600px) {
+  .benefits {
+    gap: 16px;
+  }
+  .reward-stage {
+    position: relative;
+    min-height: 0;
+    padding: 24px 18px;
+    border-radius: 19px;
+    isolation: isolate;
+  }
+  .reward-stage > .art {
+    position: absolute;
+    top: 18px;
+    right: 10px;
+    width: 25%;
+    max-width: 102px;
+    z-index: -1;
+  }
+  .reward-stage h1,
+  .reward-stage .reward-label {
+    max-width: 69%;
+  }
+  .reward-stage p {
+    font-size: 14px;
+    margin-top: 20px;
+  }
+  .reward-tools {
+    margin-top: 18px;
+  }
+  .reward-tools .pill,
+  .reward-tools button {
+    padding: 0 13px;
+    font-size: 13px;
+  }
+  .reward-title {
+    flex-basis: 100%;
+  }
+  .reward-meta {
+    line-height: 1.5;
+  }
+  .reward-title h2 {
+    font-size: 18px;
+  }
+  .reward-line.trail {
+    gap: 10px;
+  }
+  .trail a:last-child {
+    max-width: 62%;
+    overflow-wrap: anywhere;
+  }
+  .trail a svg,
+  .trail [data-project] {
+    flex: none;
+  }
+  .reward-find {
+    font-size: 16px;
+  }
+  .benefits .inbox-tabs {
+    gap: 17px;
+  }
+  .benefits .inbox-tabs button {
+    font-size: 12px;
+  }
+  .benefits .money-line {
+    flex-wrap: wrap;
+  }
+  .reward-receipt {
+    padding: 12px;
+  }
+}
+
+.reward-picker {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.reward-picker legend {
+  font-weight: 560;
+  margin-bottom: 6px;
+}
+.reward-picker .inbox-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.reward-picker .reward-line {
+  flex-wrap: nowrap;
+}
+.reward-picker .reward-line > button {
+  font-size: 13px;
+}
+.reward-picker .reward-line > button:hover {
+  text-decoration: underline;
+}
+.recipient-book,
+.recipient-check {
+  max-height: 220px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.recipient-book label,
+.recipient-check > div,
+.recipient-check span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.recipient-book label,
+.recipient-check > div {
+  min-height: 44px;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 14px;
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+}
+.recipient-book label {
+  cursor: pointer;
+}
+.recipient-book label input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+  flex: none;
+}
+.recipient-book label code,
+.recipient-check > div span:last-child {
+  margin-left: auto;
+  font-size: 12px;
+}
+.recipient-book label code {
+  color: var(--ink-2);
+}
+.recipient-check > div {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.recipient-check span:last-child {
+  font-size: 13px;
+}
+@media (min-width: 761px) {
+  .funding-form aside {
+    position: sticky;
+    top: 106px;
+    max-height: calc(100dvh - 132px);
+    overflow: auto;
+  }
+}
+@media (max-width: 460px) {
+  .reward-picker .inbox-tabs {
+    gap: 12px;
+  }
+  .reward-picker .inbox-tabs button svg {
+    display: none;
+  }
+}
+
+.recipient-input-note,.reward-picker textarea + small {margin-top:9px}

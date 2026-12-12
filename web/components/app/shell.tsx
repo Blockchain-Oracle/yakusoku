@@ -94,13 +94,15 @@ export function TopBar({
   const route = useParams<{ project?: string }>();
   const pageAccount = usePageAccount();
   const current = route.project ?? pageAccount ?? undefined;
-  const active = pathname.includes("/govern")
-    ? "governance"
-    : pathname.endsWith("/proof")
-      ? "proof"
-      : current || pathname.endsWith("/new")
-        ? "treasury"
-        : null;
+  const active = pathname.endsWith("/campaigns")
+    ? "rewards"
+    : pathname.includes("/govern")
+      ? "governance"
+      : pathname.endsWith("/proof")
+        ? "proof"
+        : current || pathname.endsWith("/new")
+          ? "treasury"
+          : null;
   const [mobile, setMobile] = useState(false);
   const links = sections.map((p) => {
     const href = placePath(w.network, p.key);
@@ -363,6 +365,7 @@ export function ProjectTabs({
     forced ??
     tabs.slice(1).find((t) => t.href === pathname || pathname.startsWith(t.href + "/"))?.key ??
     (pathname === base ? "overview" : undefined);
+  if (active === "campaigns") return null;
   const mine = accounts.filter((p) => p.role);
   const visible = tabs.filter((t) => !["people", "campaigns"].includes(t.key) || active === t.key || t.count);
   return (

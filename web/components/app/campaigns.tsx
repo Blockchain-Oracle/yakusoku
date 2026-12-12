@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { CopyButton } from "./copy-text";
+import { Art } from "./art";
 import { CalendarDays, CheckCircle2, ChevronRight, FileCheck2 } from "lucide-react";
 import { draftCampaignAction } from "@/lib/actions";
-import { addressProblem, shortAddress } from "@/lib/address";
-import { money, moment, parseAmount, tokenOf } from "@/lib/format";
+import { RewardRecipients, recipientText, type RecipientInput, type RewardContact } from "./reward-recipients";
+import { rewardList } from "@/lib/reward-list";
+import { shortAddress } from "@/lib/address";
+import { money, moment, tokenOf } from "@/lib/format";
 import { explorerTx, type Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
 import type { campaignView } from "@/lib/server/campaigns";
@@ -23,11 +27,24 @@ export function CampaignBuilder({
   threshold,
   balances,
   tokens,
-}: Base & Pick<AccountView, "members" | "overseers" | "threshold" | "balances" | "tokens"> & { ready: boolean; me: string }) {
+  contacts,
+}: Base &
+  Pick<AccountView, "members" | "overseers" | "threshold" | "balances" | "tokens"> & {
+    ready: boolean;
+    me: string;
+    contacts: RewardContact[];
+  }) {
   const { draft, busy, trouble } = useDraftItem(network);
   const [title, setTitle] = useState("");
   const [unit, setUnit] = useState("lovelace");
-  const [list, setList] = useState("");
+  const [input, setInput] = useState<RecipientInput>({
+    chosen: [],
+    amount: "",
+    address: "",
+    pasted: "",
+    source: contacts.length ? "Accounts" : "Address",
+  });
+  const list = recipientText(input);
   const [windowMinutes, setWindow] = useState(network === "devnet" ? 1 : 1440);
   const [end, setEnd] = useState("");
   const [signers, setSigners] = useState([me]);
@@ -48,37 +65,25 @@ export function CampaignBuilder({
       </section>
     );
   const token = tokens.find((t) => t.unit === unit) ?? tokenOf(unit);
-  const rows = list.split(/\r?\n/).filter((line) => line.trim());
-  let total = 0n;
-  let problem = "";
-  const seen = new Set<string>();
-  for (const [i, row] of rows.entries()) {
-    const [address, value, extra] = row.split(",").map((x) => x.trim());
-    const amount = parseAmount(value ?? "", token.decimals);
-    const issue =
-      addressProblem(address, network, { key: true }) ??
-      (seen.has(address)
-        ? "Merge the two entries for this address."
-        : !amount || extra !== undefined
-          ? "Use an address, a comma and a positive amount."
-          : "");
-    if (issue || !amount) {
-      problem = "Row " + (i + 1) + " · " + issue;
-      break;
-    }
-    total += amount;
-    seen.add(address);
-  }
+  const rows = rewardList(list, network, token.decimals);
+  const total = rows.reduce((sum, row) => sum + row.amount, 0n);
+  const invalid = rows.find((row) => row.problem);
+  let problem = invalid ? "Row " + (invalid.index + 1) + " · " + invalid.problem : "";
   const ends = Date.parse(end + "Z");
   const signerCount = members.filter((m) => signers.includes(m.key)).length;
   const available = BigInt(balances.find((b) => b.unit === unit)?.quantity ?? "0");
   if (!problem && total > available) problem = "The campaign budget exceeds the account balance.";
+  const ada = BigInt(balances.find((b) => b.unit === "lovelace")?.quantity ?? "0");
+  if (!problem && ada < 2_000_000n + (unit === "lovelace" ? total : 0n))
+    problem = "Leave at least 2 ADA for the reserve, plus the transaction fee.";
+  const valid =
+    !!title.trim() && !!rows.length && !!windowMinutes && Number.isFinite(ends) && !problem && publicList && signerCount >= threshold;
   return (
     <form
       className="reward-grid funding-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!problem)
+        if (valid && !busy)
           void draft("Connect to prepare a campaign.", (payer) =>
             draftCampaignAction(network, slug, { title, unit, list, windowMinutes, ends, signers, publicList }, payer),
           );
@@ -92,7 +97,13 @@ export function CampaignBuilder({
         </label>
         <label>
           Reward asset
-          <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+          <select
+            value={unit}
+            onChange={(e) => {
+              setUnit(e.target.value);
+              setPublic(false);
+            }}
+          >
             {balances.map((b) => (
               <option key={b.unit} value={b.unit}>
                 {
@@ -108,20 +119,15 @@ export function CampaignBuilder({
           </select>
         </label>
         {unit !== "lovelace" && <code className="break-all text-xs">{unit}</code>}
-        <label>
-          Public recipient list
-          <textarea
-            value={list}
-            onChange={(e) => setList(e.target.value)}
-            rows={6}
-            required
-            spellCheck={false}
-            placeholder="Paste one address,amount per line"
-          />
-        </label>
-        <small>Amounts are in {token.ticker}. Use a decimal point and no thousands separators.</small>
-        {problem && (
-          <div className="text-refused" role="alert">
+        <RewardRecipients
+          {...{ input, rows, token, unit, contacts }}
+          update={(next) => {
+            setInput(next);
+            setPublic(false);
+          }}
+        />
+        {problem && !invalid && (
+          <div className="text-refused-text" role="alert">
             {problem}
           </div>
         )}
@@ -143,10 +149,10 @@ export function CampaignBuilder({
         <h2>From the treasury</h2>
         <div className="text-[30px] tracking-tight font-semibold">{problem ? "Check list" : money(unit, total, token).text}</div>
         <small>
-          {rows.length} {rows.length === 1 ? "recipient" : "recipients"} · Plus 2 ada held in reserve and the network fee
+          {rows.length} {rows.length === 1 ? "recipient" : "recipients"} · At least 2 ADA held in reserve, plus the network fee
         </small>
         <h3>
-          Signers · {signerCount} of {threshold} needed
+          Signers · {signerCount} selected · {threshold} required
         </h3>
         {[...members, ...overseers].map((m) => (
           <label className="claim-check" key={m.key}>
@@ -160,11 +166,7 @@ export function CampaignBuilder({
             {m.key === me ? " · You" : overseers.includes(m) ? " · Overseer" : ""}
           </label>
         ))}
-        <button
-          className="connect-wallet disabled:opacity-50"
-          type="submit"
-          disabled={busy || !!problem || !publicList || !rows.length || signerCount < threshold}
-        >
+        <button className="connect-wallet disabled:opacity-50" type="submit" disabled={busy || !valid}>
           {busy ? "Preparing…" : "Review funding"} <ChevronRight size={16} />
         </button>
         <TroubleNote trouble={trouble} />
@@ -181,107 +183,191 @@ export function ClaimList({
   mine,
 }: Base & Pick<View, "campaigns"> & { address: string; mine: boolean }) {
   const [picked, choose] = useState<string[]>([]);
+  const [target, setTarget] = useState("");
+  useEffect(() => {
+    const focusReceipt = () => setTarget(location.hash.slice(1));
+    focusReceipt();
+    window.addEventListener("hashchange", focusReceipt);
+    return () => window.removeEventListener("hashchange", focusReceipt);
+  }, []);
   const choices = campaigns.filter((c) => mine && c.eligible);
   const selected = choices.filter((c) => picked.includes(c.id));
+  const [filter, setFilter] = useState<"all" | "ready" | "received">("all");
+  const displayed = campaigns.filter((c) => filter === "all" || (filter === "ready" ? c.eligible : c.receipts.length > 0));
   if (!campaigns.length)
     return (
       <section className="ledger-box">
         <h2>No funded campaigns yet</h2>
-        <p>This project’s confirmed campaigns will appear here after account approval.</p>
+        <p>Campaigns will appear here when the account approves funding and the network confirms it.</p>
       </section>
     );
+  const totals = new Map<string, bigint>();
+  for (const c of selected) totals.set(c.unit, (totals.get(c.unit) ?? 0n) + BigInt(c.due!));
   return (
-    <div className="min-w-0 space-y-4">
-      {choices.length > 0 && (
-        <div className="flex items-center justify-between gap-4">
-          <h2>Available to claim</h2>
-          <button className="underline" onClick={() => choose(selected.length === choices.length ? [] : choices.map((c) => c.id))}>
-            {selected.length === choices.length ? "Clear" : "Select all"}
-          </button>
-        </div>
-      )}
-      {campaigns.map((c) => (
-        <article className="ledger-box" key={c.id}>
-          <div className="flex justify-between gap-3 flex-wrap">
-            <h2 className="break-words min-w-0">{c.title}</h2>
-            <strong className="text-accent">{c.state}</strong>
+    <div className="campaign-layout">
+      <section className="ledger-box">
+        {address && (
+          <div className="inbox-tabs">
+            <button aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
+              All campaigns
+            </button>
+            <button aria-pressed={filter === "ready"} onClick={() => setFilter("ready")}>
+              Available ({campaigns.filter((c) => c.eligible).length})
+            </button>
+            <button aria-pressed={filter === "received"} onClick={() => setFilter("received")}>
+              Collected
+            </button>
           </div>
-          <p>
-            {money(c.unit, c.budget).text} funded for {c.count} {c.count === 1 ? "recipient" : "recipients"}
-          </p>
-          <div className="mt-4 flex items-center gap-2 text-ink-2 text-[13px]">
-            <CalendarDays size={16} />
-            {c.state === "Under review" ? "Claims open " + moment(c.opens) : "Claim deadline " + moment(c.ends)}
-          </div>
-          {c.due !== null && (
-            <label className="claim-check my-5 font-medium">
-              {mine && c.eligible && (
-                <input
-                  type="checkbox"
-                  checked={picked.includes(c.id)}
-                  onChange={(e) => choose(e.target.checked ? [...picked, c.id] : picked.filter((x) => x !== c.id))}
-                />
-              )}
-              {BigInt(c.due) > 0n
-                ? (c.eligible ? "Available" : c.state === "Ended" ? "Uncollected at close" : "Listed amount") +
-                  " · " +
-                  money(c.unit, c.due).text
-                : c.receipts.length
-                  ? "Fully collected"
-                  : "Address not on this list"}
-            </label>
-          )}
-          {c.receipts.map((r) => {
-            const url = explorerTx(network, r.hash);
-            const ref = r.hash + "#" + r.index;
-            return (
-              <div key={ref} className="my-4">
-                <div className="flex gap-2 items-center">
-                  <CheckCircle2 size={16} />
-                  {money(c.unit, r.paid).text} received
-                </div>
-                <code className="break-all text-xs">
-                  {url ? (
-                    <a className="underline" href={url} target="_blank" rel="noreferrer">
-                      {ref}
-                    </a>
-                  ) : (
-                    ref
+        )}
+        {!displayed.length && (
+          <p>{filter === "ready" ? "No verified rewards are available right now." : "No receipts for this address yet."}</p>
+        )}
+        {displayed.map((c) => {
+          const claimed = c.receipts.length > 0 && c.due === "0";
+          const status = claimed ? "Collected" : c.eligible ? "Available" : c.state;
+          return (
+            <article key={c.id} className="reward-record">
+              <div className="reward-line">
+                <div className="reward-title">
+                  {mine && c.eligible && (
+                    <input
+                      type="checkbox"
+                      aria-label={"Select " + c.title}
+                      checked={picked.includes(c.id)}
+                      onChange={(e) => choose(e.target.checked ? [...picked, c.id] : picked.filter((x) => x !== c.id))}
+                    />
                   )}
-                </code>
+                  <Art name={claimed ? "medal" : c.eligible ? "gift" : "coin1"} />
+                  <h2>{c.title}</h2>
+                </div>
+                <span className="reward-state" data-current={claimed || c.eligible}>
+                  {status}
+                </span>
               </div>
-            );
-          })}
-          <Link href={"/" + network + "/sign/" + c.id} className="mt-4 flex items-center gap-2 text-[13px]">
-            <FileCheck2 size={16} />
-            Funding receipt and public list <ChevronRight size={14} />
-          </Link>
-        </article>
-      ))}
-      {mine && selected.length > 0 && (
-        <section className="ledger-box">
-          <h2>Review your claim</h2>
-          <p>
-            To {shortAddress(address)} · One approval · {selected.length} {selected.length === 1 ? "receipt" : "receipts"}
-          </p>
-          {selected.map((c) => (
-            <div key={c.id} className="money-line">
-              <span>{c.title}</span>
-              <strong className="ml-auto">{money(c.unit, c.due!).text}</strong>
+              <div className="reward-meta">
+                <span>
+                  {money(c.unit, c.budget).text} funded for {c.count} {c.count === 1 ? "recipient" : "recipients"}
+                </span>
+                <span>
+                  <CalendarDays size={14} />
+                  {c.state === "Under review"
+                    ? "Opens " + moment(c.opens)
+                    : c.state === "Ended"
+                      ? "Closed " + moment(c.ends)
+                      : "Claim by " + moment(c.ends)}
+                </span>
+              </div>
+              {c.due !== null && BigInt(c.due) > 0n && (
+                <div className="reward-line reward-due">
+                  <span>{c.eligible ? "Available to claim" : c.state === "Ended" ? "Uncollected at close" : "Listed amount"}</span>
+                  <strong>{money(c.unit, c.due).text}</strong>
+                </div>
+              )}
+              {c.due === "0" && !claimed && <p>Address not on this list</p>}
+              {c.receipts.map((r) => {
+                const url = explorerTx(network, r.hash);
+                const ref = r.hash + "#" + r.index;
+                return (
+                  <div
+                    key={ref}
+                    id={"receipt-" + r.hash + "-" + r.index}
+                    className="reward-receipt"
+                    data-focused={target === "receipt-" + r.hash + "-" + r.index}
+                  >
+                    <div className="reward-line">
+                      <span>
+                        <CheckCircle2 size={17} />
+                        {money(c.unit, r.paid).text} received
+                      </span>
+                      <CopyButton text={ref} what="receipt reference" label="Copy receipt" />
+                    </div>
+                    <code>
+                      {url ? (
+                        <a className="underline" href={url} target="_blank" rel="noreferrer">
+                          {ref}
+                        </a>
+                      ) : (
+                        ref
+                      )}
+                    </code>
+                  </div>
+                );
+              })}
+              <Link href={"/" + network + "/sign/" + c.id} className="fund-link">
+                <FileCheck2 size={15} />
+                Funding receipt and public list <ChevronRight size={14} />
+              </Link>
+            </article>
+          );
+        })}
+      </section>
+      <aside className="ledger-box review-claim">
+        {choices.length > 0 ? (
+          <>
+            <div className="reward-line">
+              <h2>Available to claim</h2>
+              <button onClick={() => choose(selected.length === choices.length ? [] : choices.map((c) => c.id))}>
+                {selected.length === choices.length ? "Clear" : "Select all"}
+              </button>
             </div>
-          ))}
-          <ChainActionButton
-            network={network}
-            slug={slug}
-            action={{ kind: "campaign-claim", ids: selected.map((c) => c.id), address }}
-            what="Collect campaign rewards"
-            sentLine="Rewards paid. Check the receipts above."
-            full
-          >
-            Review and claim
-          </ChainActionButton>
-        </section>
-      )}
+            {!selected.length ? (
+              <p>Choose your rewards. You’ll see the exact network fee before signing.</p>
+            ) : (
+              <>
+                {Array.from(totals, ([unit, q]) => (
+                  <div key={unit} className="claim-total">
+                    {money(unit, q).text}
+                  </div>
+                ))}
+                <small>
+                  To {shortAddress(address)} · One approval · {selected.length} {selected.length === 1 ? "receipt" : "receipts"}
+                </small>
+                <ChainActionButton
+                  network={network}
+                  slug={slug}
+                  action={{ kind: "campaign-claim", ids: selected.map((c) => c.id), address }}
+                  what="Collect campaign rewards"
+                  sentLine="Rewards paid. View your receipts in My wallet."
+                  full
+                >
+                  Review and claim
+                </ChainActionButton>
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <Art name={address ? "proof" : "wallet"} />
+            <h2>
+              {!address
+                ? "Check eligibility"
+                : !mine
+                  ? "Read-only view"
+                  : campaigns.some((c) => c.due === null)
+                    ? "Checking rewards"
+                    : "Your rewards"}
+            </h2>
+            <p>
+              {!address
+                ? "Connect your wallet or check a Cardano address to see its share of each campaign."
+                : !mine
+                  ? "Connect the receiving wallet to collect its available rewards."
+                  : campaigns.some((c) => c.due === null)
+                    ? "Some campaign balances couldn’t be verified. Check again before collecting."
+                    : campaigns.some((c) => c.state === "Under review" && BigInt(c.due ?? "0") > 0n)
+                      ? "Your listed rewards will be available when the review period ends."
+                      : campaigns.some((c) => c.receipts.length)
+                        ? "All caught up. Your receipts are also in My wallet."
+                        : "No rewards are due for this address."}
+            </p>
+            {mine && (
+              <Link className="pill" href={"/" + network + "/explore/wallet"}>
+                My wallet <ChevronRight size={16} />
+              </Link>
+            )}
+          </>
+        )}
+      </aside>
     </div>
   );
 }
