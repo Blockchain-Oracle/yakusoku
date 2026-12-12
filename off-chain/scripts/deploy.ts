@@ -10,7 +10,7 @@
 // chain is not opened again, only its records are rewritten.
 
 import { execSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, unlinkSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { deserializeAddress, TxBuilder, TxPlanError, TxBuildError } from "@meshsdk/core";
@@ -18,7 +18,7 @@ import { deserializeAddress, TxBuilder, TxPlanError, TxBuildError } from "@meshs
 import { officialCoreScripts, OFFICIAL_CORES } from "../src/account/core.js";
 import { type AccountRef, type AccountSetup, planAccount, STORED } from "../src/account/create.js";
 import { ADA } from "../src/account/data.js";
-import { sendInOrder } from "../src/account/send.js";
+import { sendSteps, stepsOf, type SignedStep } from "../src/account/send.js";
 import { loadAccount } from "../src/account/state.js";
 import { type Deployment, emptyDeployment, NETWORK_MAGIC, parseDeployment, type ScriptDeployment } from "../src/deployments.js";
 import { createWalletFromEnv, loadEnv, resolveNetwork } from "../src/node.js";
@@ -49,15 +49,27 @@ async function main() {
 
   let recorded = deployment.accounts[ACCOUNT];
   let ref: AccountRef | null = recorded ? { seeds: recorded.seeds, settings: recorded.settings } : null;
+  const pending = join(root, ".data", network + "-deployment.json");
+  type Pending = {address:string; account:string; ref:AccountRef; steps:SignedStep[]};
+  const land = async (plan:Pending) => {
+    if (plan.address!==address) throw Error("The pending deployment uses a different signing wallet.");
+    const opened=await sendSteps(plan.steps,provider,{timeoutMs:600000,onStep:(name,hash)=>console.log("  landed",name,hash)});
+    ref=plan.ref;
+    recorded={a:plan.account,seeds:ref.seeds,settings:ref.settings,opened};
+  };
   if (ref) {
     try {
       await loadAccount(provider, ref);
       console.log(`The ${ACCOUNT} account is already on ${network}; rewriting its records.`);
     } catch {
-      ref = null;
+      throw Error("The recorded deployment could not be read. Check the network before replacing an account.");
     }
   }
 
+  if (!ref && existsSync(pending)) {
+    console.log("Resuming the saved deployment.");
+    await land(JSON.parse(readFileSync(pending,"utf8")) as Pending);
+  }
   if (!ref) {
     // The deployment's own account: the deploy key alone, a day's notice,
     // paying only back to itself. It holds nothing but its opening.
@@ -97,9 +109,14 @@ async function main() {
     }
     const { plan } = planned;
     for (const step of plan.steps) console.log(`  ${step.name.padEnd(8)} ${String(step.tx.length / 2).padStart(6)} B  fee ${ada(step.fee)}`);
-    const hashes = await sendInOrder(plan, wallet, provider, { onStep: (n, h) => console.log(`  landed ${n.padEnd(8)} ${h}`) });
-    ref = planned.ref;
-    recorded = { a: planned.account.a, seeds: ref.seeds, settings: ref.settings, opened: hashes };
+    // Store the signed steps privately before submitting the first one. A provider
+    // timeout must never result in reopening the deployment with a different seed.
+    await plan.sign({signers:wallet});
+    const data:Pending={address,account:planned.account.a,ref:planned.ref,steps:stepsOf(plan)};
+    mkdirSync(join(root,".data"),{recursive:true,mode:0o700});
+    writeFileSync(pending,JSON.stringify(data),{flag:"wx",mode:0o600});
+    await land(data);
+    ref=planned.ref;
   }
 
   const loaded = await loadAccount(provider, ref);
@@ -148,6 +165,7 @@ async function main() {
   writeFileSync(file, JSON.stringify(parseDeployment(next, file), null, 2) + "\n");
   console.log(`Wrote ${file}`);
   writeReadmeTable(next);
+  if (existsSync(pending) && JSON.parse(readFileSync(pending,"utf8")).account===recorded!.a) unlinkSync(pending);
 }
 
 /** The README's address table for this network, between its markers. */
