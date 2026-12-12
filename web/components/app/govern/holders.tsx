@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { draftExecuteAction } from "@/lib/actions";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { money, parseAmount } from "@/lib/format";
+import { money, parseAmount, tokenAmount } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { GovernView, ProposalView, StakeView } from "@/lib/server/govern";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,6 @@ import { Left } from "../live-time";
 import { SheetButton, SheetFooter, SheetScroll } from "../sheet";
 
 type Tok = { unit: string; ticker: string; decimals: number };
-export const tokenAmount = (t: Tok, q: string | bigint) => money(t.unit, q, { ticker: t.ticker, decimals: t.decimals }).text;
 
 // ---- staking ---------------------------------------------------------------------------------------
 

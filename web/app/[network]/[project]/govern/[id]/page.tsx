@@ -1,7 +1,8 @@
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Ballot, tokenAmount } from "@/components/app/govern/holders";
+import { Ballot } from "@/components/app/govern/holders";
+import { tokenAmount } from "@/lib/format";
 import { ActionBox } from "@/components/yk/action";
 import { Chip, Glyph, Label } from "@/components/yk/bits";
 import { type Phase, Phases } from "@/components/yk/decision";

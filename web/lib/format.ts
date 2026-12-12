@@ -146,3 +146,6 @@ export const csv = (rows: unknown[][]) => rows.map((r) => r.map(csvCell).join(",
 export function listWords(xs: string[], join: "and" | "or"): string {
   return xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} ${join} ${xs[xs.length - 1]}`;
 }
+
+/** A token amount in its own ticker and decimals: server and client both call it. */
+export const tokenAmount = (t: { unit: string; ticker: string; decimals: number }, q: string | bigint) => money(t.unit, q, { ticker: t.ticker, decimals: t.decimals }).text;

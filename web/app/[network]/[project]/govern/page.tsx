@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { TabHead } from "@/components/app/account/header";
 import { GovernSetup } from "@/components/app/govern/setup";
-import { NewProposalButton, StakeBox, tokenAmount } from "@/components/app/govern/holders";
+import { NewProposalButton, StakeBox } from "@/components/app/govern/holders";
+import { tokenAmount } from "@/lib/format";
 import { ActionBox } from "@/components/yk/action";
 import { Chip, Glyph, Label } from "@/components/yk/bits";
 import { moment } from "@/lib/format";
