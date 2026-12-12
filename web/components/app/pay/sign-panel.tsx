@@ -260,13 +260,12 @@ export function SignPanel({
           "Another transaction spent what this one spends first. Nothing was sent."
         )
       ) : (
-        OUTCOME.failed
+        (p.error ?? OUTCOME.failed)
       );
     return (
       <div className="space-y-4">
         {head}
         <State tone={p.state === "failed" ? "refused" : "ink"} title={title}>
-          {p.state === "failed" && p.error ? <span className="block">{p.error}</span> : null}
           {isSigner ? OUTCOME.rebuildSigner : OUTCOME.rebuildOther}
         </State>
         {isSigner && (

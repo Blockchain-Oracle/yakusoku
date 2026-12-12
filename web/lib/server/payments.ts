@@ -25,6 +25,7 @@ import { onItemConfirmed } from "./item-hooks";
 import { payerFor, type PayerInput } from "./opening";
 import { publishApp } from "./app-events";
 import { notify } from "./notifications";
+import { refusalWords } from "./refusal-words";
 
 export type PaymentRow = typeof payments.$inferSelect;
 export type PayoutInput = { address: string; unit: string; amount: string; /** Whose payee total it counts for, when not the address (a vesting, a stream). */ payee?: string };
@@ -590,9 +591,10 @@ export async function sendPayment(network: Network, id: string): Promise<Payment
     await submitTx(chain, p.tx);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
+    console.error("[submit] item", id, message);
     const [failed] = await db
       .update(payments)
-      .set({ state: "failed", error: `Not sent, no money moved. The chain said: ${message.slice(0, 400)}`, updatedAt: new Date(), version: claimed.version + 1 })
+      .set({ state: "failed", error: refusalWords(message), updatedAt: new Date(), version: claimed.version + 1 })
       .where(eq(payments.id, id))
       .returning();
     await publishApp({ kind: "payment", network, project: p.project, id });

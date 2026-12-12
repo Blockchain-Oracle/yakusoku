@@ -11,6 +11,7 @@ import { invalidate, loadProject, projectRow } from "./accounts";
 import { getChain } from "./chain";
 import { payerFor, type PayerInput } from "./opening";
 import { publishApp } from "./app-events";
+import { refusalWords } from "./refusal-words";
 
 export type DepositBuilt = { ok: true; tx: string; txHash: string; fee: string } | { ok: false; refusal: { label: string; message: string; fix: string | null } };
 
@@ -60,7 +61,11 @@ export async function submitDeposit(network: Network, slug: string, tx: string, 
   const chain = await getChain(network);
   const { mergeWitness, submitTx } = await offchainServer();
   const merged = await mergeWitness(tx, witnesses);
-  const txHash = await submitTx(chain, merged.tx);
+  const txHash = await submitTx(chain, merged.tx).catch((e: unknown) => {
+    const m = e instanceof Error ? e.message : String(e);
+    console.error("[submit] deposit", m);
+    throw new Error(refusalWords(m));
+  });
   invalidate(network, slug);
   await publishApp({ kind: "project", network, project: slug });
   return { txHash };

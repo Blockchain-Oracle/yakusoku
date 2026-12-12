@@ -23,6 +23,7 @@ import { devnetWallet, isDevnetWallet } from "./devnet-wallets";
 import type { Viewer } from "./auth";
 import { publishApp } from "./app-events";
 import { ACCOUNT_COLOURS } from "../look/palette";
+import { refusalWords } from "./refusal-words";
 
 export type PayerInput = { kind: "browser"; address: string; utxos: string[]; collateral?: string[] } | { kind: "devnet"; name: string };
 
@@ -333,10 +334,8 @@ export async function signOpeningStep(id: string, name: string, witnesses: strin
     await submitTx(chain, merged.tx);
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
-    if (/BadInputs|UtxoNotFound|unknown (tx )?input|inputs? (are|were|is) (already )?spent|ValueNotConserved/i.test(m))
-      throw new Error("The network refused it: something this step spends was spent first, most likely by another transaction from your wallet. No money moved.");
-    if (/OutsideValidity|expired/i.test(m)) throw new Error("The network refused it: its signing window had closed. No money moved.");
-    throw new Error(`The network refused it (${m.replace(/\s+/g, " ").slice(0, 160)}). No money moved.`);
+    console.error("[submit] opening step", m);
+    throw new Error(refusalWords(m));
   }
   step.tx = merged.tx;
   step.sentAt = Date.now();

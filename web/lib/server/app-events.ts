@@ -9,7 +9,7 @@ import { getDb, notifySql, type Db } from "../db";
 import { chainCursor, chainTxs, drips, invites, notifications, openings, payments, projects } from "../db/schema";
 import { CHANNEL, type LiveEvent } from "../live/bus";
 import { ChainError } from "yakusoku-off-chain/provider";
-import { availability, getChain } from "./chain";
+import { availability, forgetChain, getChain } from "./chain";
 import { log } from "./log";
 
 export async function publishApp(e: Omit<Extract<LiveEvent, { type: "app" }>, "type">): Promise<void> {
@@ -68,6 +68,8 @@ async function sameDevnet(
 ): Promise<void> {
   const row = (await db.select().from(chainCursor).where(eq(chainCursor.network, "devnet")))[0];
   if (row?.hash === firstHash) return;
+  // A new chain: the open session's slot clock and cached reads belong to the old one.
+  if (row) forgetChain("devnet");
   // With no name kept yet (a database from before this check), ask the chain about one recorded seed.
   let stale = !!row;
   if (!row) {

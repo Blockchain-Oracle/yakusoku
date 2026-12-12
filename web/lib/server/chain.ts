@@ -55,6 +55,15 @@ export function getChain(network: Network): Promise<Chain> {
   return c;
 }
 
+/**
+ * Drops a network's chain session so the next use opens a new one. A devnet restarted with a new
+ * genesis needs this: the session's slot clock was read from the old chain's blocks, and every
+ * validity window built with it would fall outside the new chain's slots.
+ */
+export function forgetChain(network: Network): void {
+  g.__ykChains?.delete(network);
+}
+
 /** The chain's time now (the latest block's), which is what validity windows are measured against. */
 export async function chainNow(network: Network): Promise<number> {
   const { chainTime } = await offchain();

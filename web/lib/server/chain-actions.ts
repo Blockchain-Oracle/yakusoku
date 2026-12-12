@@ -12,6 +12,7 @@ import { offchain, offchainServer } from "./offchain";
 import type { PayerInput } from "./opening";
 import { publishApp } from "./app-events";
 import { refusal, type Refusal } from "./payments";
+import { refusalWords } from "./refusal-words";
 
 export type ChainAction =
   | { kind: "schedule"; id: string; action: "claim" | "push" | "move"; to?: string }
@@ -103,7 +104,11 @@ export async function submitChainAction(network: Network, slug: string, tx: stri
   const chain = await getChain(network);
   const { mergeWitness, submitTx } = await offchainServer();
   const merged = await mergeWitness(tx, witnesses);
-  const txHash = await submitTx(chain, merged.tx);
+  const txHash = await submitTx(chain, merged.tx).catch((e: unknown) => {
+    const m = e instanceof Error ? e.message : String(e);
+    console.error("[submit] chain action", m);
+    throw new Error(refusalWords(m));
+  });
   invalidate(network, slug);
   const after = afters().get(txHash);
   if (after) {

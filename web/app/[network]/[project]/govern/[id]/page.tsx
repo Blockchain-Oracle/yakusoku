@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { Ballot } from "@/components/app/govern/holders";
 import { tokenAmount, possessive } from "@/lib/format";
 import { ActionBox } from "@/components/yk/action";
-import { Chip, Glyph, Label } from "@/components/yk/bits";
+import { Chip, Glyph, Identicon, Label, Tick, VerifyLink } from "@/components/yk/bits";
+import { ProjectMark } from "@/components/app/shell";
 import { type Phase, Phases } from "@/components/yk/decision";
 import { shortAddress } from "@/lib/address";
 import { moment } from "@/lib/format";
@@ -69,13 +70,59 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
   const phases = phasesOf(p, counted);
   const voterLabel = (key: string) => g.stakes.find((s) => s.owner === key)?.ownerLabel ?? view.members.find((m) => m.key === key)?.label ?? `${key.slice(0, 8)}…`;
 
+  // What it promises, in short, for the left column (the program page's identity side).
+  const promises = [
+    `Pays ${p.pays.map((x) => `${amount(x.unit, x.amount)} to ${x.label}`).join(", ")}, once, and nothing else.`,
+    `Passes only with ${tokenAmount(tok, p.thresholds.execute)} of stake voting and more yes than no.`,
+    `Any holder can carry it out once counted; it can't be changed after it was proposed.`,
+  ];
   return (
-    <main className="mx-auto w-full max-w-[1100px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
+    <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
       <Link href={`${base}/govern`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
         <ArrowLeft className="size-3.5" /> Govern
       </Link>
-      <div className="mt-5 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
-        <div className="min-w-0">
+      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[332px_minmax(0,566px)] lg:justify-center lg:gap-16">
+        {/* Who decides, what it promises, where it stands: after the proposal's own column on phones, beside it from 1024 px. */}
+        <aside className="order-2 min-w-0 space-y-7 lg:order-1">
+          <div className="flex items-center gap-3 rounded-[14px] bg-raised p-4">
+            <ProjectMark name={view.name} color={view.color} size={40} />
+            <div className="min-w-0">
+              <div className="truncate text-[16px] text-ink">{view.name}</div>
+              <div className="text-[13px] text-ink-2">The holders vote, weighed by stake · proposed by {p.by}</div>
+            </div>
+          </div>
+          <section aria-labelledby="promises">
+            <Label>
+              <span id="promises">This proposal promises</span>
+            </Label>
+            <ul className="mt-3 space-y-2.5">
+              {promises.map((t) => (
+                <li key={t} className="flex items-start gap-2.5 text-pretty text-[14px] leading-5 text-ink">
+                  <Tick className="mt-0.5" />
+                  <span>{t}</span>
+                </li>
+              ))}
+            </ul>
+            <VerifyLink href={`${base}/proof`} className="mt-4">
+              Verify on chain
+            </VerifyLink>
+          </section>
+          <section aria-labelledby="stands" className="border-t border-hairline pt-5">
+            <Label>
+              <span id="stands">Where it stands</span>
+            </Label>
+            <Phases phases={phases} className="mt-4" />
+          </section>
+          {p.link && (
+            <div className="border-t border-hairline pt-5">
+              <a href={p.link} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
+                The discussion <ArrowUpRight className="size-3.5" />
+              </a>
+            </div>
+          )}
+        </aside>
+
+        <div className="order-1 min-w-0 lg:order-2">
           <div className="flex flex-wrap items-center gap-2">
             <Glyph place="govern" size={14} />
             <Label>Proposal · pay once</Label>
@@ -85,7 +132,21 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
             {p.title}. <span className="text-ink-2">{p.pays.map((x) => `${amount(x.unit, x.amount)} to ${x.label}`).join(", ")}, once, from {view.name}.</span>
           </h1>
 
-          <section className="mt-10" aria-labelledby="does">
+          <ActionBox className="mt-8">
+            <Ballot
+              network={network}
+              slug={project}
+              p={p}
+              token={tok}
+              you={you}
+              signer={role === "signer"}
+              mine={mine}
+              members={view.members.map((m) => ({ key: m.key, label: m.label }))}
+              threshold={view.threshold}
+            />
+          </ActionBox>
+
+          <section className="mt-12" aria-labelledby="does">
             <h2 id="does" className="border-b border-hairline pb-3 text-[21px] tracking-[-0.02em]">
               What it does, exactly
             </h2>
@@ -113,6 +174,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
               <ul className="mt-4 divide-y divide-hairline border-y border-hairline">
                 {p.uncounted.map((v) => (
                   <li key={v.ref} className="flex items-center gap-3 py-3 text-[14px]">
+                    <Identicon seed={v.owner} size={16} />
                     <span className={v.owner === you ? "flex-1 text-blue" : "flex-1 text-ink"}>
                       {voterLabel(v.owner)}
                       {v.owner === you && " (you)"}
@@ -124,36 +186,6 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
               </ul>
             )}
           </section>
-
-          <section className="mt-12" aria-labelledby="stands">
-            <Label>
-              <span id="stands">Where it stands</span>
-            </Label>
-            <Phases phases={phases} className="mt-4" />
-          </section>
-
-          {p.link && (
-            <div className="mt-10 border-t border-hairline pt-5">
-              <a href={p.link} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-[13.5px] text-blue hover:underline">
-                The discussion <ArrowUpRight className="size-3.5" />
-              </a>
-            </div>
-          )}
-        </div>
-        <div className="lg:sticky lg:top-[88px] lg:self-start">
-          <ActionBox>
-            <Ballot
-              network={network}
-              slug={project}
-              p={p}
-              token={tok}
-              you={you}
-              signer={role === "signer"}
-              mine={mine}
-              members={view.members.map((m) => ({ key: m.key, label: m.label }))}
-              threshold={view.threshold}
-            />
-          </ActionBox>
         </div>
       </div>
     </main>

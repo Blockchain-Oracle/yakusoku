@@ -27,18 +27,22 @@ export async function pickCollateral(payer: TxWallet): Promise<UTxO> {
  * refuses a body whose collateral is also one of its inputs. Pass `part` with
  * the parts and `canSelect` with the build options.
  *
- * A wallet holding a single coin and keeping none aside has nothing else to
- * pay the fee with. Then no collateral is named: the builder spends that coin
- * and puts the same coin up as collateral, which the ledger allows (a wallet
- * that minds keeps a coin aside, and that one is used instead).
+ * A wallet whose only coin would be its collateral has nothing else to pay
+ * the fee with: a single coin and none kept aside, or a wallet that names its
+ * only coin as its collateral (a MeshWallet does, and so do some browser
+ * wallets). Then no collateral is named: the builder spends that coin and puts
+ * the same coin up as collateral, which the ledger allows. A wallet that keeps
+ * a coin aside apart from the ones it spends has that one used instead.
  */
 export async function ownCollateral(payer: TxWallet) {
   const coins = payer as unknown as Coins;
-  const aside = ((await coins.getCollateral?.().catch(() => [])) ?? []).some((u) => pureAda(u, 5_000_000n));
   const utxos = (await coins.getUtxos()) ?? [];
+  const aside = ((await coins.getCollateral?.().catch(() => [])) ?? []).some((u) => pureAda(u, 5_000_000n));
   if (!aside && utxos.length === 1) return { utxo: null, part: [], canSelect: undefined };
   const utxo = await pickCollateral(payer);
   const { txHash, outputIndex } = utxo.input;
+  const isIt = (u: UTxO) => u.input.txHash === txHash && u.input.outputIndex === outputIndex;
+  if (utxos.length > 0 && utxos.every(isIt)) return { utxo: null, part: [], canSelect: undefined };
   return {
     utxo,
     part: collateral({ utxo }),
