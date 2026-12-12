@@ -560,3 +560,62 @@ export async function schedulePlanAction(network:string,project:string,id:string
     return changePlan(net(network),project,id,me.keyHash,recipient,cadence,revision);
   });
 }
+
+export async function proposeSignersAction(network:string,slug:string,keep:string[],add:{address:string;label:string}[],threshold:number,approvals:string[],payer:PayerInput){
+  return item(async()=>{
+    const n=net(network)
+    const v=await signedIn()
+    if(v.network!==network)throw Error("Sign in on the project network.")
+    const {loadProject,projectRow}=await import("./server/accounts")
+    const {addressProblem}=await import("./address")
+    const {draftChange}=await import("./server/changes")
+    const row=await projectRow(n,slug)
+    if(!row)throw Error("Project not found.")
+    const {view}=await loadProject(row,{fresh:true})
+    if(!view.members.some(m=>m.key===v.keyHash))throw Error("A current signer must propose the change.")
+    const addresses:Record<string,string>={},people:Record<string,{label:string;role:string}>={}
+    const members=[...keep]
+    const previous=view.members.map(m=>m.key)
+    if(!keep.every(k=>previous.includes(k)))throw Error("Refresh the current list of signers.")
+    for(const person of add){
+      const address=person.address.trim(),label=person.label.trim()
+      if(!label||label.length>52||/[\u0000-\u001f]/.test(label))throw Error("Enter a short name for the new signer.")
+      const issue=addressProblem(address,n,{key:true})
+      if(issue)throw Error(issue)
+      const key=decodeAddress(address)!.paymentHash
+      if(previous.includes(key))throw Error("That wallet is already a signer.")
+      members.push(key);addresses[key]=address;people[key]={label,role:"signer"}
+    }
+    const next=members.map(k=>people[k]?.label??view.members.find(m=>m.key===k)!.label)
+    const removed=view.members.filter(m=>!members.includes(m.key)).map(m=>m.label)
+    const what="Require "+threshold+" of "+members.length+" signatures from "+next.join(", ")+(removed.length?". Remove "+removed.join(", "):"")
+    return draftChange(n,slug,await drafterOf(payer),{settings:{},purpose:{kind:"signers"},what,people,signerSet:{members,threshold,addresses,previous}},approvals,payer)
+  })
+}
+
+export async function leaveSignerAction(network:string,project:string,retract:boolean){
+ return run(async()=>{
+   const v=await signedIn()
+   if(v.network!==network)throw Error("Sign in on the project network.")
+   const n=net(network)
+   const {projectRow,loadProject}=await import("./server/accounts")
+   const row=await projectRow(n,project)
+   if(!row)throw Error("Project not found.")
+   const {view}=await loadProject(row,{fresh:true})
+   if(!view.members.some(m=>m.key===v.keyHash)||view.closed||view.mode==="community")throw Error("Only an active signer can request removal here.")
+   const {getDb}=await import("./db")
+   const {departures}=await import("./db/schema")
+   const {eq}=await import("drizzle-orm")
+   const {db}=await getDb()
+   const id=[network,project,v.keyHash].join("/")
+   if(retract)await db.update(departures).set({endedAt:new Date()}).where(eq(departures.id,id))
+   else{
+     const [saved]=await db.insert(departures).values({id,network,project,keyHash:v.keyHash}).onConflictDoUpdate({target:departures.id,set:{requestedAt:new Date(),endedAt:null},setWhere:(await import("drizzle-orm")).isNotNull(departures.endedAt)}).returning()
+     if(saved){
+       const {notify}=await import("./server/notifications")
+       for(const m of view.members)if(m.key!==v.keyHash)await notify({network:n,project,recipientKey:m.key,kind:"change",title:"A signer asked to leave "+view.name,href:"/"+network+"/"+project+"/people"})
+     }
+   }
+   return !retract
+ })
+}

@@ -13,7 +13,7 @@ import { decodeAddress } from "../address";
 import { parseAmount } from "../format";
 import { recipientIssues } from "../recipients";
 import { getDb } from "../db";
-import { payments, projects } from "../db/schema";
+import { payments, projects, departures } from "../db/schema";
 import type { Network } from "../networks";
 import { type AccountView, invalidate, loadProject, type Person, projectRow, type ProjectRow } from "./accounts";
 import { buildFrom, chainNow, getChain } from "./chain";
@@ -48,6 +48,7 @@ function reviewChange(loaded:Loaded,account:string,what:string,stage:RuleReview[
 }
 
 export type ChangeDetail = {
+  signerSet?: {members:string[]; threshold:number; addresses:Record<string,string>; previous:string[]};
   previousBuild?: boolean;
   /** The change in one sentence: "Add Kofi's card as a payee". */
   what: string;
@@ -60,7 +61,7 @@ export type ChangeDetail = {
   /** What started it, so its place can show it: a card, the governance setup. */
   recipients?: DraftPayee[];
   priorPayees?: string[];
-  purpose?: {kind:"minswap"} | {kind:"recipients"} | {kind:"membership";season:string;name:string} | { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
+  purpose?: {kind:"signers"} | {kind:"minswap"} | {kind:"recipients"} | {kind:"membership";season:string;name:string} | { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
   /**
    * What the change puts in force, frozen when it is drafted: the rules and depositors the new
    * terms list, their mode, and the ref the project moves to. Its state is judged against this,
@@ -134,7 +135,16 @@ export async function draftChange(
   if (!row || row.state !== "open") throw new Error("No open account here.");
   const { loaded, view } = await loadProject(row, { fresh: true });
   if (!loaded.signers.members.includes(drafter.keyHash)) throw new Error("Only the account's signers propose changes.");
+  if (loaded.signers.pending) throw Error("Finish the pending signer change first.");
   if (loaded.terms.pending) throw new Error("A change to the terms is already waiting its notice. Apply it first.");
+  if(detail.signerSet){
+    const change=detail.signerSet;
+    if(view.closed||view.paused||view.mode==="community")throw Error("Use an active team or company.");
+    if(change.members.length>12||new Set(change.members).size!==change.members.length||!Number.isSafeInteger(change.threshold)||change.threshold<1||change.threshold>change.members.length)throw Error("Choose distinct wallets and a threshold from 1 to the number of signers.");
+    if(change.members.some(k=>loaded.control.record.overseers.includes(k)))throw Error("An overseer must be independent of the signers.");
+    if(sortedJoin(change.previous)!==sortedJoin(loaded.signers.members))throw Error("The signers changed. Refresh before continuing.");
+    if(change.threshold===loaded.signers.threshold&&sortedJoin(change.members)===sortedJoin(loaded.signers.members))throw Error("The signer list and threshold are unchanged.");
+  }
   if(detail.purpose?.kind==="recipients"){
     const listed=view.ref.settings.payees;
     if(!listed || view.mode==="community") throw new Error("The community chooses recipients by proposal.");
@@ -153,9 +163,9 @@ export async function draftChange(
     };
   }
   const open = await openChange(network, slug);
-  if (open && (open.s === "collecting" || open.s === "apply" || open.s === "swap"))
+  if (open && (open.s === "collecting" || open.s === "waiting" || open.s === "apply" || open.s === "swap"))
     throw new Error("Another change is still on its way. Finish it first.");
-  const picked = [...new Set(signers.includes(drafter.keyHash) ? signers : [drafter.keyHash, ...signers])].filter((k) => loaded.signers.members.includes(k));
+  const picked = [...new Set([drafter.keyHash, ...signers])].filter((k) => loaded.signers.members.includes(k));
   if (picked.length < loaded.signers.threshold) throw new Error(`Pick ${loaded.signers.threshold} signers, yourself among them.`);
   const chain = await getChain(network);
   const from = await buildFrom(network);
@@ -170,8 +180,10 @@ export async function draftChange(
   }
   const payer = await payerFor(network, payerInput);
   // A proposal must land within its window; the notice counts from the window's end.
-  const ttl = signingWindow(loaded.signers.threshold, chain.horizonMs);
-  const built = await buildProposal(chain.builder, loaded, { which: "terms", terms: terms as never }, picked.slice(0, loaded.signers.threshold), payer, from, ttl);
+  const assisted=network==="preprod"&&loaded.signers.threshold===2&&(await (await import("./practice")).practiceKeys(picked.slice(0,2))).size===1;
+  const ttl = signingWindow(assisted?1:loaded.signers.threshold, chain.horizonMs);
+  const proposed=detail.signerSet;
+  const built = await buildProposal(chain.builder, loaded, proposed?{which:"signers",members:proposed.members,threshold:proposed.threshold}:{ which: "terms", terms: terms as never }, picked.slice(0, loaded.signers.threshold), payer, from, ttl);
   const target = { rules: terms.rules, depositors: terms.depositors, mode: (terms.mode as { kind: string }).kind, ref: next.ref };
   return storeItem(
     network,
@@ -217,6 +229,14 @@ export async function openChange(network: Network, slug: string, loaded?: Loaded
 
 async function stateOf(loaded: Loaded, item: PaymentRow, row: ProjectRow): Promise<ChangeState> {
   const d = item.detail as unknown as ChangeDetail;
+  if(d.signerSet){
+    const match=(r:{members:string[];threshold:number})=>r.threshold===d.signerSet!.threshold&&sortedJoin(r.members)===sortedJoin(d.signerSet!.members);
+    const s=loaded.signers;
+    if(!s.pending)return match(s)?{s:"in-force",item}:{s:"lost",item}
+    if(!match(s.pending))return {s:"lost",item}
+    const at=s.applyAfter??0,c=loaded.control.record
+    return Date.now()<at?{s:"waiting",item,applyAfter:at}:{s:"apply",item,needsOverseers:!!c.overseers.length,overseers:c.overseers,overseerThreshold:c.overseerThreshold}
+  }
   // Changes drafted before targets were frozen fall back to deriving one from the project's ref.
   const target = d.target ?? (await (async () => {
     const { next, terms } = await nextOf(loaded, row.ref, d);
@@ -273,7 +293,7 @@ export async function adoptChanges(row: ProjectRow, loaded: Loaded): Promise<boo
   const st = await stateOf(loaded, item, row);
   if (st.s !== "in-force") return false;
   const d = item.detail as unknown as ChangeDetail;
-  const ref = d.target?.ref ?? (await nextOf(loaded, row.ref, d)).next.ref;
+  const ref = d.signerSet ? row.ref : d.target?.ref ?? (await nextOf(loaded, row.ref, d)).next.ref;
   const people = { ...((row.people ?? {}) as Record<string, Person>), ...(d.people ?? {}) };
   // Keep the switcher in sync only after the new rule is active.
   const keys = new Set((row.keys ?? []) as string[]);
@@ -281,9 +301,17 @@ export async function adoptChanges(row: ProjectRow, loaded: Loaded): Promise<boo
     const person=decodeAddress(address);
     if(person?.keyPayment)keys.add(person.paymentHash);
   }
+  if(d.signerSet){
+    const payees=new Set(((row.ref as {settings?:{payees?:string[]}}).settings?.payees??[]).map((a:string)=>decodeAddress(a)?.paymentHash))
+    for(const key of d.signerSet.previous)if(!d.signerSet.members.includes(key)){
+      if(!payees.has(key))keys.delete(key)
+      await db.update(departures).set({endedAt:new Date()}).where(and(eq(departures.network,network),eq(departures.project,row.slug),eq(departures.keyHash,key)))
+    }
+    for(const key of d.signerSet.members)keys.add(key)
+  }
   await db
     .update(projects)
-    .set({ ref: ref as never, people, keys:[...keys], setup: { ...setup, adopted: [...(setup.adopted ?? []), item.id] } })
+    .set({ ref: ref as never, people, keys:[...keys], setup: { ...setup, ...(d.signerSet?{addresses:{...(setup as {addresses?:Record<string,string>}).addresses,...d.signerSet.addresses}}:{}), adopted: [...(setup.adopted ?? []), item.id] } })
     .where(and(eq(projects.network, network), eq(projects.slug, row.slug)));
   invalidate(network, row.slug);
   await publishApp({ kind: "project", network, project: row.slug });
@@ -294,10 +322,13 @@ async function applyContext(network: Network, slug: string) {
   const row = await projectRow(network, slug);
   if (!row) throw new Error("No such account.");
   const { loaded, view } = await loadProject(row, { fresh: true });
-  if (!loaded.terms.pending) throw new Error("No change is waiting to be applied.");
+  const active=await openChange(network,slug,loaded)
+  if(active?.s!=="apply")throw Error("The displayed change is no longer ready. Refresh to check what is in force.")
+  const which=(active.item.detail as ChangeDetail).signerSet?"signers" as const:"terms" as const
+  if (!loaded[which].pending) throw new Error("No change is waiting to be applied.");
   const now = await buildFrom(network);
-  if (now < (loaded.terms.applyAfter ?? 0)) throw new Error("The notice period hasn't passed yet.");
-  return { row, loaded, view, now };
+  if (now < (loaded[which].applyAfter ?? 0)) throw new Error("The notice period hasn't passed yet.");
+  return { row, loaded, view, now, which };
 }
 
 /**
@@ -306,7 +337,7 @@ async function applyContext(network: Network, slug: string) {
  * (`draftApply`).
  */
 export async function buildApplyTx(network: Network, slug: string, payerInput: PayerInput, signer: string | null) {
-  const { loaded, now, row } = await applyContext(network, slug);
+  const { loaded, now, row, which } = await applyContext(network, slug);
   const { overseers, overseerThreshold } = loaded.control.record;
   if (overseers.length > 0 && overseerThreshold > 1) throw new Error(`Applying this change takes ${overseerThreshold} overseers' signatures. Start it as an item for them to sign.`);
   if (overseers.length > 0 && (!signer || !overseers.includes(signer))) throw new Error("This account's overseers apply its changes.");
@@ -314,13 +345,13 @@ export async function buildApplyTx(network: Network, slug: string, payerInput: P
   const { buildApply } = await offchain();
   const change=await openChange(network,slug,loaded);
   const what=change?.s==="apply"?String((change.item.detail as ChangeDetail).what ?? change.item.reason):"Apply the terms approved on chain";
-  const tx=await buildApply(chain.builder, loaded, "terms", overseers.length > 0 ? [signer!] : [], await payerFor(network, payerInput), now);
-  return {...tx,ruleChange:reviewChange(loaded,row.name,what,"apply")};
+  const tx=await buildApply(chain.builder, loaded, which, overseers.length > 0 ? [signer!] : [], await payerFor(network, payerInput), now);
+  return {...tx,ruleChange:which==="signers"?{account:row.name,what,stage:"apply" as const,added:[],removed:[],previousBuild:false}:reviewChange(loaded,row.name,what,"apply")};
 }
 
 /** An overseer starts the apply as an item the overseers' threshold signs. */
 export async function draftApply(network: Network, slug: string, drafter: { keyHash: string; address: string }, picked: string[], payerInput: PayerInput): Promise<PaymentRow> {
-  const { loaded, view, now } = await applyContext(network, slug);
+  const { loaded, view, now, which } = await applyContext(network, slug);
   const { overseers, overseerThreshold } = loaded.control.record;
   if (!overseers.includes(drafter.keyHash)) throw new Error("Only the account's overseers apply its changes.");
   const signers = [...new Set([drafter.keyHash, ...picked])].filter((k) => overseers.includes(k)).slice(0, overseerThreshold);
@@ -328,13 +359,13 @@ export async function draftApply(network: Network, slug: string, drafter: { keyH
   const open = await openChange(network, slug, loaded);
   const chain = await getChain(network);
   const { buildApply } = await offchain();
-  const built = await buildApply(chain.builder, loaded, "terms", signers, await payerFor(network, payerInput), now);
+  const built = await buildApply(chain.builder, loaded, which, signers, await payerFor(network, payerInput), now);
   const what = open ? (open.item.detail as unknown as ChangeDetail).what : "the waiting change";
   return storeItem(
     network,
     slug,
     drafter,
-    { kind: "apply", detail: { change: open?.item.id ?? null, what, purpose:(open?.item.detail as ChangeDetail|undefined)?.purpose??null }, payouts: [], reason: `Apply: ${what}`, reads: ["control", "terms"], ask: "applying a change" },
+    { kind: "apply", detail: { change: open?.item.id ?? null, what, purpose:(open?.item.detail as ChangeDetail|undefined)?.purpose??null }, payouts: [], reason: `Apply: ${what}`, reads: ["control", which], ask: "applying a change" },
     asItem(built, now),
     loaded,
     view,

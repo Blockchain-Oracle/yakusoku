@@ -53,6 +53,8 @@ export async function createInvite(network: Network, slug: string, by: string, k
   if (!row || row.state !== "open") throw new Error("No open account here.");
   const { view } = await loadProject(row);
   if (roleOf(view, by) !== "signer") throw new Error("Only the account's signers invite people.");
+  if(network === "preprod" && (await (await import("./practice")).practiceKeys([keyHash])).has(keyHash))
+    throw new Error("The practice signer already signs with its owner. It cannot accept an invitation.");
   const role = roleOf(view, keyHash);
   if (role !== "signer" && role !== "overseer") throw new Error("Invites are for the account's signers and overseers.");
   const label = (view.members.find((m) => m.key === keyHash) ?? view.overseers.find((m) => m.key === keyHash))!.label;

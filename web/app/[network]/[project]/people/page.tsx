@@ -3,6 +3,10 @@ import { TabHead } from "@/components/app/account/header";
 import { InviteControl } from "@/components/app/account/invite";
 import { Art } from "@/components/app/art";
 import { Plus, ArrowUpRight } from "lucide-react";
+import { eq, and, isNull } from "drizzle-orm";
+import { getDb } from "@/lib/db";
+import { departures } from "@/lib/db/schema";
+import { SignerChange } from "@/components/app/account/signer-change";
 import { ChangeSteps } from "@/components/app/change-steps";
 import { changeView, openChange } from "@/lib/server/changes";
 import { CopyText } from "@/components/app/copy-text";
@@ -28,6 +32,17 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
   const ctx = await projectContext(network, project);
   if (ctx.kind !== "open") return null;
   const { view, role, viewer } = ctx;
+  const leaving =
+    role === "signer"
+      ? (
+          await (
+            await getDb()
+          ).db
+            .select({ key: departures.keyHash })
+            .from(departures)
+            .where(and(eq(departures.network, network), eq(departures.project, project), isNull(departures.endedAt)))
+        ).map((m) => m.key)
+      : [];
   const keys = [...view.members, ...view.overseers].map((m) => m.key);
   const [joined, invites, history, change, signatures] = await Promise.all([
     joinedKeys(network, keys),
@@ -55,6 +70,10 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
       paid.set(x.address, m);
     }
   const canInvite = role === "signer";
+  const practice =
+    network === "preprod"
+      ? await (await import("@/lib/server/practice")).practiceKeys(view.members.map((m) => m.key))
+      : new Set<string>();
   // On the holders' vote there is no payee list: a passed vote names every payment. Its people are the
   // stewards who carry out what passed, and the holders: what each was given and has staked.
   const community = view.mode === "community";
@@ -79,13 +98,20 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
   const inviteOf = (k: string) => {
     const inv = invites.find((i) => i.keyHash === k && !i.acceptedAt);
     return inv
-      ? { id: inv.id, email: inv.email, sentAt: inv.sentAt?.getTime() ?? null, emailedAt: inv.emailedAt?.getTime() ?? null, emailError: inv.emailError }
+      ? {
+          id: inv.id,
+          email: inv.email,
+          sentAt: inv.sentAt?.getTime() ?? null,
+          emailedAt: inv.emailedAt?.getTime() ?? null,
+          emailError: inv.emailError,
+        }
       : null;
   };
   // For a signer, the one thing left here: getting everyone in.
   const notJoined = canInvite
     ? [...view.members, ...view.overseers].filter(
-        (m, i, all) => !joined.has(m.key) && m.key !== viewer?.keyHash && all.findIndex((x) => x.key === m.key) === i,
+        (m, i, all) =>
+          !practice.has(m.key) && !joined.has(m.key) && m.key !== viewer?.keyHash && all.findIndex((x) => x.key === m.key) === i,
       )
     : [];
 
@@ -122,7 +148,9 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
             <span className="font-mono text-[11.5px] text-ink-3">key {k.slice(0, 10)}…</span>
           )}
         </div>
-        {joined.has(k) ? (
+        {practice.has(k) ? (
+          <div className={end}>Preprod only</div>
+        ) : joined.has(k) ? (
           <div className={end}>
             <span className="text-kept-text">Joined</span>
           </div>
@@ -143,7 +171,9 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
         )}
         <details className="signer-records">
           <summary>
-            {signatures ? signed.length + " confirmed " + (signed.length === 1 ? "approval" : "approvals") : "Approval history unavailable"}
+            {signatures
+              ? signed.length + " confirmed " + (signed.length === 1 ? "approval" : "approvals")
+              : "Approval history unavailable"}
           </summary>
           {signatures && !signed.length && <p>No confirmed signatures recorded here for {label}.</p>}
           {signed.map((entry) => (
@@ -178,7 +208,53 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
       />
       <main className="desk people-grid">
         <div className="people-roles">
-          <Link className="work-row" href={base+"/members"}><span>App members<small>Proposers, bookkeepers and viewers have no signing rights.</small></span></Link>
+          {!community && (
+            <section className="ledger-box">
+              <h2>Who can do what</h2>
+              <dl className="mt-3 divide-y divide-hairline text-sm">
+                {[
+                  ["Propose", "In the app", "A proposer suggests a payment to a listed recipient. A signer reviews it."],
+                  [
+                    "Approve",
+                    "On chain",
+                    "Each payment needs " +
+                      view.threshold +
+                      " of " +
+                      view.members.length +
+                      " signers." +
+                      (tier ? " Above " + tier + ", the overseers must also approve." : ""),
+                  ],
+                  ["Execute", "On chain", "Anyone can submit the fully signed transaction. Changing it requires new signatures."],
+                  ["Bookkeeper", "In the app", "Read and export account statements."],
+                  ["Viewer", "In the app", "Follow the treasury and public activity."],
+                ].map(([label, place, detail]) => (
+                  <div className="py-2.5" key={label}>
+                    <dt className="flex flex-wrap items-center justify-between gap-2 font-medium">
+                      {label}
+                      <Chip>{place}</Chip>
+                    </dt>
+                    <dd className="mt-1 text-ink-2">{detail}</dd>
+                  </div>
+                ))}
+              </dl>
+              <Link href={base + "/members"} className="back-link">
+                App members <ArrowUpRight size={16} />
+              </Link>
+            </section>
+          )}
+          {community && (
+            <Link className="work-row" href={base + "/members"}>
+              App members
+            </Link>
+          )}
+          {viewer && role === "signer" && !community && !view.closed && (
+            <SignerChange
+              view={view}
+              you={viewer.keyHash}
+              leaving={leaving}
+              waiting={!!pending || !!view.pending.signers || view.pending.terms || view.paused}
+            />
+          )}
           <section className="ledger-box people-authority">
             <Art name={community ? "vote" : "safe"} />
             <div>
@@ -211,7 +287,11 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
                   address={m.address}
                   r="signer"
                   chips={
-                    payeeKeys.has(m.key) ? <Chip>also a payee</Chip> : community && holders.has(m.key) ? <Chip>also a holder</Chip> : null
+                    payeeKeys.has(m.key) ? (
+                      <Chip>also a payee</Chip>
+                    ) : community && holders.has(m.key) ? (
+                      <Chip>also a holder</Chip>
+                    ) : null
                   }
                 />
               ))}
@@ -233,7 +313,9 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
                     label={m.label}
                     address={m.address}
                     r="overseer"
-                    chips={!memberKeys.has(m.key) && !payeeKeys.has(m.key) ? <Chip>independent</Chip> : <Chip>also on the account</Chip>}
+                    chips={
+                      !memberKeys.has(m.key) && !payeeKeys.has(m.key) ? <Chip>independent</Chip> : <Chip>also on the account</Chip>
+                    }
                   />
                 ))}
               </ul>
@@ -245,7 +327,13 @@ export default async function PeoplePage({ params }: PageProps<"/[network]/[proj
             <section className="ledger-box">
               <h2>Pending change</h2>
               <p className="mb-4">{pending.what}</p>
-              <ChangeSteps network={network} slug={project} change={pending} you={viewer?.keyHash ?? null} overseer={role === "overseer"} />
+              <ChangeSteps
+                network={network}
+                slug={project}
+                change={pending}
+                you={viewer?.keyHash ?? null}
+                overseer={role === "overseer"}
+              />
             </section>
           )}
           {community ? (
