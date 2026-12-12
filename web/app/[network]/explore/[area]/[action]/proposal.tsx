@@ -397,6 +397,11 @@ export function Proposal({ data, network }: { data: Data; network: string }) {
               {raw.withdrawal?.length ? (
                 <Raw label="Treasury withdrawals" content={JSON.stringify(raw.withdrawal, null, 2)} />
               ) : null}
+              {network === data.net && <section>
+                <h2>Organise a project</h2>
+                <p>Start with the proposal’s name and link. A new account cannot redirect an existing treasury withdrawal.</p>
+                <Link className="pill mt-3" href={"/"+data.net+"/new?proposal="+encodeURIComponent(r.id)}>Start account from proposal <ArrowUpRight size={15}/></Link>
+              </section>}
               <section>
                 <h2>Action ID</h2>
                 <code>{r.id}</code>

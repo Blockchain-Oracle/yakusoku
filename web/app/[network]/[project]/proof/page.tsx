@@ -5,6 +5,7 @@ import { ShareButton } from "@/components/app/account/share";
 import { BalanceChart } from "@/components/app/account/balance-chart";
 import {balanceSeries} from "@/lib/balance";
 import { MovementRow, type Check } from "@/components/app/account/activity-list";
+import { ProposalCard } from "@/components/app/account/proposal-card";
 import { VerifyAll, VerifyScript, VerifyStatus } from "@/components/app/account/verify";
 import { ProjectMark } from "@/components/app/shell";
 import { CopyText } from "@/components/app/copy-text";
@@ -183,6 +184,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
         <VerifyAll network={network} slug={project} hashes={view.scripts.map((x) => x.hash)} className="max-sm:ml-[34px] max-sm:w-[calc(100%-34px)] max-sm:justify-center" />
       </div>
 
+      <ProposalCard network={network} id={(ctx.row.setup as {proposal?:string})?.proposal}/>
       {!unread&&<section className="ledger-box mt-8">
         <div className="browse-line"><h2>Treasury history</h2><Link className="back-link" href="#payments">View transactions</Link></div>
         <div className="token-metrics my-5">

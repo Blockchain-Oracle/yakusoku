@@ -117,6 +117,7 @@ export function Start({
           </div>
           <div aria-live="polite">
             <p>{note}</p>
+            {key==="treasury" && network!=="devnet" && <Link className="back-link mt-2" href={"/"+network+"/explore/governance"}>Browse Cardano proposals <ArrowRight size={14}/></Link>}
             <dl>
               <div>
                 <dt>Decision model</dt>

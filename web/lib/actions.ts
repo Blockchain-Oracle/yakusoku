@@ -181,6 +181,20 @@ export async function signOpeningStepAction(id: string, name: string, witnesses:
   });
 }
 
+export async function deleteDraftAction(id:string) {
+  return run(async()=>{
+    const v=await signedIn();
+    const {getDb}=await import("./db");
+    const {openings}=await import("./db/schema");
+    const {and,eq,isNull}=await import("drizzle-orm");
+    const {db}=await getDb();
+    const removed=await db.delete(openings).where(and(eq(openings.id,id),eq(openings.userId,v.userId),
+      eq(openings.network,v.network),eq(openings.state,"draft"),isNull(openings.steps),isNull(openings.ref),isNull(openings.slug))).returning({id:openings.id});
+    if(!removed.length)throw Error("Only an undeployed draft can be deleted. Refresh your accounts.");
+    return true;
+  })
+}
+
 export async function abandonOpeningAction(id: string) {
   return run(async () => {
     const v = await signedIn();

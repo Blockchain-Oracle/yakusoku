@@ -22,6 +22,8 @@ export type DraftLimit = {
 };
 
 export type Draft = {
+  /** A related Cardano action, never a claim on its withdrawal. */
+  proposal?: string;
   /** Team payroll; Company (owners approve, cards for people); Community (a token's holders vote, set up from Govern); Blank. */
   template: "team" | "company" | "community" | "blank";
   tokenProject?: boolean;

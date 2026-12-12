@@ -72,6 +72,7 @@ const NOTICE: { value: number; label: string; devOnly?: boolean }[] = [
 ];
 
 type Props = {
+  proposal?: import("@/lib/server/cardano-actions").CardanoRow;
   contacts: Draft["signers"];
   network: Network;
   lead: { address: string; label: string };
@@ -106,11 +107,19 @@ const whoIs = (d: Draft, address: string): string | null => {
 const resumeAt = (d: Draft, network: Network): Step =>
   STEPS.find((s) => s !== "start" && s !== "review" && hasProblems(draftProblems(d, network, s))) ?? "review";
 
-export function CreateWizard({ network, lead, contacts, initial, adaUsd }: Props) {
+export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposal }: Props) {
   const search = useSearchParams();
-  const solo = search.get("start") === "solo";
+  const start=search.get("start");
+  function fresh(){
+    const key:StartChoice=proposal?.kind==="Treasury withdrawal"?"treasury":start==="solo"?"token":
+      start && ["token","treasury","company","community","blank"].includes(start) ? start as StartChoice : "team";
+    const base=newDraft(key,network,lead);
+    if(!proposal)return base;
+    const name=proposal.title.slice(0,60).trim();
+    return {...base,name,slug:slugify(name).replace(/-+$/,""),purpose:proposal.title.slice(0,160),proposal:proposal.id};
+  }
   const [id, setId] = useState<string | null>(initial?.id ?? null);
-  const [draft, setDraft] = useState<Draft>(initial?.draft ?? newDraft(solo ? "token" : "team", network, lead));
+  const [draft, setDraft] = useState<Draft>(initial?.draft ?? fresh());
   const [step, setStep] = useState<Step>(initial ? resumeAt(initial.draft, network) : "start");
   const [shown, setShown] = useState<Set<Step>>(new Set());
   const [saved, setSaved] = useState<"saved" | "saving" | "error" | null>(initial ? "saved" : null);
@@ -130,7 +139,7 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd }: Props
     draftId.current = asked;
     if (!asked) {
       setId(null);
-      setDraft(newDraft(solo ? "token" : "team", network, lead));
+      setDraft(fresh());
       setStep("start");
       setOpening(null);
       setSaved(null);
@@ -279,6 +288,14 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd }: Props
           <span className="network-tag">{NETWORK[network].label}</span>
         </div>
       </div>
+      {draft.proposal && <div className="panel stack">
+        <div className="desk-row"><div><small>Related Cardano proposal{proposal ? " · "+proposal.state : ""}</small>
+          <h2>{proposal?.title??"View proposal"}</h2></div>
+          <Link className="back-link" href={"/"+network+"/explore/governance/"+draft.proposal}>Open proposal ↗</Link>
+        </div>
+        <small>This link gives context. Creating an account does not move or redirect treasury funds.</small>
+        {!opening && <button className="back-link" type="button" onClick={()=>update(d=>({...d,proposal:undefined}))}>Remove link</button>}
+      </div>}
       {current ? (
         <Start
           network={network}

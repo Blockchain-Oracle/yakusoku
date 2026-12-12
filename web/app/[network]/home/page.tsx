@@ -1,3 +1,4 @@
+import { RemoveDraft } from "./remove-draft";
 import { ArrowUpRight, ChevronRight, FilePenLine } from "lucide-react";
 import Link from "next/link";
 import {usd as quoteAda, moneyShort as shortAmount} from "@/lib/format";
@@ -197,7 +198,8 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
                 steps = (d.steps as { landedAt: number | null }[] | null) ?? [];
               const landed = steps.filter((s) => s.landedAt).length;
               return (
-                <Link key={d.id} className="work-row" href={base + "/new?d=" + d.id}>
+                <div className="flex flex-wrap items-center gap-3" key={d.id}>
+                <Link className="work-row min-w-0 flex-1" href={base + "/new?d=" + d.id}>
                   <ProjectMark name={draft.name || "?"} color={draft.color} size={34} />
                   <span className="grow">
                     {draft.name || "Untitled account"}
@@ -208,6 +210,8 @@ export default async function Home({ params }: PageProps<"/[network]/home">) {
                   Resume
                   <ChevronRight size={15} />
                 </Link>
+                {d.state==="draft"&&!d.steps&&!d.ref&&!d.slug&&<RemoveDraft id={d.id} name={draft.name||"Untitled account"}/>}
+                </div>
               );
             })
           )}

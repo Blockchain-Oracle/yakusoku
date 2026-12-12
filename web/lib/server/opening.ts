@@ -125,6 +125,7 @@ function sanitize(d: Draft): Draft {
   const person = <T extends { label: string; address: string }>(p: T): T => ({ ...p, label: clean(p.label, 60), address: p.address.trim() });
   return {
     ...d,
+    proposal: typeof d.proposal==="string" && /^gov_action1[a-z0-9]{55,65}$/.test(d.proposal) ? d.proposal : undefined,
     name: clean(d.name, 60),
     purpose: clean(d.purpose, 160),
     color: ACCOUNT_COLOURS.some((c) => c.id === d.color) ? d.color : undefined,

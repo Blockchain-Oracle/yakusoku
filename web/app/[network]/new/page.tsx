@@ -13,7 +13,7 @@ export const metadata = { title: "New account" };
 
 export default async function NewAccount({ params, searchParams }: PageProps<"/[network]/new">) {
   const network = (await params).network as Network;
-  const d = (await searchParams).d;
+  const { d, proposal } = await searchParams;
   const v = await viewer();
   if (v?.network !== network) {
     return (
@@ -29,8 +29,8 @@ export default async function NewAccount({ params, searchParams }: PageProps<"/[
           </div>
           <div className="editor-content">
             <p className="editor-note">
-              Connect the wallet that will open the account. Sign a message to save drafts and resume them across devices. No funds move
-              during sign-in.
+              Connect the wallet that will open the account. Sign a message to save drafts and resume them across devices. No funds
+              move during sign-in.
             </p>
             <SignInButton label="Connect and sign in" />
           </div>
@@ -54,10 +54,26 @@ export default async function NewAccount({ params, searchParams }: PageProps<"/[
         <Link href={"/" + network + "/home#drafts"}>View your drafts →</Link>
       </main>
     );
+  const reference = initial?.draft.proposal ?? proposal;
+  const related =
+    typeof reference === "string" && (network === "mainnet" || network === "preprod")
+      ? await (await import("@/lib/server/cardano-actions")).actionInfo(network, reference).catch(() => null)
+      : null;
+  if (!initial && proposal && !related)
+    return (
+      <main className="desk desk-start stack">
+        <h1>Proposal unavailable</h1>
+        <p>Check the proposal and network before creating an account.</p>
+        <Link className="pill" href={"/" + network + "/explore/governance"}>
+          Find a proposal
+        </Link>
+      </main>
+    );
   const [adaUsd, contacts] = await Promise.all([adaPrice(network).catch(() => null), openingContacts(v, network).catch(() => [])]);
   return (
     <CreateWizard
       key={network + v.keyHash}
+      proposal={related?.row}
       contacts={contacts}
       network={network}
       lead={{ address: v.address, label: chosenName(v) ?? (network === "devnet" ? v.wallet : null) ?? "" }}
