@@ -4,15 +4,23 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db";
-import { payments, projects } from "../db/schema";
+import { cards, payments, projects } from "../db/schema";
 import type { Network } from "../networks";
 import { loadProject, projectRow } from "./accounts";
+import { openChange } from "./changes";
+import { placeOfKind } from "../account-tabs";
 
-export type MyProject = { slug: string; name: string; color: string | null; role: "signer" | "overseer" | "payee" | null; state: string; template: string; purpose: string };
+export type MyProject = { slug: string; name: string; color: string | null; role: "signer" | "overseer" | "holder" | "payee" | null; state: string; template: string; purpose: string };
 
 export async function switcherProjects(network: Network, keyHash: string | null): Promise<MyProject[]> {
   const { db } = await getDb();
   const rows = await db.select().from(projects).where(and(eq(projects.network, network), inArray(projects.state, ["open", "opening"])));
+  // A card's holder belongs to the account too: they spend from it, within the card's rules.
+  const held = keyHash
+    ? new Set(
+        (await db.select({ project: cards.project }).from(cards).where(and(eq(cards.network, network), eq(cards.holderKey, keyHash), eq(cards.state, "issued")))).map((c) => c.project),
+      )
+    : new Set<string>();
   return rows
     .map((r) => {
       const people = (r.people ?? {}) as Record<string, { role: string }>;
@@ -20,6 +28,7 @@ export async function switcherProjects(network: Network, keyHash: string | null)
       let role: MyProject["role"] = null;
       if (keyHash && people[keyHash]?.role === "signer") role = "signer";
       else if (keyHash && people[keyHash]?.role === "overseer") role = "overseer";
+      else if (held.has(r.slug)) role = "holder";
       else if (keyHash && ((r.keys as string[]) ?? []).includes(keyHash)) role = "payee";
       return { slug: r.slug, name: r.name, color: r.color, role, state: r.state, template: r.template, purpose: setup.purpose ?? "" };
     })
@@ -34,6 +43,8 @@ export type NeedsYou = {
   number: number;
   /** payment, vesting, change, card-wallet…: the sentence says what signing does. */
   kind: string;
+  /** The account's place the item belongs to (a card's payee change lives on Cards). */
+  place: "pay" | "vesting" | "cards" | "govern" | "proof";
   reason: string;
   payouts: { label: string; unit: string; amount: string }[];
   signed: number;
@@ -44,13 +55,16 @@ export type NeedsYou = {
   signedBy: { label: string; seed: string }[];
   /** Per capped unit: the cap and what is left of it once this payment lands. */
   caps: { unit: string; cap: string; leftAfter: string }[];
+  /** A step that isn't a signature (an overseer's apply): where it is done and its button. */
+  step?: { href: string; button: string };
 };
 
 export async function needsYou(network: Network, keyHash: string): Promise<NeedsYou[]> {
   const { db } = await getDb();
   const open = await db.select().from(payments).where(and(eq(payments.network, network), inArray(payments.state, ["collecting", "ready"])));
   const mine = open.filter((p) => (p.signers as string[]).includes(keyHash) && !(p.signed as string[]).includes(keyHash));
-  if (!mine.length) return [];
+  const applies = await appliesFor(network, keyHash).catch(() => []);
+  if (!mine.length) return applies;
   const rows = new Map((await db.select({ slug: projects.slug, name: projects.name, color: projects.color }).from(projects).where(eq(projects.network, network))).map((r) => [r.slug, r]));
   const views = new Map<string, Awaited<ReturnType<typeof loadProject>>["view"] | null>();
   await Promise.all(
@@ -59,7 +73,7 @@ export async function needsYou(network: Network, keyHash: string): Promise<Needs
       views.set(slug, row ? await loadProject(row).then((r) => r.view).catch(() => null) : null);
     }),
   );
-  return mine.map((p) => {
+  return [...applies, ...mine.map((p) => {
     const view = views.get(p.project) ?? null;
     const people = new Map((view?.members ?? []).concat(view?.overseers ?? []).map((m) => [m.key, m]));
     const outs = p.payouts as NeedsYou["payouts"];
@@ -78,6 +92,7 @@ export async function needsYou(network: Network, keyHash: string): Promise<Needs
     projectColor: rows.get(p.project)?.color ?? null,
     number: p.number,
     kind: p.kind,
+    place: placeOfKind(p.kind, p.detail),
     reason: p.reason,
     payouts: p.payouts as NeedsYou["payouts"],
     signed: (p.signed as string[]).length,
@@ -87,7 +102,44 @@ export async function needsYou(network: Network, keyHash: string): Promise<Needs
     signedBy: (p.signed as string[]).map((k) => ({ label: people.get(k)?.label ?? `${k.slice(0, 8)}…`, seed: people.get(k)?.address ?? k })),
     caps,
     };
-  });
+  })];
+}
+
+/** Changes whose notice is over and that this key can apply: an overseer's, or any signer's with none. */
+async function appliesFor(network: Network, keyHash: string): Promise<NeedsYou[]> {
+  const projectsHere = (await switcherProjects(network, keyHash)).filter((p) => p.state === "open" && (p.role === "signer" || p.role === "overseer"));
+  const out = await Promise.all(
+    projectsHere.map(async (m): Promise<NeedsYou | null> => {
+      const row = await projectRow(network, m.slug).catch(() => null);
+      if (!row) return null;
+      const { loaded } = await loadProject(row);
+      const c = await openChange(network, m.slug, loaded);
+      if (!c || c.s !== "apply") return null;
+      if (c.needsOverseers ? m.role !== "overseer" : m.role !== "signer") return null;
+      const d = c.item.detail as { what?: string; purpose?: { kind: string; card?: string } };
+      const place = placeOfKind("change", d);
+      const href = d.purpose?.kind === "card" && d.purpose.card ? `/${network}/${m.slug}/cards/${d.purpose.card}` : place === "govern" ? `/${network}/${m.slug}/govern` : `/${network}/${m.slug}/proof`;
+      return {
+        id: `apply-${c.item.id}`,
+        project: m.slug,
+        projectName: m.name,
+        projectColor: m.color,
+        number: c.item.number,
+        kind: "apply",
+        place: place === "pay" ? "proof" : place,
+        reason: `Apply change ${c.item.number}: ${d.what ?? "new terms"}. Its notice is over.`,
+        payouts: [],
+        signed: 0,
+        needed: 0,
+        validUntil: Number.MAX_SAFE_INTEGER,
+        state: "apply",
+        signedBy: [],
+        caps: [],
+        step: { href, button: c.needsOverseers ? "Apply it as an overseer" : "Apply it" },
+      };
+    }),
+  );
+  return out.filter((x): x is NeedsYou => x !== null);
 }
 
 /** What a Home card shows of an account: its money, this period's spend against the cap, what waits. */
@@ -103,6 +155,8 @@ export type AccountCard = MyProject & {
   toSign: number;
   /** Payments open here that wait on someone else (this person signed, or isn't asked). */
   waiting: number;
+  /** Cards issued here and not revoked: a Company's first place. */
+  cardCount: number;
 };
 
 export async function accountCards(network: Network, mine: MyProject[], keyHash: string): Promise<AccountCard[]> {
@@ -111,12 +165,14 @@ export async function accountCards(network: Network, mine: MyProject[], keyHash:
     .select({ project: payments.project, signers: payments.signers, signed: payments.signed })
     .from(payments)
     .where(and(eq(payments.network, network), inArray(payments.state, ["collecting", "ready"])));
+  const issued = await db.select({ project: cards.project }).from(cards).where(and(eq(cards.network, network), eq(cards.state, "issued")));
   return Promise.all(
     mine.map(async (p): Promise<AccountCard> => {
+      const cardCount = issued.filter((x) => x.project === p.slug).length;
       const here = open.filter((x) => x.project === p.slug);
       const toSign = here.filter((x) => (x.signers as string[]).includes(keyHash) && !(x.signed as string[]).includes(keyHash)).length;
       const waiting = here.length - toSign;
-      const empty = { ...p, lovelace: null, spent: null, cap: null, resetsAt: null, threshold: null, members: null, paused: false, toSign, waiting };
+      const empty = { ...p, lovelace: null, spent: null, cap: null, resetsAt: null, threshold: null, members: null, paused: false, toSign, waiting, cardCount };
       if (p.state !== "open") return empty;
       try {
         const row = await projectRow(network, p.slug);
@@ -134,6 +190,7 @@ export async function accountCards(network: Network, mine: MyProject[], keyHash:
           paused: view.paused,
           toSign,
           waiting,
+          cardCount,
         };
       } catch {
         // The chain didn't answer: the card still names the account and links to it.

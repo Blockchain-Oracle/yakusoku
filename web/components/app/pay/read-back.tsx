@@ -12,17 +12,21 @@ import { useMemo } from "react";
 import { Identicon } from "@/components/yk/bits";
 import { shortAddress } from "@/lib/address";
 import { CopyText } from "../copy-text";
-import { day, duration, moment, money, shortHash, tokenOf, usd } from "@/lib/format";
+import { day, duration, listWords, moment, money, moneyShort, shortHash, tokenOf, usd, possessive } from "@/lib/format";
+import type { CardRead } from "@/lib/server/cards";
 import { rulesOf } from "@/lib/rules";
 import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView } from "@/lib/server/payments";
 import { readTx } from "@/lib/tx-read";
 import { cn } from "@/lib/utils";
 import { itemTitle, payoutVerb } from "@/lib/item-words";
+import type { ScheduleTerms } from "@/lib/server/vesting";
+import { UnlockCalendar } from "../vesting/unlock-calendar";
 
 export type Mismatch = string | null;
 
-export function useDecoded(p: Pick<PaymentView, "tx" | "payouts">, view: AccountView) {
+/** `known`: addresses the item names besides the account and its payees (a card's own wallet). */
+export function useDecoded(p: Pick<PaymentView, "tx" | "payouts"> & { detail?: Record<string, unknown>; drafterKey?: string }, view: AccountView, known0: string[] = []) {
   return useMemo(() => {
     if (!p.tx) return null;
     try {
@@ -43,12 +47,42 @@ export function useDecoded(p: Pick<PaymentView, "tx" | "payouts">, view: Account
         if (got < BigInt(x.amount)) mismatch = `The transaction pays ${x.label} less than the draft says.`;
       }
       const payeeAddrs = new Set(p.payouts.map((x) => x.address));
-      const strays = tx.outputs.filter((o) => o.address !== wallet && !payeeAddrs.has(o.address) && !Object.values(view.addresses).includes(o.address));
-      return { tx, after, mismatch, strays };
+      const known = new Set([
+        ...payeeAddrs,
+        ...Object.values(view.addresses),
+        ...known0,
+        ...(typeof p.detail?.recipientAddress === "string" ? [p.detail.recipientAddress] : []),
+        ...(typeof p.detail?.address === "string" ? [p.detail.address] : []),
+      ]);
+      const strays = tx.outputs.filter((o) => o.address !== wallet && !known.has(o.address));
+      // A wallet that gets change back put up the inputs, so it pays the fee; with none, the account does.
+      // Its drafter's wallet built it, so change back to an unnamed address is the drafter's.
+      const payer = strays[0]
+        ? (view.members.find((m) => m.address === strays[0]!.address)?.label ??
+          (typeof p.detail?.feeBy === "string" ? p.detail.feeBy : null) ??
+          view.members.find((m) => m.key === p.drafterKey)?.label ??
+          view.overseers.find((m) => m.key === p.drafterKey)?.label ??
+          null)
+        : null;
+      return {
+        tx,
+        after,
+        mismatch,
+        strays,
+        feeFromAccount: strays.length === 0,
+        payer,
+      };
     } catch {
-      return { tx: null, after: new Map<string, bigint>(), mismatch: "These bytes don't read as a Cardano transaction." as Mismatch, strays: [] };
+      return {
+        tx: null,
+        after: new Map<string, bigint>(),
+        mismatch: "These bytes don't read as a Cardano transaction." as Mismatch,
+        strays: [],
+        feeFromAccount: true,
+        payer: null,
+      };
     }
-  }, [p.tx, p.payouts, view]);
+  }, [p.tx, p.payouts, p.detail, p.drafterKey, view, known0]);
 }
 
 export function ReadBack({
@@ -58,14 +92,29 @@ export function ReadBack({
   you,
   className,
   peopleHref,
+  terms,
+  card,
+  scheduleHref,
 }: {
-  p: Pick<PaymentView, "tx" | "txHash" | "payouts" | "reason" | "link" | "signers" | "signed" | "validUntil" | "fee"> & { state?: string; number?: number; kind?: string };
+  p: Pick<PaymentView, "tx" | "txHash" | "payouts" | "reason" | "link" | "signers" | "signed" | "validUntil" | "fee"> & {
+    drafterKey?: string;
+    state?: string;
+    number?: number;
+    kind?: string;
+    detail?: Record<string, unknown>;
+  };
   view: AccountView;
   adaUsd: number | null;
   you?: string | null;
   className?: string;
   /** Where names link: the account's People page. Left out inside the Pay sheet, where a link would leave the draft. */
   peopleHref?: string;
+  /** A vesting's terms, read on the server from its outputs' own data. */
+  terms?: ScheduleTerms | null;
+  /** Where the schedule a stop ends lives. */
+  scheduleHref?: string;
+  /** A card item's card, its terms from its record. */
+  card?: CardRead | null;
 }) {
   const nameLink = (label: React.ReactNode, hash: "payees" | "signers" | "overseers", cls?: string) =>
     peopleHref ? (
@@ -75,7 +124,8 @@ export function ReadBack({
     ) : (
       <span className={cls}>{label}</span>
     );
-  const d = useDecoded(p, view);
+  const cardKnown = useMemo(() => (card ? [card.address] : []), [card]);
+  const d = useDecoded(p, view, cardKnown);
   const kind = p.kind ?? "payment";
   const verb = payoutVerb(kind);
   const slip = kind === "payment" || kind === "execute" ? "Payslip" : "Read-back";
@@ -97,14 +147,29 @@ export function ReadBack({
     (d?.tx?.outputs ?? [])
       .filter((o) => p.payouts.some((x) => x.address === o.address))
       .reduce((sum, o) => sum + (u === "lovelace" ? o.value.lovelace : (o.value.assets.find((a) => a.unit === u)?.quantity ?? 0n)), 0n);
-  const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) + (u === "lovelace" ? fee : 0n);
+  const feeFromAccount = d?.feeFromAccount ?? true;
+  const feeBy = feeFromAccount ? view.name : d?.payer ? `${possessive(d.payer)} wallet` : "the wallet that drafted it";
+  const det = p.detail ?? {};
+  const stopHome = kind === "stop" && typeof det.home === "string" ? BigInt(det.home) : 0n;
+  const stopUnit = typeof det.unit === "string" ? det.unit : "lovelace";
+  const builtBefore = (u: string) => (d?.after.get(u) ?? 0n) + paidOut(u) + (u === "lovelace" && feeFromAccount ? fee : 0n) - (u === stopUnit ? stopHome : 0n);
+  // A stop: what its recipient gets, from the bytes; what comes home, from the schedule it spends.
+  const stopTo =
+    kind === "stop" && typeof det.recipientAddress === "string"
+      ? (d?.tx?.outputs ?? [])
+          .filter((o) => o.address === det.recipientAddress)
+          .reduce((x, o) => x + (stopUnit === "lovelace" ? o.value.lovelace : (o.value.assets.find((a) => a.unit === stopUnit)?.quantity ?? 0n)), 0n)
+      : null;
+  // A vesting's outputs read as one schedule: its amount, and a stoppable one's reserve beside it.
+  const reserve = terms?.reserve ? BigInt(terms.reserve) : 0n;
 
   return (
     // A payslip: typeset on sheet paper, no radius, a ruled top edge (DESIGN, Place objects: Pay).
     <article className={cn("border border-hairline bg-sheet", className)} aria-label={`${slip}${p.number !== undefined ? ` for ${itemTitle(kind, p.number).toLowerCase()}` : ""}`}>
       <header className="flex items-center justify-between gap-3 border-b-[3px] border-double border-ink/70 px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-3 sm:px-5">
         <span className="min-w-0 truncate">
-          {slip}<span className="max-[399px]:hidden"> · {view.name}</span>
+          {slip}
+          <span className="max-[399px]:hidden"> · {view.name}</span>
         </span>
         {p.number !== undefined && (
           <span className="shrink-0">
@@ -114,32 +179,104 @@ export function ReadBack({
         )}
       </header>
       <div className="space-y-5 px-4 py-4 sm:px-5 sm:py-5">
-        {p.payouts.length > 0 ? (
+        {kind === "vesting" && terms ? (
           <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
-            {verb.verb} {p.payouts.map((x, i) => (
+            Lock <span className="whitespace-nowrap">{money(terms.unit, terms.total).text}</span> for {view.payees.find((x) => x.key === terms.recipientKey)?.label ?? "its recipient"} from {view.name}
+            {reserve > 0n && (
+              <>
+                , and <span className="whitespace-nowrap">{money("lovelace", reserve).text}</span> beside it for its claim fees
+              </>
+            )}
+            .{p.reason && <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">“{p.reason}”</span>}
+          </p>
+        ) : kind === "stop" && stopTo !== null ? (
+          <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
+            {String(det.recipient)} gets <span className="whitespace-nowrap">{money(stopUnit, stopTo).text}</span>; <span className="whitespace-nowrap">{money(stopUnit, stopHome).text}</span> comes
+            home to {view.name}.
+            <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">
+              {stopTo === 0n ? "Nothing has vested yet, so all of it comes home" : "What has vested is theirs; the rest comes home"}
+              {stopHome > 0n ? ", its ₳2 fee reserve with it" : ""}.{" "}
+              {scheduleHref && (
+                <Link href={scheduleHref} className="text-blue underline-offset-[3px] hover:underline">
+                  The schedule it stops
+                </Link>
+              )}
+            </span>
+          </p>
+        ) : p.payouts.length > 0 ? (
+          <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
+            {verb.verb}{" "}
+            {p.payouts.map((x, i) => (
               <span key={i}>
                 {i > 0 && (i === p.payouts.length - 1 ? " and " : ", ")}
                 <span className="whitespace-nowrap">{money(x.unit, x.amount).text}</span> {verb.to} {x.label}
               </span>
             ))}{" "}
-            from {view.name}.
-            {p.reason && <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">“{p.reason}”</span>}
+            from {view.name}.{p.reason && <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">“{p.reason}”</span>}
           </p>
         ) : (
           <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
             {p.reason ? `${p.reason.replace(/\.$/, "")}.` : itemTitle(kind, p.number ?? 0)}
-            <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">No money leaves {view.name}; it pays only its network fee.</span>
+            <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">
+              {feeFromAccount ? `No money leaves ${view.name}; it pays only its network fee.` : `No money leaves ${view.name}; ${feeBy} pays the network fee.`}
+            </span>
           </p>
         )}
         <ul className="-mt-2 space-y-1">
-          {p.payouts.map((x, i) => (
-            <li key={i} className="flex min-w-0 items-center gap-2 text-[12.5px] text-ink-2">
+          {(kind === "stop" && typeof det.recipientAddress === "string"
+            ? [{ address: det.recipientAddress, label: String(det.recipient) }]
+            : kind === "vesting" && terms && view.payees.some((x) => x.key === terms.recipientKey)
+              ? view.payees.filter((x) => x.key === terms.recipientKey).map((x) => ({ address: x.address, label: x.label }))
+              : p.payouts.filter((x, i, all) => all.findIndex((y) => y.address === x.address) === i)
+          ).map((x, i) => (
+            <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] text-ink-2">
               <Identicon seed={x.address} size={16} />
               {nameLink(x.label, "payees", "shrink-0 text-blue")}
-              <CopyText text={x.address} label={shortAddress(x.address)} className="min-w-0 font-mono text-[11.5px]" />
+              <CopyText text={x.address} label={shortAddress(x.address)} className="font-mono text-[11.5px] max-[399px]:basis-full max-[399px]:pl-6" />
             </li>
           ))}
         </ul>
+
+        {kind === "vesting" && terms && (
+          <Section title="The schedule, from the bytes">
+            <UnlockCalendar start={terms.start} cliff={terms.cliff} end={terms.end} atCliff={terms.atCliff} total={terms.total} unit={terms.unit} claimed="0" now={Date.now()} compact />
+            <dl className="mt-3">
+              <Row label="Starts" after={moment(terms.start)} />
+              {terms.cliff !== null && <Row label="Cliff" after={moment(terms.cliff)} note={`${money(terms.unit, terms.atCliff ?? "0").text} unlocks at once`} />}
+              <Row label="Ends" after={moment(terms.end)} note="unlocking in a straight line until then" />
+              {terms.recovery !== null && <Row label="Recovery" after={moment(terms.recovery)} note="after this, what was never claimed can come home" />}
+              <Row
+                label="Who can stop it"
+                after={terms.stoppable ? `${view.name} (${view.threshold} of ${view.members.length} signers)` : "Nobody, not even the signers"}
+                note={terms.stoppable ? "what has vested by then stays the recipient's" : null}
+              />
+              {reserve > 0n && <Row label="Fee reserve" after={money("lovelace", reserve).text} note="pays its claims' fees · what is left comes home at the end" />}
+            </dl>
+          </Section>
+        )}
+
+        {card && (
+          <Section title="The card, from its record">
+            <dl>
+              <Row label="Holder" after={card.label} note={`${shortAddress(card.holderAddress)} · pays alone, with one signature`} />
+              <Row label="Limit" after={`${money("lovelace", card.cap).text} ${card.periodLabel}`} note="network fees count toward it" />
+              <Row label="Pays" after={card.payees ? `only ${listWords(card.payees.map((x) => x.label), "and")}` : "any address"} note={card.payees ? card.payees.map((x) => shortAddress(x.address)).join(", ") : null} />
+              <Row label="Ends" after={card.until ? day(card.until, { year: true }) : "no end date"} note={card.until ? "it spends nothing after" : "it runs until revoked"} />
+              <Row label="Revoked by" after={`any one of ${possessive(view.name)} signers`} note="everything in it comes home" />
+              {kind === "card-wallet" && (
+                <Row
+                  label="Into its wallet"
+                  after={money("lovelace", (d?.tx?.outputs ?? []).filter((o) => o.address === card.address).reduce((x, o) => x + o.value.lovelace, 0n)).text}
+                  note={`the deposit its wallet keeps · ${shortAddress(card.address)}`}
+                />
+              )}
+            </dl>
+            <Link href={card.href} className="mt-2 inline-block text-[13px] text-blue underline-offset-[3px] hover:underline">
+              Open card {card.number} ›
+            </Link>
+          </Section>
+        )}
+        {kind === "change" && <ChangeBlock det={det} view={view} open={open} />}
 
         {d?.mismatch && (
           <div role="alert" className="rounded-[12px] bg-refused/10 p-3.5 text-[13.5px] leading-5 text-refused-text">
@@ -147,9 +284,13 @@ export function ReadBack({
           </div>
         )}
         {d && d.strays.length > 0 && !d.mismatch && (
-          <div className="rounded-[12px] bg-waiting/10 p-3.5 text-[13px] leading-5 text-waiting-text">
-            It also returns {d.strays.map((o) => money("lovelace", o.value.lovelace).text).join(", ")} of change to {d.strays.map((o) => shortAddress(o.address)).join(", ")}: the wallet that put up the
-            collateral and network deposit.
+          <div className="flex items-start gap-2.5 rounded-[12px] bg-sunken p-3.5 text-[13px] leading-5 text-ink-2">
+            <Identicon seed={d.strays[0]!.address} size={16} />
+            <span className="min-w-0">
+              {moneyShort("lovelace", d.strays.reduce((x, o) => x + o.value.lovelace, 0n)).text}{" "}
+              goes back to {d.payer ? `${possessive(d.payer)} wallet` : "the wallet that drafted it"}, which pays the network fee and holds the safety deposit every script transaction puts up.{" "}
+              <CopyText text={d.strays[0]!.address} label={shortAddress(d.strays[0]!.address)} className="font-mono text-[11.5px] text-ink-3" />
+            </span>
           </div>
         )}
 
@@ -185,7 +326,7 @@ export function ReadBack({
                 />
               );
             })}
-          <Row label="Network fee" after={money("lovelace", fee).text} note={`paid by ${view.name} · at most ${money("lovelace", view.maxFee).text}`} />
+          <Row label="Network fee" after={money("lovelace", fee).text} note={feeFromAccount ? `paid by ${view.name} · at most ${money("lovelace", view.maxFee).text}` : `paid by ${feeBy}`} />
         </Section>
 
         <Section title={dead ? `Passed all ${rules.length} rules when built` : `All ${rules.length} rules pass`} tone={dead ? undefined : "kept"}>
@@ -198,6 +339,7 @@ export function ReadBack({
               </li>
             ))}
           </ul>
+          {kind === "change" && <p className="mt-2.5 text-[12px] leading-[17px] text-ink-2">These are the rules in force now. What the change alters is above; it takes effect only once applied.</p>}
           {pending && <p className="mt-2.5 text-[12px] leading-[17px] text-ink-3">Checked on these exact bytes when built, and again when sent.</p>}
         </Section>
 
@@ -227,9 +369,13 @@ export function ReadBack({
               );
             })}
           </ul>
-          {(!p.state || p.state === "collecting") && <p suppressHydrationWarning className="mt-2.5 text-[12px] leading-[17px] text-ink-3">
-            {left > 0 ? `Sign by ${moment(p.validUntil)} (${duration(left)} left). After that it can be rebuilt with the same payees.` : `The signing window closed ${duration(-left)} ago (${moment(p.validUntil)}). Nothing was sent.`}
-          </p>}
+          {(!p.state || p.state === "collecting") && (
+            <p suppressHydrationWarning className="mt-2.5 text-[12px] leading-[17px] text-ink-3">
+              {left > 0
+                ? `Sign by ${moment(p.validUntil)} (${duration(left)} left). ${p.kind === "payment" ? "After that it can be rebuilt with the same payees." : "After that nobody can sign it, and it is drafted again from where it started."}`
+                : `The signing window closed ${duration(-left)} ago (${moment(p.validUntil)}). Nothing was sent.`}
+            </p>
+          )}
         </Section>
 
         <details className="group/bytes border border-hairline">
@@ -302,9 +448,55 @@ export function ReadBack({
       </div>
       <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t border-dashed border-hairline px-4 py-2.5 font-mono text-[11px] text-ink-2 sm:px-5">
         <CopyText text={p.txHash} label={`tx ${shortHash(p.txHash)}`} />
-        <span>{p.signed.length} of {p.signers.length} signed</span>
+        <span>
+          {p.signed.length} of {p.signers.length} signed
+        </span>
       </footer>
     </article>
+  );
+}
+
+const MODE_WORDS: Record<string, string> = { team: "its signers", company: "its signers, with overseers", community: "the token holders' vote" };
+
+/** A change item: the terms before and after, its notice, and who applies it once the notice is over. */
+function ChangeBlock({ det, view, open }: { det: Record<string, unknown>; view: AccountView; open: boolean }) {
+  const settings = (det.settings ?? {}) as { payees?: string[] | null };
+  const people = (det.people ?? {}) as Record<string, { label: string }>;
+  const mode = ((det.terms as { mode?: { kind: string } } | undefined)?.mode?.kind ?? null) as string | null;
+  const before = view.ref.settings.payees ?? null;
+  const after = settings.payees === undefined ? before : settings.payees;
+  const name = (a: string) => people[a]?.label ?? view.payees.find((x) => x.address === a)?.label ?? shortAddress(a);
+  const words = (xs: string[] | null) => (xs === null ? "anyone" : xs.length === 0 ? "nobody yet" : `only ${listWords(xs.map(name), "and")}`);
+  const added = after && before ? after.filter((a) => !before.includes(a)) : [];
+  const removed = after && before ? before.filter((a) => !after.includes(a)) : [];
+  const payeesChange = JSON.stringify(before) !== JSON.stringify(after);
+  const applier = view.overseers.length ? listWords(view.overseers.map((o) => o.label), "or") : "any signer";
+  const purpose = det.purpose as { kind?: string; card?: string } | undefined;
+  return (
+    <Section title="What changes">
+      <dl>
+        {payeesChange && (
+          <Row
+            label="Pays"
+            before={words(before)}
+            after={words(after)}
+            note={[added.length ? `adds ${added.map((a) => `${name(a)} · ${shortAddress(a)}`).join(", ")}` : null, removed.length ? `removes ${removed.map(name).join(", ")}` : null].filter(Boolean).join(" · ") || null}
+          />
+        )}
+        {mode && mode !== view.mode && <Row label="Who decides" before={MODE_WORDS[view.mode] ?? view.mode} after={MODE_WORDS[mode] ?? mode} />}
+        <Row
+          label="Notice"
+          after={duration(view.noticeMs)}
+          note={open ? `in public once it lands · it can apply from about ${moment(Date.now() + view.noticeMs)} at the earliest` : "in public, from when it landed"}
+        />
+        <Row label="Then applied by" after={applier} note="nothing changes until then; anyone can watch it on the Proof page" />
+      </dl>
+      {purpose?.kind === "card" && purpose.card && (
+        <Link href={`/${view.network}/${view.slug}/cards/${purpose.card}`} className="mt-2 inline-block text-[13px] text-blue underline-offset-[3px] hover:underline">
+          Open the card it adds ›
+        </Link>
+      )}
+    </Section>
   );
 }
 
@@ -336,12 +528,9 @@ function Row({ label, before, after, note }: { label: string; before?: string; a
         {note && (
           <span className="t-amount block text-pretty text-[11.5px] text-ink-3">
             {note.split(" · ").map((seg, i) => (
-              <span key={i}>
-                {i > 0 && " "}
-                <span className={seg.length <= 30 ? "whitespace-nowrap" : undefined}>
-                  {i > 0 && "· "}
-                  {seg}
-                </span>
+              <span key={i} className="max-[479px]:block">
+                {i > 0 && <span className="max-[479px]:hidden"> · </span>}
+                <span className={seg.length <= 30 ? "whitespace-nowrap" : undefined}>{seg}</span>
               </span>
             ))}
           </span>

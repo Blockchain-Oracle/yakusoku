@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { acceptInviteAction, cancelInviteAction, createInviteAction } from "@/lib/actions";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { relative } from "@/lib/format";
+import { relative, possessive } from "@/lib/format";
 import type { Network } from "@/lib/networks";
 import { useOrigin } from "@/lib/use-origin";
 import { cn } from "@/lib/utils";
@@ -196,7 +196,7 @@ export function InviteControl({
                 {confirm ? (
                   <div className="rounded-[10px] bg-raised p-3">
                     <p className="text-[13.5px] leading-5 text-ink">
-                      {confirm === "cancel" ? `Cancel ${person.label}'s invite? The link stops working.` : `Make a new link for ${person.label}? The one you sent stops working.`}
+                      {confirm === "cancel" ? `Cancel ${possessive(person.label)} invite? The link stops working.` : `Make a new link for ${person.label}? The one you sent stops working.`}
                     </p>
                     <div className="mt-2.5 flex flex-wrap gap-2">
                       <Btn busy={busy !== null} onClick={confirm === "cancel" ? cancel : () => make("new")}>
@@ -329,7 +329,7 @@ export function JoinPanel({
     if (!r.ok) return setError(r.error);
     router.push(accountHref);
   };
-  const connect = () => w.openConnect(`Connect ${label}'s wallet: the one ${name} names.`);
+  const connect = () => w.openConnect(`Connect ${possessive(label)} wallet: the one ${name} names.`);
 
   const wallet = (who: string, a: string | null, tone?: "you") => (
     <div className="flex min-w-0 items-center gap-2">
@@ -395,7 +395,7 @@ export function JoinPanel({
       <PinnedAction until="lg">
         <div className="min-w-0 flex-1">
           <div className="truncate text-[14px] leading-5 text-ink">Join as {as}</div>
-          <div className={cn("truncate text-[12px] leading-4", other ? "text-ink-2" : "text-ink-3")}>{other ? "Signed in with another wallet" : `${label}'s wallet`}</div>
+          <div className={cn("truncate text-[12px] leading-4", other ? "text-ink-2" : "text-ink-3")}>{other ? "Signed in with another wallet" : `${possessive(label)} wallet`}</div>
         </div>
         {!w.signedIn ? (
           <Btn onClick={connect}>Connect and sign in</Btn>

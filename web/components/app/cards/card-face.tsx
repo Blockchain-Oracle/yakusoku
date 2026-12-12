@@ -1,71 +1,128 @@
-// A card as the object it is (DESIGN.md: 1.586:1, 14 px corners): whose it is, what is left of its
-// limit this period as a filled bar, and its state. Revoked and expired cards go flat and grey.
+// A card as the object it is (DESIGN.md: 1.586:1, 14 px corners), in its account's own colour, the
+// same in both themes as a pass in a wallet is: whose it is, what it can really spend this period as a
+// filled bar, one dot per payment this period, when it resets and ends. Until it can spend, it says so
+// instead of showing money it doesn't have. Revoked and expired cards go flat and grey.
 
-import { Chip } from "@/components/yk/bits";
-import { DotBar } from "@/components/yk/dots";
-import { money } from "@/lib/format";
+import { Chip, Identicon } from "@/components/yk/bits";
+import { day, money, moneyShort } from "@/lib/format";
 import type { CardView } from "@/lib/server/cards";
 import { cn } from "@/lib/utils";
 
-export const CARD_STATE: Record<CardView["state"], { text: string; tone: "kept" | "waiting" | "refused" | "accent" | "ink" }> = {
-  planned: { text: "issuing", tone: "waiting" },
-  abandoned: { text: "not issued", tone: "ink" },
-  granting: { text: "waiting its notice", tone: "waiting" },
-  unfunded: { text: "needs funding", tone: "waiting" },
+export const CARD_STAGE: Record<CardView["stage"], { text: string; tone: "kept" | "waiting" | "refused" | "accent" | "ink" | undefined }> = {
+  issuing: { text: "issuing", tone: undefined },
+  "to-propose": { text: "payee change next", tone: undefined },
+  signatures: { text: "change to sign", tone: "waiting" },
+  notice: { text: "waiting its notice", tone: "waiting" },
+  apply: { text: "ready to apply", tone: undefined },
+  swap: { text: "rules to swap", tone: undefined },
+  unfunded: { text: "needs funding", tone: undefined },
   active: { text: "active", tone: "kept" },
-  limit: { text: "limit reached", tone: "refused" },
+  limit: { text: "limit used", tone: "refused" },
   frozen: { text: "frozen", tone: "refused" },
   expired: { text: "expired", tone: "ink" },
   revoked: { text: "revoked", tone: "ink" },
+  abandoned: { text: "not issued", tone: "ink" },
 };
+
+const periodWord = (label: string) => (label === "a month" ? "this month" : label === "a week" ? "this week" : label === "a day" ? "today" : "this period");
 
 export function CardFace({ c, account, className }: { c: CardView; account: string; className?: string }) {
   const dead = c.state === "revoked" || c.state === "expired" || c.state === "abandoned";
+  const live = c.state === "active" || c.state === "limit" || c.state === "frozen";
   const cap = BigInt(c.cap);
-  const left = BigInt(c.left);
-  const dots = 24;
-  const filled = cap > 0n ? Number((left * BigInt(dots)) / cap) : 0;
-  const st = CARD_STATE[c.state];
+  const spendable = BigInt(c.spendable);
+  const st = CARD_STAGE[c.stage];
+  const pays = dead ? c.history.filter((h) => h.kind === "pay").length : c.periodPays.length;
+  const ends = c.until ? day(c.until, { year: true }) : null;
+  const foot = dead
+    ? [c.state === "revoked" && c.revokedAt ? `revoked ${day(c.revokedAt)}` : c.state === "expired" && ends ? `ended ${ends}` : null, `${pays} payment${pays === 1 ? "" : "s"} in all`]
+    : [live ? `resets ${day(c.resetsAt)}` : null, ends ? `ends ${ends}` : "no end date"];
   return (
     <div
       className={cn(
-        "relative flex aspect-[1.586/1] w-full flex-col justify-between overflow-hidden rounded-[14px] p-5",
-        dead ? "bg-sunken text-ink-3" : "bg-ink text-on-primary shadow-[var(--shadow-float)]",
+        "relative flex aspect-[1.586/1] w-full flex-col justify-between overflow-hidden rounded-[14px] p-4 sm:p-5",
+        dead ? "border border-hairline bg-sunken text-ink-2" : "text-white shadow-[var(--shadow-float)]",
         className,
       )}
+      style={dead ? undefined : { background: "linear-gradient(135deg, var(--project-l, var(--project)), color-mix(in oklab, var(--project-l, var(--project)) 55%, black))" }}
     >
-      {!dead && <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-blue/25 blur-3xl" />}
-      <div className="relative flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className={cn("truncate font-mono text-[10.5px] uppercase tracking-[0.08em]", dead ? "text-ink-3" : "opacity-70")}>
+      {!dead && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-25"
+          style={{ backgroundImage: "radial-gradient(rgba(255,255,255,.55) 1px, transparent 1.2px)", backgroundSize: "7px 7px", maskImage: "linear-gradient(120deg, black, transparent 60%)" }}
+        />
+      )}
+      <div className="relative flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+        <div className="min-w-0 max-[359px]:basis-full">
+          <div className={cn("truncate font-mono text-[10.5px] uppercase tracking-[0.08em]", dead ? "text-ink-3" : "opacity-75")}>
             {account} · card {c.number}
           </div>
-          <div className="mt-1 truncate text-[17px] tracking-[-0.015em]">{c.label}</div>
+          <div className="mt-1 flex min-w-0 items-center gap-2 text-[16px] tracking-[-0.015em] sm:text-[17px]">
+            <Identicon seed={c.holder.address} size={18} />
+            <span className="truncate">{c.label}</span>
+          </div>
         </div>
-        <Chip tone={st.tone} className={dead ? "" : "bg-white/12 text-current"}>
+        <Chip tone={dead ? st.tone : undefined} className={dead ? "" : "bg-white/15 text-white"}>
           {st.text}
         </Chip>
       </div>
       <div className="relative">
         {dead ? (
-          // A card that can't spend has nothing "left": it says what its limit was.
           <>
-            <div className="font-mono text-[10.5px] uppercase tracking-[0.08em]">Its limit was</div>
-            <div className="mt-0.5 font-mono text-[24px] leading-8 tracking-[-0.02em]">
-              {money("lovelace", c.cap).text} <span className="text-[13px]">{c.periodLabel}</span>
+            <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-3">Its limit was</div>
+            <div className="mt-0.5 font-mono text-[22px] leading-8 tracking-[-0.02em] text-ink sm:text-[24px]">
+              {moneyShort("lovelace", c.cap).text} <span className="text-[13px] text-ink-2">{c.periodLabel}</span>
+            </div>
+          </>
+        ) : live ? (
+          <>
+            <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] opacity-75">Can spend {periodWord(c.periodLabel)}</div>
+            <div className="mt-0.5 font-mono text-[22px] leading-8 tracking-[-0.02em] sm:text-[24px]" title={money("lovelace", spendable).text}>
+              {moneyShort("lovelace", spendable).text} <span className="text-[13px] opacity-70">of {moneyShort("lovelace", cap).text}</span>
+            </div>
+            {/* Limit left as a filled bar (DESIGN, Place objects: Cards). */}
+            <div
+              className="mt-2 h-1.5 w-full overflow-hidden rounded-[2px] bg-white/20"
+              role="meter"
+              aria-valuemin={0}
+              aria-valuemax={Number(cap / 1000n)}
+              aria-valuenow={Number(spendable / 1000n)}
+              aria-label={`${moneyShort("lovelace", spendable).text} of ${moneyShort("lovelace", cap).text} left`}
+            >
+              <div className="h-full bg-white" style={{ width: `${cap > 0n ? Number((spendable * 1000n) / cap) / 10 : 0}%` }} />
+            </div>
+          </>
+        ) : c.state === "unfunded" ? (
+          <>
+            <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] opacity-75">Holds</div>
+            <div className="mt-0.5 font-mono text-[22px] leading-8 tracking-[-0.02em] sm:text-[24px]" title={money("lovelace", c.held).text}>
+              {moneyShort("lovelace", c.held).text} <span className="text-[13px] opacity-70">needs funding</span>
+            </div>
+            <div className="mt-1 font-mono text-[11px] opacity-75">
+              limit {moneyShort("lovelace", cap).text} {c.periodLabel}
             </div>
           </>
         ) : (
           <>
-            <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] opacity-70">
-              Left {c.periodLabel === "a month" ? "this month" : c.periodLabel === "a week" ? "this week" : c.periodLabel === "a day" ? "today" : "this period"}
+            <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] opacity-75">Limit</div>
+            <div className="mt-0.5 font-mono text-[22px] leading-8 tracking-[-0.02em] sm:text-[24px]">
+              {moneyShort("lovelace", cap).text} <span className="text-[13px] opacity-70">{c.periodLabel}</span>
             </div>
-            <div className="mt-0.5 font-mono text-[24px] leading-8 tracking-[-0.02em]">
-              {money("lovelace", c.left).text} <span className="text-[13px] opacity-60">of {money("lovelace", c.cap).text}</span>
-            </div>
+            <div className="mt-1 font-mono text-[11px] opacity-75">not yet spendable</div>
           </>
         )}
-        <DotBar total={dots} filled={dead ? 0 : filled} dot={6} gap={3} className={cn("mt-2.5", dead ? "" : "[&>span.bg-dot]:bg-white [&>span.bg-dot-empty]:bg-white/20")} label={dead ? `${CARD_STATE[c.state].text}: spends nothing` : `${money("lovelace", c.left).text} left of ${money("lovelace", c.cap).text}`} />
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          {/* One dot per payment (this period while it spends; in all once it can't). */}
+          <span className="flex items-center gap-[3px]" role="img" aria-label={`${pays} payment${pays === 1 ? "" : "s"}${dead ? "" : ` ${periodWord(c.periodLabel)}`}`}>
+            {pays === 0 ? (
+              <span className={cn("font-mono text-[10.5px]", dead ? "text-ink-3" : "opacity-70")}>no payments {dead ? "" : periodWord(c.periodLabel)}</span>
+            ) : (
+              Array.from({ length: Math.min(pays, 16) }, (_, i) => <span key={i} className={cn("size-[6px] rounded-[1px]", dead ? "bg-ink-3" : "bg-white")} />)
+            )}
+          </span>
+          <span className={cn("font-mono text-[10.5px]", dead ? "text-ink-3" : "opacity-75")}>{foot.filter(Boolean).join(" · ")}</span>
+        </div>
       </div>
     </div>
   );

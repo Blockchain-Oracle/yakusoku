@@ -9,7 +9,7 @@ import { moment } from "@/lib/format";
 import type { Network } from "@/lib/networks";
 import { loadProject } from "@/lib/server/accounts";
 import { phaseWord } from "@/lib/govern-words";
-import { governView } from "@/lib/server/govern";
+import { governView, heldOf } from "@/lib/server/govern";
 import { listPayments } from "@/lib/server/payments";
 import { freshPayments, projectContext } from "@/lib/server/project";
 
@@ -30,6 +30,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
   const tok = g.token?.unit ? { unit: g.token.unit, ticker: g.token.ticker, decimals: g.token.decimals } : null;
   const you = viewer?.keyHash ?? null;
   const mine = you ? g.stakes.filter((s) => s.owner === you) : [];
+  const held = viewer && g.token?.unit ? await heldOf(network, viewer.address, g.token.unit).catch(() => null) : null;
   const staked = g.stakes.reduce((s, x) => s + BigInt(x.amount), 0n);
   const payees = [...view.payees.map((p) => ({ address: p.address, label: p.label })), ...(g.token?.holders ?? []).map((h) => ({ address: h.address, label: h.label }))].filter(
     (p, i, a) => a.findIndex((x) => x.address === p.address) === i,
@@ -175,7 +176,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
         <aside className="lg:sticky lg:top-[88px] lg:self-start">
           {voteOpen && tok ? (
             <ActionBox>
-              <StakeBox network={network} slug={project} token={tok} mine={mine} now={g.now} />
+              <StakeBox network={network} slug={project} token={tok} mine={mine} now={g.now} held={held} />
             </ActionBox>
           ) : (
             <div className="rounded-[18px] border border-hairline p-5 text-[13.5px] leading-5 text-ink-2">

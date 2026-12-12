@@ -24,7 +24,7 @@ import {
 import { CopyButton } from "@/components/app/copy-text";
 import { decodeAddress, shortAddress } from "@/lib/address";
 import { draftFor, draftProblems, emptyDraft, hasProblems, OPENING_ESTIMATE, PERIOD_WORD, slugify, STEPS, type Draft, type Period, type Step } from "@/lib/draft";
-import { day, duration, money, parseAmount, usd } from "@/lib/format";
+import { day, duration, money, parseAmount, usd, possessive } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { TestFunds } from "@/components/app/test-funds";
 import { RetryNote } from "@/components/app/refusal";
@@ -863,7 +863,7 @@ function RestStep({ draft, update, p, network, adaUsd, you }: StepProps & { netw
             <>
               {owner && (
                 <span className="mb-1 flex items-center gap-1.5 text-ink-2">
-                  <Identicon seed={draft.returnAddress} size={14} you={yours} /> {owner}&apos;s wallet.
+                  <Identicon seed={draft.returnAddress} size={14} you={yours} /> {possessive(owner)} wallet.
                 </span>
               )}
               When the account closes, or after its end date, everything left goes here and nowhere else.

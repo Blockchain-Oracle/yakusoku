@@ -5,6 +5,7 @@ import { SignInButton } from "@/components/app/ctas";
 import type { Network } from "@/lib/networks";
 import { loadProject, projectRow } from "@/lib/server/accounts";
 import { projectContext } from "@/lib/server/project";
+import { possessive } from "@/lib/format";
 
 export const metadata = { title: "Issue a card" };
 
@@ -28,7 +29,7 @@ export default async function IssueCardPage({ params }: PageProps<"/[network]/[p
         {ctx.role === "signer" && ctx.viewer ? (
           <IssueCard network={network} view={ctx.view} you={ctx.viewer.keyHash} firstCard={firstCard} />
         ) : ctx.viewer ? (
-          <p className="text-[15px] leading-[22px] text-ink-2">Only {ctx.view.name}&apos;s signers issue cards.</p>
+          <p className="text-[15px] leading-[22px] text-ink-2">Only {possessive(ctx.view.name)} signers issue cards.</p>
         ) : (
           <div className="space-y-4">
             <p className="text-[15px] leading-[22px] text-ink-2">Sign in with a signer&apos;s wallet to issue a card.</p>

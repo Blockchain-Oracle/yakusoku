@@ -12,7 +12,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkPaymentAction, draftPaymentAction, signPaymentAction } from "@/lib/actions";
-import { day, money, moneyShort, parseAmount, tokenOf, usd } from "@/lib/format";
+import { day, money, moneyShort, parseAmount, tokenOf, usd, possessive } from "@/lib/format";
 import type { Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView, Refusal } from "@/lib/server/payments";
@@ -37,7 +37,7 @@ const grouped = (text: string) => {
   return BigInt(w!).toLocaleString("en") + (f !== undefined ? `.${f}` : "");
 };
 type After = { unit: string; left: string; cap: string | null; spent: string };
-type Check = { state: "idle" } | { state: "checking" } | { state: "ok"; fee: string; after: After[] } | { state: "refused"; refusal: Refusal } | { state: "error"; message: string };
+export type Check = { state: "idle" } | { state: "checking" } | { state: "ok"; fee: string; after: After[] } | { state: "refused"; refusal: Refusal } | { state: "error"; message: string };
 type Phase = { p: "form" } | { p: "building" } | { p: "review"; pay: PaymentView } | { p: "signing"; pay: PaymentView } | { p: "done"; pay: PaymentView };
 
 export function NewPaymentButton({ variant, ...props }: { network: Network; view: AccountView; you: string; adaUsd: number | null; className?: string; variant?: "primary" | "quiet" }) {
@@ -227,7 +227,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
                   // Max is the most every rule allows: the lowest of the limit (less the fee it counts), their total and the balance (less what stays).
                   const bounds = [
                     capLeft !== null && { q: capLeft - feePart, why: feePart ? "what's left of the limit, less the network fee it counts" : "what's left of the limit" },
-                    theirLeft !== null && { q: theirLeft, why: `what's left of ${p.label}'s total` },
+                    theirLeft !== null && { q: theirLeft, why: `what's left of ${possessive(p.label)} total` },
                     { q: bal - keep, why: keep ? `what ${view.name} holds, less the ${moneyShort(r.unit, keep).text} it keeps as its deposit` : `what ${view.name} holds` },
                   ].filter((x): x is { q: bigint; why: string } => !!x);
                   const most = bounds.reduce((a, b) => (b.q < a.q ? b : a));
@@ -430,7 +430,7 @@ function NewPayment({ network, view, you, adaUsd, onClose }: { network: Network;
   );
 }
 
-function CheckLine({
+export function CheckLine({
   check,
   view,
   payouts,

@@ -1,7 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { shortAddress } from "@/lib/address";
-import { listWords, money, moment } from "@/lib/format";
+import { listWords, money, moment, possessive } from "@/lib/format";
 import { CopyText } from "../copy-text";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
@@ -15,50 +15,81 @@ import { itemTitle } from "@/lib/item-words";
 // typeset rows, rising out of a slot when the payment has just landed. The printer around it is
 // left out. Every figure is exact: a receipt is proof (decimals rule, DESIGN Amount).
 
-export function Receipt({ p, view, network }: { p: PaymentView; view: AccountView; network: Network }) {
+export function Receipt({ p, view, network, scheduleHref, start }: { start?: boolean; p: PaymentView; view: AccountView; network: Network; scheduleHref?: string }) {
   const landed = p.confirmedAt ? Date.parse(p.confirmedAt) : null;
   // Printed as you watch only when it has just landed; afterwards it is simply there.
   const fresh = landed !== null && Date.now() - landed < 90_000;
+  // A stop moves the schedule's money, not the account's: who got what, and whose wallet paid the fee.
+  const d = p.detail ?? {};
+  const stop =
+    p.kind === "stop" && typeof d.home === "string"
+      ? {
+          unit: String(d.unit ?? "lovelace"),
+          to: BigInt(String(d.toRecipient ?? "0")),
+          home: BigInt(d.home),
+          who: String(d.recipient ?? "Its recipient"),
+          address: typeof d.recipientAddress === "string" ? d.recipientAddress : null,
+        }
+      : null;
+  const feeBy = typeof d.feeBy === "string" ? d.feeBy : null;
   const totals = new Map<string, bigint>();
   for (const x of p.payouts) totals.set(x.unit, (totals.get(x.unit) ?? 0n) + BigInt(x.amount));
-  totals.set("lovelace", (totals.get("lovelace") ?? 0n) + BigInt(p.fee));
+  if (!feeBy) totals.set("lovelace", (totals.get("lovelace") ?? 0n) + BigInt(p.fee));
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? "a signer";
   const tx = explorerTx(network, p.txHash);
   const rules = rulesOf(view).length;
 
   return (
-    <figure className="mx-auto w-full max-w-[420px]" aria-label={`Receipt for ${itemTitle(p.kind, p.number).toLowerCase()}`}>
+    <figure className={start ? "w-full max-w-[420px]" : "mx-auto w-full max-w-[420px]"} aria-label={`Receipt for ${itemTitle(p.kind, p.number).toLowerCase()}`}>
       {/* The printer's slot; a payment that has just landed feeds out of it. */}
       <div aria-hidden className="relative z-[1] mx-1 h-2.5 rounded-full bg-ink/85 shadow-[inset_0_-2px_0_rgb(0_0_0/0.35)]" />
       <div className="-mt-1.5 overflow-hidden px-3 pb-6">
         <div className={cn("receipt-sheet", fresh && "receipt-print")}>
-      <div className="receipt-paper px-6 pb-9 pt-8 font-mono text-[12px] leading-[1.65] text-ink">
-        <div className="text-center">
-          <div className="text-[15px] font-medium uppercase tracking-[0.08em]">{view.name}</div>
-          <div className="text-[11px] text-ink-2">Receipt · {itemTitle(p.kind, p.number).toLowerCase()}</div>
-        </div>
-        <Rule />
-        <Row l="Landed" r={landed ? moment(landed) : "—"} />
-        <Row l="Network" r={NETWORK[network].label} />
-        <Rule />
-        {p.payouts.map((x) => (
-          <div key={`${x.address}-${x.unit}`}>
-            <Row l={x.label} r={money(x.unit, x.amount).text} />
-            <CopyText text={x.address} label={shortAddress(x.address)} className="-mt-0.5 text-[10.5px] text-ink-3" />
+          <div className="receipt-paper px-6 pb-9 pt-8 font-mono text-[12px] leading-[1.65] text-ink">
+            <div className="text-center">
+              <div className="text-[15px] font-medium uppercase tracking-[0.08em]">{view.name}</div>
+              <div className="text-[11px] text-ink-2">Receipt · {itemTitle(p.kind, p.number).toLowerCase()}</div>
+            </div>
+            <Rule />
+            <Row l="Landed" r={landed ? moment(landed) : "—"} />
+            <Row l="Network" r={NETWORK[network].label} />
+            <Rule />
+            {p.payouts.map((x) => (
+              <div key={`${x.address}-${x.unit}`}>
+                <Row l={x.label} r={money(x.unit, x.amount).text} />
+                <CopyText text={x.address} label={shortAddress(x.address)} className="-mt-0.5 text-[10.5px] text-ink-3" />
+              </div>
+            ))}
+            {stop && (
+              <>
+                <Row l={`To ${stop.who}`} r={money(stop.unit, stop.to).text} />
+                {stop.address && <CopyText text={stop.address} label={shortAddress(stop.address)} className="-mt-0.5 text-[10.5px] text-ink-3" />}
+                <Row l={`Home to ${view.name}`} r={money(stop.unit, stop.home).text} />
+              </>
+            )}
+            <Row l={feeBy ? `Network fee · ${possessive(feeBy)} wallet` : "Network fee"} r={money("lovelace", p.fee).text} />
+            {totals.size > 0 && <div className="h-1.5" />}
+            {[...totals].map(([unit, q], i) => (
+              <Row key={unit} l={i === 0 ? `Total from ${view.name}` : ""} r={money(unit, q).text} strong />
+            ))}
+            <Rule />
+            {p.reason && (
+              <p className="text-ink-2">
+                For{" "}
+                {scheduleHref ? (
+                  <Link href={scheduleHref} className="text-blue underline-offset-[3px] hover:underline">
+                    “{p.reason}”
+                  </Link>
+                ) : (
+                  `“${p.reason}”`
+                )}
+              </p>
+            )}
+            <p className="text-ink-2">Signed by {listWords(p.signed.map(nameOf), "and")}</p>
+            <p className="text-ink-2">Checked on chain against all {rules} rules</p>
+            <Rule />
+            <p className="break-all text-center text-[10.5px] leading-[1.5] tracking-[0.04em] text-ink-2">{p.txHash}</p>
           </div>
-        ))}
-        <Row l="Network fee" r={money("lovelace", p.fee).text} />
-        <div className="h-1.5" />
-        {[...totals].map(([unit, q], i) => (
-          <Row key={unit} l={i === 0 ? "Total" : ""} r={money(unit, q).text} strong />
-        ))}
-        <Rule />
-        {p.reason && <p className="text-ink-2">For “{p.reason}”</p>}
-        <p className="text-ink-2">Signed by {listWords(p.signed.map(nameOf), "and")}</p>
-        <p className="text-ink-2">Checked on chain against all {rules} rules</p>
-        <Rule />
-        <p className="break-all text-center text-[10.5px] leading-[1.5] tracking-[0.04em] text-ink-2">{p.txHash}</p>
-      </div>
         </div>
       </div>
       <figcaption className="-mt-2 text-balance text-center text-[13px] leading-5">

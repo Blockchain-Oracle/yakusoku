@@ -11,7 +11,7 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { bellAction, markReadAction } from "@/lib/actions";
 import { NETWORK, type Network } from "@/lib/networks";
-import { relative } from "@/lib/format";
+import { relative, possessive } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { projectVars } from "@/lib/look/palette";
 import { setPageProject } from "@/lib/look/theme";
@@ -442,7 +442,7 @@ export function LiveRefresh({ network }: { network: Network }) {
     return (
       <Banner tone="waiting">
         <span className="min-w-0 flex-1">
-          {w.status.name} is on {w.status.on}. Switch it to {NETWORK[network].label} in {w.status.name}&apos;s settings; this page reconnects when you do.
+          {w.status.name} is on {w.status.on}. Switch it to {NETWORK[network].label} in {possessive(w.status.name)} settings; this page reconnects when you do.
         </span>
         <button onClick={() => w.openConnect()} className="shrink-0 whitespace-nowrap text-[13px] text-blue hover:underline">
           Use another wallet

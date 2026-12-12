@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Ballot } from "@/components/app/govern/holders";
-import { tokenAmount } from "@/lib/format";
+import { tokenAmount, possessive } from "@/lib/format";
 import { ActionBox } from "@/components/yk/action";
 import { Chip, Glyph, Label } from "@/components/yk/bits";
 import { type Phase, Phases } from "@/components/yk/decision";
@@ -91,8 +91,8 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
             </h2>
             <ol className="mt-1 divide-y divide-hairline">
               {[
-                ...p.pays.map((x) => ["Pays", `${amount(x.unit, x.amount)} to ${x.label} (${shortAddress(x.address)}), only that address.`]),
-                ["From", `${view.name}'s wallet, in one transaction that also ends this proposal.`],
+                ...p.pays.map((x) => ["Pays", `${amount(x.unit, x.amount)} to ${x.label === shortAddress(x.address) ? x.label : `${x.label} (${shortAddress(x.address)})`}, only that address.`]),
+                ["From", `${possessive(view.name)} wallet, in one transaction that also ends this proposal.`],
                 ["Fixed", "These outputs were sealed when it was proposed. Nobody can change them; the chain refuses any other payment."],
                 ["Deposit", `Comes back to ${shortAddress(p.refund)} when it ends, either way.`],
               ].map(([k, v], i) => (

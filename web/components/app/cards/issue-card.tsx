@@ -9,7 +9,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { planCardAction } from "@/lib/actions";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { listWords, money, parseAmount } from "@/lib/format";
+import { day, listWords, money, parseAmount, possessive } from "@/lib/format";
+import { Identicon } from "@/components/yk/bits";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,8 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
   // The account's allow list (null: it pays anyone). The card can share it only when it names someone:
   // a Company opens with none but its own addresses, so its cards pay who the issuer picks.
   const listed = view.ref.settings.payees;
+  // A holder signs with a wallet key: People with one (not another card's or a script's address).
+  const people = view.payees.filter((p) => decodeAddress(p.address)?.keyPayment);
   const shared = listed && view.payees.length > 0 ? view.payees : null;
   const [holder, setHolder] = useState("");
   const [label, setLabel] = useState("");
@@ -35,6 +38,8 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
   const [pays, setPays] = useState<"account" | "any" | "these">(shared ? "account" : "these");
   const [picked, setPicked] = useState<string[]>([]);
   const [other, setOther] = useState("");
+  // Names for pasted addresses, so the holder pays "Abena", not six characters.
+  const [names, setNames] = useState<Record<string, string>>({});
   const [ends, setEnds] = useState<"never" | "date">("date");
   const [until, setUntil] = useState(() => new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10));
   const [signers, setSigners] = useState(() => defaultSigners(view.members, view.threshold, you));
@@ -49,7 +54,12 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
     .map((x) => x.trim())
     .filter(Boolean);
   const these = [...picked, ...extra];
-  const payeeNames = these.map((a) => view.payees.find((p) => p.address === a)?.label ?? shortAddress(a));
+  const nameOf = (a: string) => names[a]?.trim() || view.payees.find((p) => p.address === a)?.label || shortAddress(a);
+  const payeeNames = these.map(nameOf);
+  const badExtra = extra.filter((a) => {
+    const d = decodeAddress(a);
+    return !d || d.networkId !== NETWORK[network].networkId;
+  });
   const untilMs = ends === "date" ? Date.parse(`${until}T23:59:59Z`) : null;
 
   const problem = useMemo(() => {
@@ -57,15 +67,16 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
     if (!label.trim()) return "Name the holder.";
     if (lovelace === null || lovelace < 1_000_000n) return "A limit of at least ₳1.";
     if (pays === "these" && these.length === 0) return "Pick at least one payee.";
+    if (pays === "these" && badExtra.length) return `${shortAddress(badExtra[0])} isn't an address on ${NETWORK[network].label}.`;
     if (untilMs !== null && !(untilMs > Date.now())) return "An end date in the future.";
     if (signers.length < view.threshold) return `Pick ${view.threshold} signers.`;
     return null;
-  }, [h, holderProblem, label, lovelace, pays, these.length, untilMs, signers.length, view.threshold]);
+  }, [h, holderProblem, label, lovelace, pays, these.length, badExtra, network, untilMs, signers.length, view.threshold]);
 
   const sentence = !problem
     ? `${label.trim()} can spend up to ${money("lovelace", lovelace!).text} ${PERIOD_WORD[period]}, paying ${
-        pays === "any" ? "anyone" : pays === "account" ? `${view.name}'s payees` : listWords(payeeNames, "or")
-      }, alone with one signature${untilMs ? `, until ${new Date(untilMs).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}. Any one signer can revoke it at once; everything in it comes home.`
+        pays === "any" ? "anyone" : pays === "account" ? `${possessive(view.name)} payees` : listWords(payeeNames, "or")
+      }, alone with one signature${untilMs ? `, until the end of ${day(untilMs, { year: true })}, 23:59 UTC` : ""}. Any one signer can revoke it at once; everything in it comes home.`
     : null;
 
   const issue = async () => {
@@ -76,7 +87,16 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
       const r = await planCardAction(
         network,
         view.slug,
-        { holder: holder.trim(), label: label.trim(), cap: lovelace!.toString(), period, until: untilMs, payees: pays === "these" ? these : pays, signers },
+        {
+          holder: holder.trim(),
+          label: label.trim(),
+          cap: lovelace!.toString(),
+          period,
+          until: untilMs,
+          payees: pays === "these" ? these : pays,
+          names: pays === "these" ? Object.fromEntries(extra.filter((a) => names[a]?.trim()).map((a) => [a, names[a].trim()])) : {},
+          signers,
+        },
         await w.payer(),
       );
       if (!r.ok) return setTrouble({ title: "Couldn't plan the card", message: r.error, fix: null });
@@ -88,6 +108,30 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
 
   return (
     <div className="space-y-8">
+      {people.length > 0 && (
+        <div>
+          <div className="mb-1.5 text-[13px] text-ink-2">Pick the holder from People, or paste any wallet below</div>
+          <div className="flex flex-wrap gap-1.5">
+            {people.slice(0, 10).map((p) => (
+              <button
+                key={p.address}
+                type="button"
+                onClick={() => {
+                  setHolder(p.address);
+                  setLabel(p.label);
+                }}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[13px] transition-colors",
+                  holder.trim() === p.address ? "border-blue bg-blue-tint text-ink" : "border-hairline text-ink-2 hover:bg-sunken hover:text-ink",
+                )}
+              >
+                <Identicon seed={p.address} size={14} />
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField label="Holder's wallet address" value={holder} onChange={setHolder} mono placeholder={network === "mainnet" ? "addr1…" : "addr_test1…"} error={holderProblem} />
         <TextField label="Holder's name" value={label} onChange={setLabel} placeholder="Efua, design" maxLength={60} />
@@ -112,7 +156,7 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {(
             [
-              ...(shared ? ([["account", `${view.name}'s payees`, `The ${shared.length} on the account's list, and only them.`]] as const) : []),
+              ...(shared ? ([["account", `${possessive(view.name)} payees`, `The ${shared.length} on the account's list, and only them.`]] as const) : []),
               ["these", "Only these", "A short list you pick: a supplier, a service."],
               ["any", "Anyone", "Any address, within the limit."],
             ] as const
@@ -139,13 +183,39 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
                         onChange={(e) => setPicked((s) => (e.target.checked ? [...s, p.address] : s.filter((x) => x !== p.address)))}
                         className="size-4 accent-[var(--color-blue)]"
                       />
-                      {p.label}
+                      <Identicon seed={p.address} size={16} />
+                      <span className="min-w-0 truncate">{p.label}</span>
+                      <span className="ml-auto shrink-0 font-mono text-[11.5px] text-ink-3">{shortAddress(p.address)}</span>
                     </label>
                   </li>
                 ))}
               </ul>
             )}
-            <TextField label="Other addresses" value={other} onChange={setOther} mono placeholder="addr_test1…, addr_test1…" hint="Separate several with commas." />
+            <TextField label="Other addresses" value={other} onChange={setOther} mono placeholder="addr_test1…, addr_test1…" hint="Separate several with commas, then name each." />
+            {extra.length > 0 && (
+              <ul className="space-y-2">
+                {extra.map((a) => {
+                  const bad = badExtra.includes(a);
+                  return (
+                    <li key={a} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] bg-sunken px-3 py-2">
+                      <Identicon seed={a} size={16} />
+                      <span className={cn("font-mono text-[12px]", bad ? "text-refused-text" : "text-ink-2")}>{bad ? `${shortAddress(a)} · not an address here` : shortAddress(a)}</span>
+                      {!bad && (
+                        <label className="ml-auto flex min-w-0 flex-1 items-center gap-2 sm:max-w-[240px]">
+                          <span className="sr-only">Name for {shortAddress(a)}</span>
+                          <input
+                            value={names[a] ?? ""}
+                            onChange={(e) => setNames((s) => ({ ...s, [a]: e.target.value.slice(0, 40) }))}
+                            placeholder="Who is this? e.g. Abena, supplier"
+                            className="h-8 w-full min-w-0 rounded-[8px] border border-hairline bg-sheet px-2.5 text-[13px] text-ink outline-none placeholder:text-ink-3 focus:border-blue"
+                          />
+                        </label>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
         )}
         {listed && pays !== "account" && (
@@ -165,7 +235,9 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
               { value: "never", label: "Never" },
             ]}
           />
-          {ends === "date" && <TextField label="Last day" type="date" value={until} onChange={setUntil} className="min-w-[180px]" />}
+          {ends === "date" && (
+            <TextField label="Last day" type="date" value={until} onChange={setUntil} className="min-w-[180px]" hint={untilMs ? `${day(untilMs, { year: true })} · it stops at 23:59 UTC` : undefined} />
+          )}
         </div>
       </fieldset>
 
@@ -177,7 +249,7 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
           <ol className="mt-4 space-y-1.5 text-[13px] leading-[19px] text-ink-2">
             <li>
               1. You send two small transactions: the card&apos;s seeds and its record (about ₳2 each in deposits and fees).
-              {firstCard && ` ${view.name}'s first card also keeps the card admin script with the account: about ₳15, back when the account closes.`}
+              {firstCard && ` ${possessive(view.name)} first card also keeps the card admin script with the account: about ₳15, back when the account closes.`}
             </li>
             <li>2. {view.threshold > 1 ? `${view.threshold} signers sign` : "You sign"} the card&apos;s wallet.</li>
             {listed && <li>3. A change adds the card to the account&apos;s payees; it waits the account&apos;s notice, in public.</li>}
@@ -190,7 +262,7 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
         <TroubleNote trouble={trouble} />
         {problem && <p className="text-[12.5px] text-ink-3">{problem}</p>}
         <Btn busy={busy} disabled={!!problem} onClick={issue}>
-          Plan the card
+          Draft the card
         </Btn>
       </div>
     </div>

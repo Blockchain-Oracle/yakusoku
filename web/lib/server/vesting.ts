@@ -7,7 +7,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Loaded, Stream, Vesting } from "yakusoku-off-chain";
 import { shortAddress } from "../address";
-import { money } from "../format";
+import { money, possessive } from "../format";
 import type { Network } from "../networks";
 import { type AccountView, loadProject, projectRow, type ProjectRow } from "./accounts";
 import { chainNow, getChain } from "./chain";
@@ -42,6 +42,8 @@ export type ScheduleView = {
   refs: string[];
   /** The next moment something unlocks, for the countdown. */
   next: number | null;
+  /** A stoppable one's fee reserve (ada beside it for claim fees, home at the end). */
+  reserve: string | null;
 };
 
 type Found = { view: ScheduleView; vestings: Vesting[]; stream: Stream | null };
@@ -70,9 +72,7 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
   for (const v of vs) {
     if (locks.includes(v)) continue;
     const unit = vestingUnit(v);
-    const lock = locks.find(
-      (l) => !used.has(refOf(l.utxo)) && l.record.beneficiary.hash === v.record.beneficiary.hash && l.record.endTime === v.record.startTime && vestingUnit(l) === unit,
-    );
+    const lock = locks.find((l) => !used.has(refOf(l.utxo)) && l.record.beneficiary.hash === v.record.beneficiary.hash && l.record.endTime === v.record.startTime && vestingUnit(l) === unit);
     if (lock) used.add(refOf(lock.utxo));
     const parts = lock ? [lock, v] : [v];
     const total = parts.reduce((s, p) => s + p.record.vesting[0]!.total, 0n);
@@ -85,8 +85,7 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
     const cliff = lock ? lock.record.endTime : null;
     const end = v.record.endTime;
     const key = v.record.beneficiary.hash;
-    const state: ScheduleView["state"] =
-      now < realStart ? "scheduled" : cliff !== null && now < cliff ? "cliff" : now < end ? "releasing" : now >= v.record.recoveryTime ? "recoverable" : "released";
+    const state: ScheduleView["state"] = now < realStart ? "scheduled" : cliff !== null && now < cliff ? "cliff" : now < end ? "releasing" : now >= v.record.recoveryTime ? "recoverable" : "released";
     found.push({
       vestings: parts,
       stream: null,
@@ -94,7 +93,11 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
         id: keyOf(v.utxo.output.plutusData!),
         kind: "vesting",
         stoppable: false,
-        recipient: { key, address: addressOf(key), label: label(key, addressOf(key)) },
+        recipient: {
+          key,
+          address: addressOf(key),
+          label: label(key, addressOf(key)),
+        },
         unit,
         total: total.toString(),
         vested: vested.toString(),
@@ -109,6 +112,46 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
         state,
         refs: parts.map((p) => refOf(p.utxo)),
         next: state === "scheduled" ? realStart : state === "cliff" ? cliff : state === "releasing" ? now + 60_000 : null,
+        reserve: null,
+      },
+    });
+  }
+  // A lock on its own (all at once on one date) has no linear part beside it: it is a schedule too.
+  for (const l of locks) {
+    if (used.has(refOf(l.utxo))) continue;
+    const unit = vestingUnit(l);
+    const total = l.record.vesting[0]!.total;
+    const held = valueOf(l.utxo).get(unit) ?? 0n;
+    const vested = vestedAt(l, now).get(unit) ?? 0n;
+    const key = l.record.beneficiary.hash;
+    const at = l.record.endTime;
+    const state: ScheduleView["state"] = now < at ? "cliff" : now >= l.record.recoveryTime ? "recoverable" : "released";
+    found.push({
+      vestings: [l],
+      stream: null,
+      view: {
+        id: keyOf(l.utxo.output.plutusData!),
+        kind: "vesting",
+        stoppable: false,
+        recipient: {
+          key,
+          address: addressOf(key),
+          label: label(key, addressOf(key)),
+        },
+        unit,
+        total: total.toString(),
+        vested: vested.toString(),
+        claimed: (total - held).toString(),
+        claimable: (vested - (total - held) > 0n ? vested - (total - held) : 0n).toString(),
+        start: l.record.startTime,
+        cliff: at,
+        atCliff: total.toString(),
+        end: at,
+        recovery: l.record.recoveryTime,
+        state,
+        refs: [refOf(l.utxo)],
+        next: now < at ? at : null,
+        reserve: null,
       },
     });
   }
@@ -129,7 +172,11 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
         id: keyOf(s.utxo.output.plutusData!),
         kind: "stream",
         stoppable: true,
-        recipient: { key, address: s.record.recipientAddress, label: label(key, s.record.recipientAddress) },
+        recipient: {
+          key,
+          address: s.record.recipientAddress,
+          label: label(key, s.record.recipientAddress),
+        },
         unit,
         total: a.total.toString(),
         vested: vested.toString(),
@@ -143,6 +190,7 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
         state,
         refs: [refOf(s.utxo)],
         next: state === "scheduled" ? s.record.start : state === "cliff" ? cliff : state === "releasing" ? now + 60_000 : null,
+        reserve: s.record.reserve.toString(),
       },
     });
   }
@@ -152,15 +200,71 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
 
 /** The straight line a cliff lock and its linear part share starts where the lock's accrual began. */
 function cliffStart(lock: Vesting, v: Vesting): number {
-  // atCliff = total × (cliff − start) / (end − start); solve for start.
-  const a = lock.record.vesting[0]!.total;
-  const rest = v.record.vesting[0]!.total;
-  const total = a + rest;
-  const cliff = lock.record.endTime;
-  const end = v.record.endTime;
+  return lineStart(lock.record.vesting[0]!.total, v.record.vesting[0]!.total, lock.record.endTime, v.record.endTime);
+}
+
+/** What a vesting item locks, read from its outputs' own data (the bytes its signers sign), not from the draft. */
+export type ScheduleTerms = {
+  stoppable: boolean;
+  unit: string;
+  total: string;
+  start: number;
+  cliff: number | null;
+  atCliff: string | null;
+  end: number;
+  recovery: number | null;
+  /** A stoppable one's fee reserve: ada kept beside it for claim fees, home at the end. */
+  reserve: string | null;
+  recipientKey: string;
+};
+
+export async function termsOfTx(loaded: Loaded, txCbor: string): Promise<ScheduleTerms | null> {
+  const { readTx } = await import("../tx-read");
+  const tx = readTx(txCbor);
+  const { vestingOf, streamOf, unitOf } = await offchain();
+  const atStream = tx.outputs.find((o) => o.address === loaded.scripts.addresses.stream && o.inlineDatum);
+  if (atStream) {
+    const r = streamOf(atStream.inlineDatum!, loaded.scripts.settings.networkId);
+    const a = r.assets[0]!;
+    const cliff = r.cliff > r.start ? r.cliff : null;
+    return {
+      stoppable: true,
+      unit: unitOf(a.asset),
+      total: a.total.toString(),
+      start: r.start,
+      cliff,
+      atCliff: cliff ? ((a.total * BigInt(cliff - r.start)) / BigInt(r.end - r.start)).toString() : null,
+      end: r.end,
+      recovery: null,
+      reserve: r.reserve.toString(),
+      recipientKey: r.recipient.hash,
+    };
+  }
+  const vs = tx.outputs.filter((o) => o.address === loaded.scripts.addresses.vesting && o.inlineDatum).map((o) => vestingOf(o.inlineDatum!));
+  if (!vs.length) return null;
+  const lock = vs.length > 1 ? vs.find((v) => v.endTime - v.startTime <= 1_000) : undefined;
+  const lin = vs.find((v) => v !== lock)!;
+  const a = lin.vesting[0]!;
+  const unit = a.policyId === "" ? "lovelace" : a.policyId + a.assetName;
+  const atCliff = lock ? lock.vesting[0]!.total : null;
+  return {
+    stoppable: false,
+    unit,
+    total: (a.total + (atCliff ?? 0n)).toString(),
+    start: lock ? lineStart(atCliff!, a.total, lock.endTime, lin.endTime) : lin.startTime,
+    cliff: lock ? lock.endTime : null,
+    atCliff: atCliff?.toString() ?? null,
+    end: lin.endTime,
+    recovery: lin.recoveryTime,
+    reserve: null,
+    recipientKey: lin.beneficiary.hash,
+  };
+}
+
+/** Where the straight line a cliff's lock and its linear part share begins: atCliff = total × (cliff − start) / (end − start). */
+function lineStart(atCliff: bigint, rest: bigint, cliff: number, end: number) {
   if (rest <= 0n) return cliff;
-  const span = Number((BigInt(end - cliff) * total) / rest);
-  return Math.round(end - span);
+  return Math.round(end - Number((BigInt(end - cliff) * (atCliff + rest)) / rest));
 }
 
 export async function scheduleById(network: Network, slug: string, id: string) {
@@ -186,22 +290,36 @@ export type VestingInput = {
 };
 
 function checkDates(i: VestingInput) {
-  if (!(i.start < i.end)) throw Object.assign(new Error("A vesting starts before it ends."), { label: "a vesting's dates" });
+  if (!(i.start < i.end))
+    throw Object.assign(new Error("A vesting starts before it ends."), {
+      label: "a vesting's dates",
+    });
   if (i.cliff !== null && !(i.cliff > i.start && i.cliff < i.end)) throw Object.assign(new Error("The cliff falls between the start and the end."), { label: "a vesting's dates" });
-  if (!i.stoppable && !(i.recovery > i.end)) throw Object.assign(new Error("Recovery comes after the vesting ends."), { label: "a vesting's dates" });
+  if (!i.stoppable && !(i.recovery > i.end))
+    throw Object.assign(new Error("Recovery comes after the vesting ends."), {
+      label: "a vesting's dates",
+    });
 }
 
 /** A signer drafts a vesting: it goes through the payment flow, counted for its recipient. */
-export async function draftVesting(network: Network, slug: string, drafter: { keyHash: string; address: string }, i: VestingInput, payerInput: PayerInput): Promise<{ ok: true; payment: PaymentRow } | { ok: false; refusal: Refusal }> {
+export async function draftVesting(
+  network: Network,
+  slug: string,
+  drafter: { keyHash: string; address: string },
+  i: VestingInput,
+  payerInput: PayerInput,
+): Promise<{ ok: true; payment: PaymentRow } | { ok: false; refusal: Refusal }> {
   return draftPaymentItem(network, slug, drafter, { signers: i.signers }, payerInput, async (loaded, view) => {
     checkDates(i);
     const { vestingPayouts, streamPayout, credentialOfAddress, assetOfUnit } = await offchain();
-    if (!view.payees.some((p) => p.address === i.recipient))
-      throw Object.assign(new Error("A schedule pays only the account's payees."), { label: "not a payee" });
+    if (!view.payees.some((p) => p.address === i.recipient)) throw Object.assign(new Error("A schedule pays only the account's payees."), { label: "not a payee" });
     const credential = credentialOfAddress(i.recipient);
     const asset = assetOfUnit(i.unit);
     const amount = BigInt(i.amount);
-    if (amount <= 0n) throw Object.assign(new Error("Each amount must be more than zero."), { label: "nothing to pay" });
+    if (amount <= 0n)
+      throw Object.assign(new Error("Each amount must be more than zero."), {
+        label: "nothing to pay",
+      });
     const payouts = i.stoppable
       ? [
           streamPayout(loaded, {
@@ -214,11 +332,33 @@ export async function draftVesting(network: Network, slug: string, drafter: { ke
             reserve: RESERVE,
           }),
         ]
-      : vestingPayouts(loaded, { beneficiary: credential, amounts: [{ asset, total: amount }], start: i.start, end: i.end, recovery: i.recovery, cliff: i.cliff });
+      : vestingPayouts(loaded, {
+          beneficiary: credential,
+          amounts: [{ asset, total: amount }],
+          start: i.start,
+          end: i.end,
+          recovery: i.recovery,
+          cliff: i.cliff,
+        });
     const address = i.stoppable ? loaded.scripts.addresses.stream : loaded.scripts.addresses.vesting;
-    const check = [{ address, unit: i.unit, amount: i.amount, payee: i.recipient, label: `${i.label}'s schedule` }];
-    if (i.stoppable) check.push({ address, unit: "lovelace", amount: RESERVE.toString(), payee: i.recipient, label: "its fee reserve (comes back)" });
-    const words = `${i.stoppable ? "Stream" : "Vest"} ${money(i.unit, amount).text} to ${i.label}`;
+    const check = [
+      {
+        address,
+        unit: i.unit,
+        amount: i.amount,
+        payee: i.recipient,
+        label: `Vesting for ${i.label}`,
+      },
+    ];
+    if (i.stoppable)
+      check.push({
+        address,
+        unit: "lovelace",
+        amount: RESERVE.toString(),
+        payee: i.recipient,
+        label: "Its fee reserve, home at the end",
+      });
+    const words = `Vest ${money(i.unit, amount).text} to ${i.label}`;
     return {
       payouts,
       check,
@@ -247,18 +387,41 @@ export async function draftStop(network: Network, slug: string, drafter: { keyHa
   const s = r.schedule.stream;
   const built = await buildStreamStop(chain.builder, loaded, [s], picked, await payerFor(network, payerInput), from, ttl);
   const v = r.schedule.view;
+  // The split, from the built bytes: the recipient's output (none when nothing has vested), and the
+  // rest of what the schedule holds (its reserve too) comes home. The drafter's wallet pays the fee.
+  const { readTx } = await import("../tx-read");
+  const outs = readTx((built as unknown as { tx: string }).tx).outputs;
+  const to = s.record.recipientAddress;
+  const unitIn = (o: (typeof outs)[number]) => (v.unit === "lovelace" ? o.value.lovelace : (o.value.assets.find((a) => a.unit === v.unit)?.quantity ?? 0n));
+  const toRecipient = outs.filter((o) => o.address === to).reduce((x, o) => x + unitIn(o), 0n);
+  const heldNow =
+    v.unit === "lovelace"
+      ? s.utxo.output.amount.reduce((x, a) => x + (a.unit === "lovelace" ? BigInt(a.quantity) : 0n), 0n)
+      : BigInt(s.utxo.output.amount.find((a) => a.unit === v.unit)?.quantity ?? "0");
+  const home = heldNow - toRecipient;
+  const drafterName = view.members.find((m) => m.key === drafter.keyHash)?.label ?? "the drafter";
   return storeItem(
     network,
     slug,
     drafter,
     {
       kind: "stop",
-      detail: { schedule: id, recipient: v.recipient.label, unit: v.unit, total: v.total, until: from + ttl },
+      detail: {
+        schedule: id,
+        recipient: v.recipient.label,
+        recipientAddress: to,
+        unit: v.unit,
+        total: v.total,
+        until: from + ttl,
+        toRecipient: toRecipient.toString(),
+        home: home.toString(),
+        feeBy: drafterName,
+      },
       payouts: [],
-      reason: `Stop ${v.recipient.label}'s ${money(v.unit, v.total).text} stream`,
+      reason: `Stop ${possessive(v.recipient.label)} ${money(v.unit, v.total).text} vesting`,
       reads: ["wallet", "control", "signers", "terms"],
       extra: [{ ref: refOf(s.utxo), address: s.utxo.output.address }],
-      ask: `a stop of ${v.recipient.label}'s stream`,
+      ask: `a stop of ${possessive(v.recipient.label)} vesting`,
     },
     asItem(built as never, from + ttl),
     loaded,
@@ -286,4 +449,90 @@ export async function buildScheduleTx(network: Network, slug: string, id: string
   if (action !== "claim") throw new Error("A vesting nobody can stop is claimed only by its recipient.");
   if (me !== f.view.recipient.key) throw new Error("Only its recipient claims this vesting.");
   return buildVestingClaims(chain.builder, f.vestings, payer, from);
+}
+
+// ---- how a schedule ended ---------------------------------------------------------------------------
+
+type Amount = { unit: string; quantity: string };
+type TxUtxos = {
+  inputs: { address: string; amount: Amount[]; inline_datum?: string | null }[];
+  outputs: {
+    address: string;
+    amount: Amount[];
+    inline_datum?: string | null;
+  }[];
+};
+export type ScheduleEnd = {
+  tx: string;
+  at: number;
+  /** "claimed": the last of it went to its recipient; "home": it came back to the account (recovered after its date). */
+  how: "claimed" | "home";
+  /** Who got it (the recipient's address), and what went where, ada left out unless it is the schedule's own asset. */
+  to: string | null;
+  toRecipient: Amount[];
+  home: Amount[];
+};
+
+const ends = ((globalThis as unknown as { __ykEnds?: Map<string, ScheduleEnd> }).__ykEnds ??= new Map());
+
+/**
+ * The transaction that spent a schedule for the last time, read from its script's own history: a claim
+ * never touches the account's wallet, so Activity can't say who emptied it. Ended is final, so it is kept.
+ */
+export async function scheduleEnd(row: ProjectRow, id: string): Promise<ScheduleEnd | null> {
+  const network = row.network as Network;
+  const key = `${network}/${row.slug}/${id}`;
+  const hit = ends.get(key);
+  if (hit) return hit;
+  const { loaded, view } = await loadProject(row);
+  const chain = await getChain(network);
+  const wallet = view.addresses.wallet;
+  for (const script of [loaded.scripts.addresses.vesting, loaded.scripts.addresses.stream]) {
+    const listed = (await chain.provider.get(`addresses/${script}/transactions?order=desc&count=25`).catch(() => [])) as { tx_hash: string; block_time: number }[];
+    if (!Array.isArray(listed)) continue;
+    for (const t of listed) {
+      const u = (await chain.provider.get(`txs/${t.tx_hash}/utxos`).catch(() => null)) as TxUtxos | null;
+      if (!u?.inputs) continue;
+      const spent = u.inputs.filter((i) => i.address === script && i.inline_datum && keyOf(i.inline_datum) === id);
+      if (spent.length === 0) continue;
+      // A claim that leaves some behind puts the same schedule back; the last one doesn't.
+      if (u.outputs.some((o) => o.address === script && o.inline_datum && keyOf(o.inline_datum) === id)) return null;
+      const heldUnits = new Set(spent.flatMap((i) => i.amount.map((a) => a.unit)));
+      const sum = (outs: TxUtxos["outputs"]) => {
+        const m = new Map<string, bigint>();
+        for (const o of outs) for (const a of o.amount) if (heldUnits.has(a.unit)) m.set(a.unit, (m.get(a.unit) ?? 0n) + BigInt(a.quantity));
+        return [...m].map(([unit, q]) => ({ unit, quantity: q.toString() }));
+      };
+      const toWallet = u.outputs.filter((o) => o.address === wallet);
+      const others = u.outputs.filter((o) => o.address !== wallet && o.address !== script);
+      // The schedule's own asset (a token if it holds one), and who got the most of it: the recipient on
+      // a claim (a stoppable one's ₳2 reserve still comes home), the account on a recovery.
+      const main = [...heldUnits].find((x) => x !== "lovelace") ?? "lovelace";
+      const of = (outs: TxUtxos["outputs"]) => outs.reduce((n, o) => n + BigInt(o.amount.find((a) => a.unit === main)?.quantity ?? "0"), 0n);
+      const byAddress = new Map<string, bigint>();
+      for (const o of others) byAddress.set(o.address, (byAddress.get(o.address) ?? 0n) + of([o]));
+      const [to, toQ] = [...byAddress].sort((a, b) => (b[1] > a[1] ? 1 : -1))[0] ?? [null, 0n];
+      const how = of(toWallet) > toQ ? "home" : "claimed";
+      const end: ScheduleEnd = {
+        tx: t.tx_hash,
+        at: t.block_time * 1000,
+        how,
+        to: how === "claimed" ? to : null,
+        // What left the script less what came home: the claimer's own change shares their address.
+        toRecipient:
+          how === "claimed" && to
+            ? [
+                {
+                  unit: main,
+                  quantity: (spent.reduce((n, i) => n + BigInt(i.amount.find((a) => a.unit === main)?.quantity ?? "0"), 0n) - of(toWallet)).toString(),
+                },
+              ]
+            : [],
+        home: sum(toWallet),
+      };
+      ends.set(key, end);
+      return end;
+    }
+  }
+  return null;
 }

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { LiveRefresh, TopBar, type NetworkChoice } from "@/components/app/shell";
 import { WalletProvider } from "@/components/app/wallet";
+import { LandedNote } from "@/components/app/landed-note";
 import { Kept } from "@/components/yk/bits";
 import { isNetwork, NETWORK, NETWORKS } from "@/lib/networks";
 import { viewer } from "@/lib/server/auth";
@@ -22,6 +23,7 @@ export default async function NetworkLayout({ children, params }: LayoutProps<"/
         <>
           <LiveRefresh network={network} />
           {children}
+          <LandedNote />
           <Kept network={NETWORK[network].label} />
         </>
       ) : (

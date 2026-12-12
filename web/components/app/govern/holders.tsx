@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { draftExecuteAction } from "@/lib/actions";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { money, parseAmount, tokenAmount } from "@/lib/format";
+import { money, parseAmount, quantity, tokenAmount } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { GovernView, ProposalView, StakeView } from "@/lib/server/govern";
 import { cn } from "@/lib/utils";
@@ -21,7 +21,7 @@ type Tok = { unit: string; ticker: string; decimals: number };
 
 // ---- staking ---------------------------------------------------------------------------------------
 
-export function StakeBox({ network, slug, token, mine, now }: { network: Network; slug: string; token: Tok; mine: StakeView[]; now: number }) {
+export function StakeBox({ network, slug, token, mine, now, held }: { network: Network; slug: string; token: Tok; mine: StakeView[]; now: number; held?: string | null }) {
   const [amount, setAmount] = useState("");
   const q = parseAmount(amount, token.decimals);
   return (
@@ -30,7 +30,25 @@ export function StakeBox({ network, slug, token, mine, now }: { network: Network
         <div className="t-label">Stake {token.ticker}</div>
         <p className="mt-1 text-pretty text-[13px] leading-[19px] text-ink-2">Staked tokens propose and vote. Take them back any time no proposal holds them.</p>
       </div>
-      <TextField label="Amount" value={amount} onChange={setAmount} inputMode="decimal" suffix={token.ticker} />
+      <TextField
+        label="Amount"
+        value={amount}
+        onChange={setAmount}
+        inputMode="decimal"
+        suffix={token.ticker}
+        hint={
+          held == null ? undefined : BigInt(held) > 0n ? (
+            <>
+              Your wallet holds {tokenAmount(token, held)}.{" "}
+              <button type="button" onClick={() => setAmount(quantity(held, token.decimals).replace(/,/g, ""))} className="text-blue hover:underline">
+                Stake all
+              </button>
+            </>
+          ) : (
+            `Your wallet holds no ${token.ticker}.`
+          )
+        }
+      />
       <ChainActionButton
         network={network}
         slug={slug}

@@ -14,6 +14,7 @@ import { viewer, type Viewer } from "./auth";
 import { availability } from "./chain";
 import { accountHistory, type HistoryItem } from "./history";
 import { log } from "./log";
+import { placeOfKind } from "../account-tabs";
 
 export type Role = "signer" | "overseer" | "payee" | null;
 
@@ -21,7 +22,7 @@ export type ProjectContext =
   | { kind: "missing" }
   | { kind: "opening"; row: ProjectRow; viewer: Viewer | null; role: Role }
   | { kind: "error"; row: ProjectRow; viewer: Viewer | null; role: Role; message: string }
-  | { kind: "open"; row: ProjectRow; view: AccountView; viewer: Viewer | null; role: Role; openPayments: number; needsMe: number };
+  | { kind: "open"; row: ProjectRow; view: AccountView; viewer: Viewer | null; role: Role; openPayments: number; needsMe: number; needsByPlace: Partial<Record<string, number>> };
 
 export const projectContext = cache(async (networkParam: string, slug: string): Promise<ProjectContext> => {
   if (!isNetwork(networkParam) || !availability(networkParam).open) return { kind: "missing" };
@@ -36,18 +37,23 @@ export const projectContext = cache(async (networkParam: string, slug: string): 
     const { view } = await loadProject(row);
     const { db } = await getDb();
     const open = await db
-      .select({ signers: payments.signers, signed: payments.signed, state: payments.state, validUntil: payments.validUntil })
+      .select({ kind: payments.kind, detail: payments.detail, signers: payments.signers, signed: payments.signed, state: payments.state, validUntil: payments.validUntil })
       .from(payments)
       // Waiting means it can still be signed or sent: stale and expired ones need building again.
       .where(and(eq(payments.network, network), eq(payments.project, slug), inArray(payments.state, ["collecting", "ready", "sending"])));
     // A window that has closed counts as closed here too, before the page's refresh marks it expired.
     const now = Date.now();
-    const needsMe = v
-      ? open.filter((p) => p.state === "collecting" && p.validUntil > now && (p.signers as string[]).includes(v.keyHash) && !(p.signed as string[]).includes(v.keyHash)).length
-      : 0;
+    const mine = v ? open.filter((p) => p.state === "collecting" && p.validUntil > now && (p.signers as string[]).includes(v.keyHash) && !(p.signed as string[]).includes(v.keyHash)) : [];
+    const needsMe = mine.length;
+    // Each place also counts what waits on you there (Pay keeps the whole count).
+    const needsByPlace: Partial<Record<string, number>> = {};
+    for (const p of mine) {
+      const place = placeOfKind(p.kind, p.detail);
+      needsByPlace[place] = (needsByPlace[place] ?? 0) + 1;
+    }
     // On an open account the chain says who is who.
     const chainRole = v ? roleOf(view, v.keyHash) : null;
-    return { kind: "open", row, view, viewer: v, role: chainRole, openPayments: open.filter((p) => p.state !== "collecting" || p.validUntil > now).length, needsMe };
+    return { kind: "open", row, view, viewer: v, role: chainRole, openPayments: open.filter((p) => p.state !== "collecting" || p.validUntil > now).length, needsMe, needsByPlace };
   } catch (e) {
     return { kind: "error", row, viewer: v, role, message: e instanceof Error ? e.message : String(e) };
   }

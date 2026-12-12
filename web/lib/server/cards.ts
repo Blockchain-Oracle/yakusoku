@@ -27,10 +27,22 @@ import { cardWords } from "../item-words";
 export type CardRow = typeof cards.$inferSelect;
 
 type StoredTerms = Omit<CardTerms, "cap"> & { cap: string };
-type StoredRef = { seeds: CardRef["seeds"]; terms: StoredTerms };
+type StoredRef = { seeds: CardRef["seeds"]; terms: StoredTerms; /** Names the issuer gave the card's own payees. */ names?: Record<string, string> };
 type Step = { name: string; txHash: string; tx: string; fee: string; needs: string[]; sentAt: number | null; landedAt: number | null; until: number };
-type HistoryEntry = { txHash: string; at: number; kind: "pay" | "revoke"; payouts: { address: string; lovelace: string }[]; by: string };
+type HistoryEntry = {
+  txHash: string;
+  at: number;
+  kind: "pay" | "revoke";
+  payouts: { address: string; lovelace: string }[];
+  by: string;
+  /** A payment's network fee: it counts toward the limit. */
+  fee?: string;
+  /** What a revoke brought home. */
+  home?: string;
+};
 
+/** What a card's wallet keeps under it: below this it is "unfunded" and can't spend. */
+const CARD_FLOOR = 2_000_000n;
 const refOf = (r: StoredRef): CardRef => ({ seeds: r.seeds, terms: { ...r.terms, cap: BigInt(r.terms.cap) } });
 /** A card row's stored ref, as the off-chain library takes it. */
 export const cardRefOf = (r: unknown): CardRef => refOf(r as StoredRef);
@@ -55,6 +67,8 @@ export type CardInput = {
   payees: "account" | "any" | string[];
   /** The signers who sign the card's wallet (the issuer among them). */
   signers: string[];
+  /** Names for payees the issuer pasted (address → name). */
+  names?: Record<string, string>;
 };
 
 /** The card's payee list for the form's choice: the account's list when it keeps one. */
@@ -116,7 +130,12 @@ export async function planCardIssue(
 
   const { db } = await getDb();
   const id = randomUUID().replace(/-/g, "").slice(0, 12);
-  const ref: StoredRef = { seeds: card.ref.seeds, terms: { ...terms, cap: terms.cap.toString() } };
+  const names = Object.fromEntries(
+    Object.entries(input.names ?? {})
+      .filter(([a, n]) => terms.payees?.includes(a) && typeof n === "string" && n.trim())
+      .map(([a, n]) => [a, n.trim().slice(0, 40)]),
+  );
+  const ref: StoredRef = { seeds: card.ref.seeds, terms: { ...terms, cap: terms.cap.toString() }, names };
   const created = await db.transaction(async (tx) => {
     const [m] = await tx.select({ n: max(cards.number) }).from(cards).where(and(eq(cards.network, network), eq(cards.project, slug)));
     const [c] = await tx
@@ -196,6 +215,20 @@ export type CardView = {
   holder: { address: string; key: string };
   address: string;
   state: "planned" | "abandoned" | "granting" | "unfunded" | "active" | "limit" | "frozen" | "expired" | "revoked";
+  /** Where it is on its road, for its chip: the granting state split by the payee change's own step. */
+  stage: "issuing" | "to-propose" | "signatures" | "notice" | "apply" | "swap" | "unfunded" | "active" | "limit" | "frozen" | "expired" | "revoked" | "abandoned";
+  /** What the holder can really pay now: the lower of the limit left and what the card holds above its deposit. */
+  spendable: string;
+  /** This period's payments, oldest first, each with its fee (fees count toward the limit). */
+  periodPays: { at: number; lovelace: string; fee: string | null }[];
+  /** Who revoked it and what came home, when revoked here. */
+  revokedByLabel: string | null;
+  home: string | null;
+  revokeTx: string | null;
+  /** Its whole road, seeds to spending, each step done (with its time and transaction), now or next. */
+  road: { key: string; text: string; state: "done" | "now" | "next"; at: number | null; tx: string | null; note: string | null }[];
+  /** A recent payment's fee, or the build's first guess: the holder's box says it before Pay. */
+  feeGuess: string;
   cap: string;
   interval: number;
   periodLabel: string;
@@ -206,8 +239,8 @@ export type CardView = {
   spent: string;
   left: string;
   resetsAt: number;
-  steps: { name: string; state: "to-sign" | "sent" | "landed" | "waits" | "team" }[];
-  walletItem: { id: string; state: string; signed: number; signers: number } | null;
+  steps: { name: string; state: "to-sign" | "sent" | "landed" | "waits" | "team"; fee: string }[];
+  walletItem: { id: string; state: string; signed: number; signers: number; signerKeys: string[]; signedKeys: string[]; fee: string } | null;
   /** The account lists its payees and the card isn't on it yet: the change that adds it. */
   payeeStep: "not-needed" | "to-propose" | "done" | ChangeView;
   funding: { id: string; state: string; amount: string }[];
@@ -226,7 +259,7 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
   const cap = BigInt(ref.terms.cap);
   const spent = live && live.period === periodEnd ? live.spent : 0n;
   const lovelace = live ? BigInt(live.utxo.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0") : 0n;
-  const label = (a: string) => view.payees.find((p) => p.address === a)?.label ?? shortAddress(a);
+  const label = (a: string) => ref.names?.[a] ?? view.payees.find((p) => p.address === a)?.label ?? shortAddress(a);
   const wallet = items.find((p) => p.kind === "card-wallet" && (p.detail as { card?: string }).card === c.id) ?? null;
   const funding = items.filter((p) => p.kind === "card-fund" && (p.detail as { card?: string }).card === c.id);
 
@@ -256,22 +289,110 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
                 ? "expired"
                 : payeeStep !== "not-needed" && payeeStep !== "done"
                   ? "granting"
-                  : lovelace <= 2_000_000n
+                  : lovelace <= CARD_FLOOR
                     ? "unfunded"
                     : spent >= cap
                       ? "limit"
                       : "active";
   const steps = (c.steps as Step[]).map((s) => ({
     name: s.name,
+    fee: s.fee,
     state: (s.landedAt ? "landed" : s.sentAt ? "sent" : s.name === "wallet" ? "team" : (c.steps as Step[]).findIndex((x) => !x.landedAt) === (c.steps as Step[]).indexOf(s) ? "to-sign" : "waits") as CardView["steps"][number]["state"],
   }));
+  const history = (c.history as HistoryEntry[]) ?? [];
+  const revoke = history.find((h) => h.kind === "revoke") ?? null;
+  const left = cap > spent ? cap - spent : 0n;
+  const above = lovelace > CARD_FLOOR ? lovelace - CARD_FLOOR : 0n;
+  const stage: CardView["stage"] =
+    state === "planned"
+      ? "issuing"
+      : state === "granting"
+        ? payeeStep === "to-propose"
+          ? "to-propose"
+          : typeof payeeStep === "object"
+            ? payeeStep.s === "collecting"
+              ? "signatures"
+              : payeeStep.s === "waiting"
+                ? "notice"
+                : payeeStep.s === "apply"
+                  ? "apply"
+                  : "swap"
+            : "unfunded"
+        : state;
+  const stepOf = (name: string) => (c.steps as Step[]).find((x) => x.name === name);
+  const confirmed = (p: PaymentRow | null | undefined) => (p && p.state === "confirmed" ? { at: p.confirmedAt?.getTime() ?? p.sentAt?.getTime() ?? null, tx: p.txHash } : null);
+  const changeItem = items.find((p) => p.kind === "change" && (p.detail as { purpose?: { card?: string } }).purpose?.card === c.id && p.state === "confirmed");
+  const funded = funding.find((p) => p.state === "confirmed");
+  const issued = c.state !== "planned" && c.state !== "abandoned";
+  const raw: { key: string; text: string; done: boolean; at: number | null; tx: string | null; note: string | null }[] = [
+    ...(["seeds", "records"] as const).map((n) => {
+      const x = stepOf(n);
+      return { key: n, text: n === "seeds" ? "Its seeds" : "Its record", done: !!x?.landedAt || issued, at: x?.landedAt ?? null, tx: x?.landedAt ? x.txHash : null, note: null };
+    }),
+    (() => {
+      const x = stepOf("wallet");
+      const w = confirmed(wallet);
+      return {
+        key: "wallet",
+        text: "Its wallet, signed by the signers",
+        done: issued,
+        at: x?.landedAt ?? w?.at ?? null,
+        tx: x?.landedAt ? x.txHash : (w?.tx ?? null),
+        note: !issued && wallet && wallet.state === "collecting" ? `${(wallet.signed as string[]).length} of ${(wallet.signers as string[]).length} signed` : null,
+      };
+    })(),
+    ...(listed
+      ? [
+          {
+            key: "payee",
+            text: "Listed as one of the account's payees",
+            done: payeeStep === "done",
+            at: confirmed(changeItem)?.at ?? null,
+            tx: confirmed(changeItem)?.tx ?? null,
+            note:
+              typeof payeeStep === "object"
+                ? payeeStep.s === "collecting"
+                  ? `The change: ${payeeStep.signed} of ${payeeStep.signers} signed`
+                  : payeeStep.s === "waiting"
+                    ? "The change waits its notice, in public"
+                    : payeeStep.s === "apply"
+                      ? "The notice is over: ready to apply"
+                      : "Applied: the rules swap next"
+                : payeeStep === "to-propose"
+                  ? "A signer proposes the change"
+                  : null,
+          },
+        ]
+      : []),
+    { key: "fund", text: "Funded from the account", done: lovelace > CARD_FLOOR || (funded !== undefined && issued), at: confirmed(funded)?.at ?? null, tx: confirmed(funded)?.tx ?? null, note: null },
+  ];
+  const revokeEntry = history.find((h) => h.kind === "revoke") ?? null;
+  const firstOpen = raw.findIndex((x) => !x.done);
+  const ended = c.state === "revoked" || c.state === "abandoned";
+  const road: CardView["road"] = [
+    ...raw.map((x, i) => ({ key: x.key, text: x.text, state: (x.done ? "done" : !ended && i === firstOpen ? "now" : "next") as "done" | "now" | "next", at: x.at, tx: x.tx, note: x.note })),
+    revokeEntry
+      ? { key: "revoked", text: "Revoked; everything came home", state: "done" as const, at: revokeEntry.at, tx: revokeEntry.txHash, note: null }
+      : { key: "spends", text: "Spends, within its limit", state: (firstOpen === -1 && !ended ? "done" : "next") as "done" | "next", at: null, tx: null, note: null },
+  ];
+  const lastFee = [...history].reverse().find((h) => h.kind === "pay" && h.fee)?.fee;
   return {
     id: c.id,
     number: c.number,
     label: c.label,
     holder: { address: c.holderAddress, key: c.holderKey },
+    road,
+    feeGuess: lastFee ?? "500000",
     address: scripts.address,
     state,
+    stage,
+    spendable: (left < above ? left : above).toString(),
+    periodPays: history
+      .filter((h) => h.kind === "pay" && h.at > periodEnd - interval)
+      .map((h) => ({ at: h.at, lovelace: h.payouts.reduce((x, p) => x + BigInt(p.lovelace), 0n).toString(), fee: h.fee ?? null })),
+    revokedByLabel: revoke ? (view.members.find((m) => m.key === revoke.by)?.label ?? "a signer") : null,
+    home: revoke?.home ?? null,
+    revokeTx: revoke?.txHash ?? null,
     cap: cap.toString(),
     interval,
     periodLabel: Object.values(CARD_PERIODS).find((p) => p.ms === interval)?.label ?? `every ${Math.round(interval / 60_000)} minutes`,
@@ -279,15 +400,59 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
     payees: ref.terms.payees ? ref.terms.payees.map((a) => ({ address: a, label: label(a) })) : null,
     held: lovelace.toString(),
     spent: spent.toString(),
-    left: (cap > spent ? cap - spent : 0n).toString(),
+    left: left.toString(),
     resetsAt: periodEnd,
     steps,
-    walletItem: wallet ? { id: wallet.id, state: wallet.state, signed: (wallet.signed as string[]).length, signers: (wallet.signers as string[]).length } : null,
+    walletItem: wallet
+      ? {
+          id: wallet.id,
+          state: wallet.state,
+          signed: (wallet.signed as string[]).length,
+          signers: (wallet.signers as string[]).length,
+          signerKeys: wallet.signers as string[],
+          signedKeys: wallet.signed as string[],
+          fee: String(wallet.fee),
+        }
+      : null,
     payeeStep,
     funding: funding.map((p) => ({ id: p.id, state: p.state, amount: (p.payouts as { amount: string }[])[0]?.amount ?? "0" })),
-    history: (c.history as HistoryEntry[]) ?? [],
+    history,
     issuedBy: view.members.find((m) => m.key === c.issuedBy)?.label ?? "a signer",
     revokedAt: c.revokedAt?.getTime() ?? null,
+  };
+}
+
+/** A card's terms as its items' read-back shows them, from its record: what the signers agree to. */
+export type CardRead = {
+  number: number;
+  /** The card's own page. */
+  href: string;
+  label: string;
+  holderAddress: string;
+  cap: string;
+  periodLabel: string;
+  until: number | null;
+  payees: { address: string; label: string }[] | null;
+  address: string;
+};
+
+export async function cardReadOf(network: Network, slug: string, id: string, view: AccountView): Promise<CardRead | null> {
+  const [row, c] = await Promise.all([projectRow(network, slug), cardRow(network, slug, id)]);
+  if (!row || !c) return null;
+  const { loaded } = await loadProject(row);
+  const { deriveCard } = await offchain();
+  const ref = c.ref as StoredRef;
+  const label = (a: string) => ref.names?.[a] ?? view.payees.find((p) => p.address === a)?.label ?? shortAddress(a);
+  return {
+    number: c.number,
+    href: `/${network}/${slug}/cards/${id}`,
+    label: c.label,
+    holderAddress: c.holderAddress,
+    cap: ref.terms.cap,
+    periodLabel: Object.values(CARD_PERIODS).find((p) => p.ms === ref.terms.interval)?.label ?? `every ${Math.round(ref.terms.interval / 60_000)} minutes`,
+    until: ref.terms.until,
+    payees: ref.terms.payees ? ref.terms.payees.map((a) => ({ address: a, label: label(a) })) : null,
+    address: deriveCard(loaded.scripts, refOf(ref)).address,
   };
 }
 
@@ -416,7 +581,10 @@ export async function buildCardAction(
     }
     const { buildCardPayment } = await offchain();
     const built = await buildCardPayment(chain.builder, loaded, live as LoadedCard, payouts, payer as never, from);
-    afterSubmit(built.txHash, async (txHash) => record(c.id, { txHash, at: Date.now(), kind: "pay", payouts: payouts.map((p) => ({ address: p.address, lovelace: p.lovelace.toString() })), by: me.keyHash }));
+    const fee = (built as { fee?: bigint }).fee;
+    afterSubmit(built.txHash, async (txHash) =>
+      record(c.id, { txHash, at: Date.now(), kind: "pay", payouts: payouts.map((p) => ({ address: p.address, lovelace: p.lovelace.toString() })), by: me.keyHash, fee: fee?.toString() }),
+    );
     return built as never;
   }
 
@@ -425,7 +593,8 @@ export async function buildCardAction(
   const { buildCardRevoke } = await offchain();
   const built = await buildCardRevoke(chain.builder, loaded, live as LoadedCard, me.keyHash, payer);
   afterSubmit(built.txHash, async (txHash) => {
-    await record(c.id, { txHash, at: Date.now(), kind: "revoke", payouts: [], by: me.keyHash });
+    const home = (live as LoadedCard).utxo.output.amount.find((a) => a.unit === "lovelace")?.quantity;
+    await record(c.id, { txHash, at: Date.now(), kind: "revoke", payouts: [], by: me.keyHash, home });
     const { db } = await getDb();
     await db.update(cards).set({ state: "revoked", revokedBy: me.keyHash, revokedAt: new Date(), updatedAt: new Date() }).where(eq(cards.id, c.id));
     invalidate(network, slug);

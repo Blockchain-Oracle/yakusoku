@@ -180,7 +180,8 @@ export function Btn({
       aria-busy={busy || undefined}
       className={cn(
         // Busy keeps its fill (it's working, with the spinner); only disabled fades.
-        "inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-4 text-[14px] transition-[opacity,background-color] duration-200 disabled:cursor-not-allowed",
+        // A long label wraps inside the screen instead of running off it (a phone at 320 has 288 px for it).
+        "inline-flex min-h-10 max-w-full shrink-0 items-center justify-center gap-2 text-balance rounded-[10px] px-4 py-2 text-center text-[14px] leading-5 transition-[opacity,background-color] duration-200 disabled:cursor-not-allowed sm:whitespace-nowrap",
         variant === "primary" && "bg-ink text-on-primary hover:opacity-85",
         variant === "quiet" && "border border-hairline bg-raised text-ink hover:bg-sheet",
         variant === "ghost" && "text-ink-2 hover:bg-sunken hover:text-ink",

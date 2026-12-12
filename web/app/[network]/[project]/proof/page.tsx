@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Download } from "lucide-react";
+import { ArrowUpRight, Download, ExternalLink } from "lucide-react";
 import { ShareButton } from "@/components/app/account/share";
 import { MovementRow, type Check } from "@/components/app/account/activity-list";
 import { VerifyAll, VerifyScript, VerifyStatus } from "@/components/app/account/verify";
@@ -9,7 +9,7 @@ import { Amount, Chip, Identicon, Tick } from "@/components/yk/bits";
 import { PromiseRow } from "@/components/yk/promise-row";
 import { Named, peopleOf } from "@/components/yk/named";
 import { shortAddress } from "@/lib/address";
-import { duration, money, relative, shortHash, usd } from "@/lib/format";
+import { duration, moment, money, relative, shortHash, usd, possessive } from "@/lib/format";
 import { explorerAddress, explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
 import { ChangeSteps } from "@/components/app/change-steps";
@@ -41,7 +41,7 @@ const SCRIPT_WORDS: Record<string, string> = {
   stakeGuard: "the stake part of every address it owns",
 };
 const OTHER_WORDS: Record<string, string> = {
-  stream: "a pay stream that can be stopped",
+  stream: "vesting the account can stop, paid by the second",
   milestone: "a grant paid by milestones",
   airdrop: "an airdrop paid out in parts",
   points: "points for purchases",
@@ -72,9 +72,10 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
       .catch(() => null),
   ]);
   const { loaded } = await loadProject(ctx.row);
-  const parts: Parts = await partsOf(network, ctx.row, loaded).catch(() => ({ schedules: [], groups: [], sharedInUse: [] }));
+  const parts: Parts = await partsOf(network, ctx.row, loaded, view.payees).catch(() => ({ schedules: [], groups: [], sharedInUse: [] }));
   const rules = rulesOf(view);
   const change = changeView(await openChange(network, project).catch(() => null), view);
+  const pendingChange = change && change.s !== "in-force" && change.s !== "lost" ? change : null;
   const base = `/${network}/${project}`;
   const opened = ctx.row.openedAt?.getTime() ?? ctx.row.createdAt.getTime();
   const hashOf = (name: string) => view.scripts.find((s) => s.name === name)?.hash ?? null;
@@ -100,7 +101,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
     for (const p of h.paid) {
       const payee = view.payees.find((x) => x.address === p.address);
       const t = payee?.totals.find((x) => x.unit === p.unit);
-      if (payee && t) out.push({ word: `${payee.label}'s total`, anchor: `total-${payee.key}-${p.unit}` });
+      if (payee && t) out.push({ word: `${possessive(payee.label)} total`, anchor: `total-${payee.key}-${p.unit}` });
     }
     out.push({ word: "signers", anchor: "signers" }, { word: "fee limit", anchor: "fee" });
     return out.filter((c, i, all) => all.findIndex((x) => x.anchor === c.anchor) === i);
@@ -118,18 +119,28 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
         <ProjectMark name={view.name} color={view.color} size={18} /> {view.name}
       </div>
       <h1 className="t-display-sm mt-3 text-balance">
-        {rules.length} promises. <span className="text-ink-2">{refusals.length ? `All held; ${refusals.length === 1 ? "one attempt" : `${refusals.length} attempts`} to break one refused.` : "All kept."}</span>
+        {pendingChange ? (
+          <>
+            {rules.length} promises kept. <span className="text-ink-2">One change is waiting in public.</span>
+          </>
+        ) : (
+          <>
+            {rules.length} promises. <span className="text-ink-2">{refusals.length ? `All held; ${refusals.length === 1 ? "one attempt" : `${refusals.length} attempts`} to break one refused.` : "All kept."}</span>
+          </>
+        )}
       </h1>
 
       <div
         role="status"
-        className={`mt-8 flex flex-wrap items-start gap-3 rounded-lg p-4 sm:flex-nowrap sm:items-center sm:p-5 ${lastRefused ? "bg-[color-mix(in_oklab,var(--refused)_12%,var(--raised))]" : unread ? "bg-[color-mix(in_oklab,var(--waiting)_14%,var(--raised))]" : "bg-[color-mix(in_oklab,var(--kept)_14%,var(--raised))]"}`}
+        className={`mt-8 flex flex-wrap items-start gap-3 rounded-lg p-4 sm:flex-nowrap sm:items-center sm:p-5 ${lastRefused ? "bg-[color-mix(in_oklab,var(--refused)_12%,var(--raised))]" : unread || pendingChange ? "bg-[color-mix(in_oklab,var(--waiting)_14%,var(--raised))]" : "bg-[color-mix(in_oklab,var(--kept)_14%,var(--raised))]"}`}
       >
-        <Tick tone={lastRefused ? "refused" : unread ? "waiting" : "kept"} className="mt-0.5 sm:mt-0" />
+        <Tick tone={lastRefused ? "refused" : unread || pendingChange ? "waiting" : "kept"} className="mt-0.5 sm:mt-0" />
         <div className="min-w-0 flex-1">
           <p className="text-[15px] leading-[21px] text-ink">
             {lastRefused
               ? `${relative(lastRefused.at).replace(/^in /, "")}: an attempt was refused before anyone signed (${lastRefused.label}). Nothing left.`
+              : pendingChange
+                ? `${pendingChange.what}. ${pendingChange.s === "collecting" ? "Its signers are signing it" : pendingChange.applyAfter && pendingChange.s === "waiting" ? `It can apply from ${moment(pendingChange.applyAfter)}` : pendingChange.s === "apply" ? "Its notice is over; it can be applied now" : "It is applied; the rules swap next"}. Until it is in force, every rule below stays as it is.`
               : unread
                 ? `Its movements couldn't be read from ${NETWORK[network].label} just now, so this page can't show how they went. The rules below bind every transaction either way; reload to read them again.`
                 : paidCount
@@ -150,6 +161,11 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
         <section className="mt-10 rounded-lg border border-hairline p-5 sm:p-6" aria-labelledby="change">
           <div className="flex flex-wrap items-center gap-2">
             <Chip tone="waiting">{change.s === "waiting" ? "a change waits its notice" : "a change on its way"}</Chip>
+            {change.txHash && explorerTx(network, change.txHash) && (
+              <a href={explorerTx(network, change.txHash)!} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-[12.5px] text-blue hover:underline">
+                Verify on chain <ExternalLink className="size-3" />
+              </a>
+            )}
           </div>
           <h2 id="change" className="mt-3 text-[19px] leading-6 tracking-[-0.015em] text-ink">
             {change.what}.{" "}
@@ -374,13 +390,26 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
             </div>
           )}
           {parts.groups.map((g) => (
-            <div key={g.key} className="mt-8">
+            <div key={g.key} id={g.key} className="mt-8 scroll-mt-24">
               <h3 className="text-[15px] tracking-[-0.01em]">
                 <Link href={g.href as never} className="text-ink underline-offset-[3px] hover:underline">
                   {g.title}
                 </Link>
               </h3>
               {g.note && <p className="mt-1 text-[12.5px] text-ink-2">{g.note}</p>}
+              {g.facts && (
+                <ul className="mt-2 space-y-1 text-pretty text-[13.5px] leading-5 text-ink">
+                  {g.facts.map((f) => (
+                    <li key={f}>{f}</li>
+                  ))}
+                </ul>
+              )}
+              {g.address && (
+                <div className="mt-2 flex flex-wrap items-baseline gap-x-2 text-[12.5px] text-ink-2">
+                  Its address
+                  <CopyText text={g.address} label={g.address} className="break-all text-left font-mono text-[11.5px] text-ink-2 [&>span]:whitespace-normal" />
+                </div>
+              )}
               <ScriptList
                 scripts={g.scripts.map((x) => ({ name: x.name, hash: x.hash }))}
                 words={Object.fromEntries(g.scripts.map((x) => [x.name, x.words]))}

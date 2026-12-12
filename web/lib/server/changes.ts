@@ -286,6 +286,8 @@ export function changeView(c: ChangeState | null, view: AccountView) {
     overseers: view.overseers.map((o) => o.label),
     signed: (c.item.signed as string[]).length,
     signers: (c.item.signers as string[]).length,
+    /** Its transaction, once it is on chain (anyone can check it). */
+    txHash: c.item.state === "confirmed" ? c.item.txHash : null,
   };
 }
 export type ChangeView = NonNullable<ReturnType<typeof changeView>>;

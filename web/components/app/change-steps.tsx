@@ -7,7 +7,8 @@
 
 import Link from "next/link";
 import { draftApplyAction } from "@/lib/actions";
-import { moment } from "@/lib/format";
+import { listWords, moment } from "@/lib/format";
+import { Countdown } from "@/components/yk/countdown";
 import type { Network } from "@/lib/networks";
 import type { ChangeView } from "@/lib/server/changes";
 import { cn } from "@/lib/utils";
@@ -53,26 +54,41 @@ export function ChangeSteps({
       label: "Waits its notice, in public",
       detail:
         change.s === "waiting" && change.applyAfter ? (
-          <>
-            Applies in <Left to={change.applyAfter} done="a moment" className="font-mono text-ink" /> · {moment(change.applyAfter)}
-          </>
+          <span className="block space-y-2">
+            {!compact && <Countdown to={new Date(change.applyAfter).toISOString()} label="Can apply in" size={3} />}
+            <span className="block" suppressHydrationWarning>
+              {compact && (
+                <>
+                  Can apply in <Left to={change.applyAfter} done="a moment" className="font-mono text-ink" /> ·{" "}
+                </>
+              )}
+              from {moment(change.applyAfter)}. The notice counts from the latest moment it could have landed, so it can run a little past the account&apos;s own.
+            </span>
+          </span>
         ) : change.s === "collecting" && change.applyAfter ? (
-          <>Earliest {moment(change.applyAfter)}, if it is signed in time</>
+          <>Earliest {moment(change.applyAfter)}, if it is signed in time. The notice counts from the latest moment it could land.</>
         ) : at > 1 ? (
           "Notice over"
         ) : null,
     },
     {
       key: "apply",
-      label: change.needsOverseers || change.overseers.length ? `Applied${change.overseers.length ? " by the overseers" : ""}` : "Applied",
-      detail: change.s === "apply" ? <ApplyNow network={network} slug={slug} change={change} you={you} overseer={overseer} /> : at > 2 ? "Applied" : null,
+      label: change.overseers.length ? `Applied by ${listWords(change.overseers, "or")}` : "Applied by any signer",
+      detail:
+        change.s === "apply" ? (
+          <ApplyNow network={network} slug={slug} change={change} you={you} overseer={overseer} />
+        ) : at > 2 ? (
+          "Applied"
+        ) : change.overseers.length ? (
+          `${listWords(change.overseers, "and")} ${change.overseers.length === 1 ? "is" : "are"} told in the bell when it lands.`
+        ) : null,
     },
     {
       key: "swap",
       label: "The account's rules swapped to the new ones",
       detail:
         change.s === "swap" ? (
-          <ChainActionButton network={network} slug={slug} action={{ kind: "change-swap" }} what={`Swap the rules for change ${change.number}`} variant="quiet" sentLine="The new rules are in force.">
+          <ChainActionButton network={network} slug={slug} action={{ kind: "change-swap" }} what={`Swap the rules for change ${change.number}`} sentLine="The new rules are in force.">
             Swap the rules
           </ChainActionButton>
         ) : at > 3 ? (
@@ -99,8 +115,8 @@ export function ChangeSteps({
               aria-hidden
               className={cn(
                 "mt-[5px] size-2.5 shrink-0 rounded-[2px]",
-                state === "done" && "bg-ink",
-                state === "now" && "bg-blue ring-4 ring-blue-tint",
+                state === "done" && "bg-kept",
+                state === "now" && "bg-waiting ring-4 ring-waiting/25",
                 state === "next" && "border-2 border-dot-empty",
               )}
             />
@@ -109,7 +125,7 @@ export function ChangeSteps({
                 {r.label}
                 {state === "now" && <span className="sr-only"> (now)</span>}
               </div>
-              {r.detail && state !== "next" && <div className="mt-1 text-ink-2">{r.detail}</div>}
+              {r.detail && (state !== "next" || r.key === "apply") && <div className="mt-1 text-ink-2">{r.detail}</div>}
             </div>
           </li>
         );
@@ -122,21 +138,21 @@ function ApplyNow({ network, slug, change, you, overseer }: { network: Network; 
   const d = useDraftItem(network);
   if (!change.needsOverseers)
     return (
-      <ChainActionButton network={network} slug={slug} action={{ kind: "change-apply" }} what={`Apply change ${change.number}`} variant="quiet" sentLine="Applied. The rules swap next.">
+      <ChainActionButton network={network} slug={slug} action={{ kind: "change-apply" }} what={`Apply change ${change.number}`} sentLine="Applied.">
         Apply the change
       </ChainActionButton>
     );
   if (!overseer || !you) return <span>Waiting for {change.overseers.join(" or ")} to apply it.</span>;
   if (change.overseerThreshold <= 1)
     return (
-      <ChainActionButton network={network} slug={slug} action={{ kind: "change-apply" }} what={`Apply change ${change.number} as an overseer`} variant="quiet" sentLine="Applied. The rules swap next.">
+      <ChainActionButton network={network} slug={slug} action={{ kind: "change-apply" }} what={`Apply change ${change.number} as an overseer`} sentLine="Applied.">
         Apply it as an overseer
       </ChainActionButton>
     );
   const others = change.overseerKeys.filter((k) => k !== you).slice(0, change.overseerThreshold - 1);
   return (
     <div className="space-y-2">
-      <Btn variant="quiet" busy={d.busy} onClick={() => d.draft("Connect your overseer wallet to apply it.", (payer) => draftApplyAction(network, slug, [you, ...others], payer))}>
+      <Btn busy={d.busy} onClick={() => d.draft("Connect your overseer wallet to apply it.", (payer) => draftApplyAction(network, slug, [you, ...others], payer))}>
         Draft the apply for the overseers
       </Btn>
       <TroubleNote trouble={d.trouble} />

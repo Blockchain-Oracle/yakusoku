@@ -10,11 +10,17 @@ import { ChevronDown } from "lucide-react";
 import { Chip, Label } from "@/components/yk/bits";
 import { SignInButton } from "@/components/app/ctas";
 import type { Network } from "@/lib/networks";
-import { accountTabs } from "@/lib/account-tabs";
+import { accountTabs, placeOfKind } from "@/lib/account-tabs";
 import { landedFirstOf, listPayments, paymentView, refreshPayment } from "@/lib/server/payments";
 import { itemLine, itemTitle, movesMoney, landedHeadline } from "@/lib/item-words";
 import { adaPrice } from "@/lib/server/prices";
 import { projectContext } from "@/lib/server/project";
+import { loadProject } from "@/lib/server/accounts";
+import { termsOfTx } from "@/lib/server/vesting";
+import { getChain } from "@/lib/server/chain";
+import { offchainServer } from "@/lib/server/offchain";
+import { cardReadOf } from "@/lib/server/cards";
+import { moneyShort, possessive } from "@/lib/format";
 
 export const metadata = { title: "Sign" };
 
@@ -33,6 +39,19 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   const [price, rows] = await Promise.all([adaPrice(network).catch(() => null), p.state === "stale" ? listPayments(network, row.project) : Promise.resolve([])]);
   const base = `/${network}/${row.project}`;
   const landedFirst = p.state === "stale" ? landedFirstOf(rows, p.createdAt) : null;
+  // A vesting's terms come from its outputs' own data, so the co-signer reads what the bytes lock.
+  const terms = p.kind === "vesting" && p.tx ? await termsOfTx((await loadProject(ctx.row)).loaded, p.tx).catch(() => null) : null;
+  // A step that builds on another waits only while that one is really still on its way.
+  const beforeOnItsWay =
+    !!p.waitsFor && p.state === "collecting"
+      ? !(await (async () => {
+          const { isOnChain } = await offchainServer();
+          return isOnChain(await getChain(network), p.waitsFor!);
+        })().catch(() => true))
+      : false;
+  // A card's items read back the card's own terms, from its record.
+  const card = p.kind === "card-wallet" || p.kind === "card-fund" ? await cardReadOf(network, row.project, String(p.detail.card ?? ""), view).catch(() => null) : null;
+  const scheduleHref = p.kind === "stop" && typeof p.detail.schedule === "string" ? `${base}/vesting/${p.detail.schedule}` : undefined;
   // One word per state, the same as Pay's: "paid" for the end, neutral for what moved no money.
   const chip: { tone: "kept" | "waiting" | "refused" | "ink"; text: string } =
     p.state === "confirmed"
@@ -47,7 +66,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
 
   return (
     <ProjectColour color={view.color} slug={row.project}>
-      <ProjectTabs operator={false} settingsHref={`${base}/settings`} tabs={accountTabs(base, ctx.needsMe, ctx.row.template)} active={p.kind === "vesting" || p.kind === "stop" ? "vesting" : p.kind.startsWith("card") ? "cards" : p.kind === "launch" || p.kind === "execute" ? "govern" : "pay"} />
+      <ProjectTabs operator={false} settingsHref={`${base}/settings`} tabs={accountTabs(base, ctx.needsMe, ctx.row.template, ctx.needsByPlace)} active={placeOfKind(p.kind, p.detail)} />
       <main className="mx-auto w-full max-w-[1100px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
       <div className="flex flex-wrap items-center gap-2">
         <Label>{itemTitle(p.kind, p.number)}</Label>
@@ -64,7 +83,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
             .
           </p>
           <div className="mt-8">
-            <Receipt p={p} view={view} network={network} />
+            <Receipt start p={p} view={view} network={network} scheduleHref={scheduleHref} />
           </div>
         </div>
       ) : !onAccount ? (
@@ -79,7 +98,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
             <div className="space-y-4">
               <SignatureDots have={p.signed.length} need={p.signers.length} of={p.signers.length} words />
               {viewer ? (
-                <p className="text-[14px] leading-5 text-ink-2">The wallet you signed in with isn&apos;t one of {view.name}&apos;s signers or overseers.</p>
+                <p className="text-[14px] leading-5 text-ink-2">The wallet you signed in with isn&apos;t one of {possessive(view.name)} signers or overseers.</p>
               ) : (
                 <SignInButton />
               )}
@@ -93,7 +112,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
             // Landed: the receipt first; what everyone read back and signed stays one click away.
             <div className="min-w-0 space-y-6">
               <div className="rounded-[22px] bg-raised px-4 pb-6 pt-7 sm:px-7">
-                <Receipt p={p} view={view} network={network} />
+                <Receipt p={p} view={view} network={network} scheduleHref={scheduleHref} />
               </div>
               <details className="group/signed rounded-[22px] bg-raised p-2 min-[400px]:p-5 sm:p-7">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 text-[14px] text-ink min-[400px]:p-0">
@@ -101,22 +120,22 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
                   <ChevronDown className="size-4 text-ink-3 transition-transform group-open/signed:rotate-180" />
                 </summary>
                 <div className="mt-2 min-[400px]:mt-5">
-                  <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} peopleHref={`/${network}/${row.project}/people`} />
+                  <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} peopleHref={`/${network}/${row.project}/people`} terms={terms} card={card} scheduleHref={scheduleHref} />
                 </div>
               </details>
             </div>
           ) : (
             <div className="min-w-0 rounded-[22px] bg-raised p-2 min-[400px]:p-5 sm:p-7">
               {p.kind !== "payment" && <p className="mb-5 px-3 pt-3 text-pretty text-[15px] leading-[22px] text-ink min-[400px]:p-0">{itemLine(p.kind, p.reason, p.detail)}</p>}
-              {p.waitsFor && p.state === "collecting" && (
+              {beforeOnItsWay && (
                 <p className="mb-5 px-3 text-pretty text-[13px] leading-[19px] text-waiting-text min-[400px]:px-0">It builds on a step that is still on its way to the chain; signing opens once that step lands.</p>
               )}
-              <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} peopleHref={`/${network}/${row.project}/people`} />
+              <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} peopleHref={`/${network}/${row.project}/people`} terms={terms} card={card} scheduleHref={scheduleHref} />
             </div>
           )}
           <div className="lg:sticky lg:top-[88px] lg:self-start">
             <ActionBox>
-              <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} landedFirst={landedFirst} />
+              <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} landedFirst={landedFirst} beforeOnItsWay={beforeOnItsWay} headline={card && p.kind === "card-wallet" ? { title: `Card ${card.number} · ${card.label}`, sub: `up to ${moneyShort("lovelace", card.cap).text} ${card.periodLabel}${card.payees ? `, paying ${card.payees.length === 1 ? card.payees[0]!.label : `${card.payees.length} payees`}` : ""}` } : null} />
             </ActionBox>
           </div>
         </div>

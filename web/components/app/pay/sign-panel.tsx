@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { draftPaymentAction, sendPaymentAction, signPaymentAction } from "@/lib/actions";
 import { decodeAddress } from "@/lib/address";
-import { duration, listWords, moment, money, shortHash } from "@/lib/format";
+import { duration, listWords, moment, money, shortHash, possessive } from "@/lib/format";
 import { condition } from "@/lib/graph/conditions";
 import { explorerTx, type Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
@@ -24,10 +24,29 @@ import { CopyText } from "../copy-text";
 import { Btn, Problem } from "../form";
 import { useWallet } from "../wallet";
 import { itemTitle, payoutVerb } from "@/lib/item-words";
+import { placeOfKind } from "@/lib/account-tabs";
 
 type Landed = { number: number; id: string } | null;
 
-export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentView; view: AccountView; network: Network; you: string | null; landedFirst: Landed }) {
+export function SignPanel({
+  p,
+  view,
+  network,
+  you,
+  landedFirst,
+  beforeOnItsWay = false,
+  headline,
+}: {
+  p: PaymentView;
+  view: AccountView;
+  network: Network;
+  you: string | null;
+  landedFirst: Landed;
+  /** The step this one builds on hasn't landed: signing waits for it. */
+  beforeOnItsWay?: boolean;
+  /** For an item that moves no money: a short head and a line under it, instead of its reason sentence. */
+  headline?: { title: string; sub: string } | null;
+}) {
   const w = useWallet();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -42,11 +61,24 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
   const walletKey = w.connected ? decodeAddress(w.connected.address)?.paymentHash : null;
   const wrongWallet = !!w.connected && !!you && walletKey !== you;
   const tx = explorerTx(network, p.txHash);
-  const pay = `/${network}/${view.slug}/pay`;
+  const pay = `/${network}/${view.slug}/${placeOfKind(p.kind, p.detail)}`;
   // What is signed stays exact (decimals rule): the amount and the fee as the bytes carry them.
   const verb = payoutVerb(p.kind);
   const what = p.payouts.length ? p.payouts.map((x) => `${money(x.unit, x.amount).text} ${verb.to} ${x.label}`).join(", ") : p.reason;
   const fee = money("lovelace", p.fee).text;
+  // The box's head: one amount and who it is for; the split, if any, on a line of its own.
+  const sums = new Map<string, bigint>();
+  for (const x of p.payouts) sums.set(x.unit, (sums.get(x.unit) ?? 0n) + BigInt(x.amount));
+  const forWho =
+    p.kind === "vesting" && typeof p.detail?.label === "string"
+      ? `for ${possessive(p.detail.label)} vesting`
+      : p.payouts.length === 1
+        ? `${verb.to} ${p.payouts[0]!.label}`
+        : `${verb.to} ${new Set(p.payouts.map((x) => x.address)).size} payees`;
+  const headAmount = [...sums].map(([u, q]) => money(u, q).text).join(" + ");
+  const split = p.payouts.length > 1 ? p.payouts.map((x) => `${money(x.unit, x.amount).text} ${x.label.charAt(0).toLowerCase()}${x.label.slice(1)}`).join(" · ") : null;
+  const barTop = p.payouts.length ? `${headAmount} · ${forWho.replace(/^(to|in|for) /, "")}` : (headline?.title ?? p.reason);
+  const placeName = { pay: "Pay", vesting: "Vesting", cards: "Cards", govern: "Govern" }[placeOfKind(p.kind, p.detail)];
   const left = p.validUntil - Date.now();
   const isSigner = !!you && view.members.some((m) => m.key === you);
 
@@ -106,7 +138,7 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
   );
   const openPay = (
     <Link href={pay} className="inline-flex h-10 shrink-0 items-center justify-center rounded-md border border-hairline bg-raised px-3.5 text-[14px] text-ink hover:bg-sheet">
-      Open Pay
+      Back to {placeName}
     </Link>
   );
 
@@ -114,9 +146,21 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
   const headParts = (
     <>
       <div>
-        <div className="t-amount text-[20px] leading-7 text-ink">{what}</div>
+        {p.payouts.length ? (
+          <div className="text-[20px] leading-7 text-ink">
+            <span className="t-amount">{headAmount}</span> <span className="text-[16px] text-ink-2">{forWho}</span>
+          </div>
+        ) : headline ? (
+          <div>
+            <div className="text-pretty text-[18px] leading-6 text-ink">{headline.title}</div>
+            <div className="t-amount mt-0.5 text-[14px] text-ink-2">{headline.sub}</div>
+          </div>
+        ) : (
+          <div className="text-pretty text-[17px] leading-6 text-ink">{p.reason}</div>
+        )}
+        {split && <div className="mt-1 text-pretty text-[12.5px] leading-[18px] text-ink-2">{split}</div>}
         <div className="t-amount mt-0.5 text-[12.5px] text-ink-3">
-          fee {fee} ·{"\u00a0"}from {view.name}
+          fee {fee} ·{"\u00a0"}from {typeof p.detail?.feeBy === "string" ? `${possessive(p.detail.feeBy)} wallet` : view.name}
         </div>
       </div>
       <SignatureDots
@@ -294,7 +338,7 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
         </Problem>
       )}
       <div className="space-y-2">
-        <Btn full busy={busy} disabled={wrongWallet} onClick={sign}>
+        <Btn full busy={busy} disabled={wrongWallet || beforeOnItsWay} onClick={sign}>
           {signLabel}
         </Btn>
         <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? `Yours is the last signature: it sends ${itemTitle(p.kind, p.number).toLowerCase()}.` : `${waiting.length - 1} more after you.`}</p>
@@ -302,12 +346,12 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
       {problemBox}
       <PinnedAction until="lg">
         <BarText
-          amount
-          top={what}
+          amount={p.payouts.length > 0}
+          top={barTop}
           sub={problem?.title ?? `${p.signed.length} of ${p.signers.length} signed${left > 0 ? ` · ${duration(left)} left` : ""}`}
           tone={problem ? (problem.tone ?? "refused") : undefined}
         />
-        <Btn busy={busy} disabled={wrongWallet} onClick={sign}>
+        <Btn busy={busy} disabled={wrongWallet || beforeOnItsWay} onClick={sign}>
           {signLabel}
         </Btn>
       </PinnedAction>

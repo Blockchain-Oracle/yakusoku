@@ -1,6 +1,7 @@
 import "server-only";
 import type { Loaded } from "yakusoku-off-chain";
-import { money } from "../format";
+import { shortAddress } from "../address";
+import { day, listWords, money } from "../format";
 import type { Network } from "../networks";
 import type { ProjectRow } from "./accounts";
 import { cardRefOf, cardRows } from "./cards";
@@ -14,7 +15,8 @@ import { schedulesOf } from "./vesting";
 // library's vesting, home, the card admin) stay in the account's own list, marked in use.
 
 export type PartScript = { name: string; words: string; hash: string; code: string };
-export type PartGroup = { key: string; title: string; href: string; note: string | null; scripts: PartScript[] };
+/** A part's own words above its scripts (a card: who holds it, what it may pay, how much, until when) and its address. */
+export type PartGroup = { key: string; title: string; href: string; note: string | null; facts?: string[]; address?: string; scripts: PartScript[] };
 export type ScheduleLine = { id: string; title: string; href: string; runsOn: { name: string; hash: string } };
 export type Parts = { schedules: ScheduleLine[]; groups: PartGroup[]; sharedInUse: string[] };
 
@@ -23,7 +25,8 @@ const periodWords = (ms: number) => (ms === DAY ? "a day" : ms === 7 * DAY ? "a 
 const s = (name: string, words: string, x: { hash: string; code: string }): PartScript => ({ name, words, hash: x.hash, code: x.code });
 
 /** Every part's scripts, read from the account's records; nothing here touches the chain but the schedules. */
-export async function partsOf(network: Network, row: ProjectRow, loaded: Loaded): Promise<Parts> {
+export async function partsOf(network: Network, row: ProjectRow, loaded: Loaded, people: { address: string; label: string }[] = []): Promise<Parts> {
+  const named = (a: string) => people.find((p) => p.address === a)?.label ?? shortAddress(a);
   const base = `/${network}/${row.slug}`;
   const off = await offchain();
   const [sched, cards] = await Promise.all([schedulesOf(row).catch(() => null), cardRows(network, row.slug).catch(() => [])]);
@@ -35,7 +38,7 @@ export async function partsOf(network: Network, row: ProjectRow, loaded: Loaded)
     if (v.stoppable || v.recovery !== null) shared.add("home");
     return {
       id: v.id,
-      title: `${v.kind === "stream" ? "Stream" : "Vesting"} · ${money(v.unit, v.total).text} to ${v.recipient.label}`,
+      title: `${v.kind === "stream" ? "Vesting the account can stop" : v.cliff !== null && v.cliff === v.end ? "Lock" : "Vesting"} · ${money(v.unit, v.total).text} to ${v.recipient.label}`,
       href: `${base}/vesting/${v.id}`,
       runsOn: { name: v.kind === "stream" ? "stream" : "vesting", hash: runsOn.hash },
     };
@@ -51,6 +54,12 @@ export async function partsOf(network: Network, row: ProjectRow, loaded: Loaded)
       title: `Card ${c.number} · ${c.label}`,
       href: `${base}/cards/${c.id}`,
       note: c.state === "revoked" ? "Revoked: its rules are unregistered and its wallet is closed." : null,
+      facts: [
+        `Held by ${c.label}, ${shortAddress(c.holderAddress)}, who pays alone.`,
+        `${t.payees ? `Pays only ${listWords(t.payees.map(named), "and")}` : "Pays anyone"}, at most ${money("lovelace", t.cap.toString()).text} ${periodWords(t.interval)}${t.until === null ? ", with no end date" : `, until ${day(t.until, { year: true })}`}.`,
+        "Any one of the account's signers can revoke it; everything in it comes home.",
+      ],
+      address: k.address,
       scripts: [
         s("card wallet", "the card's own wallet", k.wallet),
         s("card signers", "its holder, who signs alone", k.signers),

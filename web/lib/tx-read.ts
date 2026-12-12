@@ -6,8 +6,18 @@
 import { Decoder } from "cbor-x";
 import { hexToBech32 } from "./address";
 
-export type ReadValue = { lovelace: bigint; assets: { unit: string; quantity: bigint }[] };
-export type ReadOutput = { index: number; address: string; value: ReadValue; datum: boolean; script: boolean };
+export type ReadValue = {
+  lovelace: bigint;
+  assets: { unit: string; quantity: bigint }[];
+};
+export type ReadOutput = {
+  index: number;
+  address: string;
+  value: ReadValue;
+  datum: boolean;
+  script: boolean;
+  /** An inline datum's own bytes, as hex. */ inlineDatum: string | null;
+};
 export type ReadTx = {
   inputs: { txHash: string; index: number }[];
   referenceInputs: { txHash: string; index: number }[];
@@ -25,7 +35,11 @@ export type ReadTx = {
   collateral: { txHash: string; index: number }[];
 };
 
-const decoder = new Decoder({ mapsAsObjects: false, useRecords: false, int64AsType: "bigint" } as ConstructorParameters<typeof Decoder>[0]);
+const decoder = new Decoder({
+  mapsAsObjects: false,
+  useRecords: false,
+  int64AsType: "bigint",
+} as ConstructorParameters<typeof Decoder>[0]);
 
 const hex = (b: unknown) => (b instanceof Uint8Array ? Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("") : "");
 const fromHex = (h: string) => new Uint8Array(h.match(/../g)!.map((x) => parseInt(x, 16)));
@@ -49,9 +63,16 @@ function readValue(v: unknown): ReadValue {
   if (typeof u === "number" || typeof u === "bigint") return { lovelace: big(u), assets: [] };
   const [coin, multi] = u as [unknown, Map<Uint8Array, Map<Uint8Array, unknown>>];
   const assets: ReadValue["assets"] = [];
-  if (multi instanceof Map)
-    for (const [policy, names] of multi) for (const [name, q] of names) assets.push({ unit: hex(policy) + hex(name), quantity: big(q) });
+  if (multi instanceof Map) for (const [policy, names] of multi) for (const [name, q] of names) assets.push({ unit: hex(policy) + hex(name), quantity: big(q) });
   return { lovelace: big(coin), assets };
+}
+
+/** datum_option = [0, hash] / [1, #6.24(bytes)]: the inline datum's bytes, as they were encoded. */
+function inlineOf(v: unknown): string | null {
+  const d = untag(v);
+  if (!Array.isArray(d) || Number(d[0]) !== 1) return null;
+  const b = d[1] && typeof d[1] === "object" && "value" in (d[1] as object) ? (d[1] as { value: unknown }).value : d[1];
+  return b instanceof Uint8Array ? hex(b) : null;
 }
 
 function readRef(v: unknown) {
@@ -67,10 +88,24 @@ export function readTx(cborHex: string): ReadTx {
   const outputs = list(get(1)).map((o, index): ReadOutput => {
     const out = untag(o);
     if (out instanceof Map) {
-      return { index, address: hexToBech32(hex(out.get(0))), value: readValue(out.get(1)), datum: out.has(2), script: out.has(3) };
+      return {
+        index,
+        address: hexToBech32(hex(out.get(0))),
+        value: readValue(out.get(1)),
+        datum: out.has(2),
+        script: out.has(3),
+        inlineDatum: inlineOf(out.get(2)),
+      };
     }
     const arr = out as unknown[];
-    return { index, address: hexToBech32(hex(arr[0])), value: readValue(arr[1]), datum: arr.length > 2, script: false };
+    return {
+      index,
+      address: hexToBech32(hex(arr[0])),
+      value: readValue(arr[1]),
+      datum: arr.length > 2,
+      script: false,
+      inlineDatum: null,
+    };
   });
 
   let certificateDeposits = 0n;

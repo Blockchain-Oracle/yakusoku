@@ -175,6 +175,12 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
 
   const label = (a: string) => view.payees.find((p) => p.address === a)?.label ?? g.token?.holders.find((h) => h.address === a)?.label ?? shortAddress(a);
   const notes = g.proposals ?? {};
+  // A proposer is named by their key: a signer, a payee, or a holder the account named.
+  const nameOfKey = (k: string) =>
+    view.members.find((m) => m.key === k)?.label ??
+    view.payees.find((p) => p.key === k)?.label ??
+    g.token?.holders.find((h) => decodeAddress(h.address)?.paymentHash === k)?.label ??
+    "a holder";
   const proposals: ProposalView[] = [];
   if (d) {
     const { phaseOf, phaseBounds, outcomeOf } = await offchain();
@@ -188,7 +194,7 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
         id: p.id,
         title: note?.title ?? "A proposal",
         link: note?.link ?? null,
-        by: note ? (view.members.find((m) => m.key === note.by)?.label ?? label(note.by)) : "a holder",
+        by: note ? nameOfKey(note.by) : "a holder",
         pays: p.payload.pays.flatMap((pay) =>
           Object.entries(pay.value)
             .filter(([unit, q]) => q > 0n && (unit !== "lovelace" || Object.keys(pay.value).length === 1))
@@ -654,3 +660,10 @@ export async function buildGovernAction(
 }
 
 export type { ProposalState };
+
+/** How much of a unit a wallet address holds, read from the chain (the stake box says it, with Max). */
+export async function heldOf(network: Network, address: string, unit: string): Promise<string> {
+  const chain = await getChain(network);
+  const utxos = (await chain.provider.fetchAddressUTxOs(address)) as { output: { amount: { unit: string; quantity: string }[] } }[];
+  return utxos.reduce((x, u) => x + BigInt(u.output.amount.find((a) => a.unit === unit)?.quantity ?? "0"), 0n).toString();
+}

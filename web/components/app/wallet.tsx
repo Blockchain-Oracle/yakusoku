@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { decodeAddress, shortAddress } from "@/lib/address";
 import { devnetSignDataAction, devnetSignTxAction, devnetWalletsAction } from "@/lib/actions";
-import { moneyShort } from "@/lib/format";
+import { moneyShort, possessive } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
@@ -299,7 +299,7 @@ export function WalletProvider({ network, session, devnet, children }: { network
       signOut,
       signTx,
       payer,
-      walletName: connected ? (connected.kind === "devnet" ? `${connected.name}'s test wallet` : connected.name) : null,
+      walletName: connected ? (connected.kind === "devnet" ? `${possessive(connected.name)} test wallet` : connected.name) : null,
     }),
     [network, session, connected, status, connectOpen, reason, connect, disconnect, signIn, signOut, signTx, payer],
   );
@@ -510,7 +510,7 @@ function StatusLine({ status, network }: { status: Status; network: Network }) {
     status.s === "refused"
       ? `${status.name} said no. Nothing was shared. Try again when you're ready.`
       : status.s === "wrong-network"
-        ? `${status.name} is on ${status.on}. Switch it to ${NETWORK[network].label} in ${status.name}'s settings, then connect again.`
+        ? `${status.name} is on ${status.on}. Switch it to ${NETWORK[network].label} in ${possessive(status.name)} settings, then connect again.`
         : status.message;
   return <p className={cn("mb-2 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5", status.s === "wrong-network" ? "text-waiting-text" : "text-refused-text")}>{text}</p>;
 }

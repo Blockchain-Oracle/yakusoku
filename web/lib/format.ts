@@ -149,3 +149,6 @@ export function listWords(xs: string[], join: "and" | "or"): string {
 
 /** A token amount in its own ticker and decimals: server and client both call it. */
 export const tokenAmount = (t: { unit: string; ticker: string; decimals: number }, q: string | bigint) => money(t.unit, q, { ticker: t.ticker, decimals: t.decimals }).text;
+
+/** "Kojo's", and "Shea growers'" for a name that ends in s. */
+export const possessive = (name: string) => (/s$/i.test(name.trim()) ? `${name}'` : `${name}'s`);

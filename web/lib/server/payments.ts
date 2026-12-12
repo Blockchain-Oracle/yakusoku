@@ -15,7 +15,7 @@ import type { Loaded } from "yakusoku-off-chain";
 import { getDb } from "../db";
 import { payments } from "../db/schema";
 import { decodeAddress, shortAddress } from "../address";
-import { day, duration, money, moneyShort } from "../format";
+import { day, duration, moment, money, moneyShort, possessive } from "../format";
 import { KEEP_LOVELACE } from "../rules";
 import { condition, LABEL_CONDITION, type Condition } from "../graph/conditions";
 import { NETWORK, type Network } from "../networks";
@@ -294,7 +294,7 @@ async function mostThatPasses(r: Refusal, loaded: Loaded, view: AccountView, p: 
   const total = payee?.totals.find((t) => t.unit === u);
   if (payee && total) {
     const left = BigInt(total.total) - BigInt(total.paid);
-    bounds.push({ label: "over a payee's total", q: left, why: `what's left of ${payee.label}'s ${m(BigInt(total.total))} total`, broken: `Over ${payee.label}'s ${m(left)} left of their ${m(BigInt(total.total))} total`, over: a - left });
+    bounds.push({ label: "over a payee's total", q: left, why: `what's left of ${possessive(payee.label)} ${m(BigInt(total.total))} total`, broken: `Over ${possessive(payee.label)} ${m(left)} left of their ${m(BigInt(total.total))} total`, over: a - left });
   }
   const bal = BigInt(view.balances.find((b) => b.unit === u)?.quantity ?? "0");
   const keep = u === "lovelace" ? KEEP_LOVELACE : 0n;
@@ -714,6 +714,27 @@ async function notifyLanded(p: PaymentRow) {
       body: p.reason,
       href: `/${p.network}/sign/${p.id}`,
     });
+  }
+  // A change waits its notice, then someone applies it: tell them when, so it reaches their bell.
+  if (p.kind === "change" && row) {
+    const { loaded, view } = await loadProject(row, { fresh: true }).catch(() => ({ loaded: null, view: null }));
+    if (loaded && view) {
+      const at = loaded.terms.applyAfter ?? Date.now() + view.noticeMs;
+      const d = p.detail as { what?: string; purpose?: { kind: string; card?: string } };
+      const appliers = view.overseers.length ? view.overseers.map((o) => o.key) : view.members.map((m) => m.key);
+      const href = d.purpose?.kind === "card" && d.purpose.card ? `/${p.network}/${p.project}/cards/${d.purpose.card}` : d.purpose ? `/${p.network}/${p.project}/govern` : `/${p.network}/${p.project}/proof`;
+      for (const k of appliers)
+        await notify({
+          network: p.network as Network,
+          recipientKey: k,
+          kind: "change-notice",
+          project: p.project,
+          item: p.id,
+          title: `${row.name}: change ${p.number} can be applied from ${moment(at)}`,
+          body: `${d.what ?? p.reason}. It waits its notice in public first; you apply it then.`,
+          href,
+        });
+    }
   }
 }
 

@@ -17,7 +17,9 @@ import type { PaymentView } from "@/lib/server/payments";
 import { isRefusal } from "@/lib/wallet/cip30";
 import { cn } from "@/lib/utils";
 import { Btn, Problem } from "./form";
+import { postLanded } from "./landed-note";
 import { useWallet } from "./wallet";
+import { Identicon } from "@/components/yk/bits";
 
 type Phase = { p: "idle" } | { p: "building" } | { p: "signing" } | { p: "sending" } | { p: "sent"; txHash: string; landed: boolean };
 export type Trouble = { title: string; message: string; fix: string | null };
@@ -63,11 +65,12 @@ export function ChainActionButton({
       const r = await txOnChainAction(network, phase.txHash);
       if (r.ok && r.value) {
         setPhase({ ...phase, landed: true });
+        postLanded(sentLine ?? "On chain.", phase.txHash, network);
         router.refresh();
       }
     }, network === "devnet" ? 1_500 : 5_000);
     return () => clearInterval(id);
-  }, [phase, network, router]);
+  }, [phase, network, router, sentLine]);
 
   const go = async () => {
     setTrouble(null);
@@ -180,7 +183,7 @@ export function SignersPick({
   onChange,
   label = "Who signs",
 }: {
-  members: { key: string; label: string }[];
+  members: { key: string; label: string; address?: string | null }[];
   threshold: number;
   you: string;
   value: string[];
@@ -212,6 +215,7 @@ export function SignersPick({
                   }}
                   className="size-4 accent-[var(--color-blue)]"
                 />
+                <Identicon seed={m.address ?? m.key} size={16} />
                 {m.label}
                 {m.key === you && " (you)"}
               </label>

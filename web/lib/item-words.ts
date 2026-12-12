@@ -44,7 +44,7 @@ export function itemLine(kind: string, reason: string, detail: Record<string, un
     case "launch":
       return `${reason}. The policy allows one mint, into the account; no one can mint more.`;
     case "vesting":
-      return `${reason}. Once sent, the schedule is on chain and its recipient claims as it unlocks.`;
+      return `${reason}. Once sent, the schedule is on chain and its recipient claims as it unlocks. ${detail.stoppable ? "The account can stop it." : "Nobody can stop it, not even the signers."}`;
     case "stop":
       return `${reason}. The recipient gets what has vested by the time it lands; the rest comes home.`;
     case "execute":

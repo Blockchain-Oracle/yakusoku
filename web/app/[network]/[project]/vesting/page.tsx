@@ -1,25 +1,39 @@
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { TabHead } from "@/components/app/account/header";
+import { PaymentCard } from "@/components/app/pay/payment-card";
 import { NewVestingButton } from "@/components/app/vesting/new-vesting";
+import { UnlockCalendar } from "@/components/app/vesting/unlock-calendar";
 import { Left } from "@/components/app/live-time";
-import { Chip, Glyph, Label } from "@/components/yk/bits";
-import { DotMeter } from "@/components/yk/dots";
+import { Chip, Glyph, Identicon, Label } from "@/components/yk/bits";
 import { itemTitle } from "@/lib/item-words";
-import { day, money } from "@/lib/format";
+import { day, moment, moneyShort, money } from "@/lib/format";
 import type { Network } from "@/lib/networks";
-import { listPayments } from "@/lib/server/payments";
+import { listPayments, paymentView } from "@/lib/server/payments";
 import { freshPayments, projectContext } from "@/lib/server/project";
 import { type ScheduleView, schedulesOf } from "@/lib/server/vesting";
 
 export const metadata = { title: "Vesting" };
 
-const STATE: Record<ScheduleView["state"], { text: string; tone: "waiting" | "accent" | "kept" | "ink" }> = {
-  scheduled: { text: "scheduled", tone: "waiting" },
-  cliff: { text: "before the cliff", tone: "waiting" },
+const STATE: Record<ScheduleView["state"], { text: string; tone: "accent" | "kept" | "ink" | undefined }> = {
+  scheduled: { text: "scheduled", tone: undefined },
+  cliff: { text: "before the cliff", tone: undefined },
   releasing: { text: "unlocking", tone: "accent" },
   released: { text: "all unlocked", tone: "kept" },
   recoverable: { text: "recoverable", tone: "ink" },
 };
+
+const DOORS = [
+  {
+    door: "vest",
+    line: "A start, a cliff if you want one, an end: it unlocks in a straight line.",
+  },
+  { door: "lock", line: "Everything at once on one date, for certain." },
+  {
+    door: "stream",
+    line: "From now, by the second, and the account can stop it.",
+  },
+] as const;
 
 export default async function VestingPage({ params }: PageProps<"/[network]/[project]/vesting">) {
   const { network: n, project } = await params;
@@ -31,10 +45,22 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
   const base = `/${network}/${project}`;
   const [{ found }, rows] = await Promise.all([schedulesOf(ctx.row), listPayments(network, project)]);
   const schedules = found.map((f) => f.view).sort((a, b) => a.start - b.start);
-  const waiting = rows.filter((p) => (p.kind === "vesting" || p.kind === "stop") && ["collecting", "ready", "sending"].includes(p.state));
+  const mine = rows.filter((p) => p.kind === "vesting" || p.kind === "stop");
+  const waiting = mine.filter((p) => ["collecting", "ready", "sending"].includes(p.state)).map(paymentView);
   const units = ["lovelace", ...view.deposits.flatMap((d) => d.names.map((nm) => d.policy + nm))];
   const signer = role === "signer" && viewer;
   const now = Date.now();
+  // A schedule's reason lives on the item that locked it: the same recipient, amount and end.
+  const locks = (p: (typeof mine)[number], s: ScheduleView) => {
+    const d = (p.detail ?? {}) as Record<string, unknown>;
+    return p.kind === "vesting" && p.state === "confirmed" && d.recipient === s.recipient.address && String(d.amount) === s.total && Number(d.end) === s.end;
+  };
+  const reasonOf = (s: ScheduleView) => mine.find((p) => locks(p, s))?.reason ?? null;
+  // What ended here: schedules this account locked that hold nothing now, and its stops, newest first.
+  const ended = mine
+    .filter((p) => p.state === "confirmed" && (p.kind === "stop" || !schedules.some((s) => locks(p, s))))
+    .sort((a, b) => b.number - a.number)
+    .slice(0, 6);
 
   return (
     <>
@@ -50,17 +76,9 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
             <Label>
               <span id="waiting">Waiting for signatures · {waiting.length}</span>
             </Label>
-            <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
+            <ul className="mt-3 space-y-3">
               {waiting.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                  <div className="min-w-0 text-[14px] leading-5">
-                    <span className="mr-2 font-mono text-[11.5px] text-ink-3">{itemTitle(p.kind, p.number)}</span>
-                    <span className="text-ink">{p.reason}</span>
-                  </div>
-                  <Link href={`/${network}/sign/${p.id}`} className="text-[13.5px] text-blue hover:underline">
-                    {(p.signed as string[]).length} of {(p.signers as string[]).length} signed · open
-                  </Link>
-                </li>
+                <PaymentCard key={p.id} p={p} view={view} network={network} you={viewer?.keyHash ?? null} role={role} />
               ))}
             </ul>
           </section>
@@ -74,45 +92,75 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
             <div className="mt-3 rounded-[18px] bg-raised p-6">
               <Glyph place="vesting" size={22} />
               <p className="mt-3 max-w-[560px] text-pretty text-[15px] leading-[22px] text-ink">
-                Nothing vesting yet. <span className="text-ink-2">A vesting locks money for one payee with a start, an optional cliff and an end; they claim it as it unlocks, from a page anyone can check.</span>
+                Nothing vesting now. <span className="text-ink-2">Each schedule gets a page its recipient and anyone else can check.</span>
               </p>
-              {!signer && <p className="mt-3 text-[13px] text-ink-3">The account&apos;s signers create vestings.</p>}
+              {signer ? (
+                <ul className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
+                  {DOORS.map((x) => (
+                    <li key={x.door} className="flex flex-col gap-3 rounded-[14px] bg-sheet p-4">
+                      <p className="text-pretty text-[13px] leading-[19px] text-ink-2">{x.line}</p>
+                      <NewVestingButton
+                        network={network}
+                        view={view}
+                        you={viewer.keyHash}
+                        units={units}
+                        door={x.door}
+                        variant={x.door === "vest" ? "primary" : "quiet"}
+                        className="mt-auto self-start"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-3 text-[13px] text-ink-3">The account&apos;s signers vest, lock and pay by the second.</p>
+              )}
             </div>
           ) : (
             <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
               {schedules.map((s) => {
-                const total = BigInt(s.total);
-                const vested = BigInt(s.vested);
-                const pct = total > 0n ? Number((vested * 1000n) / total) / 10 : 0;
                 const st = STATE[s.state];
+                const reason = reasonOf(s);
+                const lock = s.cliff !== null && s.cliff === s.end;
                 return (
                   <li key={s.id}>
-                    <Link href={`${base}/vesting/${s.id}`} className="block rounded-[18px] bg-raised p-5 transition-colors duration-200 hover:bg-sheet">
+                    <Link href={`${base}/vesting/${s.id}`} className="group block rounded-[18px] bg-raised p-5 transition-colors duration-200 hover:bg-sheet">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="truncate text-[15px] text-ink">{s.recipient.label}</div>
-                          <div className="mt-0.5 font-mono text-[13px] text-ink-2">{money(s.unit, s.total).text}</div>
+                          <div className="truncate text-[15px] text-ink">{reason ?? `${lock ? "A lock" : "A vesting"} for ${s.recipient.label}`}</div>
+                          <div className="mt-1 flex min-w-0 items-center gap-2 text-[13px] text-ink-2">
+                            <Identicon seed={s.recipient.address ?? s.recipient.key} size={16} />
+                            <span className="truncate">{s.recipient.label}</span>
+                            <span className="font-mono text-ink" title={money(s.unit, s.total).text}>
+                              {moneyShort(s.unit, s.total).text}
+                            </span>
+                          </div>
                         </div>
                         <Chip tone={st.tone}>{st.text}</Chip>
                       </div>
-                      <div className="mt-4">
-                        <DotMeter value={pct} total={100} segments={40} label={`${pct}% unlocked`} />
-                        <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 font-mono text-[11px] text-ink-3">
-                          <span>
-                            <span className="text-ink">{money(s.unit, s.vested).text}</span> unlocked
-                          </span>
-                          <span>
-                            {s.next && s.next > now && s.state !== "releasing" ? (
-                              <>
-                                next in <Left to={s.next} refresh={false} />
-                              </>
-                            ) : (
-                              `ends ${day(s.end)}`
-                            )}
-                          </span>
-                        </div>
+                      <p className="mt-4 text-[14px] leading-5 text-ink" suppressHydrationWarning>
+                        {s.state === "scheduled" && s.next ? (
+                          <>
+                            Starts in <Left to={s.next} refresh={false} />
+                          </>
+                        ) : s.state === "cliff" && s.next ? (
+                          <>
+                            {moneyShort(s.unit, s.atCliff ?? "0").text} unlocks {lock ? "" : "at the cliff "}on {moment(s.next)}
+                          </>
+                        ) : s.state === "releasing" ? (
+                          <>
+                            {moneyShort(s.unit, s.claimable).text} claimable now · unlocking until {day(s.end)}
+                          </>
+                        ) : (
+                          <>{moneyShort(s.unit, s.claimable).text} left to claim</>
+                        )}
+                      </p>
+                      <UnlockCalendar className="mt-3" start={s.start} cliff={s.cliff} end={s.end} atCliff={s.atCliff} total={s.total} unit={s.unit} claimed={s.claimed} now={now} compact />
+                      <div className="mt-3 flex items-center justify-between gap-3 text-[12.5px] text-ink-2">
+                        <span>{s.stoppable ? "The account can stop it" : "Nobody can stop it"}</span>
+                        <span className="inline-flex items-center gap-0.5 text-blue">
+                          Open <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                        </span>
                       </div>
-                      <div className="mt-3 text-[12.5px] text-ink-2">{s.stoppable ? "The account can stop it" : "Nobody can stop it"}</div>
                     </Link>
                   </li>
                 );
@@ -120,6 +168,31 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
             </ul>
           )}
         </section>
+
+        {ended.length > 0 && (
+          <section aria-labelledby="ended">
+            <Label>
+              <span id="ended">Ended or stopped · latest {ended.length}</span>
+            </Label>
+            <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
+              {ended.map((p) => (
+                <li key={p.id} className="flex flex-col gap-1 py-3 text-[14px] min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between min-[480px]:gap-3">
+                  <span className="min-w-0">
+                    <span className="mr-2 font-mono text-[11.5px] text-ink-3">{itemTitle(p.kind, p.number)}</span>
+                    <span className="text-ink">{p.reason}</span>
+                  </span>
+                  <Link href={`/${network}/sign/${p.id}`} className="shrink-0 text-[13.5px] text-blue hover:underline" suppressHydrationWarning>
+                    {p.kind === "stop" ? "Stopped" : "Locked"}
+                    {p.confirmedAt ? ` ${day(new Date(p.confirmedAt).getTime())}` : ""} · receipt
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Link href={`${base}/activity`} className="mt-3 inline-flex text-[13.5px] text-blue hover:underline">
+              Every step in Activity
+            </Link>
+          </section>
+        )}
       </main>
     </>
   );

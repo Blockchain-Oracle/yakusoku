@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { decodeAddress } from "@/lib/address";
-import { money } from "@/lib/format";
+import { money, possessive } from "@/lib/format";
 import { Label } from "@/components/yk/bits";
 import { Btn, TextField } from "../form";
 
@@ -61,7 +61,7 @@ export function CheckBox({
               </ul>
             </>
           ) : (
-            <span className="text-ink-2">This address isn&apos;t one of {name}&apos;s payees. Money can&apos;t leave to it.</span>
+            <span className="text-ink-2">This address isn&apos;t one of {possessive(name)} payees. Money can&apos;t leave to it.</span>
           )}
         </div>
       )}
