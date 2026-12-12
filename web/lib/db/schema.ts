@@ -489,3 +489,14 @@ export const agentEvents=pgTable("agent_events",{
  request:text("request"),state:text("state").notNull(),detail:text("detail").notNull(),txHash:text("tx_hash"),
  createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull(),
 },t=>[uniqueIndex("agent_request").on(t.agent,t.request)]);
+
+// Test-only. Each practice key can co-sign only with its owner on preprod.
+export const practiceSigners=pgTable("practice_signers",{
+ owner:text("owner").primaryKey(),keyHash:text("key_hash").notNull().unique(),
+ address:text("address").notNull(),sealed:text("sealed").notNull()
+});
+export const departures=pgTable("signer_departures",{
+ id:text("id").primaryKey(),network:text("network").notNull(),project:text("project").notNull(),
+ keyHash:text("key_hash").notNull(), requestedAt:timestamp("requested_at",{withTimezone:true}).defaultNow().notNull(),
+ endedAt:timestamp("ended_at",{withTimezone:true})
+});

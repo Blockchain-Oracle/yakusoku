@@ -11,6 +11,7 @@ import { Start, newDraft, selected, type StartChoice } from "./start";
 import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { practiceSignerAction } from "@/lib/actions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   abandonOpeningAction,
@@ -610,6 +611,21 @@ function PersonRows({
 
 function PeopleStep({ draft, update, p, lead, network, contacts }: StepProps & Pick<Props, "lead" | "network" | "contacts">) {
   const n = draft.signers.length;
+  const [practice,setPractice]=useState("");
+  async function addPractice(){
+    setPractice("Preparing the second key…")
+    const r=await practiceSignerAction()
+    if(!r.ok){setPractice(r.error);return}
+    update(d=>{
+      const signers=d.signers.filter(x=>x.address!==r.value)
+      const who={address:r.value,label:"Practice signer · server key"}
+      const empty=signers.findIndex(s=>!s.address.trim()&&!s.label.trim())
+      if(empty<0)signers.splice(1,0,who)
+      else signers[empty]=who
+      return {...d,signers,threshold:Math.max(2,d.threshold)}
+    })
+    setPractice("Practice signer added. Check the threshold below.")
+  }
   return (
     <>
       <StepHead
@@ -628,6 +644,11 @@ function PeopleStep({ draft, update, p, lead, network, contacts }: StepProps & P
         <Plus className="size-4" /> Add a signer
       </Btn>
       <PeopleImport draft={draft} network={network} update={update} kind="signers" contacts={contacts} />
+      {network==="preprod"&&<div className="mt-5 rounded-xl border border-hairline bg-raised p-4 text-sm">
+      <strong>Try a second signature on Preprod</strong>
+      <p className="my-2 text-ink-2">This practice signer is a server key. It adds a real signature after you sign with your wallet, when both keys are selected. It cannot provide independent oversight. Keep at least two signatures required.</p>
+      <Btn variant="quiet" disabled={practice.startsWith("Preparing")} onClick={addPractice}>Add practice signer</Btn>
+      <p role="status">{practice}</p></div>}
 
       <div className="mt-8">
         <div className="mb-2 text-[13px] text-ink-2">Signatures each payment needs</div>

@@ -207,6 +207,7 @@ async function read(row: ProjectRow, again = true): Promise<{ loaded: Loaded; vi
     .filter(([, v]) => v !== null)
     .map(([name, v]) => ({ name, hash: (v as { hash: string }).hash }));
 
+  const practice=network==="preprod"?await (await import("./practice")).practiceKeys(loaded.signers.members):new Set<string>()
   const view: AccountView = {
     network,
     slug: row.slug,
@@ -218,7 +219,7 @@ async function read(row: ProjectRow, again = true): Promise<{ loaded: Loaded; vi
     balances,
     tokens,
     walletRef: loaded.wallet ? `${loaded.wallet.utxo.input.txHash}#${loaded.wallet.utxo.input.outputIndex}` : null,
-    members: loaded.signers.members.map((k) => ({ key: k, label: labelOf(k, "Signer"), address: addressOfKey[k] ?? null })),
+    members: loaded.signers.members.map((k) => ({ key: k, label: practice.has(k)?"Practice signer · server key":labelOf(k, "Signer"), address: addressOfKey[k] ?? null })),
     threshold: loaded.signers.threshold,
     overseers: loaded.control.record.overseers.map((k) => ({ key: k, label: labelOf(k, "Overseer"), address: addressOfKey[k] ?? null })),
     overseerThreshold: loaded.control.record.overseerThreshold,

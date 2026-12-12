@@ -232,10 +232,24 @@ export async function paymentAction(network: string, id: string) {
   });
 }
 
+export async function practiceSignerAction(){
+  return run(async()=>{
+    const me=await signedIn()
+    if(me.network!=="preprod")throw Error("Practice signing is available only on Preprod.")
+    net("preprod")
+    return (await import("./server/practice")).practiceFor(me.keyHash)
+  })
+}
+
 export async function signPaymentAction(network: string, id: string, witnesses: string) {
   return run(async () => {
     const { signPayment, paymentView } = await import("./server/payments");
-    return paymentView(await signPayment(net(network), id, witnesses));
+    let row=await signPayment(net(network),id,witnesses);
+    if(network==="preprod"&&row.state==="collecting"){
+      const v=await viewer()
+      if(v?.network===network)row=await (await import("./server/practice")).withPractice(row,v.keyHash)
+    }
+    return paymentView(row);
   });
 }
 
