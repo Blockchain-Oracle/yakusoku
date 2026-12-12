@@ -46,9 +46,11 @@ export function TextField({
   disabled?: boolean;
 }) {
   const id = useId();
-  // Amounts read with thousands separators once you leave the field; typing sees the plain number.
+  // Keep the input value stable across focus changes. Replacing grouped text on focus
+  // can collapse Select All, causing a pasted amount to be appended to the old one.
   const [focused, setFocused] = useState(false);
-  const shown = inputMode === "decimal" && !focused ? grouped(value) : value;
+  const display = inputMode === "decimal" && !focused ? grouped(value) : value;
+  const inset = cn("px-3", mono ? "text-ellipsis font-mono text-[13px]" : "text-[14px]", prefix && "pl-2");
   return (
     <div className={className}>
       <label htmlFor={id} className="mb-1.5 block text-[13px] text-ink-2">
@@ -62,10 +64,12 @@ export function TextField({
         )}
       >
         {prefix && <span className="pl-3 font-mono text-[13px] text-ink-3">{prefix}</span>}
+        <div className="relative flex min-w-0 flex-1">
+        {display !== value && <span aria-hidden className={cn("pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-nowrap text-ink", inset)}>{display}</span>}
         <input
           id={id}
           type={type}
-          value={shown}
+          value={value}
           onChange={(e) => onChange(e.target.value)}
           onFocus={() => setFocused(true)}
           onBlur={() => {
@@ -82,11 +86,11 @@ export function TextField({
           aria-invalid={!!error || invalid}
           aria-describedby={error ? `${id}-e` : hint ? `${id}-h` : undefined}
           className={cn(
-            "h-full min-w-0 flex-1 bg-transparent px-3 text-ink outline-none placeholder:text-ink-faint",
-            mono ? "text-ellipsis font-mono text-[13px]" : "text-[14px]",
-            prefix && "pl-2",
+            "h-10 min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-faint",
+            inset, display !== value ? "text-transparent" : "text-ink",
           )}
         />
+        </div>
         {suffix && <span className="pr-3 text-[13px] text-ink-3">{suffix}</span>}
       </div>
       {error ? (

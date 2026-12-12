@@ -138,6 +138,9 @@ async function openingView(id: string) {
     slug: row.slug,
     draft: row.draft as Draft,
     leadAddress: row.leadAddress,
+    practiceKeys: row.network === "preprod" && row.state === "done"
+      ? [...await (await import("./server/practice")).practiceKeys((row.draft as Draft).signers.map(s => decodeAddress(s.address)?.paymentHash ?? ""))]
+      : [],
     steps,
     validUntil: row.validUntil,
     error: row.error,

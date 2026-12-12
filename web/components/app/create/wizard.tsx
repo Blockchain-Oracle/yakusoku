@@ -1405,7 +1405,10 @@ function Opening({
     const d = opening.draft;
     const lead = decodeAddress(opening.leadAddress ?? "")?.paymentHash;
     const toTell = [...d.signers, ...d.overseers]
-      .filter((x) => decodeAddress(x.address)?.paymentHash !== lead)
+      .filter((x) => {
+        const key = decodeAddress(x.address)?.paymentHash;
+        return key && key !== lead && !opening.practiceKeys.includes(key);
+      })
       .map((x) => x.label || shortAddress(x.address));
     const opened = parseAmount(d.openingAda, 6) ?? 0n;
     return (
