@@ -136,6 +136,7 @@ export function ChainActionButton({
     return (
       <Recovered
         key={hash}
+        autoDone={typeof action !== "function" && action.kind === "campaign-claim"}
         network={network}
         hash={hash}
         done={() => {

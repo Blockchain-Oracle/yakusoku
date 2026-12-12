@@ -9,6 +9,7 @@ import { NETWORK, type Network } from "@/lib/networks";
 import type { portfolio } from "@/lib/server/portfolio";
 import { ProjectMark } from "./shell";
 import { SignInButton } from "./ctas";
+import { PendingClaim } from "./pending";
 import { Art } from "./art";
 
 export function AddressLookup({
@@ -98,7 +99,7 @@ export function RewardDirectory({
 }: {
   network: Network;
   projects: Project[];
-  seasons:{id:string;name:string;slug:string;account:string}[];
+  seasons: { id: string; name: string; slug: string; account: string }[];
   data: Awaited<ReturnType<typeof portfolio>> | null;
   watch: boolean;
   problem: string | null;
@@ -113,7 +114,7 @@ export function RewardDirectory({
     (p) => (scope === "all" || (scope === "manage" ? p.signer : p.count > 0)) && p.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const entries = data ? [...data.ready, ...data.upcoming] : [];
-  const collected = data?.receipts.filter((r) => r.art === "gift"||r.art === "medal") ?? [];
+  const collected = data?.receipts.filter((r) => r.art === "gift" || r.art === "medal") ?? [];
   return (
     <main className="product-page benefits">
       <section className="reward-stage">
@@ -153,6 +154,9 @@ export function RewardDirectory({
                 <h2>{watch ? "Address view" : "Your rewards"}</h2>
                 <small>{shortAddress(address)}</small>
               </div>
+              {data.checking.map((item) => (
+                <PendingClaim key={item.hash} network={network} address={address} {...item} />
+              ))}
               {!!data.missing.length && (
                 <p role="status">
                   Couldn’t check {data.missing.join(", ")}.{" "}
@@ -172,7 +176,7 @@ export function RewardDirectory({
                   <ChevronRight size={14} />
                 </Link>
               ))}
-              {!entries.length && (
+              {!entries.length && !data.checking.length && (
                 <p>
                   {data.missing.length
                     ? "No current rewards found in the projects checked."
@@ -208,14 +212,32 @@ export function RewardDirectory({
           )}
           <section id="memberships" className="ledger-box scroll-mt-28">
             <h2>Memberships</h2>
-            {seasons.map(s=><Link className="money-line" key={s.id} href={"/"+network+"/"+s.slug+"/membership?season="+s.id}>
-              <Art name="medal" className="size-12"/><span className="min-w-0 flex-1 break-words"><b>{s.name}</b><small>{s.account}</small></span>
-              <span className="text-sm">View terms</span><ChevronRight size={15}/></Link>)}
-            {!seasons.length&&<p>No membership seasons published on {NETWORK[network].label} yet.</p>}
-            {canFund&&<details className="mt-4"><summary className="cursor-pointer text-sm font-semibold">Start a membership season</summary>
-              {projects.filter(p=>p.signer).map(p=><Link key={p.slug} className="money-line" href={"/"+network+"/"+p.slug+"/membership?new=1"}>
-                <ProjectMark name={p.name} color={p.color} size={32}/><span className="flex-1">{p.name}</span><Plus size={16}/></Link>)}
-            </details>}
+            {seasons.map((s) => (
+              <Link className="money-line" key={s.id} href={"/" + network + "/" + s.slug + "/membership?season=" + s.id}>
+                <Art name="medal" className="size-12" />
+                <span className="min-w-0 flex-1 break-words">
+                  <b>{s.name}</b>
+                  <small>{s.account}</small>
+                </span>
+                <span className="text-sm">View terms</span>
+                <ChevronRight size={15} />
+              </Link>
+            ))}
+            {!seasons.length && <p>No membership seasons published on {NETWORK[network].label} yet.</p>}
+            {canFund && (
+              <details className="mt-4">
+                <summary className="cursor-pointer text-sm font-semibold">Start a membership season</summary>
+                {projects
+                  .filter((p) => p.signer)
+                  .map((p) => (
+                    <Link key={p.slug} className="money-line" href={"/" + network + "/" + p.slug + "/membership?new=1"}>
+                      <ProjectMark name={p.name} color={p.color} size={32} />
+                      <span className="flex-1">{p.name}</span>
+                      <Plus size={16} />
+                    </Link>
+                  ))}
+              </details>
+            )}
           </section>
         </div>
         <section className="ledger-box reward-projects">

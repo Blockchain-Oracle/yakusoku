@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Loaded, Season, SeasonReceipt } from "yakusoku-off-chain";
 import { readTx } from "../tx-read";
 import { rewardList } from "../reward-list";
@@ -106,36 +106,42 @@ async function books(network:Network,slug:string,loaded:Loaded) {
   const {chain,off,stored,ready}=await storage(network,loaded);
   const [opened,accepted,live]=await Promise.all([
     db.select({id:payments.id,detail:payments.detail}).from(payments).where(and(eq(payments.network,network),eq(payments.project,slug),eq(payments.state,"confirmed"),eq(payments.kind,"campaign"))),
-    db.select({hash:operations.hash,effect:operations.effect}).from(operations).where(and(eq(operations.network,network),eq(operations.project,slug),eq(operations.state,"confirmed"),eq(operations.kind,"campaign-claim"))),
+    db.select({hash:operations.hash,effect:operations.effect,state:operations.state,at:operations.confirmedAt}).from(operations).where(and(eq(operations.network,network),eq(operations.project,slug),inArray(operations.state,["pending","confirmed"]),eq(operations.kind,"campaign-claim"))),
     off.loadSeasons(chain.provider as never,loaded)
   ]);
   const campaigns=await Promise.all(opened.map(async row=>{
     const c=(row.detail as {campaign:Campaign}).campaign;
     const season=live.find(x=>x.name===c.name);
+    // The chain can advance before our receipt journal. Pending signatures
+    // prevent repeat claims, but never count as money received.
+    const pending=accepted.filter(op=>op.state==="pending"&&(op.effect as ClaimEffect).lines.some(line=>line.name===c.name))
+      .map(op=>({hash:op.hash,address:(op.effect as ClaimEffect).address}));
     const records=accepted.flatMap(op=>{
+      if(op.state!=="confirmed")return [];
       const effect=op.effect as ClaimEffect;
-      return effect.lines.filter(x=>x.name===c.name).map(x=>({...x,address:effect.address,hash:op.hash}));
+      return effect.lines.filter(x=>x.name===c.name).map(x=>({...x,address:effect.address,hash:op.hash,at:op.at?.getTime()??0}));
     });
     const paid=new Map<string,bigint>();
     for(const r of records)paid.set(r.address,(paid.get(r.address)??0n)+BigInt(r.paid));
     const book=await off.seasonBook(c.entries.map(e=>({address:e.address,amount:BigInt(e.amount)})),[...paid].map(([address,amount])=>({address,amount})));
     const verified=!!season&&off.unitOf(season.datum.asset)===c.unit&&off.rootOf(book.entitledTree)===season.datum.entitled&&off.rootOf(book.claimedTree)===season.datum.claimed;
-    return {id:row.id,c,season,book,verified,records};
+    return {id:row.id,c,season,book,verified,records,pending};
   }));
   return {campaigns,stored,chain,ready,off};
 }
 
-export async function campaignView(network:Network,slug:string,address:string) {
+export async function campaignView(network:Network,slug:string,address:string,signedIn=false) {
   const {loaded}=await account(network,slug);
   const [{campaigns,ready,off},now]=await Promise.all([books(network,slug,loaded),chainNow(network)]);
-  return {ready,campaigns:campaigns.map(({id,c,season,book,verified,records})=>{
+  return {ready,campaigns:campaigns.map(({id,c,season,book,verified,records,pending})=>{
+    const checking=signedIn?pending.find(p=>p.address===address)?.hash:undefined;
     const owed=address&&verified?off.dueTo(book,address):null;
     const opens=season?season.datum.postedAt+season.datum.window:c.opens;
-    const state=!season?"No live contract found":!verified?"Updating entitlement proof":now<opens?"Under review":now>=c.ends?"Ended":"Open";
+    const state=checking?"Checking payment":!season?"No live contract found":!verified?"Updating entitlement proof":now<opens?"Under review":now>=c.ends?"Ended":"Open";
     const budget=c.entries.reduce((sum,e)=>sum+BigInt(e.amount),0n);
     return {id,name:c.name,title:c.title,unit:c.unit,root:c.root,opens,ends:c.ends,state,budget:String(budget),count:c.entries.length,
-      due:owed===null?null:String(owed),eligible:state==="Open"&&owed!==null&&owed>0n,
-      receipts:records.filter(r=>r.address===address).map(r=>({hash:r.hash,index:r.outputIndex,paid:r.paid}))};
+      checking,due:owed===null?null:String(owed),eligible:state==="Open"&&owed!==null&&owed>0n,
+      receipts:records.filter(r=>r.address===address).map(r=>({hash:r.hash,index:r.outputIndex,paid:r.paid,at:r.at}))};
   })};
 }
 
@@ -146,6 +152,7 @@ export async function claimCampaigns(network:Network,slug:string,ids:string[],ad
   const {campaigns,stored,chain,off}=await books(network,slug,loaded);
   const chosen=ids.map(id=>{
     const match=campaigns.find(c=>c.id===id);
+    if(match?.pending.some(p=>p.address===address))throw new Error("Your reward transaction is still being checked. Open My wallet to see its status.");
     if(!match?.verified||!match.season)throw new Error("The campaign's proof changed. Refresh before claiming.");
     return {season:match.season as Season,book:match.book};
   });

@@ -35,13 +35,18 @@ export default async function Campaigns({ params, searchParams }: PageProps<"/[n
   const problem = address ? addressProblem(address, network, { key: true }) : null;
   const operator = role === "signer" && !!viewer;
   const create = search.new === "1" && operator;
-  const data = await campaignView(network, slug, problem ? "" : address).catch((e) => ({
+  const data = await campaignView(
+    network,
+    slug,
+    problem ? "" : address,
+    typeof search.address !== "string" && viewer?.address === address,
+  ).catch((e) => ({
     error:
       e instanceof Error && e.message.startsWith("This account uses")
         ? e.message
         : "Couldn’t verify campaign balances. Try the network again in a moment.",
   }));
-  const watch = typeof search.address === "string" && address !== viewer?.address;
+  const watch = typeof search.address === "string";
   const all = "/" + network + "/explore/rewards";
   return (
     <main className="product-page benefits">
@@ -84,7 +89,9 @@ export default async function Campaigns({ params, searchParams }: PageProps<"/[n
                   New campaign
                 </Link>
               )}
-              <Link className="pill" href={"/"+network+"/"+slug+"/membership"}>Memberships</Link>
+              <Link className="pill" href={"/" + network + "/" + slug + "/membership"}>
+                Memberships
+              </Link>
               <AddressLookup path={base} {...{ network, address, watch, problem }} />
             </div>
           )}
@@ -131,7 +138,7 @@ export default async function Campaigns({ params, searchParams }: PageProps<"/[n
           network={network}
           slug={slug}
           address={problem ? "" : address}
-          mine={!!viewer && viewer.address === address}
+          mine={!watch && !!viewer && viewer.address === address}
           campaigns={data.campaigns}
         />
       )}

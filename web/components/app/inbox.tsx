@@ -10,6 +10,7 @@ import type { portfolio, Entry } from "@/lib/server/portfolio";
 import { Mark } from "../mark";
 import { Art } from "./art";
 import { ChainActionButton } from "./chain-action";
+import { PendingClaim, claimTitle } from "./pending";
 import { SignInButton } from "./ctas";
 
 type Inbox = Awaited<ReturnType<typeof portfolio>>;
@@ -36,7 +37,19 @@ function List({ title, items, empty, hidden }: { title: string; items: Entry[]; 
   );
 }
 
-function Claims({ network, items, address, hidden }: { network: Network; items: Entry[]; address: string; hidden: boolean }) {
+function Claims({
+  network,
+  items,
+  address,
+  hidden,
+  checking,
+}: {
+  checking: Inbox["checking"];
+  network: Network;
+  items: Entry[];
+  address: string;
+  hidden: boolean;
+}) {
   const [omit, setOmit] = useState<string[]>([]);
   const groups = new Map<string, Entry[]>();
   for (const item of items)
@@ -80,16 +93,21 @@ function Claims({ network, items, address, hidden }: { network: Network; items: 
                   ? "One signature · " + ids.length + (ids.length === 1 ? " receipt" : " receipts")
                   : "Select at least one reward"}
               </small>
-              <ChainActionButton
-                network={network}
-                slug={slug}
-                action={{ kind: "campaign-claim", ids, address }}
-                what="Collect campaign rewards"
-                disabled={!ids.length}
-                sentLine="Rewards received. See Payment receipts below."
-              >
-                Review {ids.length === 2 ? "both" : ids.length > 2 ? "all " + ids.length : "claim"} <ArrowRight size={16} />
-              </ChainActionButton>
+              {checking.some((item) => item.slug === slug) ? (
+                <small>Wait for the current claim to confirm.</small>
+              ) : (
+                <ChainActionButton
+                  network={network}
+                  slug={slug}
+                  action={{ kind: "campaign-claim", ids, address }}
+                  key={ids.join(":")}
+                  what={claimTitle}
+                  disabled={!ids.length}
+                  sentLine="Rewards received. See Payment receipts below."
+                >
+                  Review {ids.length === 2 ? "both" : ids.length > 2 ? "all " + ids.length : "claim"} <ArrowRight size={16} />
+                </ChainActionButton>
+              )}
             </div>
           </div>
         );
@@ -131,6 +149,7 @@ export function InboxPage({
   const [tab, select] = useState("Overview");
   const tabs = watch ? ["Overview", "Cards", "Receipts"] : ["Overview", "Cards", "Votes", "Membership", "Approvals", "Receipts"];
   const amounts = data?.amounts ?? [];
+  const settling = !!data?.checking.length;
   const incomplete = !!data?.missing.length;
   const router = useRouter();
   const refreshAt = data ? Math.min(...[...data.ready, ...data.upcoming, ...data.votes].map((e) => e.refreshAt ?? Infinity)) : Infinity;
@@ -187,6 +206,8 @@ export function InboxPage({
                   <>
                     {amounts[0].value} <span>{amounts[0].ticker}</span>
                   </>
+                ) : settling ? (
+                  "Confirming…"
                 ) : incomplete ? (
                   "Unknown"
                 ) : (
@@ -279,6 +300,9 @@ export function InboxPage({
                   </button>
                 ))}
               </nav>
+              {data.checking.map((item) => (
+                <PendingClaim key={item.hash} network={network} address={address} {...item} />
+              ))}
               {incomplete && (
                 <div className="ledger-box" role="status">
                   Some information could not be read for {data.missing.join(", ")}.{" "}
@@ -290,8 +314,8 @@ export function InboxPage({
               {tab === "Overview" && (
                 <>
                   {data.ready.length ? (
-                    <Claims network={network} address={address} hidden={hidden} items={data.ready} />
-                  ) : (
+                    <Claims network={network} address={address} hidden={hidden} items={data.ready} checking={data.checking} />
+                  ) : settling ? null : (
                     list(
                       "Ready to claim",
                       data.ready,

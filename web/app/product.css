@@ -167,3 +167,11 @@ body:has(.market-page) {background:radial-gradient(ellipse 580px 380px at 70% 28
   .wallet-heading h1{font-size:28px}
   .wallet-switch>*{padding-inline:7px}
 }
+
+.recovery {max-width:640px}
+.recovery .ledger-box {padding:0;overflow:hidden}
+.recovery-art {display:grid;place-items:center;background:radial-gradient(ellipse at 53% 100%,#ffbb7b,transparent 68%),#fff1da;min-height:190px}
+.recovery-art .art {width:152px;height:152px;object-fit:contain;filter:drop-shadow(0 16px 15px #733d211c)}
+.recovery-body {padding:clamp(21px,5vw,40px)}
+.recovery-body h1 {margin-top:9px;font-size:clamp(31px,4vw,39px)}
+.recovery-body p {font-size:15px}

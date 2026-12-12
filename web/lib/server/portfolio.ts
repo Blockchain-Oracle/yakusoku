@@ -58,6 +58,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
   const stakes: Entry[] = [],
     votes: Entry[] = [],
     positions: Entry[] = [];
+  const checking = new Map<string, { account: string; slug: string }>();
   const totals = new Map<string, bigint>();
   // Bound concurrent provider work. A failed project must not produce a zero balance.
   for (let i = 0; i < active.length; i += 2) {
@@ -88,7 +89,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
                   (s) => !s.locks.some((l) => l.proposal === p.id) && BigInt(s.amount) >= BigInt(p.thresholds.vote),
                 );
                 if (!available.length) continue;
-                const stake = available.reduce((big, s) => (BigInt(s.amount) > big ? BigInt(s.amount) : big), 0n);
+                const stake = BigInt(available[0].amount);
                 votes.push({
                   title: p.title,
                   line: row.name + " · Vote by " + moment(p.bounds.votingEnd),
@@ -105,12 +106,13 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
         }
         if (settled.some((p) => p.slug === row.slug && p.kind === "campaign")) {
           try {
-            const { campaigns } = await campaignView(network, row.slug, address);
+            const { campaigns } = await campaignView(network, row.slug, address, signedIn);
             const href = "/" + network + "/" + row.slug + "/campaigns" + (signedIn ? "" : "?address=" + encodeURIComponent(address));
             for (const c of campaigns) {
-              if (!c.due && !missing.includes(row.name)) missing.push(row.name);
+              if (c.checking) checking.set(c.checking, { account: row.name, slug: row.slug });
+              else if (!c.due && !missing.includes(row.name)) missing.push(row.name);
               const due = BigInt(c.due ?? "0");
-              if (c.eligible) {
+              if (c.eligible && !c.checking) {
                 totals.set(c.unit, (totals.get(c.unit) ?? 0n) + due);
                 ready.push({
                   title: c.title,
@@ -135,6 +137,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
               for (const r of c.receipts)
                 receipts.push({
                   title: c.title,
+                  at: r.at,
                   line: row.name + " · " + r.hash.slice(0, 8) + "…#" + r.index,
                   value: money(c.unit, r.paid).text,
                   art: "gift",
@@ -246,6 +249,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
     if (mine.length)
       receipts.push({
         title: names.get(p.slug) ?? p.slug,
+        at: p.at?.getTime(),
         line: "Payment #" + p.number + (p.at ? " · " + day(p.at, { year: true }) : ""),
         value: mine.map((o) => money(o.unit, o.amount).text).join(" + "),
         href: "/" + network + "/sign/" + p.id,
@@ -258,7 +262,8 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
     votes: votes.sort((a, b) => a.at! - b.at!),
     ready,
     upcoming: upcoming.sort((a, b) => a.at! - b.at!),
-    receipts,
+    checking: Array.from(checking, ([hash, item]) => ({ hash, ...item })),
+    receipts: receipts.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
     missing: [...new Set(missing)],
     amounts: Array.from(totals, ([unit, q]) => {
       const a = money(unit, q);
