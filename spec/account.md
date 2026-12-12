@@ -305,8 +305,13 @@ claimant is entitled to (cumulative) and what each has claimed.
   which re-posting replaces a wrong root, which never pays.
 - `Claim`: anyone, after the window, and landing by the season's end (its
   upper bound at most `ends`), for a claimant: pays `entitled - claimed`,
-  straight to the claimant or into a vesting (spending nothing else beside the
-  season), and records the new claimed total. Everything else the season holds
+  straight to the claimant or into a vesting, and records the new claimed
+  total. Claims for the same account may share a transaction. For N > 1
+  season inputs, the first N outputs pay them in ledger input order. Each
+  has a separate receipt at the transaction hash and output index, even for
+  identical vestings. No unrelated scripts may be spent in a batch or a
+  vested claim. Each season keeps its own NFT, claimed root and reserve.
+  A single immediate claim retains its original input-reference tag. Everything else the season holds
   stays in it, its reserve and any other token included, with its NFT and no
   other.
 - `TopUp`: anyone. `Close`: after the end, anyone; what is left goes home.
@@ -369,7 +374,7 @@ with the metadata, which the team can update. Holders may burn their own.
 | Store the season scripts | payer | – | – | payer (once per account, in batches under 14 KB) |
 | Open a season | wallet | the season NFT (`claims` Open) | `account_rules`, allow list, fee cap; `team_auth` | the signers the tiers need |
 | Post a season's list | season | – | `team_auth` | threshold |
-| Claim from a season | season | – | – (a vesting for a vested season) | anyone (pays the claimant) |
+| Claim from seasons | one or more seasons of one account | – | – (a vesting for a vested season) | anyone (pays the claimant) |
 | Top up a season | season | – | – | anyone |
 | Close a season | season, wallet | burns the season NFT | depositor rules | anyone, after the end |
 | Sweep revenue | `revenue_in` UTxOs, revenue season, wallet | – | depositor rules | anyone: the terms' share to the season's pot, the rest home |

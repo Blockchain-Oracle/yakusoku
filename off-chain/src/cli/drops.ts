@@ -17,7 +17,7 @@ import { buildPayment, Refused } from "../account/pay.js";
 import { buildBurnPoints, buildPurchase, pointsUnit } from "../account/points.js";
 import {
   buildRevenueSweep,
-  buildSeasonClaim,
+  buildSeasonClaims,
   buildSeasonClose,
   buildSeasonPost,
   buildSeasonTopUp,
@@ -207,14 +207,28 @@ export async function dropCommand(s: Session, command: string, args: string[]): 
       return true;
     }
     case "season-claim": {
-      const label = pos[1]!;
-      const claimant = pos[2] ?? fail("season-claim <account> <label> <address>");
+      const labels = (pos[1] ?? fail("season-claim <account> <label[,label...]> <address>")).split(",");
+      const claimant = pos[2] ?? fail("Provide a claimant address.");
       const loaded = await load(s, name!);
-      const { file, season } = await seasonNamed(s, loaded, name!, label);
-      const built = await buildSeasonClaim(s.builder, loaded, await stored(s, loaded), season, await seasonBook(file.entitled, file.claimed), claimant, s.wallet, await now(s));
-      if (await finish(s, built.tx, `claim ${show(file.asset, built.paid)}`)) {
-        const owed = file.entitled.find((e) => e.address === claimant)!.amount;
-        writeFile(name!, `season-${label}`, { ...file, claimed: [...file.claimed.filter((e) => e.address !== claimant), { address: claimant, amount: owed }] });
+      const campaigns = await Promise.all(labels.map(async label => {
+        const { file, season } = await seasonNamed(s, loaded, name!, label);
+        return { label, file, season, book: await seasonBook(file.entitled, file.claimed) };
+      }));
+      const built = await buildSeasonClaims(s.builder, loaded, await stored(s, loaded), campaigns, claimant, s.wallet, await now(s));
+      const key = `claims-${built.tx.txHash}`;
+      const lines = built.receipts.map(receipt => ({
+        ...receipt, label: campaigns.find(c => c.season.name === receipt.name)!.label,
+      }));
+      const record = { network: s.env.provider.kind === "yaci" ? "devnet" : s.env.network, claimant, hash: built.tx.txHash, lines };
+      writeFile(name!, key, { ...record, confirmed: false });
+      console.log("Check this transaction before retrying:", built.tx.txHash);
+      for (const line of lines) console.log(`${line.label} · ${show(line.unit, line.paid)} · output #${line.outputIndex}`);
+      if (await finish(s, built.tx, `claim from ${lines.length} campaign(s)`)) {
+        writeFile(name!, key, { ...record, confirmed: true });
+        for (const { label, season, file } of campaigns) {
+          const claimed = [...built.nextBooks.get(season.name)!.claimed].map(([address, amount]) => ({ address, amount }));
+          writeFile(name!, `season-${label}`, { ...file, claimed });
+        }
       }
       return true;
     }

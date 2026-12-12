@@ -478,8 +478,8 @@
       "cpu": "841605975"
     },
     "season store: claims.claims": {
-      "bytes": 13124,
-      "fee": "737501",
+      "bytes": 13680,
+      "fee": "761965",
       "mem": "0",
       "cpu": "0"
     },
@@ -491,21 +491,21 @@
     },
     "season: open a campaign": {
       "bytes": 5462,
-      "fee": "1132473",
-      "mem": "3248972",
-      "cpu": "1078248155"
+      "fee": "1122394",
+      "mem": "3007707",
+      "cpu": "992729438"
     },
     "season claim (first, empty claimed tree)": {
       "bytes": 929,
-      "fee": "447050",
-      "mem": "633262",
-      "cpu": "210671306"
+      "fee": "457331",
+      "mem": "657670",
+      "cpu": "218052438"
     },
     "season post": {
-      "bytes": 795,
-      "fee": "450884",
-      "mem": "756661",
-      "cpu": "246868712"
+      "bytes": 797,
+      "fee": "456748",
+      "mem": "725217",
+      "cpu": "236466058"
     },
     "season claim (update)": {
       "bytes": 933,

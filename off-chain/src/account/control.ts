@@ -35,11 +35,15 @@ export function accountReads(loaded: Loaded): PartEntry[] {
  * threshold of its members) and the account's records. `label` is the refusal
  * the validator gives without them.
  */
-export function teamParts(loaded: Loaded, signers: string[], label: string): PartEntry[] {
+export function requireTeam(loaded: Loaded, signers: string[], label: string) {
   const { members, threshold } = loaded.signers;
-  const count = signers.filter((k) => members.includes(k)).length;
+  const count = new Set(signers.filter((k) => members.includes(k))).size;
   if (count < threshold)
     throw new Refused(label, `This needs ${threshold} of the account's ${members.length} signers; ${count} of those named are signers.`);
+}
+
+export function teamParts(loaded: Loaded, signers: string[], label: string): PartEntry[] {
+  requireTeam(loaded, signers, label);
   return [signers.map((keyHash) => guard.pubKey({ keyHash })), networkPart(loaded.scripts.settings.networkId), ...accountReads(loaded)];
 }
 

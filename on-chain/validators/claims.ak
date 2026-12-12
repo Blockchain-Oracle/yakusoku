@@ -86,7 +86,7 @@ fn continuation(
 /// `due` of the season's asset reaches the claimant: at their address, or in
 /// a library vesting for them that recovers home.
 fn delivered(
-  self: Transaction,
+  candidates: List<Output>,
   parts: Parts,
   season: Season,
   claimant: Address,
@@ -97,7 +97,7 @@ fn delivered(
     AtOnce -> {
       let tag: Data = own_ref
       list.any(
-        self.outputs,
+        candidates,
         fn(output) {
           output.address == claimant && output.datum == InlineDatum(tag) && read.amount(
             output.value,
@@ -122,7 +122,7 @@ fn delivered(
         recovery_time: end + recovery_after,
       }
       list.any(
-        self.outputs,
+        candidates,
         fn(output) {
           output.address == read.vesting_address(parts) && output.datum == InlineDatum(
             schedule,
@@ -170,6 +170,24 @@ pub fn claim_ok(
     )
   }
   let name = season_nft(own.output.value, policy)
+  // Input order is fixed by the ledger. In a batch reserve the first N
+  // outputs, one for each of this account's N season inputs in that order.
+  // Even identical vesting records then require separate funded outputs.
+  let refs = season_refs(self, policy)
+  let candidates = when refs is {
+    [_] -> self.outputs
+    _ -> {
+      expect read.inputs_only_at(self, [Script(policy)])
+      expect
+        list.count(
+          self.inputs,
+          fn(i) { assets.quantity_of(i.output.value, policy, name) == 1 },
+        ) == 1
+      expect Some(index) = list.index_of(refs, own.output_reference)
+      expect Some(payout) = list.at(self.outputs, index)
+      [payout]
+    }
+  }
   let (next_output, next) = continuation(self, own, policy, name)
   // Everything stays but what is due: the reserve and any other token too.
   let stays = read.covers(
@@ -180,8 +198,7 @@ pub fn claim_ok(
   and {
     must(now >= season.posted_at + season.window, @"the dispute window is open"),
     must(read.upper(self) <= season.ends, @"the season has ended"),
-    // A vesting payout is matched by its record, which another script's
-    // spend could carry too: nothing else is spent beside it.
+    // Do not share a vesting payout with an unrelated script.
     must(
       season.release == AtOnce || read.inputs_only_at(self, [Script(policy)]),
       @"a vested claim spends nothing else",
@@ -192,10 +209,13 @@ pub fn claim_ok(
       next == Season { ..season, claimed: mpf.root(new_claimed) },
       @"the claimed tree must record this claim",
     ),
-    must(stays, @"a claim takes only what is due"),
+    must(
+      stays && assets.lovelace_of(next_output.value) >= season.reserve,
+      @"a claim takes only what is due",
+    ),
     must(
       delivered(
-        self,
+        candidates,
         control.parts,
         season,
         claimant,
@@ -205,6 +225,14 @@ pub fn claim_ok(
       @"the claimant must receive it",
     ),
   }
+}
+
+fn season_refs(self: Transaction, policy: PolicyId) -> List<OutputReference> {
+  self.inputs
+    |> list.filter(
+        fn(i) { i.output.address.payment_credential == Script(policy) },
+      )
+    |> list.map(fn(i) { i.output_reference })
 }
 
 validator claims(a: PolicyId) {
@@ -233,7 +261,7 @@ validator claims(a: PolicyId) {
             Vested { start, end } -> start < end
             AtOnce -> True
           }?,
-          (season.reserve >= 0)?,
+          (season.reserve >= 0 && assets.lovelace_of(output.value) >= season.reserve)?,
           (season.ends > season.posted_at + season.window)?,
           // Nothing claimed yet, and a window to dispute every post.
           (season.claimed == mpf.root(mpf.empty))?,
@@ -262,14 +290,15 @@ validator claims(a: PolicyId) {
     expect Some(season) = datum
     expect Some(own) = transaction.find_input(self.inputs, own_ref)
     expect Script(policy) = own.output.address.payment_credential
-    // One season per transaction keeps every continuation its own.
-    expect
-      list.length(
-        list.filter(
-          self.inputs,
-          fn(i) { i.output.address.payment_credential == Script(policy) },
-        ),
-      ) == 1
+    // Only compatible claims can share this transaction. Each season's
+    // own NFT identifies its continuation. All other actions stay exclusive.
+    when redeemer is {
+      Claim { .. } -> Void
+      _ -> {
+        expect [_] = season_refs(self, policy)
+        Void
+      }
+    }
     when redeemer is {
       Post { entitled } -> {
         let name = season_nft(own.output.value, policy)
@@ -705,6 +734,19 @@ test a_lowered_root_pays_nothing_more() fail {
   )
 }
 
+test a_claim_leaves_the_promised_reserve() fail {
+  let season = Season { ..a_season(), reserve: 501 * ada }
+  run_claim(
+    season,
+    first_claim(),
+    [
+      tagged(fx.person(bob), 500 * ada),
+      season_output(after_first(season), 500 * ada),
+    ],
+    now,
+  )
+}
+
 test a_claim_must_record_itself() fail {
   run_claim(
     a_season(),
@@ -770,6 +812,63 @@ fn vested_claim(beside: List<Input>) -> Bool {
   claims.spend(fx.a, Some(season), first_claim(), fx.oref(5), tx)
 }
 
+// Two distinct campaign NFTs. Both owe Bob exactly the same vesting.
+fn paired_claims(both: Bool) -> Bool {
+  let season = Season {
+    ..a_season(),
+    release: Vested { start: now, end: now + 90 * day },
+  }
+  let schedule: Data = VestingDatum {
+    beneficiary: VerificationKey(bob),
+    locker: Script(fx.parts().home),
+    vesting: [VestedAsset { policy: "", name: "", total: 500 * ada }],
+    start_time: now,
+    end_time: now + 90 * day,
+    recovery_time: now + 90 * day + recovery_after,
+  }
+  let payout = Output {
+    address: fx.at_script(fx.parts().vesting),
+    value: assets.from_lovelace(500 * ada),
+    datum: InlineDatum(schedule),
+    reference_script: None,
+  }
+  let second_value = fn(amount) {
+    assets.from_lovelace(amount)
+      |> assets.add(fx.parts().claims, #"abab", 1)
+  }
+  let first = season_output(after_first(season), 500 * ada)
+  let second = Output { ..first, value: second_value(500 * ada) }
+  let tx = Transaction {
+    ..transaction.placeholder,
+    inputs: [
+      season_input(5, season, 1_000 * ada),
+      fx.record(6, season_address(), second_value(1_000 * ada), season),
+    ],
+    reference_inputs: fx.references(fx.control(), fx.terms()),
+    outputs: if both {
+      [payout, payout, first, second]
+    } else {
+      [payout, first, second]
+    },
+  }
+    |> fx.valid(now, now + 1_000)
+  claims.spend(fx.a, Some(season), first_claim(), fx.oref(5), tx) && claims.spend(
+    fx.a,
+    Some(season),
+    first_claim(),
+    fx.oref(6),
+    tx,
+  )
+}
+
+test two_seasons_pay_two_identical_vestings() {
+  paired_claims(True)
+}
+
+test two_seasons_cannot_share_one_vesting() fail {
+  paired_claims(False)
+}
+
 test a_vested_claim_locks_for_the_claimant() {
   vested_claim([])
 }
@@ -787,7 +886,7 @@ test a_vested_claim_spends_nothing_else() fail {
   )
 }
 
-test two_seasons_cannot_share_a_transaction() fail {
+test two_inputs_cannot_claim_the_same_season() fail {
   let tx = Transaction {
     ..transaction.placeholder,
     inputs: [

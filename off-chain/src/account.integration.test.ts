@@ -57,6 +57,7 @@ import { buildBurnPoints, buildPurchase, pointsUnit } from "./account/points.js"
 import {
   buildRevenueSweep,
   buildSeasonClaim,
+  buildSeasonClaims,
   buildSeasonClose,
   buildSeasonPost,
   loadRevenue,
@@ -730,6 +731,7 @@ describe.skipIf(!url || bundledBlueprint === null)("a reward season and a revenu
     const before = await lovelaceOf(who.address);
     const built = await buildSeasonClaim(builder, loaded, stored, await seasonNamed(name), book, who.address, dee.wallet, await chainTime(provider));
     await send(what, built.tx, [dee.wallet]);
+    Object.assign(book, built.nextBook);
     expect((await lovelaceOf(who.address)) - before).toBe(built.paid);
     return built.paid;
   };
@@ -843,6 +845,31 @@ describe.skipIf(!url || bundledBlueprint === null)("a reward season and a revenu
     await waitPast(posted.postedAt + 20_000);
     expect(await claim("season claim (update)", campaign, book, bo)).toBe(2_000_000n);
     expect(await claim("season claim (insert)", campaign, book, cy)).toBe(3_000_000n);
+  });
+
+  it("collects two campaigns with one signature and separate receipts", { timeout: 5 * MINUTES }, async () => {
+    const start = await chainTime(provider);
+    const entitled = [{ address: bo.address, amount: 3_000_000n }];
+    const terms: SeasonTerms = {
+      asset: ADA, entitled, window: 20_000, ends: start + 30 * DAY, release: { kind: "atOnce" }, budget: 4_000_000n, reserve: 2_000_000n,
+    };
+    const one = await open("season: first shared claim", terms);
+    const two = await open("season: second shared claim", terms);
+    const selections = await Promise.all([two, one].map(async name => ({ season: await seasonNamed(name), book: await seasonBook(entitled) })));
+    await waitPast(Math.max(...selections.map(s => s.season.datum.postedAt + s.season.datum.window)));
+    const before = await lovelaceOf(bo.address);
+    const built = await buildSeasonClaims(builder, loaded, stored, selections, bo.address, dee.wallet, await chainTime(provider));
+    expect(selections.every(s => s.book.claimed.size === 0)).toBe(true);
+    await send("season claim (two campaigns)", built.tx, [dee.wallet]);
+    expect((await lovelaceOf(bo.address)) - before).toBe(6_000_000n);
+    const outputs = (await provider.fetchAddressUTxOs(bo.address)).filter(u => u.input.txHash === built.tx.txHash);
+    expect(outputs).toHaveLength(2);
+    for (const receipt of built.receipts) {
+      const next = await seasonNamed(receipt.name);
+      expect(next.datum.claimed).toBe(receipt.claimedRoot);
+      expect(held(next.utxo)).toBe(3_000_000n);
+      expect(held(outputs.find(o => o.input.outputIndex === receipt.outputIndex)!)).toBe(receipt.paid);
+    }
   });
 
   it("fills the holders' pot at the revenue door", { timeout: 6 * MINUTES }, async () => {

@@ -57,7 +57,7 @@ Out to many
   airdrop-open <name> <list.csv> --ends <time> [--shards K] [--asset <unit>] [--vest from..to] [--sign]
   airdrops <name> | airdrop-claim <name> <address>… | airdrop-return <name>
   season-open <name> <label> <list.csv|none> --ends <time> --budget <amount> [--window 1d] [--sign]
-  seasons <name> | season-post <name> <label> <list.csv> [--sign] | season-claim <name> <label> <address>
+  seasons <name> | season-post <name> <label> <list.csv> [--sign] | season-claim <name> <label[,label...]> <address>
   season-topup <name> <label> <amount> | season-close <name> <label>
   revenue-sweep <name>                      anyone: the share to the holders' pot, the rest home
   points-buy <name> <ada> [--to <address>] | points-burn <name> <points>

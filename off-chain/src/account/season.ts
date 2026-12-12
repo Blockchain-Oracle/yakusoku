@@ -32,7 +32,7 @@ import {
 } from "@meshsdk/core";
 
 import { ownCollateral } from "./collateral.js";
-import { teamParts } from "./control.js";
+import { requireTeam, teamParts } from "./control.js";
 import {
   type AssetClass,
   assetOf,
@@ -43,6 +43,7 @@ import {
   int,
   outRefToData,
   RECOVERY_AFTER,
+  MAX_MEM, MAX_STEPS, MAX_TX_BYTES,
   type Release,
   releaseOf,
   releaseToData,
@@ -138,6 +139,7 @@ export async function seasonOpening(
   if (terms.release.kind === "vested" && !(terms.release.start < terms.release.end)) throw new Refused("a vesting's dates", "A vesting starts before it ends.");
   const keys = new Set(terms.entitled.map((e) => keyOf(e.address).toString("hex")));
   if (keys.size !== terms.entitled.length) throw new Refused("a season's list", "An address appears twice: merge its entries.");
+  requireTeam(loaded, signers, "only the team opens a season");
   const seed = { txHash: loaded.wallet.utxo.input.txHash, outputIndex: loaded.wallet.utxo.input.outputIndex };
   const name = seedName(seed);
   const script = loaded.scripts.scripts.claims;
@@ -165,7 +167,7 @@ export async function seasonOpening(
       },
     ],
     parts: [
-      teamParts(loaded, signers, "only the team opens a season"),
+      // buildPayment supplies the network id, signer guards and account reads.
       byReference(
         mint.plutus({
           script: { code: script.code, version: script.version },
@@ -233,7 +235,7 @@ export async function buildSeasonPost(
 
 /**
  * A season's two lists and their trees, built once and kept in step with the
- * claims built from them: what each claimant is entitled to (as last posted)
+ * claims confirmed against them: what each claimant is entitled to (as last posted)
  * and what each has claimed.
  */
 export type SeasonBook = { entitled: Map<string, bigint>; claimed: Map<string, bigint>; entitledTree: Trie; claimedTree: Trie };
@@ -250,21 +252,22 @@ export async function seasonBook(entitled: ListEntry[], claimed: ListEntry[] = [
 /** What a claimant can claim now: entitled minus claimed. */
 export const dueTo = (book: SeasonBook, address: string) => (book.entitled.get(address) ?? 0n) - (book.claimed.get(address) ?? 0n);
 
-/**
- * Pays `claimant` what they are due, straight to their address (tagged with
- * the season's output reference) or into a vesting for them, and records it
- * in the claimed tree. Anyone may submit; the submitter pads the minimum ada.
- */
-export async function buildSeasonClaim(
-  builder: TxBuilder,
-  loaded: Loaded,
-  stored: StoredScripts,
-  season: Season,
-  book: SeasonBook,
-  claimant: string,
-  payer: TxWallet,
-  from: number,
-): Promise<{ tx: BuiltTx; paid: bigint }> {
+export type SeasonSelection = { season: Season; book: SeasonBook };
+export type SeasonReceipt = {
+  name: string;
+  unit: string;
+  paid: bigint;
+  source: UTxO["input"];
+  outputIndex: number;
+  claimedRoot: string;
+};
+
+/** The confirmed book stays untouched during review, refusal and submission.
+ * Only adopt nextBook after verifying the matching continuation on chain. */
+async function prepareSeasonClaim(
+  builder: TxBuilder, loaded: Loaded, stored: StoredScripts, { season, book }: SeasonSelection,
+  claimant: string, from: number, outputIndex: number,
+) {
   const d = season.datum;
   const lower = slotStart(builder, from);
   if (lower < d.postedAt + d.window)
@@ -280,65 +283,108 @@ export async function buildSeasonClaim(
   const key = keyOf(claimant);
   const entitledProof = await book.entitledTree.prove(key);
   const claimedProof = await book.claimedTree.prove(key, claimed === 0n);
-  if (claimed > 0n) await book.claimedTree.delete(key);
-  await book.claimedTree.insert(key, valueOfAmount(entitled));
-  try {
-    const { params } = await builder.chain();
-    const unit = unitOf(d.asset);
-    const value: Record<string, bigint> = { [unit]: due };
-    const [at, datum] =
-      d.release.kind === "atOnce"
-        ? [claimant, { type: "inline" as const, data: outRefToData(season.utxo.input.txHash, season.utxo.input.outputIndex) }]
-        : [
-            loaded.scripts.addresses.vesting,
-            {
-              type: "inline" as const,
-              data: vestingDatumToData({
-                beneficiary: paymentCredentialOf(claimant),
-                locker: { kind: "script", hash: loaded.scripts.scripts.home.hash },
-                vesting: [{ policyId: d.asset.policy, assetName: d.asset.name, total: due }],
-                startTime: d.release.start,
-                endTime: d.release.end,
-                recoveryTime: d.release.end + RECOVERY_AFTER,
-              }),
-            },
-          ];
-    const min = minCoin(output({ address: at, value, datum }), params);
-    if ((value.lovelace ?? 0n) < min) value.lovelace = min;
-    const left = valueOf(season.utxo);
-    left.set(unit, (left.get(unit) ?? 0n) - due);
-    const redeemer = mConStr1([
-      addressToData(claimant),
-      entitled,
-      claimed,
-      toData(decode(entitledProof.toCBOR().toString("hex"))),
-      toData(decode(claimedProof.toCBOR().toString("hex"))),
-    ]);
-    const col = await ownCollateral(payer);
-    const tx = await builder.build(
-      [
-        referenceInput({ utxo: loaded.control.utxo }),
-        spendSeason(loaded, stored, season, redeemer),
-        output({ address: at, value, datum }),
-        output({
-          address: season.utxo.output.address,
-          value: Object.fromEntries([...left].filter(([, q]) => q > 0n)),
-          datum: { type: "inline", data: seasonToData({ ...d, claimed: rootOf(book.claimedTree) }) },
-        }),
-        // It must land by the end: its whole window sits before it.
-        validity({ from: lower, until: slotStart(builder, Math.min(lower + 4 * 60_000, d.ends)) }),
-        col.part,
-      ],
-      { payer, canSelect: col.canSelect },
-    );
-    book.claimed.set(claimant, entitled);
-    return { tx, paid: due };
-  } catch (e) {
-    // Put the claimed tree back: the claim wasn't built.
-    await book.claimedTree.delete(key);
-    if (claimed > 0n) await book.claimedTree.insert(key, valueOfAmount(claimed));
-    throw e;
+  const claimedTree = await treeOf([...book.claimed].map(([address, amount]) => ({ address, amount })));
+  if (rootOf(claimedTree) !== d.claimed) throw new Error("The paid amounts do not match this season. Reload its claim history.");
+  if (claimed > 0n) await claimedTree.delete(key);
+  await claimedTree.insert(key, valueOfAmount(entitled));
+  const nextBook = { ...book, claimedTree, claimed: new Map(book.claimed).set(claimant, entitled) };
+  const { params } = await builder.chain();
+  const unit = unitOf(d.asset);
+  const value: Record<string, bigint> = { [unit]: due };
+  const [at, datum] =
+    d.release.kind === "atOnce"
+      ? [claimant, { type: "inline" as const, data: outRefToData(season.utxo.input.txHash, season.utxo.input.outputIndex) }]
+      : [
+          loaded.scripts.addresses.vesting,
+          {
+            type: "inline" as const,
+            data: vestingDatumToData({
+              beneficiary: paymentCredentialOf(claimant),
+              locker: { kind: "script", hash: loaded.scripts.scripts.home.hash },
+              vesting: [{ policyId: d.asset.policy, assetName: d.asset.name, total: due }],
+              startTime: d.release.start,
+              endTime: d.release.end,
+              recoveryTime: d.release.end + RECOVERY_AFTER,
+            }),
+          },
+        ];
+  const min = minCoin(output({ address: at, value, datum }), params);
+  if ((value.lovelace ?? 0n) < min) value.lovelace = min;
+  const left = valueOf(season.utxo);
+  const available = (left.get(unit) ?? 0n) - (unit === "lovelace" ? d.reserve : 0n);
+  if (available < due) throw new Refused("a claim takes only what is due", "This season needs a top-up to pay the full amount and keep its reserve.");
+  left.set(unit, (left.get(unit) ?? 0n) - due);
+  const redeemer = mConStr1([
+    addressToData(claimant),
+    entitled,
+    claimed,
+    toData(decode(entitledProof.toCBOR().toString("hex"))),
+    toData(decode(claimedProof.toCBOR().toString("hex"))),
+  ]);
+  const claimedRoot = rootOf(claimedTree);
+  const receipt: SeasonReceipt = { name: season.name, unit, paid: due, source: season.utxo.input, outputIndex, claimedRoot };
+  return {
+    receipt,
+    nextBook,
+    spend: spendSeason(loaded, stored, season, redeemer),
+    payout: output({ address: at, value, datum }),
+    continuation: output({
+      address: season.utxo.output.address,
+      value: Object.fromEntries([...left].filter(([, q]) => q > 0n)),
+      datum: { type: "inline", data: seasonToData({ ...d, claimed: claimedRoot }) },
+    }),
+  };
+}
+
+/** One account, claimant and signature. The ledger orders the spending inputs
+ * by transaction id and numeric output index. Keep all payout outputs first
+ * in that order, including when two campaigns owe identical vestings. */
+export async function buildSeasonClaims(
+  builder: TxBuilder, loaded: Loaded, stored: StoredScripts, selections: SeasonSelection[],
+  claimant: string, payer: TxWallet, from: number,
+) {
+  if (!selections.length) throw new Error("Choose at least one campaign.");
+  const seen = new Set<string>();
+  for (const { season } of selections) {
+    if (season.utxo.output.address !== loaded.scripts.addresses.claims ||
+        onlyTokenOf(season.utxo, loaded.scripts.scripts.claims.hash) !== season.name)
+      throw new Error("Claim campaigns from different accounts separately.");
+    if (seen.has(season.name)) throw new Error("Choose each campaign only once.");
+    seen.add(season.name);
   }
+  const sorted = [...selections].sort((a, b) => {
+    const x = a.season.utxo.input;
+    const y = b.season.utxo.input;
+    return x.txHash === y.txHash ? x.outputIndex - y.outputIndex : x.txHash < y.txHash ? -1 : 1;
+  });
+  const lower = slotStart(builder, from);
+  const until = slotStart(builder, Math.min(lower + 4 * 60_000, ...sorted.map(s => s.season.datum.ends)));
+  const claims = await Promise.all(sorted.map((selection, index) => prepareSeasonClaim(builder, loaded, stored, selection, claimant, from, index)));
+  if (until <= lower) throw new Error("These campaigns no longer share an open claim window.");
+  const col = await ownCollateral(payer);
+  const tx = await builder.build(
+    [
+      referenceInput({ utxo: loaded.control.utxo }),
+      ...claims.map(c => c.spend),
+      ...claims.map(c => c.payout),
+      ...claims.map(c => c.continuation),
+      validity({ from: lower, until }),
+      col.part,
+    ],
+    { payer, canSelect: col.canSelect },
+  );
+  if (tx.tx.length / 2 > MAX_TX_BYTES || tx.exUnits.mem > MAX_MEM || tx.exUnits.steps > MAX_STEPS)
+    throw new Error("The selected proofs exceed the transaction limit. Select fewer campaigns to review a smaller claim.");
+  return { tx, receipts: claims.map(c => c.receipt), nextBooks: new Map(claims.map(c => [c.receipt.name, c.nextBook])) };
+}
+
+/** Single-claim entry point for existing callers. Anyone may pay the fees. */
+export async function buildSeasonClaim(
+  builder: TxBuilder, loaded: Loaded, stored: StoredScripts, season: Season, book: SeasonBook,
+  claimant: string, payer: TxWallet, from: number,
+) {
+  const { tx, receipts, nextBooks } = await buildSeasonClaims(builder, loaded, stored, [{ season, book }], claimant, payer, from);
+  return { tx, paid: receipts[0]!.paid, nextBook: nextBooks.get(season.name)! };
 }
 
 /** Anyone adds to a season's budget (a sponsor, or the account outside a payment). */
