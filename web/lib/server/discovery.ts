@@ -34,6 +34,8 @@ export type Decision = {
   status: string;
   at: number;
   deadline: number | null;
+  requiredYes?: string;
+  reached?: number;
   yes: string | null;
   no: string | null;
   token: string | null;
@@ -116,9 +118,11 @@ export async function issues(network: Network, { accounts, rows }: Awaited<Retur
 }
 
 function decision(project: Listing, p: ProposalView, token: { ticker: string; decimals: number } | null): Decision {
-  // Count each token once. The tally consumes the vote input.
+  // Match the detail page. Once counting starts, pending ballots have not
+  // contributed to the enforceable result and must not inflate it.
+  const pending = p.ended || p.phase==="counting" || p.phase==="decided" ? [] : p.uncounted;
   const weight = (option: number, base: string) =>
-    p.uncounted.reduce((s, v) => (v.option === option ? s + BigInt(v.stake) : s), BigInt(base));
+    pending.reduce((s, v) => (v.option === option ? s + BigInt(v.stake) : s), BigInt(base));
   const yes = weight(0, p.counted.yes),
     no = weight(1, p.counted.no);
   const status =
@@ -151,6 +155,8 @@ function decision(project: Listing, p: ProposalView, token: { ticker: string; de
     status,
     deadline,
     at: p.ended?.at ?? p.bounds.start,
+    ...(show ? {requiredYes: quantity(p.thresholds.execute, token.decimals),
+      reached: BigInt(p.thresholds.execute)>0n?Math.min(100,Number(yes*10000n/BigInt(p.thresholds.execute))/100):100} : {}),
     yes: show ? quantity(yes, token.decimals) : null,
     no: show ? quantity(no, token.decimals) : null,
     token: token?.ticker ?? null,

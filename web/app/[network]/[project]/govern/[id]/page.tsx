@@ -1,3 +1,4 @@
+import { Left } from "@/components/app/live-time";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import {Suspense} from "react";
 import {Discussion} from "@/components/app/govern/discussion";
@@ -180,6 +181,12 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
           <div className="flex flex-wrap items-center gap-2">
             <Label>{view.name} · Proposal</Label>
             <Chip tone={ph.tone}>{ph.text}</Chip>
+            {!p.ended && (p.phase==="voting" || p.phase==="draft" || p.phase==="counting") && (
+              <span className="chain-time" data-live="true">
+              {p.phase==="voting"?"Voting":p.phase==="draft"?"Backing":"Counting"} closes in{" "}
+              <Left to={p.phase==="voting"?p.bounds.votingEnd:p.phase==="draft"?p.bounds.draftEnd:p.bounds.tallyEnd} done="a moment" />
+              </span>
+            )}
           </div>
           <h1>{p.title}</h1>
           <p>
@@ -352,6 +359,14 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
             )}
           </section>
 
+          <details className="ledger-box">
+            <summary className="cursor-pointer font-medium">Proposal data and votes</summary>
+            <pre className="mt-4 max-h-[520px] overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify({
+              id:p.id,title:p.title,body:p.body,proposer:p.by,discussion:p.link,phase:p.phase,dates:p.times,
+              deadlines:p.bounds,payments:p.pays,thresholds:p.thresholds,votes:p.voters,counted:p.counted,
+              outcome:p.ended||p.phase==="decided"?p.outcome:null,execution:p.ended
+            },null,2)}</pre>
+          </details>
           {p.link&&<Suspense fallback={<section className="ledger-box" role="status">Loading forum discussion…</section>}><Discussion input={p.link} {...{network,project}} proposal={p.id} signedIn={!!viewer}/></Suspense>}
         </div>
       </div>

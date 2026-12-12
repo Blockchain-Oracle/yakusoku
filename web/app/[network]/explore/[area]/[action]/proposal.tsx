@@ -1,14 +1,15 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Check, Clock3, Code2, FileText, Vote } from "lucide-react";
 import { useWallet } from "@/components/app/wallet";
 import { CopyButton } from "@/components/app/copy-text";
 import { Find, Empty, Refresh } from "@/components/app/discover/tools";
 import { useNow, countdown } from "@/components/app/discover/network-decisions";
-import { moment, shortHash } from "@/lib/format";
+import { moment, shortHash, quantity } from "@/lib/format";
 import { isRefusal } from "@/lib/wallet/cip30";
-import type { cardanoDetail, Ballot } from "@/lib/server/cardano-actions";
+import type { cardanoDetail } from "@/lib/server/cardano-actions";
 import { prepareBallot, attachBallot } from "./vote";
 
 type Data = NonNullable<Awaited<ReturnType<typeof cardanoDetail>>>;
@@ -25,7 +26,7 @@ const when = (t: number) =>
     timeZone: "UTC",
   }) + " UTC";
 
-function Cast({ data, open }: { data: Data; open: boolean }) {
+function Cast({ data, open, showVotes }: { data: Data; open: boolean; showVotes: () => void }) {
   const w = useWallet(),
     c = w.connected;
   const [choice, pick] = useState<Choice | null>(null),
@@ -74,7 +75,7 @@ function Cast({ data, open }: { data: Data; open: boolean }) {
               ? "The action passed and is awaiting enactment."
               : "No more votes can be submitted."}
         </p>
-        <a href="#votes" className="pill">
+        <a href="#votes" className="pill" onClick={showVotes}>
           View recorded votes
         </a>
       </section>
@@ -134,6 +135,7 @@ function Cast({ data, open }: { data: Data; open: boolean }) {
       work(false);
     }
   }
+  const previous = prepared && data.votes?.find((v) => v.voter_role === "DRep" && v.voter_hex === prepared.hash);
   const support = c?.kind === "cip30" && c.api.cip95?.getPubDRepKey;
   return (
     <section className="chain-cast">
@@ -162,6 +164,7 @@ function Cast({ data, open }: { data: Data; open: boolean }) {
           <b>
             {labels[prepared.choice]} · {name}
           </b>
+          {previous && <p>Your recorded vote is {previous.vote}. Submitting again replaces it.</p>}
           <small>DRep</small>
           <code>{prepared.drep}</code>
           <small>Proposal</small>
@@ -192,7 +195,7 @@ function Cast({ data, open }: { data: Data; open: boolean }) {
     </section>
   );
 }
-function VoteLedger({ votes }: { votes: Ballot[] | null }) {
+function VoteLedger({ votes, totals, net }: Pick<Data, "votes" | "totals" | "net">) {
   const [role, filter] = useState("All"),
     [q, search] = useState(""),
     [limit, more] = useState(25);
@@ -242,7 +245,31 @@ function VoteLedger({ votes }: { votes: Ballot[] | null }) {
       </div>
       {!!rows.length && (
         <>
-          <p className="chain-caption">Counts show recorded ballots. Voting power and approval thresholds vary by voter group.</p>
+          <p className="chain-caption">Each ballot counts once here. Voting power depends on the stake behind it.</p>
+          {totals &&
+            [
+              ["DRep", "drep", "DReps"],
+              ["SPO", "pool", "Stake pools"],
+            ].map(([key, id, label]) => {
+              if (!rows.some((v) => v.voter_role === key)) return null;
+              const values = choices.map((k) => totals[id + "_active_" + k + "_vote_power"]);
+              if (values.every((v) => v == null)) return null;
+              return (
+                <section className="chain-weight" key={id}>
+                  <h3>{label} · voting power cast</h3>
+                  {choices.map((ch, i) => (
+                    <div key={ch} className="chain-row">
+                      <span>{labels[ch]}</span>
+                      <strong>
+                        {values[i] != null && /^\d+$/.test(String(values[i]))
+                          ? quantity(String(values[i]), 6) + (net === "preprod" ? " tADA" : " ADA")
+                          : "Unavailable"}
+                      </strong>
+                    </div>
+                  ))}
+                </section>
+              );
+            })}
           <Find query={q} change={search} label="Search votes or voter ID" />
         </>
       )}
@@ -297,17 +324,24 @@ export function Proposal({ data, network }: { data: Data; network: string }) {
   const sections = ["abstract", "motivation", "rationale", "comment", "references"].filter((k) => body && body[k]);
   const net = data.net === "preprod" ? "Preprod" : "Mainnet";
   const root = "/" + network + "/explore/governance";
+  const filters = useSearchParams();
+  const back = new URLSearchParams();
+  for (const k of ["q", "status", "sort", "kind", "limit"]) {
+    const v = filters.get(k);
+    if (v) back.set(k, v);
+  }
+  const returnPath = root + (back.size ? "?" + back.toString() : "");
   return (
     <main className="product-page network-proposal">
       <nav className="chain-row">
-        <Link className="back-link" href={root}>
+        <Link className="back-link" href={returnPath}>
           <ArrowLeft size={16} />
           Cardano governance
         </Link>
         <CopyButton
           what="proposal link"
           label="Copy proposal link"
-          text={typeof window === "undefined" ? root + "/" + r.id : location.href}
+          text={typeof window === "undefined" ? root + "/" + r.id : location.origin + root + "/" + r.id}
         />
       </nav>
       <header className="chain-hero">
@@ -316,11 +350,13 @@ export function Proposal({ data, network }: { data: Data; network: string }) {
             <span className="decision-state" data-state={open ? "Voting" : r.state === "Voting" ? "Closed" : r.state}>
               {open ? "Voting open" : r.state === "Voting" ? "Closed" : r.state}
             </span>
-            {net} · {r.kind}
+            {net} · {r.kind} · {r.hash.slice(0, 8)}#{r.index}
           </div>
           <div className="chain-time" data-live={open}>
             <Clock3 size={17} />
-            {open ? countdown(r.closes, now, true) : "Voting ended " + when(r.end)}
+            {open
+              ? countdown(r.closes, now, true)
+              : (r.state === "Enacted" ? "Enacted " : r.state === "Ratified" ? "Ratified " : "Voting ended ") + when(r.end)}
           </div>
         </div>
         <h1>{r.title}</h1>
@@ -370,6 +406,9 @@ export function Proposal({ data, network }: { data: Data; network: string }) {
           )}
           {tab === "Raw data" && (
             <>
+              <a className="back-link mt-4" href={r.href} target="_blank" rel="noreferrer">
+                View transaction <ArrowUpRight size={15} />
+              </a>
               <Raw label="Full proposal JSON" content={JSON.stringify(raw, null, 2)} />
               {data.cbor ? (
                 <Raw label="Original transaction · CBOR" content={data.cbor} />
@@ -384,13 +423,39 @@ export function Proposal({ data, network }: { data: Data; network: string }) {
           )}
           {tab !== "Raw data" && (
             <section id="votes" className="chain-ledger">
-              <VoteLedger votes={data.votes} />
+              <VoteLedger votes={data.votes} totals={data.totals} net={data.net} />
             </section>
           )}
         </div>
         <aside>
-          <Cast data={data} open={open} />
+          <Cast
+            data={data}
+            open={open}
+            showVotes={() => {
+              choose("Votes");
+              requestAnimationFrame(() => document.getElementById("votes")?.scrollIntoView());
+            }}
+          />
           <section className="chain-source">
+            {data.votes && (
+              <div>
+                <h3 className="font-medium">Votes cast · {data.votes.length}</h3>
+                <div className="chain-tally">
+                  {choices.map((k) => {
+                    const n = data.votes!.filter((v) => v.vote.toLowerCase() === k).length;
+                    return (
+                      <div key={k}>
+                        <span>{labels[k]}</span>
+                        <strong>{n}</strong>
+                        <div>
+                          <i data-choice={k} style={{ width: (100 * n) / Math.max(data.votes!.length, 1) + "%" }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <small>Cardano · {net}</small>
             <a className="back-link" href={r.href} target="_blank" rel="noreferrer">
               View transaction <ArrowUpRight size={15} />

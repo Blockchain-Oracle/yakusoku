@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, Clock3, SlidersHorizontal } from "lucide-react";
 import { Find, Empty, Refresh } from "./tools";
 import type { CardanoRow, council } from "@/lib/server/cardano-actions";
@@ -36,11 +37,26 @@ export function useNow(start: number) {
 }
 const states = ["All", "Voting", "Closed", "Ratified", "Enacted"];
 export function NetworkDecisions({ data, network }: { data: Awaited<ReturnType<typeof council>>; network: string }) {
-  const [query, search] = useState(""),
-    [scope, choose] = useState("All"),
-    [kind, setKind] = useState("All"),
-    [sort, order] = useState("Recent"),
-    [limit, show] = useState(12);
+  const params = useSearchParams();
+  const query = params.get("q") ?? "",
+    scope = params.get("status") ?? "All",
+    kind = params.get("kind") ?? "All",
+    sort = params.get("sort") ?? "Recent";
+  const limit = Math.min(1000, Math.max(12, Number(params.get("limit")) || 12));
+  function update(key: string, value: string) {
+    const next = new URL(location.href);
+    if (!value || value === "All" || value === "Recent" || (key === "limit" && value === "12")) next.searchParams.delete(key);
+    else next.searchParams.set(key, value);
+    history.replaceState(null, "", next.pathname + next.search);
+  }
+  const search = (q: string) => update("q", q),
+    choose = (s: string) => update("status", s),
+    setKind = (s: string) => update("kind", s),
+    order = (s: string) => update("sort", s),
+    show = (n: number) => update("limit", String(n));
+  const back = new URLSearchParams(params);
+  back.delete("view");
+  const suffix = back.size ? "?" + back.toString() : "";
   const now = useNow(data?.at ?? 0);
   if (!data)
     return (
@@ -65,13 +81,7 @@ export function NetworkDecisions({ data, network }: { data: Awaited<ReturnType<t
             (state(a) === "Voting" ? a.closes - b.closes : b.end - a.end)
           : b.at - a.at,
     );
-  const reset = () => {
-    search("");
-    choose("All");
-    setKind("All");
-    order("Recent");
-    show(12);
-  };
+  const reset = () => history.replaceState(null, "", location.pathname);
   return (
     <section>
       <div className="browse-line chain-heading">
@@ -131,7 +141,12 @@ export function NetworkDecisions({ data, network }: { data: Awaited<ReturnType<t
         {items.slice(0, limit).map((p) => {
           const active = state(p) === "Voting";
           return (
-            <Link key={p.id} prefetch={false} className="chain-card" href={"/" + network + "/explore/governance/" + p.id}>
+            <Link
+              key={p.id}
+              prefetch={false}
+              className="chain-card"
+              href={"/" + network + "/explore/governance/" + p.id + suffix}
+            >
               <div className="chain-row">
                 <span className="decision-state" data-state={state(p)}>
                   {state(p)}
@@ -150,7 +165,10 @@ export function NetworkDecisions({ data, network }: { data: Awaited<ReturnType<t
               <h3>{p.title}</h3>
               <p>
                 {p.kind}
-                {p.value ? " · " + p.value : ""}
+                {p.value ? " · " + p.value : ""}{" "}
+                <span className="font-mono text-xs text-ink-3">
+                  · {p.hash.slice(0, 8)}#{p.index}
+                </span>
               </p>
               <div className="chain-row chain-foot">
                 <small>{active ? "Closes " + day(p.closes) : "Proposed " + day(p.at)}</small>

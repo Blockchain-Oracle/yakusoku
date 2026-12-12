@@ -1,4 +1,5 @@
 "use client";
+import { Left } from "../live-time";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
@@ -54,7 +55,7 @@ export function Motions({ network, motions, missing }: { network: string; motion
             <span className="decision-state" data-state={m.status}>
               {m.status}
             </span>
-            <small>{m.deadline ? "Until " + moment(m.deadline) : moment(m.at)}</small>
+            <small>{m.deadline ? <><Left to={m.deadline} prefix="Ends in " done="Closing" /> · {moment(m.deadline)}</> : moment(m.at)}</small>
           </div>
           <h3>{m.title}</h3>
           <div className="browse-line">
@@ -76,6 +77,7 @@ export function Motions({ network, motions, missing }: { network: string; motion
                   No · {m.no} {m.token}
                 </span>
               </div>
+              {m.requiredYes && <p className="text-xs">Required yes · {m.requiredYes} {m.token} · {m.reached}% reached</p>}
               {m.support !== null && (
                 <div className="motion-bar">
                   <i style={{ width: m.support + "%" }} />
