@@ -176,9 +176,12 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
               <section className="ledger-box">
                 <h2>Project tools</h2>
                 {signer && view.mode !== "community" && token.unit && BigInt(token.inWallet) > 0n && (
-                  <Link className="browse-account" href={base + "/pay/new?asset=" + encodeURIComponent(token.unit)}>
+                  <><Link className="browse-account" href={base + "/pay/new?asset=" + encodeURIComponent(token.unit)}>
                     Send {token.ticker} <ArrowRight size={16} />
                   </Link>
+                  <Link className="browse-account" href={base+"/vesting/new?asset="+encodeURIComponent(token.unit)}>
+                    Schedule {token.ticker} <ArrowRight size={16} />
+                  </Link></>
                 )}
                 {[
                   ["/vesting", "Vesting & locks"],

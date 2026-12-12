@@ -19,7 +19,7 @@ import { itemLine, itemTitle, movesMoney, landedHeadline } from "@/lib/item-word
 import { adaPrice } from "@/lib/server/prices";
 import { projectContext } from "@/lib/server/project";
 import { loadProject } from "@/lib/server/accounts";
-import { termsOfTx } from "@/lib/server/vesting";
+import { termsOfTx, scheduleIdOfTx } from "@/lib/server/vesting";
 import { getChain } from "@/lib/server/chain";
 import { offchainServer } from "@/lib/server/offchain";
 import { backfillCardNumbers, cardReadOf } from "@/lib/server/cards";
@@ -66,7 +66,9 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       : false;
   // A card's items read back the card's own terms, from its record.
   const card = p.kind === "card-wallet" || p.kind === "card-fund" ? await cardReadOf(network, row.project, String(p.detail.card ?? ""), view).catch(() => null) : null;
-  const scheduleHref = p.kind === "stop" && typeof p.detail.schedule === "string" ? `${base}/vesting/${p.detail.schedule}` : undefined;
+  const createdSchedule = p.kind === "vesting" && p.state === "confirmed" && p.tx
+    ? await scheduleIdOfTx((await loadProject(ctx.row)).loaded, p.tx).catch(() => null) : null;
+  const scheduleHref = createdSchedule ? base+"/vesting/"+createdSchedule : p.kind === "stop" && typeof p.detail.schedule === "string" ? `${base}/vesting/${p.detail.schedule}` : undefined;
   // Where an item that isn't a plain payment is drafted again: the page it was started from.
   const purpose = (p.detail.purpose ?? (p.detail.target as { purpose?: unknown } | undefined)?.purpose) as { kind?: string; card?: string; season?:string;name?:string } | undefined;
   const campaign=p.kind==="campaign" ? p.detail.campaign as import("@/lib/server/campaigns").Campaign : null;
@@ -113,7 +115,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       <main className={"product-page signing-page flex-1"+(launch?" market-page":"")}>
       {!launch&&!reward&&<>
         <div className="reward-line trail mb-6">
-          <Link href={origin?.href??base+"/pay"}><ArrowLeft size={16}/>{origin?.cta??"Payments"}</Link>
+          <Link href={origin?.href??base+(place==="vesting"?"/vesting":"/pay")}><ArrowLeft size={16}/>{origin?.cta??(place==="vesting"?"Vesting & locks":"Payments")}</Link>
           <Link href={base}>{view.name}</Link>
         </div>
       </>}
@@ -131,6 +133,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         <div><h1>{p.kind==="payment"?(p.state==="collecting"?"Review payment":"Payment "+p.number):itemTitle(p.kind,p.number,p.detail)}</h1>
         <p>{NETWORK[network].label} · {view.name}</p></div>
       </header>}
+      {createdSchedule && scheduleHref && <Link className="pill primary my-3" href={scheduleHref}>View release schedule <ArrowRight size={16}/></Link>}
       {launch&&(onAccount||p.state==="confirmed")&&<header className="approval-heading">
         <Art name="launch"/>
         <div><h1>{p.kind==="change"?"Accept the token policy":p.kind==="apply"?"Apply the token policy":p.kind==="launch"?(p.state==="confirmed"?"Issued ":"Issue ")+String(p.detail.ticker):"Initial distribution"}</h1>

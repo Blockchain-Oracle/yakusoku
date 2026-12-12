@@ -16,12 +16,15 @@ import { itemTitle } from "@/lib/item-words";
 // Read each matching output once, excluding project change and proposer refunds.
 function adaWithTokens(p: PaymentView, account: string, payouts = p.payouts): bigint | null {
   const tokens = payouts.filter((x) => x.unit !== "lovelace");
-  if (!tokens.length || (p.kind !== "payment" && p.kind !== "execute")) return 0n;
+  if (!tokens.length || (p.kind !== "payment" && p.kind !== "execute" && p.kind !== "vesting")) return 0n;
   try {
     const outputs = readTx(p.tx).outputs.filter((o) => o.address !== account);
     const matched = outputs.filter((o) => tokens.some((x) => x.address === o.address && o.value.assets.some((a) => a.unit === x.unit)));
     if (tokens.some((x) => !matched.some((o) => o.address === x.address && o.value.assets.some((a) => a.unit === x.unit)))) return null;
-    return matched.reduce((sum, o) => sum + o.value.lovelace, 0n);
+    const actual=matched.reduce((sum, o) => sum + o.value.lovelace, 0n);
+    // Stream contracts already include an explicit fee reserve in payouts.
+    const included=p.kind==="vesting"?payouts.filter(x=>x.unit==="lovelace"&&matched.some(o=>o.address===x.address)).reduce((s,x)=>s+BigInt(x.amount),0n):0n;
+    return actual>=included?actual-included:null;
   } catch {
     return null;
   }
@@ -99,8 +102,8 @@ export function Receipt({
             <Row l="Landed" r={landed ? moment(landed) : "—"} />
             <Row l="Network" r={NETWORK[network].label} />
             <Rule />
-            {p.payouts.map((x) => (
-              <div key={`${x.address}-${x.unit}`}>
+            {p.payouts.map((x,i) => (
+              <div key={`${x.address}-${x.unit}-${i}`}>
                 {/* A payee with no name is its address: say it once, under "To". */}
                 <Row l={x.label === shortAddress(x.address) ? "To" : x.label} r={format(x.unit, x.amount)} />
                 <CopyText text={x.address} label={shortAddress(x.address)} className="-mt-0.5 text-[10.5px] text-ink-3" />

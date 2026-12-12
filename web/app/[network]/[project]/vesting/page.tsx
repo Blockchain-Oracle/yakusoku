@@ -2,10 +2,10 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { TabHead } from "@/components/app/account/header";
 import { PaymentCard } from "@/components/app/pay/payment-card";
-import { NewVestingButton } from "@/components/app/vesting/new-vesting";
+import { Art } from "@/components/app/art";
 import { UnlockCalendar } from "@/components/app/vesting/unlock-calendar";
 import { Left } from "@/components/app/live-time";
-import { Chip, Glyph, Identicon, Label } from "@/components/yk/bits";
+import { Chip, Identicon, Label } from "@/components/yk/bits";
 import { itemTitle } from "@/lib/item-words";
 import { day, moment, moneyShort, money } from "@/lib/format";
 import type { Network } from "@/lib/networks";
@@ -24,15 +24,9 @@ const STATE: Record<ScheduleView["state"], { text: string; tone: "accent" | "kep
 };
 
 const DOORS = [
-  {
-    door: "vest",
-    line: "A start, a cliff if you want one, an end: it unlocks in a straight line.",
-  },
-  { door: "lock", line: "Everything at once on one date, for certain." },
-  {
-    door: "stream",
-    line: "From now, by the second, and the account can stop it.",
-  },
+  {door:"vest",art:"coin1",label:"Vesting",line:"Release funds gradually, with an optional first unlock date."},
+  {door:"lock",art:"safe",label:"Timed lock",line:"Set aside the entire amount for a single date."},
+  {door:"stream",art:"payroll",label:"Continuous pay",line:"Earn by the second. If payments stop, the recipient keeps what they earned."}
 ] as const;
 
 export default async function VestingPage({ params }: PageProps<"/[network]/[project]/vesting">) {
@@ -47,8 +41,7 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
   const schedules = found.map((f) => f.view).sort((a, b) => a.start - b.start);
   const mine = rows.filter((p) => p.kind === "vesting" || p.kind === "stop");
   const waiting = mine.filter((p) => ["collecting", "ready", "sending"].includes(p.state)).map(paymentView);
-  const units = ["lovelace", ...view.deposits.flatMap((d) => d.names.map((nm) => d.policy + nm))];
-  const signer = role === "signer" && viewer;
+  const signer = role === "signer" && viewer && !view.paused && !view.closed && view.mode!=="community";
   const now = Date.now();
   // A schedule's reason lives on the item that locked it: the same recipient, amount and end. One its
   // recipient moved to a new wallet keeps its terms but names the new wallet, so a stoppable one also
@@ -97,7 +90,7 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
         ctx={ctx}
         title="Vesting & locks"
         line="Money promised over time, unlocking on dates the chain keeps."
-        action={signer && schedules.length > 0 ? <NewVestingButton network={network} view={view} you={viewer.keyHash} units={units} /> : undefined}
+        action={signer && schedules.length > 0 ? <Link className="pill primary" href={base+"/vesting/new"}>New schedule <ChevronRight size={16}/></Link> : undefined}
       />
       <main className="desk flex-1 space-y-8 pt-6">
         {waiting.length > 0 && (
@@ -118,32 +111,11 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
             <span id="schedules">Schedules · {schedules.length}</span>
           </Label>
           {schedules.length === 0 ? (
-            <div className="mt-3 rounded-[18px] bg-raised p-6">
-              <Glyph place="vesting" size={22} />
-              <p className="mt-3 max-w-[560px] text-pretty text-[15px] leading-[22px] text-ink">
-                Nothing vesting now. <span className="text-ink-2">Each schedule gets a page its recipient and anyone else can check.</span>
-              </p>
-              {signer ? (
-                <ul className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
-                  {DOORS.map((x) => (
-                    <li key={x.door} className="flex flex-col gap-3 rounded-[14px] bg-sheet p-4">
-                      <p className="text-pretty text-[13px] leading-[19px] text-ink-2">{x.line}</p>
-                      <NewVestingButton
-                        network={network}
-                        view={view}
-                        you={viewer.keyHash}
-                        units={units}
-                        door={x.door}
-                        variant={x.door === "vest" ? "primary" : "quiet"}
-                        className="mt-auto self-start"
-                      />
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-3 text-[13px] text-ink-3">The account&apos;s signers vest, lock and pay by the second.</p>
-              )}
-            </div>
+            signer ? <div className="schedule-doors">
+              {DOORS.map(x=><Link className="ledger-box" key={x.door} href={base+"/vesting/new?mode="+x.door}>
+                <Art name={x.art}/><div className="browse-line"><h2>{x.label}</h2><ChevronRight size={18}/></div>
+                <p>{x.line}</p></Link>)}
+            </div> : <section className="ledger-box mt-3"><h2>No active schedules</h2><p>Future unlock dates and claimable amounts will appear here.</p></section>
           ) : (
             <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
               {schedules.map((s) => {

@@ -5,8 +5,11 @@
 
 import "server-only";
 import { createHash } from "node:crypto";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { getDb } from "../db";
+import { operations } from "../db/schema";
 import type { Loaded, Stream, Vesting } from "yakusoku-off-chain";
-import { shortAddress } from "../address";
+import { decodeAddress, shortAddress } from "../address";
 import { money, possessive } from "../format";
 import type { Network } from "../networks";
 import { type AccountView, loadProject, projectRow, type ProjectRow } from "./accounts";
@@ -43,7 +46,7 @@ export type ScheduleView = {
   refs: string[];
   /** The next moment something unlocks, for the countdown. */
   next: number | null;
-  /** A stoppable one's fee reserve (ada beside it for claim fees, home at the end). */
+  /** The stream reserve pays the recipient on completion or returns to the account on a stop. */
   reserve: string | null;
   /**
    * A stop drafted now: it pays the recipient what will have vested by the latest moment it can land
@@ -230,7 +233,7 @@ export type ScheduleTerms = {
   atCliff: string | null;
   end: number;
   recovery: number | null;
-  /** A stoppable one's fee reserve: ada kept beside it for claim fees, home at the end. */
+  /** ADA held with the stream until completion or a stop. */
   reserve: string | null;
   recipientKey: string;
 };
@@ -386,7 +389,7 @@ export async function draftVesting(
         unit: "lovelace",
         amount: RESERVE.toString(),
         payee: i.recipient,
-        label: "Its fee reserve, home at the end",
+        label: "Stream reserve",
       });
     const words = `Vest ${money(i.unit, amount).text} to ${i.label}`;
     return {
@@ -475,11 +478,55 @@ export async function buildScheduleTx(network: Network, slug: string, id: string
       if (me !== f.view.recipient.key) throw new Error("Only its recipient moves a schedule.");
       return buildStreamMove(chain.builder, r.loaded, f.stream, { recipient: credentialOfAddress(to) as never, address: to }, payer);
     }
-    return buildStreamClaim(chain.builder, r.loaded, f.stream, payer, from);
+    return withRelease(await buildStreamClaim(chain.builder, r.loaded, f.stream, payer, from), f, action);
   }
   if (action !== "claim") throw new Error("A vesting nobody can stop is claimed only by its recipient.");
   if (me !== f.view.recipient.key) throw new Error("Only its recipient claims this vesting.");
-  return buildVestingClaims(chain.builder, f.vestings, payer, from);
+  return withRelease(await buildVestingClaims(chain.builder, f.vestings, payer, from), f, action);
+}
+
+export type ScheduleEffect = {
+  area: "schedule";
+  schedule: string;
+  recipient: string;
+  unit: string;
+  released: string;
+  adaReleased: string;
+  destination: string;
+  // Only populated when the output cannot include the signer's own change.
+  receivedAda?: string;
+  streamTopUp?: string;
+  action: "claim" | "push";
+};
+
+// Recover the exact release from the inputs consumed and change left in the contract.
+// A cliff and a linear vesting can unlock in different transactions.
+async function withRelease<T extends { tx: string }>(built:T, f:Found, action:"claim"|"push") {
+  const {readTx} = await import("../tx-read");
+  const body = readTx(built.tx);
+  const unit = f.view.unit;
+  const parts = f.stream ? [f.stream.utxo] : f.vestings.map(v => v.utxo);
+  const spent = parts.filter(u => body.inputs.some(i => i.txHash === u.input.txHash && i.index === u.input.outputIndex));
+  const amount = spent.reduce((sum, u) => sum + BigInt(u.output.amount.find(a => a.unit === unit)?.quantity ?? "0"), 0n);
+  const continuation = body.outputs.filter(o => spent.some(u => u.output.address === o.address));
+  const retained = continuation.reduce((sum, o) => sum + (unit === "lovelace" ? o.value.lovelace : o.value.assets.find(a => a.unit === unit)?.quantity ?? 0n), 0n);
+  if (amount <= retained) throw new Error("This transaction releases nothing from the schedule. Refresh it before claiming.");
+  const adaReleased = spent.reduce((sum,u) => sum + BigInt(u.output.amount.find(a => a.unit === "lovelace")?.quantity ?? 0), 0n)
+    - continuation.reduce((sum,o) => sum + o.value.lovelace, 0n);
+  const payouts = body.outputs.filter(o => {
+    const address = decodeAddress(o.address);
+    return address?.keyPayment && address.paymentHash === f.view.recipient.key;
+  });
+  const target = payouts.find(o => (!f.stream || (o.address === f.stream.record.recipientAddress && o.inlineDatum !== null)) &&
+    (unit === "lovelace" || o.value.assets.some(a => a.unit === unit && a.quantity > 0n)));
+  if (!target) throw new Error("No payout to the recipient was found. Refresh this schedule and check the wallet.");
+  const effect: ScheduleEffect = {
+    area: "schedule", schedule: f.view.id, recipient: f.view.recipient.key, action,
+    unit, released: String(amount - retained), adaReleased: String(adaReleased), destination: target.address,
+    streamTopUp: f.stream && target.value.lovelace > adaReleased ? String(target.value.lovelace - adaReleased) : undefined,
+    receivedAda: spent.length === body.inputs.length ? String(payouts.reduce((total,o) => total + o.value.lovelace, 0n)) : undefined,
+  };
+  return { ...built, effect };
 }
 
 // ---- how a schedule ended ---------------------------------------------------------------------------
@@ -507,9 +554,10 @@ export type ScheduleEnd = {
   to: string | null;
   toRecipient: Amount[];
   home: Amount[];
+  receivedAda?: string;
 };
 
-const ends = ((globalThis as unknown as { __ykEnds?: Map<string, ScheduleEnd> }).__ykEnds ??= new Map());
+const ends = ((globalThis as unknown as { __ykVerifiedScheduleEnd?: Map<string, ScheduleEnd> }).__ykVerifiedScheduleEnd ??= new Map());
 const froms = ((globalThis as unknown as { __ykFroms?: Map<string, string | null> }).__ykFroms ??= new Map());
 
 /**
@@ -549,6 +597,41 @@ export async function scheduleEnd(row: ProjectRow, id: string): Promise<Schedule
   const { loaded, view } = await loadProject(row);
   const chain = await getChain(network);
   const wallet = view.addresses.wallet;
+  // A busy contract can have many unrelated transactions after a release. Look up
+  // the confirmed hash first, then verify its consumed datum and outputs on chain.
+  const recorded = await (async (): Promise<ScheduleEnd | null> => {
+    const { db } = await getDb();
+    const [op] = await db.select({hash: operations.hash, effect: operations.effect}).from(operations)
+      .where(and(eq(operations.network, network), eq(operations.project, row.slug), eq(operations.kind, "schedule"),
+        eq(operations.state, "confirmed"), sql`${operations.effect}->>'schedule' = ${id}`))
+      .orderBy(desc(operations.confirmedAt)).limit(1);
+    const release = op?.effect as ScheduleEffect | undefined;
+    if (!op || !release || release.area !== "schedule") return null;
+    const [u,t] = await Promise.all([
+      chain.provider.get(`txs/${op.hash}/utxos`) as Promise<TxUtxos>,
+      chain.provider.get(`txs/${op.hash}`) as Promise<{block_time?:number}>
+    ]);
+    const here = (o:TxUtxos["inputs"][number]) =>
+      (o.address === loaded.scripts.addresses.vesting || o.address === loaded.scripts.addresses.stream)
+      && o.inline_datum && keyOf(o.inline_datum) === id;
+    if (!t?.block_time || !u?.inputs?.some(here) || u.outputs.some(here)) return null;
+    const dest = u.outputs.find(o => {
+      const addr = decodeAddress(o.address);
+      return addr?.keyPayment && addr.paymentHash === release.recipient &&
+        o.amount.some(a => a.unit === release.unit && BigInt(a.quantity) > 0n);
+    });
+    if (!dest) return null;
+    const allFromSchedule = u.inputs.every(i => i.address === loaded.scripts.addresses.vesting || i.address === loaded.scripts.addresses.stream);
+    return {
+      tx: op.hash, at: t.block_time * 1000, how: "claimed", to: dest.address, home: [],
+      toRecipient: [{unit: release.unit, quantity: release.released}],
+      receivedAda: allFromSchedule && u.outputs.length === 1 ? dest.amount.find(a => a.unit === "lovelace")?.quantity : undefined,
+    };
+  })().catch(() => null);
+  if (recorded) {
+    ends.set(key, recorded);
+    return recorded;
+  }
   for (const script of [loaded.scripts.addresses.vesting, loaded.scripts.addresses.stream]) {
     const listed = (await chain.provider.get(`addresses/${script}/transactions?order=desc&count=25`).catch(() => [])) as { tx_hash: string; block_time: number }[];
     if (!Array.isArray(listed)) continue;
@@ -580,7 +663,7 @@ export async function scheduleEnd(row: ProjectRow, id: string): Promise<Schedule
       const toWallet = u.outputs.filter((o) => o.address === wallet);
       const others = u.outputs.filter((o) => o.address !== wallet && o.address !== script);
       // The schedule's own asset (a token if it holds one), and who got the most of it: the recipient on
-      // a claim (a stoppable one's ₳2 reserve still comes home), the account on a recovery.
+      // a claim, the account on a recovery.
       const main = [...heldUnits].find((x) => x !== "lovelace") ?? "lovelace";
       const of = (outs: TxUtxos["outputs"]) => outs.reduce((n, o) => n + BigInt(o.amount.find((a) => a.unit === main)?.quantity ?? "0"), 0n);
       const byAddress = new Map<string, bigint>();
@@ -603,6 +686,8 @@ export async function scheduleEnd(row: ProjectRow, id: string): Promise<Schedule
               ]
             : [],
         home: sum(toWallet),
+        receivedAda: how === "claimed" && to && spent.length === u.inputs.length
+          ? sum(others.filter(o => o.address === to)).find(a => a.unit === "lovelace")?.quantity : undefined,
       };
       ends.set(key, end);
       return end;
@@ -626,7 +711,7 @@ export async function lastClaimOf(row: ProjectRow, view: ScheduleView): Promise<
   const chain = await getChain(network);
   const scripts = new Set([loaded.scripts.addresses.vesting, loaded.scripts.addresses.stream]);
   const { streamOf } = await offchain();
-  // A stoppable one's fee reserve sits beside it in ada and pays its claims' fees: it isn't what was claimed.
+  // A partial claim leaves the stream reserve in place.
   const reserveOf = (x: { address: string; inline_datum?: string | null }) =>
     view.unit === "lovelace" && x.address === loaded.scripts.addresses.stream && x.inline_datum
       ? (() => {

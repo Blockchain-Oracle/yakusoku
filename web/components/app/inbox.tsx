@@ -23,7 +23,9 @@ function List({ title, items, empty, hidden }: { title: string; items: Entry[]; 
       </div>
       {items.map((e, i) => (
         <Link key={e.href + i} className="money-line" href={e.href}>
-          {e.art && <Art className="size-11 object-contain" name={e.art} />}
+          {title==="Coming up" && e.at ? <time className="wallet-date" dateTime={new Date(e.at).toISOString()}>
+            <span>{new Date(e.at).toLocaleString("en",{month:"short",timeZone:"UTC"})}</span>{new Date(e.at).getUTCDate()}
+          </time> : e.art && <Art className="size-11 object-contain" name={e.art} />}
           <span className="min-w-0 flex-1 break-words">
             <b>{e.title}</b>
             <small>{e.line}</small>

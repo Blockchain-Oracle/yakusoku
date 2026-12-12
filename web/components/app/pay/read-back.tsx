@@ -227,7 +227,7 @@ export function ReadBack({
             {verb.verb} <span className="whitespace-nowrap">{money(terms.unit, terms.total).text}</span> {verb.to} {view.payees.find((x) => x.key === terms.recipientKey)?.label ?? "its recipient"} from {view.name}
             {reserve > 0n && (
               <>
-                , and <span className="whitespace-nowrap">{money("lovelace", reserve).text}</span> beside it for its claim fees
+                , and <span className="whitespace-nowrap">{money("lovelace", reserve).text}</span> held in reserve
               </>
             )}
             .{p.reason && <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">“{p.reason}”</span>}
@@ -238,7 +238,7 @@ export function ReadBack({
             home to {view.name}.
             <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">
               {stopTo === 0n ? "Nothing has vested yet, so all of it comes home" : "What has vested is theirs; the rest comes home"}
-              {stopHome > 0n ? ", its ₳ 2 fee reserve with it" : ""}.{" "}
+              {stopHome > 0n ? ", including the stream reserve" : ""}.{" "}
               {scheduleHref && (
                 <Link href={scheduleHref} className="text-blue underline-offset-[3px] hover:underline">
                   The schedule it stops
@@ -295,19 +295,20 @@ export function ReadBack({
         </ul>
 
         {kind === "vesting" && terms && (
-          <Section title="The schedule, from the bytes">
+          <Section title="Release schedule">
             <UnlockCalendar start={terms.start} cliff={terms.cliff} end={terms.end} atCliff={terms.atCliff} total={terms.total} unit={terms.unit} claimed="0" now={Date.now()} compact />
             <dl className="mt-3">
+              {terms.end - terms.start <= 1000 ? <Row label="Unlocks in full" after={moment(terms.end)} /> : <>
               <Row label="Starts" after={moment(terms.start)} />
               {terms.cliff !== null && <Row label="Cliff" after={moment(terms.cliff)} note={`${money(terms.unit, terms.atCliff ?? "0").text} unlocks at once`} />}
-              <Row label="Ends" after={moment(terms.end)} note="unlocking in a straight line until then" />
+              <Row label="Ends" after={moment(terms.end)} note="releases continuously until then" /></> }
               {terms.recovery !== null && <Row label="Recovery" after={moment(terms.recovery)} note="after this, what was never claimed can come home" />}
               <Row
                 label="Who can stop it"
                 after={terms.stoppable ? `${view.name} (${view.threshold} of ${view.members.length} signers)` : "Nobody, not even the signers"}
                 note={terms.stoppable ? "what has vested by then stays the recipient's" : null}
               />
-              {reserve > 0n && <Row label="Fee reserve" after={money("lovelace", reserve).text} note="pays its claims' fees · what is left comes home at the end" />}
+              {reserve > 0n && <Row label="Stream reserve" after={money("lovelace", reserve).text} note="Paid to the recipient at the final claim. Returned to the account if signers stop the schedule." />}
             </dl>
           </Section>
         )}

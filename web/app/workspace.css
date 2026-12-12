@@ -1290,8 +1290,8 @@ a.panel.work-row {
 .tx-review .focus-head .art { flex:none }
 .tx-facts {min-height:0;overflow:auto;padding:22px 26px;overscroll-behavior:contain}
 .tx-item,.tx-buttons {display:flex;align-items:center;justify-content:space-between;gap:12px}
-.tx-item {padding:15px 0;border-bottom:1px solid var(--hairline);overflow-wrap:anywhere;font-size:15px}
-.tx-item strong {font-weight:600; text-align:right; font-variant-numeric:tabular-nums}
+.tx-item {padding:15px 0;flex-wrap:wrap;row-gap:6px;border-bottom:1px solid var(--hairline);overflow-wrap:anywhere;font-size:15px}
+.tx-item strong {margin-left:auto;max-width:100%;font-weight:600; text-align:right; font-variant-numeric:tabular-nums}
 .tx-details {margin-top:18px;font-size:13px;color:var(--ink-2)}
 .tx-details summary {cursor:pointer}
 .tx-details code {display:block;font-size:12px;overflow-wrap:anywhere;margin:8px 0}
@@ -1434,3 +1434,81 @@ a.panel.work-row {
 .signer-records a small{margin-top:3px;display:block;line-height:1.4;font-size:12px}
 .signer-records a:hover strong{text-decoration:underline}
 @media(max-width:399px){.signer-records{margin-left:0}}
+
+/* Vesting, timed locks and continuous pay share a single schedule editor. */
+.schedule-doors,.schedule-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.schedule-doors{margin-top:18px}
+.schedule-doors .art{width:82px;height:82px;margin:0 0 22px;object-fit:contain}
+.schedule-doors .ledger-box:hover,.schedule-modes button:hover{border-color:var(--ink-3)}
+.schedule-doors .ledger-box h2{font-size:20px;letter-spacing:-.04em}
+.schedule-doors .ledger-box p{font-size:14px;line-height:1.55;margin-top:10px}
+.schedule-modes button{text-align:left;padding:15px;border-radius:18px;background:var(--sheet);border:1px solid var(--hairline);font-size:15px;font-weight:550;line-height:1.25}
+.schedule-modes button[aria-pressed=true]{background:linear-gradient(110deg,#ff783c19,transparent),var(--sheet);border-color:var(--accent);box-shadow:inset 0 0 0 .5px var(--accent)}
+.schedule-modes .art{width:55px;height:55px;object-fit:contain;filter:drop-shadow(0 5px 4px #90351418);margin-bottom:14px}
+.schedule-preview{background:radial-gradient(ellipse at 66% -15%,#ff853c32,transparent 65%),var(--sheet)}
+.schedule-preview h2{font-size:28px;letter-spacing:-.05em;line-height:1.18;margin-block:8px}
+.schedule-preview p{margin:10px 0}
+.schedule-editor .schedule-pick{margin-top:15px;max-height:270px;overflow:auto}
+.schedule-pick li+li{margin-top:5px}
+.schedule-pick input[type=radio]{accent-color:var(--ink)}
+.schedule-pick label{padding:11px 8px}
+.schedule-pick label:has(input:checked){background:var(--sunken)}
+.schedule-chart{margin:20px 0 14px;padding:16px 0 0;border-top:1px solid var(--hairline)}
+.schedule-chart>figure{margin-bottom:16px}
+.schedule-chart>figure>svg path:last-of-type{stroke:var(--accent);stroke-width:3px}
+.schedule-chart figcaption{flex-wrap:wrap;row-gap:6px}
+.schedule-lock{display:flex;align-items:center;gap:13px;margin-bottom:14px}
+.schedule-lock .art{width:55px;height:55px;object-fit:contain}
+.schedule-asset{font-size:14px;display:block;color:var(--ink-2);min-width:0}
+.schedule-asset select{display:block;border:1px solid var(--hairline);background:var(--sheet);width:100%;height:44px;padding:0 10px;border-radius:12px;margin-top:6px;color:var(--ink)}
+.schedule-editor input[type=datetime-local]{min-width:0;width:100%;max-width:100%}
+@media(max-width:700px){
+ .schedule-doors{grid-template-columns:1fr}
+ .schedule-modes{gap:7px}
+ .schedule-modes button{text-align:center;padding:10px 4px;font-size:13px;letter-spacing:-.02em}
+ .schedule-modes .art{width:44px;height:44px;margin:0 auto 6px}
+ .schedule-editor .ledger-box{padding:18px}
+}
+@media(max-width:369px){
+ .schedule-modes{grid-template-columns:1fr}
+ .schedule-modes button{display:flex;align-items:center;gap:13px;font-size:15px;padding:9px 15px}
+ .schedule-modes .art{width:32px;height:32px;margin:0}
+}
+.wallet-date{display:grid;align-content:center;justify-items:center;min-width:44px;height:44px;line-height:1.06;font-size:18px;font-weight:550;border-radius:11px;background:#fff6ed;color:#3c261a;border:1px solid #ffcfaa;font-variant-numeric:tabular-nums}
+.wallet-date span{text-transform:uppercase;font-size:11px;font-weight:600;color:#b44212;margin-bottom:2px}
+
+/* A release links the original agreement to the recipient and its final output. */
+.release-page {overflow-wrap:anywhere}
+.release-page .transfer-head>div{min-width:0}
+.release-page .transfer-head .art{flex-shrink:0}
+.release-stack {display:grid;gap:18px;min-width:0}
+.release-page .ledger-box{min-width:0}
+.release-page .ledger-box h2{font-weight:570}
+.release-page .schedule-preview {background:radial-gradient(ellipse at 90% 0%,#ff72252b,transparent 68%),var(--sheet)}
+.release-state{font-size:12px;line-height:1.5;color:var(--ink);border-radius:18px;padding:4px 11px;background:var(--sunken)}
+.release-summary {display:flex;flex-wrap:wrap;gap:20px;margin:25px 0}
+.release-summary>div{flex:1 1 auto}
+.release-summary strong,.release-amount{font-family:inherit;font-variant-numeric:tabular-nums;display:block;font-size:19px;font-weight:565;line-height:1.18;letter-spacing:-.038em;margin-top:5px}
+.release-amount{font-size:clamp(31px,4vw,42px);letter-spacing:-.055em}
+.release-result{background:radial-gradient(ellipse at 83% -20%,#ff872d35,transparent 65%),var(--sheet)}
+.release-result h2 {margin:9px 0 32px}
+.release-dates{margin-top:20px}
+.release-dates>div{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;column-gap:12px;row-gap:6px;padding:15px 0;border-top:1px solid var(--hairline)}
+.release-dates>div:last-child{padding-bottom:0}
+.release-dates dt{color:var(--ink-2)}
+.release-dates dd{text-align:right;min-width:0;font-variant-numeric:tabular-nums}
+.release-links{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:30px}
+.release-links a:first-child{margin-right:auto}
+.release-page .ledger-box button:not([aria-label]){white-space:normal;height:auto;min-height:42px;line-height:1.35}
+@media(max-width:800px){
+ .release-grid>aside{display:contents}
+ .release-grid>aside>.schedule-preview{order:-1}
+ .release-page .transfer-grid{grid-template-columns:minmax(0,1fr);gap:16px}
+ .release-page .ledger-box{padding:18px}
+ .release-page .transfer-head .art{width:72px;height:80px}
+ .release-summary{gap:14px}
+ .release-summary strong{font-size:16px}
+ .release-page h1{font-size:clamp(29px,8vw,36px)}
+ .release-dates dd{text-align:left}
+ .release-links{gap:10px 16px}
+}

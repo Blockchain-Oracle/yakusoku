@@ -13,7 +13,7 @@ import { addressProblem, decodeAddress, shortAddress } from "@/lib/address";
 import { moment, money, moneyShort, possessive } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { ScheduleView } from "@/lib/server/vesting";
-import { Identicon, Numerals } from "@/components/yk/bits";
+import { Identicon } from "@/components/yk/bits";
 import { PinnedAction } from "@/components/yk/pinned-action";
 import { ChainActionButton, defaultSigners, SignersPick, TroubleNote, useDraftItem } from "../chain-action";
 import { CopyText } from "../copy-text";
@@ -51,6 +51,8 @@ export function ScheduleActions({
   const me = members.find((m) => m.key === you);
   const signer = !!me;
   const claimable = BigInt(s.claimable);
+  const waiting = !claimable && BigInt(s.vested) < BigInt(s.total);
+  const shown = waiting ? money(s.unit, BigInt(s.total)-BigInt(s.vested)) : money(s.unit,claimable);
   const [to, setTo] = useState("");
   const [moving, setMoving] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -61,7 +63,7 @@ export function ScheduleActions({
     return !!a && a.networkId === NETWORK[network].networkId && a.keyPayment;
   })();
   const them = s.recipient.named ? s.recipient.label : "the recipient";
-  const who = mine ? (s.recipient.named ? `You are ${s.recipient.label}, its recipient` : "You are its recipient") : me ? `${me.label}, a signer` : null;
+  const who = mine ? (s.recipient.named ? `${s.recipient.label} · Recipient` : "Your schedule") : me ? `${me.label}, a signer` : null;
 
   const claimButton = (full: boolean) => (
     <ChainActionButton
@@ -81,9 +83,9 @@ export function ScheduleActions({
     <div className="space-y-5">
       {who && <div className="t-label text-ink-2">{who}</div>}
       <div>
-        <div className="t-label">Claimable now</div>
-        <div className="mt-2 flex items-baseline gap-2" title={money(s.unit, s.claimable).text}>
-          <Numerals className="text-[40px] leading-[44px]">{moneyShort(s.unit, s.claimable).value}</Numerals>
+        <div className="t-label">{waiting ? "Still locked" : "Claimable now"}</div>
+        <div className="mt-2 flex items-baseline gap-2" title={shown.text}>
+          <strong className="release-amount">{shown.value}</strong>
           <span className="text-[15px] text-ink-2">{s.unit === "lovelace" ? "ada" : moneyShort(s.unit, s.claimable).unit}</span>
         </div>
       </div>
@@ -103,15 +105,15 @@ export function ScheduleActions({
           </dd>
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1">
-          <dt className="w-16 shrink-0 text-ink-2">You pay</dt>
+          <dt className="w-16 shrink-0 text-ink-2">Fee</dt>
           <dd className="min-w-0 flex-1 text-pretty text-ink">
             {claimFee ? (
               <>
-                About <span className="whitespace-nowrap font-mono">{moneyShort("lovelace", claimFee).text}</span> network fee, from your wallet.{" "}
+                About <span className="whitespace-nowrap font-mono">{moneyShort("lovelace", claimFee).text}</span> based on the last claim.{" "}
                 <span className="text-ink-2">The exact fee shows before you sign.</span>
               </>
             ) : (
-              "Only the network fee, from your wallet. It shows the exact fee before you sign."
+              "You can check the exact network fee before signing."
             )}
           </dd>
         </div>
@@ -127,7 +129,7 @@ export function ScheduleActions({
             </PinnedAction>
           </>
         ) : (
-          <p className="text-[13.5px] leading-5 text-ink-2">Nothing to claim yet. It unlocks on the dates in the calendar; come back then, or claim it all at the end.</p>
+          <p className="text-[13.5px] leading-5 text-ink-2">{s.cliff===s.end ? "Unlocks on "+moment(s.end)+"." : "Nothing is due yet. Check the release dates for this schedule."}</p>
         )
       ) : (
         <p className="text-[13.5px] leading-5 text-ink-2">
@@ -221,7 +223,7 @@ export function ScheduleActions({
                   Drafted now, {them} gets <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.toRecipient).text}</span>: what will have vested by{" "}
                   <span suppressHydrationWarning className="whitespace-nowrap">{moment(s.stopNow.by)}</span>, the latest it can land.{" "}
                   <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.home).text}</span> comes home to {account}
-                  {s.reserve && s.unit === "lovelace" ? ", its fee reserve included" : ""}.{" "}
+                  {s.reserve && s.unit === "lovelace" ? ", its stream reserve included" : ""}.{" "}
                   <span className="text-ink-2">
                     It needs {threshold} signature{threshold === 1 ? "" : "s"}; your wallet pays its network fee
                     {stopFee ? <>, about <span className="whitespace-nowrap font-mono">{moneyShort("lovelace", stopFee).text}</span></> : ""}.

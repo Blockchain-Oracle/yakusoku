@@ -1,9 +1,9 @@
 import "server-only";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { decodeAddress } from "../address";
 import { getDb } from "../db";
-import { cards, payments } from "../db/schema";
+import { cards, operations, payments } from "../db/schema";
 import { day, moment, money } from "../format";
 import { NETWORK, type Network } from "../networks";
 import { membershipView, mySeasons } from "./memberships";
@@ -29,7 +29,7 @@ export type Entry = {
  * Scan all open accounts until the follower has a historical index of beneficiaries. */
 export async function portfolio(network: Network, key: string, signedIn: boolean, address: string) {
   const { db } = await getDb();
-  const [projects, held, actions, settled] = await Promise.all([
+  const [projects, held, actions, settled, releases] = await Promise.all([
     allProjects(network),
     db
       .select({ id: cards.id, label: cards.label, slug: cards.project, state: cards.state })
@@ -48,6 +48,10 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
       .from(payments)
       .where(and(eq(payments.network, network), eq(payments.state, "confirmed")))
       .orderBy(desc(payments.confirmedAt)),
+    db.select({ hash: operations.hash, slug: operations.project, effect: operations.effect, at: operations.confirmedAt })
+      .from(operations)
+      .where(and(eq(operations.network, network), eq(operations.kind, "schedule"), eq(operations.state, "confirmed"),
+        sql`${operations.effect}->>'recipient' = ${key}`)),
   ]);
   const active = projects.filter((p) => p.state === "open");
   const names = new Map(active.map((p) => [p.slug, p.name]));
@@ -122,7 +126,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
                   title: c.title,
                   line: row.name + " · Claim by " + moment(c.ends),
                   refreshAt: c.ends,
-                  value: money(c.unit, due).text,
+                  value: money(c.unit, due,issued.get(c.unit)).text,
                   href,
                   art: "gift",
                   claim: signedIn ? { account: row.name, slug: row.slug, id: c.id } : undefined,
@@ -133,7 +137,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
                   line: row.name + " · Opens " + moment(c.opens),
                   at: c.opens,
                   refreshAt: c.opens,
-                  value: money(c.unit, due).text,
+                  value: money(c.unit, due,issued.get(c.unit)).text,
                   href,
                   art: "gift",
                 });
@@ -143,7 +147,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
                   title: c.title,
                   at: r.at,
                   line: row.name + " · " + r.hash.slice(0, 8) + "…#" + r.index,
-                  value: money(c.unit, r.paid).text,
+                  value: money(c.unit, r.paid,issued.get(c.unit)).text,
                   art: "gift",
                   href: href + "#receipt-" + r.hash + "-" + r.index,
                 });
@@ -157,20 +161,24 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
           for (const { view: v } of found) {
             if (v.recipient.key !== key) continue;
             const href = "/" + network + "/" + row.slug + "/vesting/" + v.id;
-            const title = v.kind === "stream" ? "Continuous payment" : "Vesting";
+            const lock=v.cliff===v.end;
+            const title = v.kind === "stream" ? "Continuous payment" : lock?"Timed lock":"Vesting";
+            const show=(q:bigint)=>money(v.unit,q,issued.get(v.unit)).text;
+            const next=lock?v.end:Math.min(v.next??v.end,v.end);
             const available = BigInt(v.claimable);
             if (available > 0n) {
               totals.set(v.unit, (totals.get(v.unit) ?? 0n) + available);
-              ready.push({ title, line: row.name, value: money(v.unit, available).text, href, art: "payroll" });
+              ready.push({ title, line: row.name, value: show(available), href, art: "payroll" });
             }
             const locked = BigInt(v.total) - BigInt(v.vested);
-            if (locked > 0n) positions.push({ title, line: row.name, href, value: money(v.unit, locked).text + " locked", art: "payroll" });
+            if (locked > 0n) positions.push({ title, line: row.name, href, value: show(locked) + " locked", art: "payroll" });
             if (locked > 0n)
               upcoming.push({
                 title,
-                line: row.name + " · " + (v.next ? "Next release " + day(v.next, { year: true }) : "Ends " + day(v.end, { year: true })),
-                at: v.next ?? v.end,
-                value: money(v.unit, locked).text + " locked",
+                line: row.name + " · " + (lock ? "Unlocks " : v.next?"Next release ":"Ends ")+moment(next),
+                at: next,
+                refreshAt:next,
+                value: show(locked) + " locked",
                 href,
               });
           }
@@ -245,6 +253,18 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
       }
     }
   }
+  for (const r of releases) {
+    const e = r.effect as import("./vesting").ScheduleEffect;
+    if (e?.area !== "schedule" || e.recipient !== key) continue;
+    receipts.push({
+      art: "payroll",
+      title: "Schedule release",
+      line: (names.get(r.slug) ?? r.slug) + (r.at ? " · " + moment(r.at.getTime()) : ""),
+      value: money(e.unit, e.released, issued.get(e.unit)).text,
+      at: r.at?.getTime(),
+      href: "/" + network + "/explore/proof?receipt=" + r.hash,
+    });
+  }
   for (const p of settled) {
     if (!["payment", "execute"].includes(p.kind)) continue;
     const mine = (p.payouts as { address: string; unit: string; amount: string }[]).filter(
@@ -254,6 +274,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
       receipts.push({
         title: names.get(p.slug) ?? p.slug,
         at: p.at?.getTime(),
+        art:"proof",
         line: "Payment #" + p.number + (p.at ? " · " + day(p.at, { year: true }) : ""),
         value: mine.map((o) => money(o.unit, o.amount, issued.get(o.unit)).text).join(" + "),
         href: "/" + network + "/sign/" + p.id,
@@ -270,7 +291,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
     receipts: receipts.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
     missing: [...new Set(missing)],
     amounts: Array.from(totals, ([unit, q]) => {
-      const a = money(unit, q);
+      const a = money(unit, q,issued.get(unit));
       return { value: a.value, ticker: unit === "lovelace" ? NETWORK[network].ada : a.unit };
     }),
     cards: held.map((c) => ({

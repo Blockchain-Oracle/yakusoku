@@ -40,7 +40,7 @@ export function TransactionReview({
   const [busy, setBusy] = useState(false);
   const { built, title, deposit, address } = review;
   const changed = connected?.address !== address || network !== review.network || slug !== review.slug;
-  const rewards = built.rewards;
+  const { release, moveTo, rewards } = built;
   const change = built.ruleChange;
   const member = built.member;
   const membershipNotes = {
@@ -56,19 +56,22 @@ export function TransactionReview({
     setBusy(true);
     await sign();
   };
-  const art = built.seedDeposit
-    ? "launch"
-    : built.scriptDeposit
-      ? "safe"
-      : member
-        ? "medal"
-        : rewards
-          ? "gift"
-          : deposit
-            ? "safe"
-            : /vote|proposal/i.test(title)
-              ? "vote"
-              : "wallet";
+  const art =
+    release || moveTo
+      ? "payroll"
+      : built.seedDeposit
+        ? "launch"
+        : built.scriptDeposit
+          ? "safe"
+          : member
+            ? "medal"
+            : rewards
+              ? "gift"
+              : deposit
+                ? "safe"
+                : /vote|proposal/i.test(title)
+                  ? "vote"
+                  : "wallet";
   return (
     <Dialog.Root
       open
@@ -88,7 +91,7 @@ export function TransactionReview({
           <div className="focus-head">
             <div>
               <span className="network-tag">{NETWORK[review.network].label} · Review</span>
-              <Dialog.Title>{title}</Dialog.Title>
+              <Dialog.Title>{release ? (release.action === "push" ? "Send unlocked funds" : "Claim unlocked funds") : title}</Dialog.Title>
             </div>
             <Art name={art} />
             <Dialog.Close aria-label="Close" className="grid size-9 shrink-0 place-items-center">
@@ -97,22 +100,55 @@ export function TransactionReview({
           </div>
           <div className="tx-facts">
             <Dialog.Description className="text-[14px] text-ink-2">
-              {change
-                ? change.stage === "apply"
-                  ? "Apply the approved terms after public notice. The account may still need its wallet rules updated."
-                  : "Update the wallet to match the approved terms. Existing payment records stay in place."
-                : built.seedDeposit
-                  ? "This reserves the token identity. The deposit is returned to the project account when the token is minted."
-                  : built.scriptDeposit
-                    ? "Your wallet funds the ADA held with the published rules. It stays on chain so members can reuse the scripts."
-                    : member
-                      ? membershipNotes[member.kind]
-                      : rewards
-                        ? `One approval for ${rewards.length} ${rewards.length === 1 ? "reward" : "rewards"}. Each payment has its own receipt.`
-                        : deposit
-                          ? "Money added to this account follows its spending rules."
-                          : "Check the details before you approve this transaction."}
+              {release
+                ? "Check what leaves the schedule and where it goes. The amount is fixed for this transaction."
+                : moveTo
+                  ? "Future claims will belong to this wallet. Check the full address before signing."
+                  : change
+                    ? change.stage === "apply"
+                      ? "Apply the approved terms after public notice. The account may still need its wallet rules updated."
+                      : "Update the wallet to match the approved terms. Existing payment records stay in place."
+                    : built.seedDeposit
+                      ? "This reserves the token identity. The deposit is returned to the project account when the token is minted."
+                      : built.scriptDeposit
+                        ? "Your wallet funds the ADA held with the published rules. It stays on chain so members can reuse the scripts."
+                        : member
+                          ? membershipNotes[member.kind]
+                          : rewards
+                            ? `One approval for ${rewards.length} ${rewards.length === 1 ? "reward" : "rewards"}. Each payment has its own receipt.`
+                            : deposit
+                              ? "Money added to this account follows its spending rules."
+                              : "Check the details before you approve this transaction."}
             </Dialog.Description>
+            {release && (
+              <>
+                <div className="tx-item">
+                  <span>Unlocked</span>
+                  <strong>{money(release.unit, release.released).text}</strong>
+                </div>
+                {release.unit !== "lovelace" && BigInt(release.adaReleased) > 0n && (
+                  <div className="tx-item">
+                    <span>ADA with tokens</span>
+                    <strong>{money("lovelace", release.adaReleased).text}</strong>
+                  </div>
+                )}
+                <details className="tx-details">
+                  <summary>Recipient · {shortAddress(release.destination)}</summary>
+                  <code>{release.destination}</code>
+                  {release.unit !== "lovelace" && (
+                    <>
+                      <span>Token identifier</span>
+                      <code>{release.unit}</code>
+                    </>
+                  )}
+                </details>
+              </>
+            )}
+            {moveTo && (
+              <div className="tx-item">
+                <code className="text-xs break-all">{moveTo}</code>
+              </div>
+            )}
             {change && (
               <>
                 <div className="tx-item">
@@ -190,6 +226,16 @@ export function TransactionReview({
               <span>Network fee</span>
               <strong>{fee}</strong>
             </div>
+            {release?.streamTopUp && <>
+              <div className="tx-item"><span>Wallet top-up for minimum ADA</span><strong>{money("lovelace",release.streamTopUp).text}</strong></div>
+              <p className="my-3 text-sm">The signing wallet adds this to the recipient’s output to meet the network minimum.</p>
+            </>}
+            {release?.receivedAda !== undefined && (
+              <div className="tx-item">
+                <span>ADA after fee</span>
+                <strong>{money("lovelace", release.receivedAda).text}</strong>
+              </div>
+            )}
             {member?.certificate && (
               <div className="tx-item">
                 <span>Total from wallet</span>

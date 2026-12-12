@@ -135,6 +135,7 @@ export async function Receipt({ network, input }: { network: Network; input: str
   })().catch(() => null);
   const op = context?.op;
   const claims = op?.kind === "campaign-claim" ? (op.effect as ClaimEffect) : null;
+  const release = op?.kind === "schedule" ? op.effect as import("@/lib/server/vesting").ScheduleEffect | null : null;
   const outside = explorerTx(network, hash);
   const ada = (q: string) => quantity(q, 6) + " " + NETWORK[network].ada;
   return (
@@ -177,6 +178,11 @@ export async function Receipt({ network, input }: { network: Network; input: str
         {context?.payment && (
           <Link className="underline" href={"/" + network + "/sign/" + context.payment.id}>
             See approvals
+          </Link>
+        )}
+        {op && release?.area === "schedule" && (
+          <Link className="back-link" href={"/" + network + "/" + op.slug + "/vesting/" + release.schedule}>
+            View release schedule <ArrowUpRight size={16} />
           </Link>
         )}
         {op && (
