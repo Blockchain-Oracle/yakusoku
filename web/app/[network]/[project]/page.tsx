@@ -1,3 +1,4 @@
+import {SpendingCap} from "@/components/app/account/spending-cap";
 import { accessFor } from "@/lib/server/access";
 import { Areas } from "@/components/app/workspace";
 import { Balance, LimitLine, Queue } from "@/components/app/treasury";
@@ -130,6 +131,7 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
           {view.limits.map((l) => (
             <LimitLine key={l.unit} {...l} />
           ))}
+          {viewer&&role==="signer"&&!community&&!view.closed&&!view.paused&&<SpendingCap view={view} you={viewer.keyHash}/>}
           {!view.limits.some((l) => l.cap !== null) && (
             <small className="balance-policy">
               {view.mode === "community"

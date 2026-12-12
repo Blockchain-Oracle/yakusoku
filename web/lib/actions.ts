@@ -622,3 +622,17 @@ export async function leaveSignerAction(network:string,project:string,retract:bo
    return !retract
  })
 }
+
+export async function changeSpendingCap(network:string,project:string,before:string|null,amount:string,signers:string[],payer:PayerInput){
+  return item(async()=>{
+    const n=net(network);
+    const user=await signedIn();
+    if(user.network!==n)throw Error("Sign in on the account network.");
+    const {parseAmount,quantity}=await import("./format");
+    const cap=parseAmount(amount,6);
+    if(cap===null||cap<=0n)throw Error("Enter a positive ADA amount with at most six decimal places.");
+    const {draftChange}=await import("./server/changes");
+    const what="Change the ADA spending limit per period from "+(before===null?"unlimited":quantity(before,6)+" ADA")+" to "+quantity(cap,6)+" ADA. Keep the same period and approval requirements";
+    return draftChange(n,project,await drafterOf(payer),{what,settings:{},purpose:{kind:"spending-limit"},adaCap:{before,after:String(cap)}},signers,payer);
+  })
+}

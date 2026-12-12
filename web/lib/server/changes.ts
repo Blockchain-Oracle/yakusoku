@@ -48,6 +48,7 @@ function reviewChange(loaded:Loaded,account:string,what:string,stage:RuleReview[
 }
 
 export type ChangeDetail = {
+  adaCap?:{before:string|null;after:string};
   signerSet?: {members:string[]; threshold:number; addresses:Record<string,string>; previous:string[]};
   previousBuild?: boolean;
   /** The change in one sentence: "Add Kofi's card as a payee". */
@@ -61,7 +62,7 @@ export type ChangeDetail = {
   /** What started it, so its place can show it: a card, the governance setup. */
   recipients?: DraftPayee[];
   priorPayees?: string[];
-  purpose?: {kind:"signers"} | {kind:"minswap"} | {kind:"recipients"} | {kind:"membership";season:string;name:string} | { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
+  purpose?: {kind:"spending-limit"} | {kind:"signers"} | {kind:"minswap"} | {kind:"recipients"} | {kind:"membership";season:string;name:string} | { kind: "card"; card: string } | { kind: "govern-token" } | { kind: "govern-switch" };
   /**
    * What the change puts in force, frozen when it is drafted: the rules and depositors the new
    * terms list, their mode, and the ref the project moves to. Its state is judged against this,
@@ -108,6 +109,7 @@ async function nextOf(loaded: Loaded, ref: ProjectRow["ref"], d: ChangeDetail) {
   const terms = {
     ...loaded.terms.record,
     ...(d.terms ?? {}),
+    ...(d.adaCap?{assets:loaded.terms.record.assets.map(a=>a.asset.policy===""?{...a,cap:BigInt(d.adaCap!.after)}:a)}:{}),
     ...(d.recipients ? {payees: [
       ...loaded.terms.record.payees,
       ...d.recipients.filter(p=>p.total).map(p=>({
@@ -137,6 +139,14 @@ export async function draftChange(
   if (!loaded.signers.members.includes(drafter.keyHash)) throw new Error("Only the account's signers propose changes.");
   if (loaded.signers.pending) throw Error("Finish the pending signer change first.");
   if (loaded.terms.pending) throw new Error("A change to the terms is already waiting its notice. Apply it first.");
+  if(detail.adaCap){
+    const limit=view.limits.find(a=>a.unit==="lovelace");
+    if(!limit || view.paused || view.closed || view.mode==="community")throw Error("Open an active team or company with a spending period.");
+    if(detail.adaCap.before!==limit.cap)throw Error("The cap changed. Review the latest amount.");
+    if(detail.adaCap.after===limit.cap)throw Error("Enter a different limit.");
+    if(!/^[1-9][0-9]{0,16}$/.test(detail.adaCap.after)||BigInt(detail.adaCap.after)>45000000000000000n)throw Error("Enter a valid positive ADA limit.");
+    if(BigInt(detail.adaCap.after)<BigInt(limit.spent))throw Error("Choose a limit at least as high as spending this period.");
+  }
   if(detail.signerSet){
     const change=detail.signerSet;
     if(view.closed||view.paused||view.mode==="community")throw Error("Use an active team or company.");
@@ -242,8 +252,9 @@ async function stateOf(loaded: Loaded, item: PaymentRow, row: ProjectRow): Promi
     const { next, terms } = await nextOf(loaded, row.ref, d);
     return { rules: terms.rules, depositors: terms.depositors, mode: (terms.mode as { kind: string }).kind, ref: next.ref };
   })());
-  const matches = (t: { rules: readonly string[]; depositors: readonly string[]; mode: { kind: string } }) =>
-    sortedJoin(t.rules) === sortedJoin(target.rules) && sortedJoin(t.depositors) === sortedJoin(target.depositors) && t.mode.kind === target.mode;
+  const capMatches=(t:{assets:{asset:{policy:string};cap:bigint|null}[]})=>!d.adaCap||t.assets.find(a=>a.asset.policy==="")?.cap?.toString()===d.adaCap.after;
+  const matches = (t: { assets:{asset:{policy:string};cap:bigint|null}[]; rules: readonly string[]; depositors: readonly string[]; mode: { kind: string } }) =>
+    capMatches(t) && sortedJoin(t.rules) === sortedJoin(target.rules) && sortedJoin(t.depositors) === sortedJoin(target.depositors) && t.mode.kind === target.mode;
   const pending = loaded.terms.pending;
   if (pending) {
     // Another change waiting its notice is not this one.
