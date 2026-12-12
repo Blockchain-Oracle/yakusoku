@@ -12,6 +12,7 @@ import {
   deserializeAddress,
   guard,
   mConStr0,
+  metadata,
   minCoin,
   networkId,
   output,
@@ -175,7 +176,21 @@ export function nextState(
   return { periods, paid: paidTotals };
 }
 
+export type PaymentEvidence = { kind: "file" | "link"; sha256: string };
+
+/** PAY-08. The label and metadata format are part of the payment specification.
+ * Only a digest and its interpretation are public. Never forward extra fields. */
+export function paymentEvidencePart(evidence: PaymentEvidence) {
+  if (!evidence || (evidence.kind !== "file" && evidence.kind !== "link") ||
+      typeof evidence.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(evidence.sha256) ||
+      Object.keys(evidence).some(k => k !== "kind" && k !== "sha256"))
+    throw new Error("Payment evidence needs a file or link and a lowercase SHA-256 digest.");
+  return metadata({ metadataLabel: 0x594b5355, value: ["yakusoku-v1", evidence.kind, evidence.sha256] });
+}
+
 export type PayInput = {
+  /** One optional fingerprint for the whole payment, including every payee in a batch. */
+  evidence?: PaymentEvidence;
   builder: TxBuilder;
   loaded: Loaded;
   payouts: Payout[];
@@ -203,6 +218,7 @@ export type PayPlan = { tx: BuiltTx; next: RulesState; fee: bigint; from: number
 /** Builds a payment, the fee taken from the wallet. Throws `Refused` before building one that would fail. */
 export async function buildPayment(p: PayInput): Promise<PayPlan> {
   const { loaded, builder } = p;
+  const evidence = p.evidence === undefined ? [] : [paymentEvidencePart(p.evidence)];
   if (!loaded.wallet) throw new Refused("closed", "The account is closed.");
   const wallet = loaded.wallet;
   const { scripts } = loaded;
@@ -303,6 +319,7 @@ export async function buildPayment(p: PayInput): Promise<PayPlan> {
       ),
       outs.map((o) => output({ label: o.label, address: o.address, value: o.value, datum: o.datum })),
       p.parts ?? [],
+      ...evidence,
       output({
         label: "wallet",
         address: wallet.utxo.output.address,

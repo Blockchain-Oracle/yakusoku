@@ -164,6 +164,28 @@ date`, `not voted`, `one period per payment`, `over the period's cap`, `needs a
 higher approval tier`, `over a payee's total`. A card adds `the card is
 frozen` and `the card has expired`.
 
+### Optional payment evidence (PAY-08)
+
+A payment can include one metadata entry under application label
+`1498108757` (`0x594b5355`, YKSU). Its value is a list of three strings
+`["yakusoku-v1", "file" | "link", sha256]`. The digest is exactly 64
+lowercase hexadecimal characters. For files, hash the original bytes. For
+links, hash the UTF-8 bytes of the HTTPS URL after trimming surrounding
+whitespace. Retain the exact spelling, query and fragment. No request is made
+to the destination. The digest covers the URL text, so changing the content
+at that URL has no effect.
+
+The builder commits the metadata before computing fees or gathering witnesses.
+The fingerprint applies to every output of that payment. The signed transaction
+body commits to the auxiliary bytes through its BLAKE2b-256 hash at key 7.
+Verifiers check this commitment and the transaction ID before comparing a
+locally recomputed SHA-256. A match establishes equality with the committed
+digest. It cannot establish who made the file or whether its contents are true.
+
+The file, its name, the raw URL and the payment reason are excluded from this
+metadata. The digest and type are public and can reveal a match for guessed
+inputs. No validator, required signer, spending limit or payee rule changes.
+
 ### `card_rules(A, Wg)` and `allowance_admin(A)`
 
 A card is its own smart wallet whose rule checks the account's pause, the
