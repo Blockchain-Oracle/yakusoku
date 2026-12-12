@@ -176,8 +176,7 @@ function NewProposal({ network, slug, g, balances, payees, close }: { network: N
           <ChainActionButton
             network={network}
             slug={slug}
-            full
-            className="flex-1"
+            className="min-w-0 flex-1"
             disabled={!!problem}
             action={{ kind: "propose", title: title.trim(), link: link.trim(), pays: parsed.map((r) => ({ address: r.address.trim(), unit: r.unit, amount: (r.q ?? 0n).toString(), label: label(r.address) })) }}
             what={`Propose: ${title.trim()}`}

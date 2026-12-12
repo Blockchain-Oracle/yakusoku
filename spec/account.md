@@ -403,11 +403,19 @@ unregister it and break its account. The rules' deposits come back at close.
 
 The account's own script, its wallet, `account_rules` and each card's wallet
 script are kept as reference scripts at the store, so control changes, the
-close and card payments carry none of them inline.
+close and card payments carry none of them inline. `allowance_admin` joins
+them with the account's first card: that card's seeds step puts it at the
+store, so a card's wallet step and its revoke read it from there beside the
+card's five rule scripts, which they register or unregister inline (with it
+inline too, a card with one payee passed the 16 KB limit).
 
 The payment's fee is paid from the wallet: there is no change output, so the
 allow list sees only payees and the wallet. Collateral is a signer's pure-ada
-UTxO.
+UTxO: the one its wallet keeps aside for collateral when it names one, else its
+largest. Where the payer also pays the fee (a claim, a stop, a card's seeds),
+the collateral stays out of coin selection, since some wallets refuse a body
+whose collateral is also an input; a wallet holding a single coin and naming
+no collateral uses that one coin for both, which the ledger allows.
 
 Other contracts' parts ride inside a payment: a DAO execution, a vault
 opening, a bond join. Each of their outputs that the wallet funds is a payout

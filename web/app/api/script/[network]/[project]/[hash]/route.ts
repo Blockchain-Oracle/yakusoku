@@ -6,6 +6,7 @@
 import { isNetwork } from "@/lib/networks";
 import { loadProject, projectRow } from "@/lib/server/accounts";
 import { availability, getChain } from "@/lib/server/chain";
+import { partScriptByHash } from "@/lib/server/part-scripts";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,12 @@ export async function GET(_: Request, { params }: { params: Promise<{ network: s
   const row = await projectRow(network, project);
   if (!row || row.state !== "open") return Response.json({ error: "Not found" }, { status: 404 });
   const { loaded } = await loadProject(row);
-  const entry = Object.entries(loaded.scripts.scripts).find(([, s]) => (s as { hash?: string } | null)?.hash === hash) as [string, { code: string }] | undefined;
+  // The account's own scripts, then its parts' (a card's, the vote's, the token's).
+  let entry = Object.entries(loaded.scripts.scripts).find(([, s]) => (s as { hash?: string } | null)?.hash === hash) as [string, { code: string }] | undefined;
+  if (!entry) {
+    const part = await partScriptByHash(network, row, loaded, hash);
+    if (part) entry = [part.name, { code: part.code }];
+  }
   if (!entry) return Response.json({ error: "Not one of this account's scripts" }, { status: 404 });
 
   const chain = await getChain(network);

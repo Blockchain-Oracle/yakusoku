@@ -45,7 +45,7 @@ type Status =
   | { s: "wrong-network"; name: string; on: string }
   | { s: "error"; message: string };
 
-export type PayerInput = { kind: "browser"; address: string; utxos: string[] } | { kind: "devnet"; name: string };
+export type PayerInput = { kind: "browser"; address: string; utxos: string[]; collateral?: string[] } | { kind: "devnet"; name: string };
 
 type Ctx = {
   network: Network;
@@ -271,7 +271,12 @@ export function WalletProvider({ network, session, devnet, children }: { network
     if (!connected) throw new Error("Connect a wallet first.");
     if (connected.kind === "devnet") return { kind: "devnet", name: connected.name };
     const utxos = (await connected.api.getUtxos()) ?? [];
-    return { kind: "browser", address: connected.address, utxos };
+    // The coin the wallet keeps aside for collateral (Eternl, Lace), when it says; never a prompt.
+    const collateral = await Promise.race([
+      connected.api.experimental?.getCollateral?.().catch(() => null) ?? Promise.resolve(null),
+      new Promise<null>((r) => setTimeout(() => r(null), 1500)),
+    ]);
+    return { kind: "browser", address: connected.address, utxos, ...(collateral?.length ? { collateral } : {}) };
   }, [connected]);
 
   const value = useMemo<Ctx>(

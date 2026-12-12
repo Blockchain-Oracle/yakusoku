@@ -171,11 +171,20 @@ export async function planCard(
   options: { ttlMs?: number } = {},
 ): Promise<{ plan: TxPlan; card: CardScripts }> {
   const home = await payer.getChangeAddress();
+  const { allowanceAdmin: admin } = loaded.scripts.scripts;
   const plan = await builder.plan(
-    { seeds: ["signers", "wallet"].map((n) => output({ label: `seed:${n}`, address: home, value: { lovelace: 2_000_000n } })) },
+    {
+      seeds: [
+        ["signers", "wallet"].map((n) => output({ label: `seed:${n}`, address: home, value: { lovelace: 2_000_000n } })),
+        // The account's first card puts the card admin at the store; every later card reads it there.
+        loaded.stored.allowanceAdmin ? [] : [output({ label: "store:admin", address: loaded.scripts.addresses.store, value: {}, scriptRef: plutus(admin) })],
+      ],
+    },
     { payer, ttlMs: options.ttlMs ?? 30 * 60_000 },
   );
   const seed = (n: string) => plan.step("seeds").outputs.find((o) => o.label === `seed:${n}`)!;
+  const placed = plan.step("seeds").outputs.find((o) => o.label === "store:admin");
+  const adminAt: OutRef = loaded.stored.allowanceAdmin ?? { txHash: placed!.txHash, outputIndex: placed!.outputIndex };
   const ref: CardRef = {
     seeds: {
       signers: { txHash: seed("signers").txHash, outputIndex: seed("signers").outputIndex },
@@ -219,7 +228,7 @@ export async function planCard(
       referenceInput({ utxo: loaded.control.utxo }),
       referenceInput({ utxo: loaded.signers.utxo }),
       referenceInput({ utxo: { step: "records", output: "signers" } }),
-      withdrawal.plutus({ script: plutus(allowanceAdmin), redeemer: { data: cardRefs(card) }, amount: 0n }),
+      withdrawal.plutus({ script: fromStore(allowanceAdmin, adminAt), redeemer: { data: cardRefs(card) }, amount: 0n }),
       [...card.spenders, ...card.depositors].map((x) => registerWithdrawalScript(plutus(x))),
       spend.pubKey({ utxo: seed("wallet") }),
       mint.plutus({
@@ -353,7 +362,7 @@ export async function buildCardRevoke(
       referenceInput({ utxo: loaded.control.utxo }),
       referenceInput({ utxo: loaded.signers.utxo }),
       referenceInput({ utxo: card.signers }),
-      withdrawal.plutus({ script: plutus(scripts.scripts.allowanceAdmin), redeemer: { data: cardRefs(c) }, amount: 0n }),
+      withdrawal.plutus({ script: ruleScript(loaded, scripts.scripts.allowanceAdmin), redeemer: { data: cardRefs(c) }, amount: 0n }),
       [...c.spenders, ...c.depositors].map((x) =>
         certificate.stakeDeregistration({ stake: { type: "SCRIPT", value: x.hash }, witness: { plutus: plutus(x), redeemer: { data: UNIT } } }),
       ),

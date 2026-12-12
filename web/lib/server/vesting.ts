@@ -216,8 +216,8 @@ export async function draftVesting(network: Network, slug: string, drafter: { ke
         ]
       : vestingPayouts(loaded, { beneficiary: credential, amounts: [{ asset, total: amount }], start: i.start, end: i.end, recovery: i.recovery, cliff: i.cliff });
     const address = i.stoppable ? loaded.scripts.addresses.stream : loaded.scripts.addresses.vesting;
-    const check = [{ address, unit: i.unit, amount: i.amount, payee: i.recipient, label: i.label }];
-    if (i.stoppable) check.push({ address, unit: "lovelace", amount: RESERVE.toString(), payee: i.recipient, label: "Reserve (comes back)" });
+    const check = [{ address, unit: i.unit, amount: i.amount, payee: i.recipient, label: `${i.label}'s schedule` }];
+    if (i.stoppable) check.push({ address, unit: "lovelace", amount: RESERVE.toString(), payee: i.recipient, label: "its fee reserve (comes back)" });
     const words = `${i.stoppable ? "Stream" : "Vest"} ${money(i.unit, amount).text} to ${i.label}`;
     return {
       payouts,

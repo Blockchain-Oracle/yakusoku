@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProjectColour, ProjectTabs } from "@/components/app/shell";
 import { ReadBack } from "@/components/app/pay/read-back";
@@ -11,7 +12,7 @@ import { SignInButton } from "@/components/app/ctas";
 import type { Network } from "@/lib/networks";
 import { accountTabs } from "@/lib/account-tabs";
 import { landedFirstOf, listPayments, paymentView, refreshPayment } from "@/lib/server/payments";
-import { itemLine, itemTitle } from "@/lib/item-words";
+import { itemLine, itemTitle, movesMoney, landedHeadline } from "@/lib/item-words";
 import { adaPrice } from "@/lib/server/prices";
 import { projectContext } from "@/lib/server/project";
 
@@ -35,7 +36,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   // One word per state, the same as Pay's: "paid" for the end, neutral for what moved no money.
   const chip: { tone: "kept" | "waiting" | "refused" | "ink"; text: string } =
     p.state === "confirmed"
-      ? { tone: "kept", text: "paid" }
+      ? { tone: "kept", text: movesMoney(p.kind) ? (p.kind === "vesting" ? "locked" : p.kind === "stop" ? "stopped" : "paid") : "on chain" }
       : p.state === "collecting"
         ? { tone: "waiting", text: `signing · ${p.signed.length} of ${p.signers.length}` }
         : p.state === "ready" || p.state === "sending"
@@ -54,8 +55,14 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       </div>
       {!onAccount && p.state === "confirmed" ? (
         <div className="mt-6 max-w-[560px]">
-          <h1 className="t-display-sm text-balance">{view.name} paid this.</h1>
-          <p className="mt-2 text-pretty text-[15px] leading-[22px] text-ink-2">The chain checked it against every rule on the account&apos;s Proof page.</p>
+          <h1 className="t-display-sm text-balance">{landedHeadline(p.kind, view.name)}</h1>
+          <p className="mt-2 text-pretty text-[15px] leading-[22px] text-ink-2">
+            The chain checked it against every rule on the account&apos;s{" "}
+            <Link href={`/${network}/${row.project}/proof`} className="text-blue underline-offset-[3px] hover:underline">
+              Proof page
+            </Link>
+            .
+          </p>
           <div className="mt-8">
             <Receipt p={p} view={view} network={network} />
           </div>

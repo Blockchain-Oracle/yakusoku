@@ -49,7 +49,7 @@ export default async function CardPage({ params }: PageProps<"/[network]/[projec
       <div className="mt-5 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
         <div className="min-w-0 space-y-10">
           <h1 className="t-display-sm text-balance">
-            {holderIsYou ? "Your card." : `${c.label}'s card.`}{" "}
+            {holderIsYou ? "Your card." : `A card for ${c.label}.`}{" "}
             <span className="text-ink-2">
               {c.state === "active" || c.state === "limit"
                 ? `${money("lovelace", c.left).text} left ${c.periodLabel === "a day" ? "today" : "this period"}; it resets ${moment(c.resetsAt)}.`

@@ -16,6 +16,8 @@ import { ChangeSteps } from "@/components/app/change-steps";
 import { changeView, openChange } from "@/lib/server/changes";
 import { getChain } from "@/lib/server/chain";
 import type { HistoryItem } from "@/lib/server/history";
+import { loadProject } from "@/lib/server/accounts";
+import { type Parts, partsOf } from "@/lib/server/part-scripts";
 import { adaPrice } from "@/lib/server/prices";
 import { projectContext, projectHistoryRead, refusalsOf, slotsFor } from "@/lib/server/project";
 
@@ -69,6 +71,8 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
       .then((c) => c.provider.get("blocks/latest") as Promise<{ height: number }>)
       .catch(() => null),
   ]);
+  const { loaded } = await loadProject(ctx.row);
+  const parts: Parts = await partsOf(network, ctx.row, loaded).catch(() => ({ schedules: [], groups: [], sharedInUse: [] }));
   const rules = rulesOf(view);
   const change = changeView(await openChange(network, project).catch(() => null), view);
   const base = `/${network}/${project}`;
@@ -102,8 +106,11 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
     return out.filter((c, i, all) => all.findIndex((x) => x.anchor === c.anchor) === i);
   };
   const moves = history.filter((h) => h.kind !== "change");
-  const used = view.scripts.filter((x) => SCRIPT_WORDS[x.name]);
-  const others = view.scripts.filter((x) => !SCRIPT_WORDS[x.name]);
+  // A shared script a schedule or a card runs on is in use: it joins the account's own list.
+  const inUse = (name: string) => !!SCRIPT_WORDS[name] || parts.sharedInUse.includes(name);
+  const used = view.scripts.filter((x) => inUse(x.name));
+  const others = view.scripts.filter((x) => !inUse(x.name));
+  const partHashes = parts.groups.flatMap((g) => g.scripts.map((x) => x.hash));
 
   return (
     <main className="mx-auto w-full max-w-[766px] flex-1 px-4 pt-10 sm:px-8 sm:pt-14">
@@ -318,14 +325,14 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
           <h2 id="scripts" className="text-[21px] tracking-[-0.02em]">
             The scripts
           </h2>
-          <VerifyAll network={network} slug={project} hashes={view.scripts.map((x) => x.hash)} />
+          <VerifyAll network={network} slug={project} hashes={[...view.scripts.map((x) => x.hash), ...partHashes]} />
         </div>
         <p className="mt-3 max-w-[40em] text-[13.5px] leading-5 text-ink-2">
           Each rule is a script; the chain runs it on every transaction that touches the account. Verify fetches a script&apos;s code and hashes it in your browser: if the hash matches,
           that code is what the account runs. The code comes from the chain where a copy is stored there, otherwise from Yakusoku&apos;s published build; either way its hash has to
           match the one the chain checks.
         </p>
-        <ScriptList scripts={used} words={SCRIPT_WORDS} network={network} slug={project} />
+        <ScriptList scripts={used} words={{ ...OTHER_WORDS, ...SCRIPT_WORDS }} network={network} slug={project} />
         {others.length > 0 && (
           <details className="group mt-2 border-t border-hairline">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 text-[13.5px] text-ink-2 hover:text-ink">
@@ -336,6 +343,54 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
           </details>
         )}
       </section>
+
+      {(parts.schedules.length > 0 || parts.groups.length > 0) && (
+        <section className="mt-14" aria-labelledby="parts" id="parts">
+          <h2 id="parts" className="border-b border-hairline pb-3 text-[21px] tracking-[-0.02em]">
+            Its schedules, cards and vote
+          </h2>
+          <p className="mt-3 max-w-[40em] text-[13.5px] leading-5 text-ink-2">
+            Every schedule runs on a script the account shares with its others; a card or a vote runs on scripts of its own, made for it. Each is checked the same way.
+          </p>
+          {parts.schedules.length > 0 && (
+            <div className="mt-6">
+              <h3 className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-3">Schedules · {parts.schedules.length}</h3>
+              <ul className="mt-2 divide-y divide-hairline">
+                {parts.schedules.map((x) => (
+                  <li key={x.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2.5 max-[519px]:grid-cols-1">
+                    <span className="min-w-0">
+                      <Link href={x.href as never} className="text-[13.5px] text-blue underline-offset-[3px] hover:underline">
+                        {x.title}
+                      </Link>
+                      <span className="block text-[12.5px] text-ink-2">
+                        runs on {x.runsOn.name}
+                        <CopyText text={x.runsOn.hash} label={x.runsOn.hash} className="ml-1.5 break-all text-left font-mono text-[11px] text-ink-3 [&>span]:whitespace-normal" />
+                      </span>
+                    </span>
+                    <VerifyScript network={network} slug={project} hash={x.runsOn.hash} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {parts.groups.map((g) => (
+            <div key={g.key} className="mt-8">
+              <h3 className="text-[15px] tracking-[-0.01em]">
+                <Link href={g.href as never} className="text-ink underline-offset-[3px] hover:underline">
+                  {g.title}
+                </Link>
+              </h3>
+              {g.note && <p className="mt-1 text-[12.5px] text-ink-2">{g.note}</p>}
+              <ScriptList
+                scripts={g.scripts.map((x) => ({ name: x.name, hash: x.hash }))}
+                words={Object.fromEntries(g.scripts.map((x) => [x.name, x.words]))}
+                network={network}
+                slug={project}
+              />
+            </div>
+          ))}
+        </section>
+      )}
 
       <div className="mt-14 flex flex-wrap gap-2 border-t border-hairline pt-6">
         <a href={`/${network}/${project}/proof/csv`} className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-hairline bg-raised px-3.5 text-[14px] text-ink hover:bg-sheet">

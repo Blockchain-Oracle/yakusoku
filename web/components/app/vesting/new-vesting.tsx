@@ -189,7 +189,7 @@ function NewVesting({ network, view, you, units, close }: { network: Network; vi
           <Btn variant="ghost" onClick={close}>
             Cancel
           </Btn>
-          <Btn full busy={d.busy} disabled={!!problem} onClick={draft}>
+          <Btn className="min-w-0 flex-1" busy={d.busy} disabled={!!problem} onClick={draft}>
             Check it and sign
           </Btn>
         </div>

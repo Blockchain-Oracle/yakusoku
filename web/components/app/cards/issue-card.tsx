@@ -20,15 +20,19 @@ import { useWallet } from "../wallet";
 type Period = "day" | "week" | "month";
 const PERIOD_WORD: Record<Period, string> = { day: "a day", week: "a week", month: "every 30 days" };
 
-export function IssueCard({ network, view, you }: { network: Network; view: AccountView; you: string }) {
+/** `firstCard`: the account has no card admin at its store yet, so this card's seeds put it there. */
+export function IssueCard({ network, view, you, firstCard }: { network: Network; view: AccountView; you: string; firstCard: boolean }) {
   const w = useWallet();
   const router = useRouter();
+  // The account's allow list (null: it pays anyone). The card can share it only when it names someone:
+  // a Company opens with none but its own addresses, so its cards pay who the issuer picks.
   const listed = view.ref.settings.payees;
+  const shared = listed && view.payees.length > 0 ? view.payees : null;
   const [holder, setHolder] = useState("");
   const [label, setLabel] = useState("");
   const [cap, setCap] = useState("200");
   const [period, setPeriod] = useState<Period>("month");
-  const [pays, setPays] = useState<"account" | "any" | "these">(listed ? "account" : "any");
+  const [pays, setPays] = useState<"account" | "any" | "these">(shared ? "account" : "these");
   const [picked, setPicked] = useState<string[]>([]);
   const [other, setOther] = useState("");
   const [ends, setEnds] = useState<"never" | "date">("date");
@@ -108,7 +112,7 @@ export function IssueCard({ network, view, you }: { network: Network; view: Acco
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {(
             [
-              ...(listed ? ([["account", `${view.name}'s payees`, `The ${listed.length} on the account's list, and only them.`]] as const) : []),
+              ...(shared ? ([["account", `${view.name}'s payees`, `The ${shared.length} on the account's list, and only them.`]] as const) : []),
               ["these", "Only these", "A short list you pick: a supplier, a service."],
               ["any", "Anyone", "Any address, within the limit."],
             ] as const
@@ -171,7 +175,10 @@ export function IssueCard({ network, view, you }: { network: Network; view: Acco
         <section className="rounded-[14px] bg-raised p-5" aria-label="Review">
           <p className="text-pretty text-[15px] leading-[22px] text-ink">{sentence}</p>
           <ol className="mt-4 space-y-1.5 text-[13px] leading-[19px] text-ink-2">
-            <li>1. You send two small transactions: the card&apos;s seeds and its record (about ₳2 each in deposits and fees).</li>
+            <li>
+              1. You send two small transactions: the card&apos;s seeds and its record (about ₳2 each in deposits and fees).
+              {firstCard && ` ${view.name}'s first card also keeps the card admin script with the account: about ₳15, back when the account closes.`}
+            </li>
             <li>2. {view.threshold > 1 ? `${view.threshold} signers sign` : "You sign"} the card&apos;s wallet.</li>
             {listed && <li>3. A change adds the card to the account&apos;s payees; it waits the account&apos;s notice, in public.</li>}
             <li>{listed ? 4 : 3}. The signers fund it, and {label.trim() || "its holder"} can spend.</li>

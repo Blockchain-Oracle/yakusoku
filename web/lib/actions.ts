@@ -17,7 +17,10 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
     return { ok: true, value: await fn() };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    console.error("[action]", message);
+    // A refusal is the account's own answer; anything else gets its stack (and Mesh's details) in the log.
+    const refused = !!e && typeof e === "object" && "label" in e;
+    if (refused) console.error("[action]", message);
+    else console.error("[action]", e instanceof Error ? e.stack : message, (e as { details?: unknown })?.details ?? "");
     return { ok: false, error: message.slice(0, 600) };
   }
 }
@@ -33,7 +36,7 @@ async function signedIn() {
   return v;
 }
 
-type PayerInput = { kind: "browser"; address: string; utxos: string[] } | { kind: "devnet"; name: string };
+type PayerInput = { kind: "browser"; address: string; utxos: string[]; collateral?: string[] } | { kind: "devnet"; name: string };
 
 // ---- devnet test wallets ------------------------------------------------------------------------
 

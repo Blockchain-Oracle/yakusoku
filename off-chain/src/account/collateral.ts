@@ -1,8 +1,18 @@
 import { collateral, networkId, type TxWallet, type UTxO } from "@meshsdk/core";
 
-/** A pure-ada UTxO of the signer's, big enough to stand as collateral. */
+type Coins = { getUtxos(): Promise<UTxO[]>; getCollateral?(): Promise<UTxO[]> };
+const pureAda = (u: UTxO, min: bigint) =>
+  u.output.amount.length === 1 && u.output.amount[0]!.unit === "lovelace" && !u.output.scriptRef && BigInt(u.output.amount[0]!.quantity) >= min;
+
+/**
+ * A pure-ada UTxO of the signer's, big enough to stand as collateral: the one
+ * the wallet keeps aside for it when it says (Eternl, Lace), else its largest.
+ */
 export async function pickCollateral(payer: TxWallet): Promise<UTxO> {
-  const utxos = (await (payer as unknown as { getUtxos(): Promise<UTxO[]> }).getUtxos()) ?? [];
+  const aside = (await (payer as unknown as Coins).getCollateral?.().catch(() => [])) ?? [];
+  const kept = aside.find((u) => pureAda(u, 5_000_000n));
+  if (kept) return kept;
+  const utxos = (await (payer as unknown as Coins).getUtxos()) ?? [];
   const pure = utxos
     .filter((u) => u.output.amount.length === 1 && u.output.amount[0]!.unit === "lovelace" && !u.output.scriptRef)
     .sort((a, b) => Number(BigInt(b.output.amount[0]!.quantity) - BigInt(a.output.amount[0]!.quantity)));
@@ -16,8 +26,17 @@ export async function pickCollateral(payer: TxWallet): Promise<UTxO> {
  * The signer's collateral, put up as given and kept out of selection: Eternl
  * refuses a body whose collateral is also one of its inputs. Pass `part` with
  * the parts and `canSelect` with the build options.
+ *
+ * A wallet holding a single coin and keeping none aside has nothing else to
+ * pay the fee with. Then no collateral is named: the builder spends that coin
+ * and puts the same coin up as collateral, which the ledger allows (a wallet
+ * that minds keeps a coin aside, and that one is used instead).
  */
 export async function ownCollateral(payer: TxWallet) {
+  const coins = payer as unknown as Coins;
+  const aside = ((await coins.getCollateral?.().catch(() => [])) ?? []).some((u) => pureAda(u, 5_000_000n));
+  const utxos = (await coins.getUtxos()) ?? [];
+  if (!aside && utxos.length === 1) return { utxo: null, part: [], canSelect: undefined };
   const utxo = await pickCollateral(payer);
   const { txHash, outputIndex } = utxo.input;
   return {

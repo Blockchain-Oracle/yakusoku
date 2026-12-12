@@ -8,6 +8,7 @@ import { rulesOf } from "@/lib/rules";
 import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView } from "@/lib/server/payments";
 import { cn } from "@/lib/utils";
+import { itemTitle } from "@/lib/item-words";
 
 // A landed payment's receipt (DESIGN, Place objects: Pay). Its paper is the receipt printer's from
 // 21st.dev (aakashmehra/receipt-printer): a thermal strip with torn zigzag ends, dashed rules and
@@ -26,7 +27,7 @@ export function Receipt({ p, view, network }: { p: PaymentView; view: AccountVie
   const rules = rulesOf(view).length;
 
   return (
-    <figure className="mx-auto w-full max-w-[420px]" aria-label={`Receipt for payment ${p.number}`}>
+    <figure className="mx-auto w-full max-w-[420px]" aria-label={`Receipt for ${itemTitle(p.kind, p.number).toLowerCase()}`}>
       {/* The printer's slot; a payment that has just landed feeds out of it. */}
       <div aria-hidden className="relative z-[1] mx-1 h-2.5 rounded-full bg-ink/85 shadow-[inset_0_-2px_0_rgb(0_0_0/0.35)]" />
       <div className="-mt-1.5 overflow-hidden px-3 pb-6">
@@ -34,7 +35,7 @@ export function Receipt({ p, view, network }: { p: PaymentView; view: AccountVie
       <div className="receipt-paper px-6 pb-9 pt-8 font-mono text-[12px] leading-[1.65] text-ink">
         <div className="text-center">
           <div className="text-[15px] font-medium uppercase tracking-[0.08em]">{view.name}</div>
-          <div className="text-[11px] text-ink-2">Receipt · payment {p.number}</div>
+          <div className="text-[11px] text-ink-2">Receipt · {itemTitle(p.kind, p.number).toLowerCase()}</div>
         </div>
         <Rule />
         <Row l="Landed" r={landed ? moment(landed) : "—"} />

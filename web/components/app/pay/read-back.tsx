@@ -18,6 +18,7 @@ import type { AccountView } from "@/lib/server/accounts";
 import type { PaymentView } from "@/lib/server/payments";
 import { readTx } from "@/lib/tx-read";
 import { cn } from "@/lib/utils";
+import { itemTitle, payoutVerb } from "@/lib/item-words";
 
 export type Mismatch = string | null;
 
@@ -58,7 +59,7 @@ export function ReadBack({
   className,
   peopleHref,
 }: {
-  p: Pick<PaymentView, "tx" | "txHash" | "payouts" | "reason" | "link" | "signers" | "signed" | "validUntil" | "fee"> & { state?: string; number?: number };
+  p: Pick<PaymentView, "tx" | "txHash" | "payouts" | "reason" | "link" | "signers" | "signed" | "validUntil" | "fee"> & { state?: string; number?: number; kind?: string };
   view: AccountView;
   adaUsd: number | null;
   you?: string | null;
@@ -75,6 +76,9 @@ export function ReadBack({
       <span className={cls}>{label}</span>
     );
   const d = useDecoded(p, view);
+  const kind = p.kind ?? "payment";
+  const verb = payoutVerb(kind);
+  const slip = kind === "payment" || kind === "execute" ? "Payslip" : "Read-back";
   const rules = rulesOf(view);
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? `${k.slice(0, 8)}…`;
   const out = new Map<string, bigint>();
@@ -97,29 +101,36 @@ export function ReadBack({
 
   return (
     // A payslip: typeset on sheet paper, no radius, a ruled top edge (DESIGN, Place objects: Pay).
-    <article className={cn("border border-hairline bg-sheet", className)} aria-label={`Payslip${p.number !== undefined ? ` for payment ${p.number}` : ""}`}>
+    <article className={cn("border border-hairline bg-sheet", className)} aria-label={`${slip}${p.number !== undefined ? ` for ${itemTitle(kind, p.number).toLowerCase()}` : ""}`}>
       <header className="flex items-center justify-between gap-3 border-b-[3px] border-double border-ink/70 px-4 py-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-3 sm:px-5">
         <span className="min-w-0 truncate">
-          Payslip<span className="max-[399px]:hidden"> · {view.name}</span>
+          {slip}<span className="max-[399px]:hidden"> · {view.name}</span>
         </span>
         {p.number !== undefined && (
           <span className="shrink-0">
-            Payment {p.number}
+            {itemTitle(kind, p.number)}
             {dead && <span className="ml-2 rounded-[3px] border border-ink-3/60 px-1.5 py-px text-ink-2">not sent</span>}
           </span>
         )}
       </header>
       <div className="space-y-5 px-4 py-4 sm:px-5 sm:py-5">
-        <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
-          Pay {p.payouts.map((x, i) => (
-            <span key={i}>
-              {i > 0 && (i === p.payouts.length - 1 ? " and " : ", ")}
-              <span className="whitespace-nowrap">{money(x.unit, x.amount).text}</span> to {x.label}
-            </span>
-          ))}{" "}
-          from {view.name}.
-          {p.reason && <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">“{p.reason}”</span>}
-        </p>
+        {p.payouts.length > 0 ? (
+          <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
+            {verb.verb} {p.payouts.map((x, i) => (
+              <span key={i}>
+                {i > 0 && (i === p.payouts.length - 1 ? " and " : ", ")}
+                <span className="whitespace-nowrap">{money(x.unit, x.amount).text}</span> {verb.to} {x.label}
+              </span>
+            ))}{" "}
+            from {view.name}.
+            {p.reason && <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">“{p.reason}”</span>}
+          </p>
+        ) : (
+          <p className="text-[19px] leading-[26px] tracking-[-0.015em] text-ink">
+            {p.reason ? `${p.reason.replace(/\.$/, "")}.` : itemTitle(kind, p.number ?? 0)}
+            <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">No money leaves {view.name}; it pays only its network fee.</span>
+          </p>
+        )}
         <ul className="-mt-2 space-y-1">
           {p.payouts.map((x, i) => (
             <li key={i} className="flex min-w-0 items-center gap-2 text-[12.5px] text-ink-2">

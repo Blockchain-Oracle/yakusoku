@@ -24,7 +24,7 @@ import type { Viewer } from "./auth";
 import { publishApp } from "./app-events";
 import { ACCOUNT_COLOURS } from "../look/palette";
 
-export type PayerInput = { kind: "browser"; address: string; utxos: string[] } | { kind: "devnet"; name: string };
+export type PayerInput = { kind: "browser"; address: string; utxos: string[]; collateral?: string[] } | { kind: "devnet"; name: string };
 
 export type OpeningStep = {
   name: string;
@@ -59,7 +59,7 @@ export async function payerFor(network: Network, input: PayerInput) {
   if (!a || a.networkId !== NETWORK[network].networkId) throw new Error("The wallet's address belongs to another network.");
   if (!Array.isArray(input.utxos) || input.utxos.length === 0) throw new Error("The wallet holds nothing to pay with.");
   const { browserPayer } = await offchainServer();
-  return browserPayer(input.address, input.utxos);
+  return browserPayer(input.address, input.utxos, Array.isArray(input.collateral) ? input.collateral : []);
 }
 
 /** The draft in the account's own terms: key hashes, lovelace, milliseconds. */

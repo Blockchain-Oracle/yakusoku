@@ -33,7 +33,14 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
     return (
       <main className="mx-auto w-full max-w-[720px] flex-1 px-4 pb-24 pt-14 sm:px-8">
         <h1 className="t-display-sm text-balance">
-          This schedule holds nothing now. <span className="text-ink-2">It was claimed in full, stopped or recovered; every step is on the account&apos;s Proof page.</span>
+          This schedule holds nothing now.{" "}
+          <span className="text-ink-2">
+            It was claimed in full, stopped or recovered; every step is in the account&apos;s{" "}
+            <Link href={`${base}/activity`} className="text-blue hover:underline">
+              Activity
+            </Link>
+            .
+          </span>
         </h1>
         <Link href={`${base}/vesting`} className="mt-6 inline-flex text-[14px] text-blue hover:underline">
           Back to Vesting

@@ -23,6 +23,7 @@ import { SignatureDots } from "@/components/yk/decision";
 import { CopyText } from "../copy-text";
 import { Btn, Problem } from "../form";
 import { useWallet } from "../wallet";
+import { itemTitle, payoutVerb } from "@/lib/item-words";
 
 type Landed = { number: number; id: string } | null;
 
@@ -43,17 +44,18 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
   const tx = explorerTx(network, p.txHash);
   const pay = `/${network}/${view.slug}/pay`;
   // What is signed stays exact (decimals rule): the amount and the fee as the bytes carry them.
-  const what = p.payouts.map((x) => `${money(x.unit, x.amount).text} to ${x.label}`).join(", ");
+  const verb = payoutVerb(p.kind);
+  const what = p.payouts.length ? p.payouts.map((x) => `${money(x.unit, x.amount).text} ${verb.to} ${x.label}`).join(", ") : p.reason;
   const fee = money("lovelace", p.fee).text;
   const left = p.validUntil - Date.now();
   const isSigner = !!you && view.members.some((m) => m.key === you);
 
   const sign = async () => {
     setProblem(null);
-    if (!w.connected) return w.openConnect("Connect the wallet you signed in with. It signs this payment.");
+    if (!w.connected) return w.openConnect(`Connect the wallet you signed in with. It signs ${itemTitle(p.kind, p.number).toLowerCase()}.`);
     setBusy(true);
     try {
-      const witnesses = await w.signTx(p.tx, `Payment ${p.number} · ${what} · fee ${fee}`);
+      const witnesses = await w.signTx(p.tx, `${itemTitle(p.kind, p.number)} · ${what} · fee ${fee}`);
       const r = await signPaymentAction(network, p.id, witnesses);
       if (!r.ok) setProblem({ title: "Your signature wasn't added", message: r.error });
       router.refresh();
@@ -70,7 +72,7 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
 
   const rebuild = async () => {
     setProblem(null);
-    if (!w.connected) return w.openConnect("Connect the wallet you signed in with to build this payment again.");
+    if (!w.connected) return w.openConnect(`Connect the wallet you signed in with to build ${itemTitle(p.kind, p.number).toLowerCase()} again.`);
     setBusy(true);
     try {
       const r = await draftPaymentAction(network, view.slug, { payouts: p.payouts, signers: p.signers, reason: p.reason, link: p.link ?? undefined }, await w.payer());
@@ -295,7 +297,7 @@ export function SignPanel({ p, view, network, you, landedFirst }: { p: PaymentVi
         <Btn full busy={busy} disabled={wrongWallet} onClick={sign}>
           {signLabel}
         </Btn>
-        <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? "Yours is the last signature: it sends the payment." : `${waiting.length - 1} more after you.`}</p>
+        <p className="text-center text-[12px] text-ink-3">{waiting.length === 1 ? `Yours is the last signature: it sends ${itemTitle(p.kind, p.number).toLowerCase()}.` : `${waiting.length - 1} more after you.`}</p>
       </div>
       {problemBox}
       <PinnedAction until="lg">

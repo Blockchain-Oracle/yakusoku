@@ -92,11 +92,13 @@ export const paymentKeyOf = (address: string): string => deserializeAddress(addr
  * It builds, picks collateral and is read like a wallet, and signs nothing:
  * the person's wallet signs in their browser.
  */
-export type BrowserPayer = MeshFormatWallet & { getChangeAddress(): Promise<string>; getUtxos(): Promise<UTxO[]> };
+export type BrowserPayer = MeshFormatWallet & { getChangeAddress(): Promise<string>; getUtxos(): Promise<UTxO[]>; getCollateral(): Promise<UTxO[]> };
 
-export function browserPayer(changeAddress: string, utxos: readonly string[]): BrowserPayer {
+/** A wallet as the browser described it: its coins and, when it keeps one aside, its collateral. */
+export function browserPayer(changeAddress: string, utxos: readonly string[], collateral: readonly string[] = []): BrowserPayer {
   const list = utxos.map((u) => toMeshUtxo(u));
-  return { getChangeAddress: async () => changeAddress, getUtxos: async () => list };
+  const aside = collateral.map((u) => toMeshUtxo(u));
+  return { getChangeAddress: async () => changeAddress, getUtxos: async () => list, getCollateral: async () => aside };
 }
 
 /**

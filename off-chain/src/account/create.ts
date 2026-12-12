@@ -94,6 +94,16 @@ export type AccountRef = { seeds: AccountSeeds; settings: ScriptSettings };
 export const STORED = ["wallet", "accountRules", "account", "depositList"] as const;
 
 /**
+ * Account scripts put at the store when first needed, not at creation: the
+ * card admin goes there with the account's first card, so issuing and revoking
+ * a card read its 3 KB from the store instead of carrying it beside the card's
+ * five rule scripts (the wallet step passed 16 KB with one payee).
+ */
+export const STORED_LATER = ["allowanceAdmin"] as const;
+export const KEPT = [...STORED, ...STORED_LATER] as const;
+export type Kept = Partial<Record<(typeof KEPT)[number], OutRef>>;
+
+/**
  * The step whose transaction puts each stored script on chain, two steps of
  * about 13 KB each. The account script goes first: it carries every refusal's
  * label, and running it inline beside its own reference output would not fit
@@ -273,8 +283,8 @@ export function fromStore(s: Script, ref: OutRef) {
 }
 
 /** A rule's script as a witness: from the account's store when it sits there (matched by hash), else inline. */
-export function ruleScript(loaded: { scripts: AccountScripts; stored: Partial<Record<(typeof STORED)[number], OutRef>> }, rule: Script) {
-  const key = STORED.find((k) => loaded.scripts.scripts[k].hash === rule.hash);
+export function ruleScript(loaded: { scripts: AccountScripts; stored: Kept }, rule: Script) {
+  const key = KEPT.find((k) => loaded.scripts.scripts[k].hash === rule.hash);
   const ref = key ? loaded.stored[key] : undefined;
   return ref ? fromStore(rule, ref) : { code: rule.code, version: rule.version };
 }

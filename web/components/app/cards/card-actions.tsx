@@ -17,6 +17,7 @@ import { ChangeSteps } from "../change-steps";
 import { Btn, TextField } from "../form";
 import { Left } from "../live-time";
 import { useWallet } from "../wallet";
+import { cardWords } from "@/lib/item-words";
 
 type Ctx = {
   network: Network;
@@ -187,7 +188,7 @@ function HolderPay({ network, slug, c, payees }: Ctx) {
           full
           disabled={!toOk || q === null || q < 1_000_000n}
           action={{ kind: "card-pay", card: c.id, payouts: [{ address: to.trim(), lovelace: (q ?? 0n).toString() }] }}
-          what={`Pay ${q ? money("lovelace", q).text : ""} with ${c.label}'s card`}
+          what={`Pay ${q ? money("lovelace", q).text : ""} with ${cardWords(c).inline}`}
           connect="Connect the card holder's wallet. It pays alone."
           sentLine="Paid. It counts against this period's limit."
           onSent={() => setAmount("")}
@@ -248,10 +249,10 @@ function Revoke({ network, slug, c }: Ctx) {
       {sure ? (
         <>
           <p className="text-pretty text-[13.5px] leading-5 text-ink-2">
-            Revoke {c.label}&apos;s card? It stops at once and the {money("lovelace", c.held).text} in it comes home to the account. Any one signer can do this alone.
+            Revoke {cardWords(c).inline}? It stops at once and the {money("lovelace", c.held).text} in it comes home to the account. Any one signer can do this alone.
           </p>
           <div className="flex flex-wrap gap-2">
-            <ChainActionButton network={network} slug={slug} action={{ kind: "card-revoke", card: c.id }} what={`Revoke ${c.label}'s card`} sentLine="Revoked. Everything came home.">
+            <ChainActionButton network={network} slug={slug} action={{ kind: "card-revoke", card: c.id }} what={`Revoke ${cardWords(c).inline}`} sentLine="Revoked. Everything came home.">
               Revoke it now
             </ChainActionButton>
             <Btn variant="ghost" onClick={() => setSure(false)}>

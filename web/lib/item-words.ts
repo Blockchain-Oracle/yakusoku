@@ -20,6 +20,11 @@ export function itemTitle(kind: string, number: number) {
   return `${NOUN[kind as ItemKind] ?? "Item"} ${number}`;
 }
 
+/** How an item's outputs read: "Pay ₳ 25 to Abena", "Lock ₳ 300 in Kojo's schedule". */
+export function payoutVerb(kind: string | undefined): { verb: string; to: string } {
+  return kind === "vesting" ? { verb: "Lock", to: "in" } : kind === "card-fund" ? { verb: "Move", to: "to" } : { verb: "Pay", to: "to" };
+}
+
 /** Whether an item moves money out of the account (its read-back leads with who gets what). */
 export function movesMoney(kind: string) {
   return kind === "payment" || kind === "vesting" || kind === "card-fund" || kind === "execute" || kind === "stop";
@@ -47,4 +52,31 @@ export function itemLine(kind: string, reason: string, detail: Record<string, un
     default:
       return reason;
   }
+}
+
+/** The headline once an item is on chain, from what it did: a payment was paid, a change only waits its notice. */
+export function landedHeadline(kind: string, account: string) {
+  switch (kind) {
+    case "vesting":
+      return `${account} locked this schedule.`;
+    case "stop":
+      return "The schedule is stopped.";
+    case "change":
+      return "The change is on chain. It waits its notice.";
+    case "apply":
+      return "The change is in force.";
+    case "card-wallet":
+      return "The card's wallet is on chain.";
+    case "card-fund":
+      return `${account} funded the card.`;
+    case "launch":
+      return "The token is minted, once.";
+    default:
+      return `${account} paid this.`;
+  }
+}
+
+/** A card in a sentence, "card 2 (Kojo, field sales)", and as a label, "Card 2 · Kojo, field sales": a holder's name never takes a possessive. */
+export function cardWords(c: { number: number; label: string }) {
+  return { inline: `card ${c.number} (${c.label})`, label: `Card ${c.number} · ${c.label}` };
 }

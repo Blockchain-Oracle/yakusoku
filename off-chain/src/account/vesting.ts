@@ -9,11 +9,13 @@ import {
   type IFetcher,
   mConStr0,
   output,
+  type PartEntry,
   referenceInput,
   spend,
   type TxBuilder,
   type TxWallet,
   type UTxO,
+  validity,
   withdrawal,
 } from "@meshsdk/core";
 import {
@@ -111,6 +113,17 @@ export async function loadVestings(fetcher: IFetcher, loaded: Loaded): Promise<V
   );
 }
 
+/**
+ * Several library vestings in one transaction: each of the library's claim or
+ * cancel parts carries its own `validity({ from })`, and a transaction holds
+ * one interval. Their own intervals go and one from `validFrom` stays.
+ */
+function oneInterval(parts: PartEntry[], validFrom: number): PartEntry[] {
+  const flat = (p: PartEntry): PartEntry[] => (Array.isArray(p) ? p.flatMap(flat) : [p]);
+  const isValidity = (p: PartEntry) => !!p && typeof p === "object" && (p as { kind?: string }).kind === "validity";
+  return [...parts.flatMap(flat).filter((p) => !isValidity(p)), validity({ from: validFrom })];
+}
+
 /** The beneficiary takes what has vested; the rest stays locked. */
 export async function buildVestingClaim(builder: TxBuilder, v: Vesting, beneficiary: TxWallet, from: number): Promise<BuiltTx> {
   const validFrom = builder.timeAt(builder.slotAt(from, "up"));
@@ -129,7 +142,7 @@ export async function buildVestingClaims(builder: TxBuilder, vs: Vesting[], bene
   if (open.length === 0) throw new Refused("nothing vested yet", "This vesting has not started.");
   const col = await ownCollateral(beneficiary);
   return builder.build(
-    [open.map((v) => claimParts({ vestingUtxo: v.utxo, datum: v.record, validFrom })), col.part],
+    [oneInterval(open.map((v) => claimParts({ vestingUtxo: v.utxo, datum: v.record, validFrom })), validFrom), col.part],
     { payer: beneficiary, canSelect: col.canSelect },
   );
 }
@@ -165,14 +178,17 @@ export async function buildVestingRecover(
   const col = await ownCollateral(payer);
   return builder.build(
     [
-      vestings.map((v, i) =>
-        cancelParts({
-          vestingUtxo: v.utxo,
-          datum: v.record,
-          validFrom,
-          // One withdrawal of the locker covers every vesting it recovers.
-          authorizer: i === 0 ? { scriptCbor: home.code, version: "V3" } : { manual: true },
-        }),
+      oneInterval(
+        vestings.map((v, i) =>
+          cancelParts({
+            vestingUtxo: v.utxo,
+            datum: v.record,
+            validFrom,
+            // One withdrawal of the locker covers every vesting it recovers.
+            authorizer: i === 0 ? { scriptCbor: home.code, version: "V3" } : { manual: true },
+          }),
+        ),
+        validFrom,
       ),
       referenceInput({ utxo: loaded.control.utxo }),
       scripts.depositors.map((rule) => withdrawal.plutus({ script: ruleScript(loaded, rule), redeemer: { data: UNIT }, amount: 0n })),

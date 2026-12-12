@@ -3,6 +3,7 @@ import Link from "next/link";
 import { IssueCard } from "@/components/app/cards/issue-card";
 import { SignInButton } from "@/components/app/ctas";
 import type { Network } from "@/lib/networks";
+import { loadProject, projectRow } from "@/lib/server/accounts";
 import { projectContext } from "@/lib/server/project";
 
 export const metadata = { title: "Issue a card" };
@@ -13,6 +14,8 @@ export default async function IssueCardPage({ params }: PageProps<"/[network]/[p
   const ctx = await projectContext(network, project);
   if (ctx.kind !== "open") return null;
   const base = `/${network}/${project}`;
+  const row = ctx.role === "signer" ? await projectRow(network, project) : null;
+  const firstCard = row ? !(await loadProject(row)).loaded.stored.allowanceAdmin : false;
   return (
     <main className="mx-auto w-full max-w-[760px] flex-1 px-4 pb-28 pt-8 sm:px-8 md:pt-10">
       <Link href={`${base}/cards`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
@@ -23,7 +26,7 @@ export default async function IssueCardPage({ params }: PageProps<"/[network]/[p
       </h1>
       <div className="mt-10">
         {ctx.role === "signer" && ctx.viewer ? (
-          <IssueCard network={network} view={ctx.view} you={ctx.viewer.keyHash} />
+          <IssueCard network={network} view={ctx.view} you={ctx.viewer.keyHash} firstCard={firstCard} />
         ) : ctx.viewer ? (
           <p className="text-[15px] leading-[22px] text-ink-2">Only {ctx.view.name}&apos;s signers issue cards.</p>
         ) : (

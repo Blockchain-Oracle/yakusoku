@@ -39,7 +39,7 @@ type StoredToken = { seed: { txHash: string; outputIndex: number } | null; terms
 type ProposalNote = { title: string; link: string | null; by: string; at: number; ended?: { how: "executed" | "closed"; txHash: string; at: number } };
 export type GovernSetup = { token?: StoredToken; handout?: string; dao?: StoredDao; proposals?: Record<string, ProposalNote> };
 
-const governOf = (row: ProjectRow) => ((row.setup ?? {}) as { govern?: GovernSetup }).govern ?? {};
+export const governOf = (row: ProjectRow) => ((row.setup ?? {}) as { govern?: GovernSetup }).govern ?? {};
 
 async function patchGovern(network: Network, slug: string, f: (g: GovernSetup) => GovernSetup) {
   const { db } = await getDb();
@@ -56,7 +56,7 @@ async function patchGovern(network: Network, slug: string, f: (g: GovernSetup) =
   await publishApp({ kind: "project", network, project: slug });
 }
 
-const daoRefOf = (d: StoredDao): DaoRef => ({
+export const daoRefOf = (d: StoredDao): DaoRef => ({
   seed: d.seed,
   stakeUnit: d.stakeUnit,
   terms: {

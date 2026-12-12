@@ -47,11 +47,25 @@ export function CardFace({ c, account, className }: { c: CardView; account: stri
         </Chip>
       </div>
       <div className="relative">
-        <div className={cn("font-mono text-[10.5px] uppercase tracking-[0.08em]", dead ? "" : "opacity-70")}>Left {c.periodLabel === "a month" ? "this month" : c.periodLabel === "a week" ? "this week" : c.periodLabel === "a day" ? "today" : "this period"}</div>
-        <div className="mt-0.5 font-mono text-[24px] leading-8 tracking-[-0.02em]">
-          {money("lovelace", c.left).text} <span className={cn("text-[13px]", dead ? "" : "opacity-60")}>of {money("lovelace", c.cap).text}</span>
-        </div>
-        <DotBar total={dots} filled={dead ? 0 : filled} dot={6} gap={3} className={cn("mt-2.5", dead ? "" : "[&>span.bg-dot]:bg-white [&>span.bg-dot-empty]:bg-white/20")} label={`${money("lovelace", c.left).text} left of ${money("lovelace", c.cap).text}`} />
+        {dead ? (
+          // A card that can't spend has nothing "left": it says what its limit was.
+          <>
+            <div className="font-mono text-[10.5px] uppercase tracking-[0.08em]">Its limit was</div>
+            <div className="mt-0.5 font-mono text-[24px] leading-8 tracking-[-0.02em]">
+              {money("lovelace", c.cap).text} <span className="text-[13px]">{c.periodLabel}</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] opacity-70">
+              Left {c.periodLabel === "a month" ? "this month" : c.periodLabel === "a week" ? "this week" : c.periodLabel === "a day" ? "today" : "this period"}
+            </div>
+            <div className="mt-0.5 font-mono text-[24px] leading-8 tracking-[-0.02em]">
+              {money("lovelace", c.left).text} <span className="text-[13px] opacity-60">of {money("lovelace", c.cap).text}</span>
+            </div>
+          </>
+        )}
+        <DotBar total={dots} filled={dead ? 0 : filled} dot={6} gap={3} className={cn("mt-2.5", dead ? "" : "[&>span.bg-dot]:bg-white [&>span.bg-dot-empty]:bg-white/20")} label={dead ? `${CARD_STATE[c.state].text}: spends nothing` : `${money("lovelace", c.left).text} left of ${money("lovelace", c.cap).text}`} />
       </div>
     </div>
   );

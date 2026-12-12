@@ -19,7 +19,7 @@ import {
   WALLET_TOKEN,
   walletConfigOf,
 } from "./data.js";
-import { STORED } from "./create.js";
+import { KEPT, type Kept } from "./create.js";
 import { type AccountScripts, deriveAccount, type OutRef } from "./scripts.js";
 import type { AccountRef } from "./create.js";
 
@@ -34,7 +34,7 @@ export type Loaded = {
   signers: { utxo: UTxO; members: string[]; threshold: number; pending: { members: string[]; threshold: number } | null; applyAfter: number | null };
   terms: { utxo: UTxO; record: ReturnType<typeof termsOf>; pending: ReturnType<typeof termsOf> | null; applyAfter: number | null };
   wallet: { utxo: UTxO; datum: WalletState; rules: RulesState } | null;
-  stored: Partial<Record<(typeof STORED)[number], OutRef>>;
+  stored: Kept;
 };
 
 /**
@@ -94,7 +94,7 @@ export async function loadAccount(fetcher: IFetcher, ref: AccountRef): Promise<L
   }
 
   const stored: Loaded["stored"] = {};
-  for (const name of STORED) {
+  for (const name of KEPT) {
     const u = storeUtxos.find((x) => x.output.scriptHash === scripts.scripts[name].hash);
     if (u) stored[name] = { txHash: u.input.txHash, outputIndex: u.input.outputIndex };
   }

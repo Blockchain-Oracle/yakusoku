@@ -22,6 +22,7 @@ import { notify } from "./notifications";
 import { offchain, offchainServer } from "./offchain";
 import { payerFor, type PayerInput } from "./opening";
 import { draftPaymentItem, type PaymentRow, type Refusal, storeItem } from "./payments";
+import { cardWords } from "../item-words";
 
 export type CardRow = typeof cards.$inferSelect;
 
@@ -31,6 +32,8 @@ type Step = { name: string; txHash: string; tx: string; fee: string; needs: stri
 type HistoryEntry = { txHash: string; at: number; kind: "pay" | "revoke"; payouts: { address: string; lovelace: string }[]; by: string };
 
 const refOf = (r: StoredRef): CardRef => ({ seeds: r.seeds, terms: { ...r.terms, cap: BigInt(r.terms.cap) } });
+/** A card row's stored ref, as the off-chain library takes it. */
+export const cardRefOf = (r: unknown): CardRef => refOf(r as StoredRef);
 
 /** A card's period, in the words the form offers. */
 export const CARD_PERIODS = {
@@ -57,7 +60,11 @@ export type CardInput = {
 /** The card's payee list for the form's choice: the account's list when it keeps one. */
 function payeesFor(input: CardInput["payees"], view: AccountView, network: Network): string[] | null {
   if (input === "any") return null;
-  if (input === "account") return view.ref.settings.payees ? [...view.ref.settings.payees] : null;
+  if (input === "account") {
+    const listed = view.ref.settings.payees;
+    if (listed && listed.length === 0) throw new Error(`${view.name} lists no payees yet: pick who the card may pay.`);
+    return listed ? [...listed] : null;
+  }
   const list = [...new Set(input.map((a) => a.trim()).filter(Boolean))];
   if (list.length === 0) throw new Error("Name at least one payee, or let the card pay the account's payees.");
   for (const a of list) {
@@ -300,9 +307,9 @@ export async function proposeCardPayee(network: Network, slug: string, drafter: 
     slug,
     drafter,
     {
-      what: `List ${c.label}'s card as a payee so the account can fund it`,
+      what: `List ${cardWords(c).inline} as a payee so the account can fund it`,
       settings: { payees: [...listed, scripts.address], deposits: view.ref.settings.deposits as never },
-      people: { [scripts.address]: { label: `${c.label}'s card`, role: "payee" } as never },
+      people: { [scripts.address]: { label: cardWords(c).label, role: "payee" } as never },
       purpose: { kind: "card", card: id },
     },
     signers,
@@ -332,8 +339,8 @@ export async function draftCardFund(
     return {
       payouts: [top.payout],
       parts: top.parts,
-      check: [{ address: scripts.address, payee: scripts.address, unit: "lovelace", amount: amount.toString(), label: `${c.label}'s card` }],
-      spec: { kind: "card-fund", detail: { card: id, label: c.label }, reason: `Fund ${c.label}'s card`, ask: `funding ${c.label}'s card` },
+      check: [{ address: scripts.address, payee: scripts.address, unit: "lovelace", amount: amount.toString(), label: cardWords(c).label }],
+      spec: { kind: "card-fund", detail: { card: id, label: c.label }, reason: `Fund ${cardWords(c).inline}`, ask: `funding ${cardWords(c).inline}` },
     };
   });
 }
