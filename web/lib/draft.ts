@@ -37,7 +37,9 @@ export type Draft = {
   noticeDays: number;
   payees: DraftPayee[];
   limits: DraftLimit[];
-  /** Where everything left goes when the account closes. */
+  /** Fixed on creation. Treasury accounts abstain and return unused ada to Cardano. */
+  treasuryFunded?: boolean;
+  /** Token return address, also used for ada on ordinary accounts. */
   returnAddress: string;
   /** Ada the lead puts in at the end of the opening (whole ada). */
   openingAda: string;
@@ -74,6 +76,7 @@ export function emptyDraft(network: Network, lead: { address: string; label: str
       { unit: "lovelace", period: "month", cap: "5000", overseersOver: "3000" },
       ...(stable ? [{ unit: stable.unit, period: "month" as Period, cap: "2000", overseersOver: "" }] : []),
     ],
+    treasuryFunded: false,
     returnAddress: lead?.address ?? "",
     openingAda: "20",
     stable: stable !== null,
@@ -182,6 +185,7 @@ export function draftProblems(d: Draft, network: Network, step?: Step): Problems
     });
   }
   if (want("rest")) {
+    if (d.treasuryFunded !== undefined && typeof d.treasuryFunded !== "boolean") p.treasuryFunded = "Choose the source of funds again.";
     const e = addressProblem(d.returnAddress, network);
     if (e) p.returnAddress = e;
     const a = parseAmount(d.openingAda, 6);

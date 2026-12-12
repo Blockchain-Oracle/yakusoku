@@ -121,7 +121,7 @@ export function SignPanel({
     try {
       const witnesses = await w.signTx(p.tx, `${itemTitle(p.kind, p.number, p.detail)} · ${what} · fee ${fee}`);
       const r = await signPaymentAction(network, p.id, witnesses);
-      if (!r.ok) setProblem({ title: "Your signature wasn't added", message: r.error });
+      if (!r.ok) setProblem({ title: "Check your signature status", message: r.error });
       router.refresh();
     } catch (e) {
       setProblem(
@@ -154,7 +154,7 @@ export function SignPanel({
     setSending(true);
     const r = await sendPaymentAction(network, p.id);
     setSending(false);
-    if (!r.ok) setProblem({ title: "Not sent. No money moved.", message: r.error });
+    if (!r.ok) setProblem({ title: "Check the transaction before trying again", message: r.error });
     router.refresh();
   };
 
@@ -249,12 +249,12 @@ export function SignPanel({
     return (
       <div className="space-y-4">
         {head}
-        <State tone="waiting" title="Sent. Waiting for the network…">
-          <span className="block">It lands with the next block or two; this page updates when it does.</span>
+        <State tone="waiting" title="Checking the transaction…">
+          <span className="block">{p.error ?? "Waiting for the original transaction to appear on chain. This page updates when it does."}</span>
           <CopyText text={p.txHash} label={`tx ${shortHash(p.txHash)}`} className="mt-2 font-mono text-[12px] text-ink-2" />
         </State>
         <PinnedAction until="lg">
-          <BarText tone="waiting" top="Sent" sub="Waiting for the network…" />
+          <BarText tone="waiting" top="Checking transaction" sub="Waiting for confirmation…" />
         </PinnedAction>
       </div>
     );

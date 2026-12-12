@@ -68,7 +68,7 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
   const { loaded, view } = await loadProject(row);
   const chain = await getChain(network);
   const { loadVestings, loadStreams, vestedAt, earned, valueOf, unitOf } = await offchain();
-  const [vs, ss] = await Promise.all([loadVestings(chain.provider, loaded).catch(() => []), loadStreams(chain.provider, loaded).catch(() => [])]);
+  const [vs, ss] = await Promise.all([loadVestings(chain.provider, loaded), loadStreams(chain.provider, loaded)]);
   const now = at ?? Date.now();
   const label = (key: string, address: string | null) =>
     view.payees.find((p) => p.key === key)?.label ?? view.members.find((m) => m.key === key)?.label ?? (address ? shortAddress(address) : key.slice(0, 10) + "…");

@@ -53,7 +53,7 @@ export type AccountView = {
   payees: { address: string; label: string; key: string; totals: { unit: string; total: string; paid: string }[] }[];
   deposits: { policy: string; names: string[] }[];
   pending: { signers: { members: string[]; threshold: number } | null; terms: boolean; applyAfter: number | null };
-  setAside: { kind: "streams" | "vesting" | "milestones" | "airdrops" | "seasons"; quantity: { unit: string; quantity: string }[]; count: number }[];
+  setAside: { kind: "streams" | "vesting" | "milestones" | "airdrops" | "seasons"; quantity: { unit: string; quantity: string }[]; count: number; unavailable?: boolean }[];
   addresses: Record<string, string>;
   /** The wallet output's own marker token: it says which output is the account, and is not money. */
   marker: string;
@@ -183,7 +183,8 @@ async function read(row: ProjectRow, again = true): Promise<{ loaded: Loaded; vi
   const { utxosAt } = await offchain();
   const setAside = await Promise.all(
     kinds.map(async ([kind, address]) => {
-      const us = await utxosAt(chain.provider, address).catch(() => []);
+      const us = await utxosAt(chain.provider, address).catch(() => null);
+      if (!us) return {kind, count:0, quantity:[], unavailable:true};
       const sum = new Map<string, bigint>();
       for (const u of us) for (const a of u.output.amount) if (!/^[0-9a-f]{56}$/.test(a.unit) || a.quantity !== "1") sum.set(a.unit, (sum.get(a.unit) ?? 0n) + BigInt(a.quantity));
       return { kind, count: us.length, quantity: [...sum].map(([unit, q]) => ({ unit, quantity: q.toString() })) };

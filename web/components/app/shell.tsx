@@ -1,10 +1,6 @@
 "use client";
 
-// The shell (SHELL-06, SHELL-08, SHELL-14, NET-01, NET-11): a 56 px top bar on every page under a
-// network (mark, project switcher, network pill, theme, bell, wallet), the project's tab row, the
-// banners that say when the chain or the connection is behind, and the live refresher: every open
-// screen re-reads the server when a block lands or something of ours changes.
-
+// Network activity, wallet, project switcher and product navigation.
 import { Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Settings } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
@@ -18,6 +14,8 @@ import { setPageProject } from "@/lib/look/theme";
 import { setPageAccount, usePageAccount } from "@/lib/page-account";
 import { Chip, Glyph } from "@/components/yk/bits";
 import { YakusokuMark } from "@/components/mark";
+import { Navigator } from "./navigator";
+import { sections, placePath } from "@/lib/product-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useOnline } from "@/lib/use-online";
 import { useWallet, WalletButton } from "./wallet";
@@ -71,42 +69,35 @@ export function TopBar({ projects, networks, closed = false }: { projects: Switc
   const pageAccount = usePageAccount();
   const slug = params.project ?? pageAccount ?? undefined;
   const current = slug ? projects.find((p) => p.slug === slug) : undefined;
-  const homeHref = `/${w.network}/home`;
+  const active = pathname.includes("/govern") ? "governance" : pathname.endsWith("/proof") ? "proof" : current ? "treasury" : null;
   return (
-    <header className="sticky top-0 z-40 border-b border-hairline bg-paper/72 backdrop-blur-md">
-      <div className="mx-auto flex h-14 w-full max-w-[1264px] items-center gap-1.5 px-4 sm:px-8">
-        <YakusokuMark compact={!!current} />
-        {current ? (
-          <>
-            <span className="mx-1 text-ink-faint" aria-hidden>
-              /
-            </span>
-            <ProjectSwitcher current={current} projects={projects} />
-          </>
-        ) : closed ? null : (
-          <nav className="ml-3 hidden items-center gap-1 md:flex" aria-label="Your places">
-            <Link
-              href={homeHref}
-              className={cn("rounded-md px-2.5 py-1.5 text-[13.5px] text-ink-2 transition-colors duration-200 hover:bg-sunken hover:text-ink", pathname === homeHref && "text-ink")}
-              aria-current={pathname === homeHref ? "page" : undefined}
-            >
-              Home
-            </Link>
-            <Link
-              href={`/${w.network}/new`}
-              className={cn("rounded-md px-2.5 py-1.5 text-[13.5px] text-ink-2 transition-colors duration-200 hover:bg-sunken hover:text-ink", pathname.startsWith(`/${w.network}/new`) && "text-ink")}
-            >
-              New account
-            </Link>
-          </nav>
-        )}
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          <NetworkPill networks={networks} />
-          <ThemeToggle />
+    <header className="product-bar">
+      <div className="product-nav">
+        <YakusokuMark href={`/${w.network}`} />
+        {!closed && <nav className="product-links" aria-label="Products">
+          {sections.map(p => {
+            const href=placePath(w.network,p.key);
+            return <Link key={p.key} href={href} aria-current={(active===p.key||pathname===href)?"page":undefined}>{p.name}</Link>;
+          })}
+        </nav>}
+        <div className="product-tools">
+          {!closed && <Navigator projects={projects}/>}
           {!closed && w.session && <BellButton />}
           {!closed && <WalletButton />}
+          {closed && <NetworkPill networks={networks}/>}
         </div>
       </div>
+      {!closed && pathname!=="/" && pathname!==`/${w.network}` && <div className="account-nav">
+        {current ? <ProjectSwitcher current={current} projects={projects}/> :
+          <div className="flex items-center gap-4 text-[13px] font-medium">
+            <Link href={`/${w.network}/home`}>Accounts</Link>
+            <Link className="flex items-center gap-1" href={`/${w.network}/new`}><Plus size={14}/> New<span className="hidden sm:inline">account</span></Link>
+          </div>}
+        <div className="flex shrink-0 items-center">
+          <NetworkPill networks={networks} />
+          <ThemeToggle />
+        </div>
+      </div>}
     </header>
   );
 }

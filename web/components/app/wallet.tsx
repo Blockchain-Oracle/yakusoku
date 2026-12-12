@@ -610,7 +610,7 @@ export function WalletButton() {
         title={online ? undefined : "You're offline. Connect when you're back."}
         aria-label={wrong ? `${wrong.name} is on the wrong network` : w.session ? "Reconnect your wallet" : undefined}
         className={cn(
-          "relative ml-1 flex h-9 shrink-0 items-center gap-2 rounded-md border border-hairline bg-raised px-3.5 text-[13.5px] text-ink transition-colors duration-200 hover:bg-sheet disabled:cursor-not-allowed disabled:opacity-50",
+          "connect-wallet relative disabled:cursor-not-allowed disabled:opacity-50",
           // A phone has room for one square here, as a connected wallet's mark takes: the words go, a waiting dot says something needs you.
           (wrong || w.session) && "max-[399px]:w-9 max-[399px]:justify-center max-[399px]:px-0",
         )}
@@ -629,7 +629,7 @@ export function WalletButton() {
         ) : w.session ? (
           <span className="max-[399px]:hidden">Reconnect</span>
         ) : (
-          "Connect"
+          <><Wallet size={17} aria-hidden /> <span>Connect<span className="hidden sm:inline"> wallet</span></span></>
         )}
       </button>
     );

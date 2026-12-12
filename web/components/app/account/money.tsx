@@ -91,7 +91,8 @@ export function Money({
         })}
       <div className="mt-6 border-t border-hairline pt-5">
         <span className="text-[13.5px] text-ink">Set aside, can&apos;t be spent</span>
-        {aside.length === 0 ? (
+        {view.setAside.some(s=>s.unavailable)&&<p role="status" className="mt-2 text-ink-2">Some balances are unavailable. Refresh to check the full amount.</p>}
+        {aside.length === 0 && view.setAside.some(s=>s.unavailable) ? null : aside.length === 0 ? (
           <p className="mt-1 text-[12.5px] leading-[18px] text-ink-3" title="Schedules, airdrops and campaigns hold their money apart here, so payments can't touch it.">
             Nothing set aside yet.
           </p>

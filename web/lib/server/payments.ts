@@ -26,7 +26,6 @@ import { onItemConfirmed } from "./item-hooks";
 import { payerFor, type PayerInput } from "./opening";
 import { publishApp } from "./app-events";
 import { notify } from "./notifications";
-import { refusalWords } from "./refusal-words";
 
 export type PaymentRow = typeof payments.$inferSelect;
 export type PayoutInput = { address: string; unit: string; amount: string; /** Whose payee total it counts for, when not the address (a vesting, a stream). */ payee?: string };
@@ -623,16 +622,14 @@ export async function sendPayment(network: Network, id: string): Promise<Payment
   if (!claimed) return (await getPayment(network, id))!;
   try {
     await submitTx(chain, p.tx);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    console.error("[submit] item", id, message);
-    const [failed] = await db
-      .update(payments)
-      .set({ state: "failed", error: refusalWords(message), updatedAt: new Date(), version: claimed.version + 1 })
-      .where(eq(payments.id, id))
-      .returning();
-    await publishApp({ kind: "payment", network, project: p.project, id });
-    return failed!;
+  } catch {
+    // The provider may have accepted the body before the response was lost.
+    // Keep the exact signed transaction and its hash, never offer a replacement here.
+    const [pending] = await db.update(payments)
+      .set({ error: "Submission is unverified. We’re checking the original transaction. Do not pay again.", updatedAt:new Date(),version:claimed.version+1 })
+      .where(and(eq(payments.id,id),eq(payments.version,claimed.version))).returning();
+    await publishApp({kind:"payment",network,project:p.project,id});
+    return pending ?? (await getPayment(network,id))!;
   }
   invalidate(network, p.project);
   await publishApp({ kind: "payment", network, project: p.project, id });
@@ -663,10 +660,23 @@ export async function refreshPayment(network: Network, id: string): Promise<Paym
     return u ?? (await getPayment(network, id));
   };
 
-  if (await isOnChain(chain, p.txHash)) return set("confirmed", { confirmedAt: new Date() });
+  if (await isOnChain(chain, p.txHash)) return set("confirmed", { confirmedAt: new Date(), error: null });
   if (p.state === "sending") {
-    // Sent and not seen yet: give it a few minutes before calling it lost.
-    if (p.sentAt && Date.now() - p.sentAt.getTime() > 10 * 60_000) return set("failed", { error: "Sent, but the chain never took it. No money moved." });
+    // A timeout is inconclusive. Once the chain has passed the signing window,
+    // a still-unspent input proves this exact body cannot have landed.
+    if (p.sentAt && Date.now()-p.sentAt.getTime()>60_000) {
+      const tip=await chainNow(network).catch(()=>null);
+      const inputs=(JSON.parse(p.spends) as Spends).inputs??[];
+      if (tip && tip>p.validUntil+120_000 && inputs.length) {
+        const spent = new Set(readTx(p.tx).inputs.map(i => i.txHash+"#"+i.index));
+        for(const input of inputs) {
+          if(!spent.has(input.ref)) continue;
+          if(await isUnspent(chain,input.address,parseRef(input.ref))===true)
+            return set("expired",{error:"The signing window ended and a required input remains unspent."});
+        }
+      }
+      if(!p.error)return set("sending",{error:"Confirmation is taking longer than usual. Check this transaction before making another payment."});
+    }
     return p;
   }
   const now = await chainNow(network).catch(() => Date.now());
@@ -689,7 +699,7 @@ export async function refreshPayment(network: Network, id: string): Promise<Paym
   if (!gone && spends.extra?.length)
     for (const x of spends.extra) if ((await isUnspent(chain, x.address, parseRef(x.ref))) === false) gone = true;
   if (gone) {
-    if (await isOnChain(chain, p.txHash)) return set("confirmed", { confirmedAt: new Date() });
+    if (await isOnChain(chain, p.txHash)) return set("confirmed", { confirmedAt: new Date(), error: null });
     return set("stale", {
       error:
         p.kind === "payment"
@@ -703,7 +713,7 @@ export async function refreshPayment(network: Network, id: string): Promise<Paym
     const deps = spends.inputs ?? (spends.collateral ? [spends.collateral] : []);
     for (const d of deps) {
       if ((await isUnspent(chain, d.address, parseRef(d.ref))) !== false) continue;
-      if (await isOnChain(chain, p.txHash)) return set("confirmed", { confirmedAt: new Date() });
+      if (await isOnChain(chain, p.txHash)) return set("confirmed", { confirmedAt: new Date(), error: null });
       const own = d.address === p.drafterAddress || d.ref === spends.collateral?.ref;
       return set("stale", {
         error: own
@@ -730,9 +740,10 @@ export async function discardPayment(network: Network, id: string, by: string): 
   if (!["collecting", "ready", "stale", "expired", "failed"].includes(p.state)) throw new Error(`A ${p.state} payment can't be discarded.`);
   if (!(p.signers as string[]).includes(by) && p.drafterKey !== by) throw new Error("Only its signers can discard a payment.");
   const { db } = await getDb();
-  const [u] = await db.update(payments).set({ state: "discarded", closedBy: by, updatedAt: new Date(), version: p.version + 1 }).where(eq(payments.id, id)).returning();
+  const [u] = await db.update(payments).set({ state: "discarded", closedBy: by, updatedAt: new Date(), version: p.version + 1 }).where(and(eq(payments.id,id),eq(payments.version,p.version))).returning();
+  if (!u) throw new Error("This payment just changed. Reload to check its current status.");
   await publishApp({ kind: "payment", network, project: p.project, id });
-  return u!;
+  return u;
 }
 
 async function notifyLanded(p: PaymentRow) {

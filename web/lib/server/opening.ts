@@ -23,7 +23,7 @@ import { devnetWallet, isDevnetWallet } from "./devnet-wallets";
 import type { Viewer } from "./auth";
 import { publishApp } from "./app-events";
 import { ACCOUNT_COLOURS } from "../look/palette";
-import { refusalWords } from "./refusal-words";
+
 
 export type PayerInput = { kind: "browser"; address: string; utxos: string[]; collateral?: string[] } | { kind: "devnet"; name: string };
 
@@ -84,7 +84,7 @@ export async function setupOf(d: Draft, network: Network): Promise<AccountSetup>
     terms: {
       endDate: d.endDate ? Date.parse(`${d.endDate}T00:00:00Z`) : null,
       returnAddress: d.returnAddress.trim(),
-      treasuryFunded: false,
+      treasuryFunded: d.treasuryFunded === true,
       // Community opens run by its stewards; Govern switches it to the holders' vote once the vote exists.
       mode: d.template === "company" ? { kind: "company" } : { kind: "team" },
       assets: d.limits.map((l) => ({
@@ -295,13 +295,14 @@ export async function refreshOpening(id: string): Promise<OpeningRow | null> {
   }
   const { db } = await getDb();
   const done = steps.every((s) => s.landedAt);
-  const lapsed = !done && row.validUntil !== null && Date.now() > row.validUntil && steps.some((s) => !s.sentAt);
+  const lapsed = !done && !steps.some(s => s.sentAt && !s.landedAt) && row.validUntil !== null && Date.now() > row.validUntil && steps.some((s) => !s.sentAt);
   if (!changed && !done && !lapsed) return row;
   const [updated] = await db
     .update(openings)
-    .set({ steps, state: done ? "done" : lapsed ? "lapsed" : "deploying", updatedAt: new Date(), version: row.version + 1 })
-    .where(eq(openings.id, id))
+    .set({ steps, error: changed ? null : row.error, state: done ? "done" : lapsed ? "lapsed" : "deploying", updatedAt: new Date(), version: row.version + 1 })
+    .where(and(eq(openings.id, id), eq(openings.version, row.version)))
     .returning();
+  if (!updated) return getOpening(id);
   if (done && row.slug) {
     await db.update(projects).set({ state: "open", openedAt: new Date() }).where(and(eq(projects.network, network), eq(projects.slug, row.slug)));
     await publishApp({ kind: "project", network, project: row.slug });
@@ -330,13 +331,8 @@ export async function signOpeningStep(id: string, name: string, witnesses: strin
   const merged = await mergeWitness(step.tx, witnesses);
   const missing = step.needs.filter((k) => !merged.signed.includes(k));
   if (missing.length) throw new Error("The wallet didn't sign with every key this step needs. Is it the wallet that started the opening?");
-  try {
-    await submitTx(chain, merged.tx);
-  } catch (e) {
-    const m = e instanceof Error ? e.message : String(e);
-    console.error("[submit] opening step", m);
-    throw new Error(refusalWords(m));
-  }
+  // Persist the signed bytes before handing them to the network. Another tab can only
+  // follow this exact hash, even if this request loses its response.
   step.tx = merged.tx;
   step.sentAt = Date.now();
   const { db } = await getDb();
@@ -346,6 +342,14 @@ export async function signOpeningStep(id: string, name: string, witnesses: strin
     .where(and(eq(openings.id, id), eq(openings.version, row.version)))
     .returning();
   if (!updated) throw new Error("Another tab moved this opening on. Reload to carry on.");
+  try {
+    await submitTx(chain, merged.tx);
+  } catch {
+    const [pending] = await db.update(openings)
+      .set({error: "Submission could not be verified. Checking the original transaction. Keep this link to resume."})
+      .where(and(eq(openings.id,id),eq(openings.version,updated.version))).returning();
+    return pending ?? updated;
+  }
   return updated;
 }
 
@@ -354,7 +358,10 @@ export async function abandonOpening(viewer: Viewer, id: string): Promise<void> 
   if (!row || row.userId !== viewer.userId) throw new Error("That draft isn't yours.");
   const { db } = await getDb();
   const sent = ((row.steps as OpeningStep[] | null) ?? []).some((s) => s.sentAt);
-  await db.update(openings).set({ state: "abandoned", updatedAt: new Date() }).where(eq(openings.id, id));
+  if (sent) throw new Error("This account has signed steps. Resume the original opening.");
+  const [abandoned] = await db.update(openings).set({state:"abandoned", updatedAt:new Date(),version:row.version+1})
+    .where(and(eq(openings.id,id),eq(openings.version,row.version))).returning();
+  if (!abandoned) throw new Error("Another tab changed this opening. Reload to continue.");
   if (row.slug && !sent) await db.update(projects).set({ state: "abandoned" }).where(and(eq(projects.network, row.network), eq(projects.slug, row.slug), eq(projects.state, "opening")));
 }
 

@@ -101,14 +101,15 @@ const whoIs = (d: Draft, address: string): string | null => {
 const resumeAt = (d: Draft, network: Network): Step => STEPS.find((s) => s !== "start" && s !== "review" && hasProblems(draftProblems(d, network, s))) ?? "review";
 
 export function CreateWizard({ network, lead, initial, adaUsd }: Props) {
+  const search = useSearchParams();
+  const solo = search.get("start")==="solo";
   const [id, setId] = useState<string | null>(initial?.id ?? null);
-  const [draft, setDraft] = useState<Draft>(initial?.draft ?? emptyDraft(network, lead));
+  const [draft, setDraft] = useState<Draft>(initial?.draft ?? (solo ? draftFor("blank",network,lead) : emptyDraft(network, lead)));
   const [step, setStep] = useState<Step>(initial ? resumeAt(initial.draft, network) : "start");
   const [shown, setShown] = useState<Set<Step>>(new Set());
   const [saved, setSaved] = useState<"saved" | "saving" | "error" | null>(initial ? "saved" : null);
   const [opening, setOpening] = useState<OpeningView | null>(initial && initial.state !== "draft" ? initial : null);
   const dirty = useRef(false);
-  const search = useSearchParams();
 
   // The page re-renders on every block (live refresh) and keeps this state. A real navigation, to a
   // fresh wizard or to another draft, starts over from what the server sent.
@@ -117,7 +118,7 @@ export function CreateWizard({ network, lead, initial, adaUsd }: Props) {
     if (asked === id) return;
     if (!asked) {
       setId(null);
-      setDraft(emptyDraft(network, lead));
+      setDraft(solo ? draftFor("blank",network,lead) : emptyDraft(network, lead));
       setStep("start");
       setOpening(null);
       setSaved(null);
@@ -853,8 +854,18 @@ function RestStep({ draft, update, p, network, adaUsd, you }: StepProps & { netw
     <>
       <StepHead title="Where the rest goes." line="And what the account takes in." />
       <div className="space-y-8">
+        <label className="flex cursor-pointer items-start gap-3 rounded-[14px] border bg-raised p-4">
+          <input type="checkbox" checked={draft.treasuryFunded === true}
+            onChange={e => {const checked=e.target.checked; update(d=>({...d,treasuryFunded:checked}))}}
+            className="mt-1 size-4 shrink-0 accent-[var(--accent)]"/>
+          <span><b className="block">Funded by the Cardano treasury</b>
+            <span className="mt-1 block text-[13px] text-ink-2">
+              This permanent rule adds a seventh transaction. The account abstains in Cardano votes and returns unused ada to the treasury when it closes. You still supply the opening deposit. Selecting this does not request a grant.
+            </span>
+          </span>
+        </label>
         <TextField
-          label="Return address"
+          label={draft.treasuryFunded ? "Token return address" : "Return address"}
           value={draft.returnAddress}
           mono
           onChange={(v) => update((d) => ({ ...d, returnAddress: v.trim() }))}
@@ -866,7 +877,7 @@ function RestStep({ draft, update, p, network, adaUsd, you }: StepProps & { netw
                   <Identicon seed={draft.returnAddress} size={14} you={yours} /> {possessive(owner)} wallet.
                 </span>
               )}
-              When the account closes, or after its end date, everything left goes here and nowhere else.
+              {draft.treasuryFunded ? "Remaining tokens and the minimum ada they need go here. Unused ada returns to Cardano’s treasury." : "Everything left goes here when the account closes."}
             </>
           }
         />
@@ -957,7 +968,10 @@ export function sentences(d: Draft, adaUsd: number | null = null): { text: strin
     });
   else out.push({ text: "No overseer: only the signers can pause it or approve a change.", step: "people" });
   out.push({ text: `A change to signers, payees or limits waits ${d.noticeDays < 1 ? `${Math.round(d.noticeDays * 1440)} minutes` : duration(d.noticeDays * 86_400_000)}, in public.`, step: "limits" });
-  if (d.endDate) {
+  if (d.treasuryFunded) {
+    out.push({text: `Cardano treasury funding is permanent. The seventh transaction sets the account to abstain. At closure unused ada returns to Cardano. Tokens and their minimum ada go to ${home(d.returnAddress)}.`, step:"rest"});
+    if(d.endDate) out.push({text:"Ends on "+ day(Date.parse(d.endDate+"T00:00:00Z"),{year:true})+".",step:"name"});
+  } else if (d.endDate) {
     const t = Date.parse(`${d.endDate}T00:00:00Z`);
     out.push({ text: `Ends on ${day(t, { year: true })}. After that anyone can send what's left to ${home(d.returnAddress)}.`, step: "name" });
   } else out.push({ text: `No end date. When it closes, what's left goes to ${home(d.returnAddress)}.`, step: "rest" });
@@ -1002,11 +1016,11 @@ function ReviewStep({
     setBalanceKey((k) => k + 1);
   };
   const firstProblem = Object.entries(problems).find(([, v]) => v);
-  const stepOf = (k: string): Step => (k.startsWith("signers") || k.startsWith("overseers") || k === "threshold" || k === "overseerThreshold" ? "people" : k.startsWith("payees") ? "payees" : k.startsWith("limits") || k === "noticeDays" ? "limits" : k === "returnAddress" || k === "openingAda" ? "rest" : "name");
+  const stepOf = (k: string): Step => (k.startsWith("signers") || k.startsWith("overseers") || k === "threshold" || k === "overseerThreshold" ? "people" : k.startsWith("payees") ? "payees" : k.startsWith("limits") || k === "noticeDays" ? "limits" : k === "treasuryFunded" || k === "returnAddress" || k === "openingAda" ? "rest" : "name");
 
   const build = async () => {
     setError(null);
-    if (!w.connected) return w.openConnect("Connect the wallet that pays for the opening. It signs six transactions, one at a time.");
+    if (!w.connected) return w.openConnect("Connect the wallet that pays for the opening. Review and sign each transaction in order.");
     if (!id) return setError("Saving the draft first… try again in a moment.");
     setBusy(true);
     try {
@@ -1059,7 +1073,7 @@ function ReviewStep({
                   )}
                 </dd>
               </div>
-              <p className="text-[12.5px] leading-[18px] text-ink-3">About {money("lovelace", OPENING_ESTIMATE.back).text} of it comes back if the account ever closes.</p>
+              <p className="text-[12.5px] leading-[18px] text-ink-3">{draft.treasuryFunded ? "Base estimate only. The exact cost includes the seventh transaction. At closure the treasury receives unused ada." : "About "+money("lovelace", OPENING_ESTIMATE.back).text+" of it comes back if the account ever closes."}</p>
             </dl>
             {w.connected && (
               <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
@@ -1419,7 +1433,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
             {cost && (
               <dl className="space-y-2 text-[13.5px]">
                 <CostRow label="Network fees" value={cost.fees} adaUsd={adaUsd} note="Spent." />
-                <CostRow label="Deposits that come back" value={cost.back} adaUsd={adaUsd} note="The ledger holds these with the account's code and rules; they return if it ever closes." />
+                <CostRow label={opening.draft.treasuryFunded ? "Deposits released at closure" : "Deposits that come back"} value={cost.back} adaUsd={adaUsd} note={opening.draft.treasuryFunded ? "Unused ada goes to the treasury." : "The ledger holds these until closure."} />
                 <CostRow label="Deposits kept for good" value={cost.kept} adaUsd={adaUsd} note="Its records and the checks no one may switch off." />
                 <CostRow label="Your opening deposit" value={cost.opening} adaUsd={adaUsd} note="Lands in the account: its money from then on." />
                 <div className="border-t border-hairline pt-2">
@@ -1427,6 +1441,7 @@ function Opening({ network, opening, setOpening, adaUsd, onEdit }: { network: Ne
                 </div>
               </dl>
             )}
+            {waiting && opening.error && <p role="status" className="my-4 text-ink-2">{opening.error}</p>}
             {!rightWallet && (
               <div className="mt-4">
                 <Problem title="Another wallet started this opening" tone="waiting">

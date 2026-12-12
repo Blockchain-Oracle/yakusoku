@@ -260,6 +260,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
           <p className="mt-5 text-[14.5px] leading-[21px] text-ink-2">Nobody can pay anyone outside the list, or change a rule without the public notice. Not even the signers.</p>
         </div>
         <div id="addresses" className="scroll-mt-32">
+          {view.treasuryFunded && <p className="mb-5 rounded-lg border bg-sheet p-4"><strong>Cardano treasury account</strong><br/>This account must abstain in Cardano votes. At closure it returns unused ada to the treasury. Remaining tokens and their minimum ada go to <code className="break-all">{view.returnAddress}</code>.</p>}
           <div className="flex items-baseline justify-between gap-3 border-b border-hairline pb-3">
             <h2 className="text-[21px] tracking-[-0.02em]">Where the money is</h2>
             {!view.closed && (
@@ -279,11 +280,11 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
               );
             })}
             {view.setAside
-              .filter((s) => s.count > 0)
+              .filter((s) => s.count > 0 || s.unavailable)
               .map((s) => (
                 <li key={s.kind} className="flex items-baseline justify-between gap-3 py-3 text-[13px] text-ink-2">
                   Set aside · {SET_ASIDE[s.kind]?.toLowerCase() ?? s.kind}
-                  <span className="t-amount text-ink">{s.quantity.map((q) => money(q.unit, q.quantity).text).join(" + ")}</span>
+                  <span className="t-amount text-ink">{s.unavailable?"Unavailable":s.quantity.map((q) => money(q.unit, q.quantity).text).join(" + ")}</span>
                 </li>
               ))}
           </ul>

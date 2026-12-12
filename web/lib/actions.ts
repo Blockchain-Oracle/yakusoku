@@ -123,7 +123,9 @@ export async function saveDraftAction(network: string, id: string | null, draft:
 
 async function openingView(id: string) {
   const { getOpening, refreshOpening, openingCost } = await import("./server/opening");
-  const row = (await refreshOpening(id)) ?? (await getOpening(id));
+  const v = await signedIn();
+  if ((await getOpening(id))?.userId !== v.userId) throw new Error("This opening belongs to another wallet.");
+  const row = await refreshOpening(id);
   if (!row) throw new Error("No such opening.");
   const steps = ((row.steps as import("./server/opening").OpeningStep[] | null) ?? []).map((s) => ({ ...s }));
   return {
@@ -165,7 +167,9 @@ export async function restartOpeningAction(id: string) {
 
 export async function signOpeningStepAction(id: string, name: string, witnesses: string) {
   return run(async () => {
-    const { signOpeningStep } = await import("./server/opening");
+    const v = await signedIn();
+    const { signOpeningStep, getOpening } = await import("./server/opening");
+    if ((await getOpening(id))?.userId !== v.userId) throw new Error("Connect the wallet that opened this account.");
     await signOpeningStep(id, name, witnesses);
     return openingView(id);
   });

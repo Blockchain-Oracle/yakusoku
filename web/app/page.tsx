@@ -1,7 +1,8 @@
-import { redirect } from "next/navigation";
+import { NetworkFrame } from "@/components/app/network-frame";
+import { Landing } from "@/components/app/landing";
+import { openNetworks } from "@/lib/server/chain";
 
-// Until the landing page (S11), the front door is Home on preprod: value first for a visitor,
-// what needs you for a signer.
-export default function Root() {
-  redirect("/preprod/home");
+export default async function Root() {
+  const network = openNetworks()[0] ?? "preprod";
+  return <NetworkFrame network={network}><Landing network={network} /></NetworkFrame>;
 }
