@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { TabHead } from "@/components/app/account/header";
 import { Money } from "@/components/app/account/money";
-import { NewPaymentButton } from "@/components/app/pay/new-payment";
+import {redirect} from "next/navigation";
 import { LinkButton, SignInButton } from "@/components/app/ctas";
 import { DiscardAll, PaymentCard } from "@/components/app/pay/payment-card";
 import { Glyph, Label } from "@/components/yk/bits";
@@ -22,9 +22,10 @@ export const metadata = { title: "Pay" };
 
 const OPEN = ["collecting", "ready", "sending", "stale", "expired", "failed"];
 
-export default async function PayPage({ params }: PageProps<"/[network]/[project]/pay">) {
+export default async function PayPage({ params, searchParams }: PageProps<"/[network]/[project]/pay">) {
   const { network: n, project } = await params;
   const network = n as Network;
+  if((await searchParams).new==="1") redirect("/"+network+"/"+project+"/pay/new");
   await freshPayments(network, project);
   const ctx = await projectContext(network, project);
   if (ctx.kind !== "open") return null;
@@ -111,7 +112,7 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
     <>
       <TabHead
         ctx={ctx}
-        title="Pay."
+        title="Payments"
         line={community ? "Payments follow the proposals approved by holders." : "Plan payments and collect signatures from your team."}
         action={
           community ? (
@@ -120,10 +121,10 @@ export default async function PayPage({ params }: PageProps<"/[network]/[project
             empty ? (
               <div className="flex flex-wrap items-center gap-2">
                 <LinkButton href={`${base}/deposit`}>Add money</LinkButton>
-                <NewPaymentButton network={network} view={view} you={viewer.keyHash} adaUsd={adaUsd} variant="quiet" />
+                <Link href={base+"/pay/new"} className="pill">New payment</Link>
               </div>
             ) : (
-              <NewPaymentButton network={network} view={view} you={viewer.keyHash} adaUsd={adaUsd} />
+              <Link href={base+"/pay/new"} className="pill primary">New payment</Link>
             )
           ) : undefined
         }

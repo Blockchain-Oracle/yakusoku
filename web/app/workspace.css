@@ -1303,3 +1303,92 @@ a.panel.work-row {
  .tx-review .focus-head h2 {font-size:21px}
  .tx-buttons {flex-wrap:wrap}
 }
+
+/* Treasury payments */
+.transfer-head,.transfer-filter,.transfer-row>label,.transfer-amount,.transfer-signer,.transfer-manage,.transfer-equal summary{display:flex;align-items:center;gap:12px}
+.transfer-page{overflow-wrap:anywhere}
+.transfer-head{justify-content:space-between;margin:18px 0 26px}
+.transfer-head small{font:12px/1.4 var(--font-mono,monospace);text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2)}
+.transfer-head h1{margin-top:8px}
+.transfer-head .art{width:105px;height:93px;object-fit:contain;filter:drop-shadow(0 10px 9px #783f241c)}
+.transfer-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(338px,1fr);gap:26px;align-items:start}
+.transfer-grid fieldset,.transfer-grid section,.transfer-grid fieldset fieldset{min-width:0}
+.transfer-inputs,.transfer-review,.transfer-note{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.transfer-grid,.transfer-filter .pill,.transfer-amount .pill,.transfer-grid .ledger-box p{font-size:14px}
+.transfer-grid h2{font-weight:570}
+.transfer-grid input[type=checkbox]{width:17px;height:17px;accent-color:var(--ink);border-radius:4px}
+.transfer-grid .ledger-box small{font-size:13px;line-height:1.5}
+.transfer-filter{justify-content:space-between;flex-wrap:wrap;margin:18px 0 4px}
+.transfer-filter .browse-find{flex:1;min-width:155px;width:auto;max-width:none}
+.transfer-row,.transfer-manage,.transfer-equal{padding:18px 0;border-top:1px solid var(--hairline)}
+.transfer-row:first-of-type{margin-top:16px}
+.transfer-row>label,.transfer-grid summary{cursor:pointer}
+.transfer-row b,.transfer-totals strong{font-size:15px;font-weight:570}
+.transfer-row>label>span,.transfer-signer>div{min-width:0}
+.transfer-fields{padding:12px 0 0 29px}
+.transfer-fields small,.transfer-fields details{margin-top:7px}
+.transfer-fields details{font-size:12px;color:var(--ink-2)}
+.transfer-amount{align-items:flex-start;gap:8px}
+.transfer-amount select{max-width:38%;height:42px;border-radius:12px;background:var(--sunken);padding:0 8px}
+.transfer-amount .pill,.transfer-filter .pill{height:41px;padding:0 15px;background:var(--sunken);border:0}
+.transfer-equal{margin:14px 0 0;padding:14px;border:0;background:var(--raised);border-radius:15px}
+.transfer-equal .transfer-amount{margin-top:12px;align-items:flex-end}
+.transfer-manage{font-size:13px;gap:6px;padding-bottom:0;font-weight:540}
+.transfer-signer,.transfer-review fieldset>fieldset{margin-top:17px}
+.transfer-review details{margin-top:14px}
+.transfer-totals{margin:20px 0 16px}
+.transfer-totals .browse-line{margin-bottom:10px}
+.transfer-review .ledger-box>button:last-of-type{border-radius:28px;min-height:44px}
+.transfer-grid button:disabled{cursor:not-allowed;opacity:.55}
+@media(max-width:860px){
+ .transfer-grid{grid-template-columns:minmax(0,1fr);gap:18px}
+ .transfer-head{margin:24px 0 20px}
+ .transfer-head .art{width:72px;height:72px}
+}
+@media(max-width:530px){
+ .transfer-fields{padding-left:0}
+ .transfer-filter .pill,.transfer-amount .pill{padding:0 12px;font-size:13px}
+ .transfer-amount{flex-wrap:wrap}
+ .transfer-amount select{max-width:100%;width:100%}
+ .transfer-amount>div{flex-basis:110px}
+ .transfer-head h1{font-size:30px}
+ .transfer-grid .ledger-box{padding:17px}
+}
+
+/* A receipt has one public proof, regardless of who opens it. */
+.completed-payment{max-width:980px;overflow-wrap:anywhere}
+.payment-record{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(30px,6vw,86px);align-items:start;margin:56px 0 30px}
+.payment-result .art{height:100px;width:108px;object-fit:contain;margin:-10px 0 20px -8px;filter:drop-shadow(0 10px 10px #9a410b19)}
+.payment-caption,.payment-tools,.payment-paths,.payment-signed summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.payment-caption{font:11px/1.45 var(--font-mono,monospace);color:var(--ink-2);text-transform:uppercase;letter-spacing:.045em}
+.payment-caption i{height:7px;width:7px;border-radius:100%;background:var(--kept-text,#298551)}
+.payment-result h1{margin:13px 0 8px;font-size:clamp(32px,3.8vw,47px);letter-spacing:-.058em;line-height:1.04}
+.payment-result p{color:var(--ink-2);font-size:15px}
+.payment-value{font-size:clamp(34px,4.2vw,56px);font-weight:560;letter-spacing:-.055em;margin:26px 0 14px;line-height:1.14}
+.payment-value span{font-size:.58em;letter-spacing:-.04em}
+.payment-value small{font-size:14px;font-weight:450;letter-spacing:0;display:block;line-height:1.55;margin-top:6px}
+.payment-reason{border-left:2px solid #ff6433;padding:2px 0 2px 13px}
+.payment-tools{margin-top:28px;gap:8px}
+.payment-tools .pill{font-size:14px;padding-inline:16px}
+.payment-tools .pill:last-child{width:42px;padding:0;justify-content:center}
+.payment-paths{font-size:13px;gap:18px;margin:22px 0 0;color:var(--ink-2)}
+.payment-paths a:hover{text-decoration:underline}
+.payment-signed summary{cursor:pointer;justify-content:space-between;list-style:none;font-size:16px;font-weight:550}
+.payment-signed[open] summary svg{transform:rotate(180deg)}
+@media(max-width:810px){
+ .completed-payment{max-width:515px}
+ .payment-record{grid-template-columns:minmax(0,1fr);margin-top:32px;gap:42px}
+ .payment-result .art{height:69px;width:74px;margin:0 0 16px -5px}
+ .payment-tools .pill{font-size:13px;padding-inline:13px}
+}
+@media(max-width:390px){
+ .payment-tools .pill:first-child{width:100%;justify-content:center}
+ .payment-tools .pill:nth-child(2){flex:1;justify-content:center}
+ .payment-record .receipt-paper{padding-inline:15px}
+}
+@media print{
+ body:has(.completed-payment) :is(.product-bar,.site-foot,.completed-payment nav,.payment-result,.payment-signed){display:none!important}
+ body:has(.completed-payment),.payment-record .receipt-paper{background:white!important;color:black!important}
+ .payment-record{display:block;margin:0}
+ .payment-record .receipt-sheet{animation:none!important;transform:none!important}
+}

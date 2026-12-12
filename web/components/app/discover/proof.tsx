@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, CheckCircle2, Search } from "lucide-react";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { payments, operations } from "@/lib/db/schema";
 import { getChain } from "@/lib/server/chain";
 import { NETWORK, explorerTx, type Network } from "@/lib/networks";
-import { quantity } from "@/lib/format";
+import { clean, quantity } from "@/lib/format";
 import { CopyButton } from "../copy-text";
 import { Art } from "../art";
 import type { ClaimEffect } from "@/lib/server/campaigns";
@@ -52,6 +52,22 @@ async function inspect(network: Network, hash: string) {
     return null;
   }
 }
+// Token names are local annotations from a confirmed issuance. Always keep
+// the exact units and policy ID readable, even if the project index is offline.
+async function issuedAssets(network: Network, units: string[]) {
+  const assets = new Map<string,{ticker:string; decimals:number; hash:string}>();
+  if (!units.length) return assets;
+  const {db}=await getDb();
+  const rows=await db.select({detail:payments.detail,hash:payments.txHash})
+    .from(payments).where(and(eq(payments.network,network),eq(payments.kind,"launch"),eq(payments.state,"confirmed"),
+      inArray(sql<string>`${payments.detail} -> 'issuance' ->> 'unit'`, units)));
+  for(const row of rows){
+    const {ticker,issuance}=row.detail as {ticker?:string; issuance?:{unit:string;decimals:number}};
+    if(!issuance || typeof ticker!=="string" || !Number.isInteger(issuance.decimals) || issuance.decimals<0 || issuance.decimals>18) continue;
+    assets.set(issuance.unit,{ticker:clean(ticker), decimals:issuance.decimals,hash:row.hash});
+  }
+  return assets;
+}
 export async function Receipt({ network, input }: { network: Network; input: string }) {
   const path = "/" + network + "/explore/proof";
   const match = /^([a-f0-9]{64})(?:#(0|[1-9]\d{0,5}))?$/i.exec(input.trim());
@@ -97,6 +113,12 @@ export async function Receipt({ network, input }: { network: Network; input: str
       "Output not found",
       "The transaction exists, but has no output #" + index + ". Remove the output number to inspect all destinations.",
     );
+  const units=[...new Set(visible.flatMap(o=>o.output.amount.map(a=>a.unit)).filter(u=>u!=="lovelace"))];
+  const assets=await issuedAssets(network,units).catch(()=>null);
+  const tokenAmount=(a:{unit:string;quantity:string})=>{
+    const asset=assets?.get(a.unit);
+    return asset ? quantity(a.quantity,asset.decimals)+" "+asset.ticker : null;
+  };
   const context = await (async () => {
     const { db } = await getDb();
     const [[payment], [op]] = await Promise.all([
@@ -128,7 +150,7 @@ export async function Receipt({ network, input }: { network: Network; input: str
             {index !== null && (
               <strong>
                 {visible[0].output.amount
-                  .map((a) => (a.unit === "lovelace" ? ada(a.quantity) : quantity(a.quantity, 0) + " token base units"))
+                  .map((a) => (a.unit === "lovelace" ? ada(a.quantity) : tokenAmount(a) ?? quantity(a.quantity, 0) + " token base units"))
                   .join(" + ")}
               </strong>
             )}
@@ -195,7 +217,11 @@ export async function Receipt({ network, input }: { network: Network; input: str
                     <b>{ada(a.quantity)}</b>
                   ) : (
                     <>
-                      <b>{quantity(a.quantity, 0)} {a.quantity.toString()==="1"?"base unit":"base units"}</b>
+                      {assets?.has(a.unit) && <div className="browse-line">
+                        <b>{tokenAmount(a)}</b>
+                        {assets.get(a.unit)?.hash!==hash && <Link className="underline" href={path+"?receipt="+assets.get(a.unit)?.hash}>Verify issuance</Link>}
+                      </div>}
+                      <span>{quantity(a.quantity, 0)} {a.quantity.toString()==="1"?"base unit":"base units"}</span>
                       <code>{a.unit}</code>
                     </>
                   )}

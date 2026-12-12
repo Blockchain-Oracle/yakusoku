@@ -51,6 +51,10 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
   ]);
   const active = projects.filter((p) => p.state === "open");
   const names = new Map(active.map((p) => [p.slug, p.name]));
+  const issued = new Map(projects.flatMap(p => {
+    const t = governOf(p).token;
+    return t?.unit ? [[t.unit, {ticker:t.terms.ticker, decimals:t.terms.decimals}] as const] : [];
+  }));
   const ready: Entry[] = [],
     upcoming: Entry[] = [],
     receipts: Entry[] = [],
@@ -251,7 +255,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
         title: names.get(p.slug) ?? p.slug,
         at: p.at?.getTime(),
         line: "Payment #" + p.number + (p.at ? " · " + day(p.at, { year: true }) : ""),
-        value: mine.map((o) => money(o.unit, o.amount).text).join(" + "),
+        value: mine.map((o) => money(o.unit, o.amount, issued.get(o.unit)).text).join(" + "),
         href: "/" + network + "/sign/" + p.id,
       });
   }

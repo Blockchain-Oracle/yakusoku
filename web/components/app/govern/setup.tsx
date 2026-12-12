@@ -140,7 +140,7 @@ export function GovernSetup(p: Base) {
                     ) : k === "token" || k === "holders" ? (
                       <Link className="pill primary" href={p.base+"/launch"}>Continue in Launchpad <ChevronRight size={15}/></Link>
                     ) : k === "vote" && !g.dao && BigInt(g.circulating)<=0n?(
-                      <p>Distribute some tokens to voters first. <Link className="underline" href={p.base+"/pay?new=1"}>Plan a payment</Link></p>
+                      <p>Distribute some tokens to voters first. <Link className="underline" href={p.base+"/pay/new"}>Plan a payment</Link></p>
                     ) : k === "vote" ? (
                       <VoteStep {...p} />
                     ) : (

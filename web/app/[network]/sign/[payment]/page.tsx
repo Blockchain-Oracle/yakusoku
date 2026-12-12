@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ProjectColour, ProjectTabs } from "@/components/app/shell";
+import { ProjectColour } from "@/components/app/shell";
 import { ReadBack } from "@/components/app/pay/read-back";
 import { NameTokens } from "@/components/app/name-tokens";
-import { Receipt } from "@/components/app/pay/receipt";
+import { PaymentComplete, Receipt } from "@/components/app/pay/receipt";
 import { SignPanel } from "@/components/app/pay/sign-panel";
 import { ActionBox } from "@/components/yk/action";
 import { SignatureDots } from "@/components/yk/decision";
@@ -13,7 +13,7 @@ import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
 import { Chip, Label } from "@/components/yk/bits";
 import { SignInButton } from "@/components/app/ctas";
 import type { Network } from "@/lib/networks";
-import { accountTabs, placeOfKind } from "@/lib/account-tabs";
+import { placeOfKind } from "@/lib/account-tabs";
 import { landedFirstOf, listPayments, paymentView, refreshPayment, withFeeBy } from "@/lib/server/payments";
 import { itemLine, itemTitle, movesMoney, landedHeadline } from "@/lib/item-words";
 import { adaPrice } from "@/lib/server/prices";
@@ -25,7 +25,7 @@ import { offchainServer } from "@/lib/server/offchain";
 import { backfillCardNumbers, cardReadOf } from "@/lib/server/cards";
 import { money, moment, moneyShort, possessive } from "@/lib/format";
 
-export const metadata = { title: "Sign" };
+export const metadata = { title: "Transaction" };
 
 /** Where a co-signer lands from the bell or a shared link (PAY-02). */
 export default async function SignPage({ params }: PageProps<"/[network]/sign/[payment]">) {
@@ -40,6 +40,17 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   const { view, role, viewer } = ctx;
   const p = withFeeBy(paymentView(row), view);
   const onAccount = role === "signer" || role === "overseer";
+  if (p.state === "confirmed" && p.kind === "payment") {
+    const price = onAccount ? await adaPrice(network).catch(() => null) : null;
+    return (
+      <ProjectColour color={view.color} slug={row.project}>
+        <NameTokens tokens={view.tokens} />
+        <PaymentComplete p={p} view={view} network={network} viewer={viewer?.keyHash} onAccount={onAccount}>
+          {onAccount && <ReadBack p={p} view={view} adaUsd={price?.adaUsd ?? null} you={viewer?.keyHash ?? null} peopleHref={`/${network}/${row.project}/people`} />}
+        </PaymentComplete>
+      </ProjectColour>
+    );
+  }
   const [price, rows] = await Promise.all([adaPrice(network).catch(() => null), p.state === "stale" ? listPayments(network, row.project) : Promise.resolve([])]);
   const base = `/${network}/${row.project}`;
   const landedFirst = p.state === "stale" ? landedFirstOf(rows, p.createdAt) : null;
@@ -99,8 +110,13 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   return (
     <ProjectColour color={view.color} slug={row.project} product={product}>
       <NameTokens tokens={view.tokens} />
-      {!launch&&!reward&&<ProjectTabs name={ctx.row.name} color={ctx.row.color} community={ctx.kind==="open"&&ctx.view.mode==="community"} tabs={accountTabs(base, ctx.needsMe, ctx.row.template, ctx.needsByPlace)} active={place} />}
-      <main className={launch?"product-page signing-page market-page flex-1":reward?"product-page signing-page flex-1":"desk account-body signing-page flex-1"}>
+      <main className={"product-page signing-page flex-1"+(launch?" market-page":"")}>
+      {!launch&&!reward&&<>
+        <div className="reward-line trail mb-6">
+          <Link href={origin?.href??base+"/pay"}><ArrowLeft size={16}/>{origin?.cta??"Payments"}</Link>
+          <Link href={base}>{view.name}</Link>
+        </div>
+      </>}
       {launch&&<div className="reward-line trail mb-6"><Link href={base+"/launch"}><ArrowLeft size={16}/>Token launch</Link><Link href={base}>{view.name}</Link></div>}
       {reward&&<div className="reward-line trail mb-6">
         <Link href={campaign?base+"/campaigns":memberHref}><ArrowLeft size={16}/>{campaign?"Campaigns":"Memberships"}</Link>
@@ -110,6 +126,11 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         <Label>{itemTitle(p.kind, p.number, p.detail)}</Label>
         <Chip tone={chip.tone}>{chip.text}</Chip>
       </div>
+      {!launch&&!reward&&onAccount&&<header className="approval-heading">
+        <Art name={place==="govern"?"vote":card?"wallet":p.kind==="payment"?"payroll":"safe"}/>
+        <div><h1>{p.kind==="payment"?(p.state==="collecting"?"Review payment":"Payment "+p.number):itemTitle(p.kind,p.number,p.detail)}</h1>
+        <p>{NETWORK[network].label} · {view.name}</p></div>
+      </header>}
       {launch&&(onAccount||p.state==="confirmed")&&<header className="approval-heading">
         <Art name="launch"/>
         <div><h1>{p.kind==="change"?"Accept the token policy":p.kind==="apply"?"Apply the token policy":p.kind==="launch"?(p.state==="confirmed"?"Issued ":"Issue ")+String(p.detail.ticker):"Initial distribution"}</h1>

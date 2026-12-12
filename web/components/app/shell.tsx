@@ -365,7 +365,7 @@ export function ProjectTabs({
     forced ??
     tabs.slice(1).find((t) => t.href === pathname || pathname.startsWith(t.href + "/"))?.key ??
     (pathname === base ? "overview" : undefined);
-  if (pathname===base+"/campaigns"||pathname===base+"/membership"||pathname===base+"/launch"||pathname.startsWith(base+"/govern/")) return null;
+  if (pathname===base+"/campaigns"||pathname===base+"/membership"||pathname===base+"/launch"||pathname===base+"/pay/new"||pathname.startsWith(base+"/govern/")) return null;
   const mine = accounts.filter((p) => p.role);
   const visible = tabs.filter((t) => !["people", "campaigns"].includes(t.key) || active === t.key || t.count);
   return (
@@ -431,7 +431,7 @@ export function ProjectTabs({
             ) : (
               current?.role === "signer" &&
               active !== "pay" && (
-                <Link className="pill primary" href={base + "/pay?new=1"}>
+                <Link className="pill primary" href={base + "/pay/new"}>
                   Plan payment <ArrowUpRight size={16} />
                 </Link>
               )
