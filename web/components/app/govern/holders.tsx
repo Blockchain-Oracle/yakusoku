@@ -228,7 +228,7 @@ export function Ballot({
   you: string | null;
   signer: boolean;
   mine: StakeView[];
-  members: { key: string; label: string }[];
+  members: { key: string; label: string; address?: string | null }[];
   threshold: number;
 }) {
   const [choice, setChoice] = useState<0 | 1>(0);

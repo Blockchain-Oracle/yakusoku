@@ -45,6 +45,7 @@ const inZone = (t: number) =>
     : new Date(t).toLocaleString("en-GB", {
         day: "numeric",
         month: "short",
+        year: new Date(t).getFullYear() !== new Date().getFullYear() ? "numeric" : undefined,
         hour: "2-digit",
         minute: "2-digit",
         timeZoneName: "short",
@@ -115,6 +116,7 @@ function NewVesting({ network, view, you, units, door, close }: { network: Netwo
 
   // The live check: the account's rules, counted for the recipient as the draft will be (with a stoppable one's reserve).
   const [check, setCheck] = useState<Check>({ state: "idle" });
+  const amountRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   const payouts = useMemo(
     () =>
@@ -145,7 +147,7 @@ function NewVesting({ network, view, you, units, door, close }: { network: Netwo
     const n = ++seq.current;
     setCheck({ state: "checking" });
     const timer = setTimeout(async () => {
-      const r = await checkPaymentAction(network, view.slug, payouts, signers);
+      const r = await checkPaymentAction(network, view.slug, payouts, signers, "Use");
       if (n !== seq.current) return;
       if (!r.ok) setCheck({ state: "error", message: r.error });
       else if (r.value.ok) setCheck({ state: "ok", fee: r.value.fee, after: r.value.after });
@@ -169,7 +171,11 @@ function NewVesting({ network, view, you, units, door, close }: { network: Netwo
     who && q && q > 0n
       ? lock
         ? `${money(unit, q).text} to ${who.label}, all at once on ${moment(times.end)}. Nobody can stop it, not even the signers; what is unclaimed after the recovery date can come home.`
-        : `${money(unit, q).text} to ${who.label}, ${times.cliff !== null ? `nothing until the cliff, then ${Math.round(atCliffShare * 100)}% at once and the rest` : "unlocking by the second"} in a straight line to the end. ${
+        : `${money(unit, q).text} to ${who.label} from ${moment(times.start)}: ${
+            times.cliff !== null && atCliff !== null
+              ? `nothing until the cliff on ${moment(times.cliff)}, then ${moneyShort(unit, atCliff).text} at once and the rest`
+              : "unlocking by the second"
+          } in a straight line to ${moment(times.end)}. ${
             stoppable
               ? `${view.name} can stop it: ${who.label} keeps what has vested by then and the rest comes home.`
               : "Nobody can stop it, not even the signers; what is unclaimed after the recovery date can come home."
@@ -257,7 +263,7 @@ function NewVesting({ network, view, you, units, door, close }: { network: Netwo
           </ul>
         </fieldset>
 
-        <div className="space-y-2">
+        <div className="space-y-2" ref={amountRef}>
           {units.length > 1 ? (
             <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-[minmax(0,240px)_auto]">
               <TextField label="Amount" value={amount} onChange={setAmount} inputMode="decimal" suffix={t.ticker} placeholder="0" hint={amountHint} />
@@ -357,7 +363,11 @@ function NewVesting({ network, view, you, units, door, close }: { network: Netwo
           network={network}
           onFix={(fix, r) => {
             // The one fix a vesting can take here: the amount that fits.
-            if (fix.target === "amount=max" && r.setAmount) setAmount(money(r.setAmount.unit, r.setAmount.amount).value);
+            if (fix.target === "amount=max" && r.setAmount) {
+              setAmount(money(r.setAmount.unit, r.setAmount.amount).value);
+              // The field it fills is far above on a phone: bring it into view, so the change is seen.
+              amountRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
           }}
         />
 

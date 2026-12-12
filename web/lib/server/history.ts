@@ -25,7 +25,14 @@ export type HistoryItem = {
   paid: { address: string; unit: string; quantity: string }[];
   /** Who sent a deposit: the first input's address. */
   from: string | null;
-  payment: { id: string; number: number; reason: string } | null;
+  payment: {
+    id: string;
+    number: number;
+    reason: string;
+    kind: string;
+    /** A vesting's recipient, a stop's split, who paid a stop's fee: the line says them in words. */
+    detail: { recipient?: string; label?: string; toRecipient?: string; home?: string; unit?: string; feeBy?: string; start?: number; end?: number };
+  } | null;
   /** The network fee in lovelace, for the account's own payments (an outside transaction's fee isn't read). */
   fee: string | null;
 };
@@ -112,7 +119,15 @@ async function read(view: AccountView): Promise<HistoryItem[]> {
         delta,
         paid,
         from: kind === "deposit" ? (b.inputs.find((i) => i.address !== wallet)?.address ?? null) : null,
-        payment: p ? { id: p.id, number: p.number, reason: p.reason } : null,
+        payment: p
+          ? {
+              id: p.id,
+              number: p.number,
+              reason: p.reason,
+              kind: p.kind,
+              detail: (({ recipient, label, toRecipient, home, unit, feeBy, start, end }) => ({ recipient, label, toRecipient, home, unit, feeBy, start, end }))((p.detail ?? {}) as Record<string, never>),
+            }
+          : null,
         fee: kind === "payment" && p ? String(p.fee) : null,
       };
     });

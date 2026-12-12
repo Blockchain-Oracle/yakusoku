@@ -37,7 +37,13 @@ export type ChainAction =
 export type Built = { tx: string; txHash: string; fee: string };
 type After = (txHash: string) => Promise<void>;
 
-const g = globalThis as unknown as { __ykAfter?: Map<string, { at: number; run: After }> };
+const g = globalThis as unknown as { __ykAfter?: Map<string, { at: number; run: After }>; __ykLastFee?: Map<string, string> };
+
+/** The fee the last action of this kind was built with on this network: "About ₳ 0.35 network fee" before anyone builds one. */
+const actionKey = (network: Network, a: ChainAction) => `${network}:${a.kind}:${"action" in a ? String((a as { action?: unknown }).action) : ""}`;
+export function lastFeeOf(network: Network, kind: string, action: string): string | null {
+  return g.__ykLastFee?.get(`${network}:${kind}:${action}`) ?? null;
+}
 const afters = () => (g.__ykAfter ??= new Map<string, { at: number; run: After }>());
 
 export function afterSubmit(txHash: string, run: After) {
@@ -59,6 +65,7 @@ export async function buildChainAction(
   if (!row) throw new Error("No such account.");
   try {
     const tx = await dispatch(network, slug, a, payer, me);
+    (g.__ykLastFee ??= new Map()).set(actionKey(network, a), String(tx.fee));
     return { ok: true, built: { tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee) } };
   } catch (e) {
     const { view } = await loadProject(row);

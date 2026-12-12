@@ -33,7 +33,7 @@ type Ctx = {
   issuer: boolean;
   signer: boolean;
   overseer: boolean;
-  members: { key: string; label: string }[];
+  members: { key: string; label: string; address?: string | null }[];
   threshold: number;
   payees: { address: string; label: string }[];
   account: string;
@@ -50,7 +50,18 @@ export function CardActions(p: Ctx) {
   const { c } = p;
   if (c.state === "planned") return <Issuing {...p} />;
   if (c.state === "abandoned")
-    return <p className="text-[14px] leading-5 text-ink-2">Its steps weren&apos;t all sent in time, so the card was never issued. Nothing reached the card; issue a new one.</p>;
+    return (
+      <div className="space-y-4">
+        <p className="text-[14px] leading-5 text-ink-2">
+          Its steps weren&apos;t all sent in time, so the card was never issued. Nothing reached the card{p.signer ? "; issue it again with the same terms." : "; a signer can issue it again."}
+        </p>
+        {p.signer && (
+          <LinkButton href={`/${p.network}/${p.slug}/cards/new?from=${c.id}`} className="w-full">
+            Issue it again
+          </LinkButton>
+        )}
+      </div>
+    );
   if (c.state === "revoked") return <Revoked {...p} />;
   return (
     <div className="space-y-6">

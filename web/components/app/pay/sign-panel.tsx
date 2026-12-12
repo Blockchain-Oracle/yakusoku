@@ -22,8 +22,9 @@ import { PinnedAction } from "@/components/yk/pinned-action";
 import { SignatureDots } from "@/components/yk/decision";
 import { CopyText } from "../copy-text";
 import { Btn, Problem } from "../form";
+import { LinkButton } from "../ctas";
 import { useWallet } from "../wallet";
-import { itemTitle, payoutVerb } from "@/lib/item-words";
+import { itemTitle, payoutVerb, isLock } from "@/lib/item-words";
 import { placeOfKind } from "@/lib/account-tabs";
 
 type Landed = { number: number; id: string } | null;
@@ -36,6 +37,7 @@ export function SignPanel({
   landedFirst,
   beforeOnItsWay = false,
   headline,
+  origin,
 }: {
   p: PaymentView;
   view: AccountView;
@@ -46,6 +48,8 @@ export function SignPanel({
   beforeOnItsWay?: boolean;
   /** For an item that moves no money: a short head and a line under it, instead of its reason sentence. */
   headline?: { title: string; sub: string } | null;
+  /** Where an item that isn't a plain payment is drafted again (its card, its schedule, its proposal): the button and the line above it. */
+  origin?: { href: string; cta: string; line: string } | null;
 }) {
   const w = useWallet();
   const router = useRouter();
@@ -63,7 +67,7 @@ export function SignPanel({
   const tx = explorerTx(network, p.txHash);
   const pay = `/${network}/${view.slug}/${placeOfKind(p.kind, p.detail)}`;
   // What is signed stays exact (decimals rule): the amount and the fee as the bytes carry them.
-  const verb = payoutVerb(p.kind);
+  const verb = payoutVerb(p.kind, p.detail);
   const what = p.payouts.length ? p.payouts.map((x) => `${money(x.unit, x.amount).text} ${verb.to} ${x.label}`).join(", ") : p.reason;
   const fee = money("lovelace", p.fee).text;
   // The box's head: one amount and who it is for; the split, if any, on a line of its own.
@@ -71,16 +75,26 @@ export function SignPanel({
   for (const x of p.payouts) sums.set(x.unit, (sums.get(x.unit) ?? 0n) + BigInt(x.amount));
   const forWho =
     p.kind === "vesting" && typeof p.detail?.label === "string"
-      ? `for ${possessive(p.detail.label)} vesting`
+      ? `for ${possessive(p.detail.label)} ${isLock(p.detail) ? "lock" : "vesting"}`
       : p.payouts.length === 1
         ? `${verb.to} ${p.payouts[0]!.label}`
         : `${verb.to} ${new Set(p.payouts.map((x) => x.address)).size} payees`;
   const headAmount = [...sums].map(([u, q]) => money(u, q).text).join(" + ");
   const split = p.payouts.length > 1 ? p.payouts.map((x) => `${money(x.unit, x.amount).text} ${x.label.charAt(0).toLowerCase()}${x.label.slice(1)}`).join(" · ") : null;
-  const barTop = p.payouts.length ? `${headAmount} · ${forWho.replace(/^(to|in|for) /, "")}` : (headline?.title ?? p.reason);
+  const barTop =
+    p.kind === "vesting" && typeof p.detail?.label === "string"
+      ? `${headAmount} · ${p.detail.label}`
+      : p.kind === "stop" && typeof p.detail?.recipient === "string"
+        ? `Stop · ${p.detail.recipient}`
+        : p.payouts.length
+          ? `${headAmount} · ${forWho.replace(/^(to|in|for) /, "")}`
+          : (headline?.title ?? p.reason);
   const placeName = { pay: "Pay", vesting: "Vesting", cards: "Cards", govern: "Govern" }[placeOfKind(p.kind, p.detail)];
   const left = p.validUntil - Date.now();
   const isSigner = !!you && view.members.some((m) => m.key === you);
+  // Only a payment is rebuilt here from its payees; any other item is drafted again where it started.
+  const rebuildsHere = p.kind === "payment";
+  const again = origin ?? { href: pay, cta: `Draft it again in ${placeName}`, line: `Draft it again in ${placeName}; everyone signs the new one.` };
 
   const sign = async () => {
     setProblem(null);
@@ -266,17 +280,24 @@ export function SignPanel({
       <div className="space-y-4">
         {head}
         <State tone={p.state === "failed" ? "refused" : "ink"} title={title}>
-          {isSigner ? OUTCOME.rebuildSigner : OUTCOME.rebuildOther}
+          {!rebuildsHere ? (isSigner ? again.line : "A signer can draft it again; everyone signs the new one.") : isSigner ? OUTCOME.rebuildSigner : OUTCOME.rebuildOther}
         </State>
-        {isSigner && (
-          <Btn full busy={busy} onClick={rebuild}>
-            {busy ? `Confirm in ${w.walletName ?? "your wallet"}` : "Build it again"}
-          </Btn>
-        )}
+        {isSigner &&
+          (rebuildsHere ? (
+            <Btn full busy={busy} onClick={rebuild}>
+              {busy ? `Confirm in ${w.walletName ?? "your wallet"}` : "Build it again"}
+            </Btn>
+          ) : (
+            <LinkButton href={again.href} className="w-full">
+              {again.cta}
+            </LinkButton>
+          ))}
         {problemBox}
         <PinnedAction until="lg">
           <BarText top={p.state === "expired" ? "Expired" : p.state === "stale" ? "Out of date" : "Refused by the network"} sub={problem?.title ?? "Nothing was sent"} tone={problem ? "refused" : undefined} />
-          {isSigner ? (
+          {isSigner && !rebuildsHere ? (
+            <LinkButton href={again.href}>{again.cta}</LinkButton>
+          ) : isSigner ? (
             <Btn busy={busy} onClick={rebuild}>
               {busy ? "Confirm in wallet" : "Build it again"}
             </Btn>

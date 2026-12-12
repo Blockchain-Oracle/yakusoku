@@ -28,7 +28,7 @@ export function span(ms: number) {
 }
 
 /** Time left until `to`, ticking; once past it says `done` and refreshes the page once. */
-export function Left({ to, done = "now", refresh = true, className }: { to: number; done?: string; refresh?: boolean; className?: string }) {
+export function Left({ to, done = "now", refresh = true, prefix = "", className }: { to: number; done?: string; refresh?: boolean; prefix?: string; className?: string }) {
   const now = useNow();
   const router = useRouter();
   const fired = useRef(false);
@@ -43,7 +43,7 @@ export function Left({ to, done = "now", refresh = true, className }: { to: numb
   }, [past, refresh, router]);
   return (
     <span suppressHydrationWarning className={className} role="timer">
-      {now === null ? "…" : past ? done : span(to - now)}
+      {now === null ? "…" : past ? done : `${prefix}${span(to - now)}`}
     </span>
   );
 }

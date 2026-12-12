@@ -44,7 +44,15 @@ export type ScheduleView = {
   next: number | null;
   /** A stoppable one's fee reserve (ada beside it for claim fees, home at the end). */
   reserve: string | null;
+  /**
+   * A stop drafted now: it pays the recipient what will have vested by the latest moment it can land
+   * (its window's end), so the split is fixed then, not at signing. Null for one nobody can stop.
+   */
+  stopNow: { by: number; toRecipient: string; home: string } | null;
 };
+
+/** How long a stop's signers have to sign it: the split is what has vested by the end of it. */
+export const stopWindow = (horizonMs: number) => Math.min(horizonMs, 2 * 3_600_000);
 
 type Found = { view: ScheduleView; vestings: Vesting[]; stream: Stream | null };
 
@@ -113,6 +121,7 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
         refs: parts.map((p) => refOf(p.utxo)),
         next: state === "scheduled" ? realStart : state === "cliff" ? cliff : state === "releasing" ? now + 60_000 : null,
         reserve: null,
+        stopNow: null,
       },
     });
   }
@@ -152,6 +161,7 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
         refs: [refOf(l.utxo)],
         next: now < at ? at : null,
         reserve: null,
+        stopNow: null,
       },
     });
   }
@@ -165,6 +175,9 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
     const key = s.record.recipient.hash;
     const cliff = s.record.cliff > s.record.start ? s.record.cliff : null;
     const state: ScheduleView["state"] = now < s.record.start ? "scheduled" : cliff !== null && now < cliff ? "cliff" : now < s.record.end ? "releasing" : "released";
+    const by = now + stopWindow(chain.horizonMs);
+    const owed = earned(a.total, s.record.start, s.record.end, s.record.cliff, by) - claimed;
+    const toRecipient = owed < 0n ? 0n : owed > held ? held : owed;
     found.push({
       vestings: [],
       stream: s,
@@ -191,6 +204,8 @@ export async function schedulesOf(row: ProjectRow, at?: number): Promise<{ loade
         refs: [refOf(s.utxo)],
         next: state === "scheduled" ? s.record.start : state === "cliff" ? cliff : state === "releasing" ? now + 60_000 : null,
         reserve: s.record.reserve.toString(),
+        // What comes home is the rest and, for ada, the fee reserve with it: the drafted stop's own split.
+        stopNow: { by, toRecipient: toRecipient.toString(), home: (held - toRecipient + (unit === "lovelace" ? s.record.reserve : 0n)).toString() },
       },
     });
   }
@@ -217,6 +232,19 @@ export type ScheduleTerms = {
   reserve: string | null;
   recipientKey: string;
 };
+
+/** The schedule a vesting item made, by its page id: the stream's datum, or the straight line's beside a cliff lock (a claim puts the same datum back, so the id holds). */
+export async function scheduleIdOfTx(loaded: Loaded, txCbor: string): Promise<string | null> {
+  const { readTx } = await import("../tx-read");
+  const { vestingOf } = await offchain();
+  const outs = readTx(txCbor).outputs;
+  const stream = outs.find((o) => o.address === loaded.scripts.addresses.stream && o.inlineDatum);
+  if (stream) return keyOf(stream.inlineDatum!);
+  const vs = outs.filter((o) => o.address === loaded.scripts.addresses.vesting && o.inlineDatum);
+  if (!vs.length) return null;
+  const line = vs.length > 1 ? vs.find((o) => { const v = vestingOf(o.inlineDatum!); return v.endTime - v.startTime > 1_000; }) : vs[0];
+  return line ? keyOf(line.inlineDatum!) : null;
+}
 
 export async function termsOfTx(loaded: Loaded, txCbor: string): Promise<ScheduleTerms | null> {
   const { readTx } = await import("../tx-read");
@@ -382,7 +410,7 @@ export async function draftStop(network: Network, slug: string, drafter: { keyHa
   if (picked.length < loaded.signers.threshold) throw new Error(`Pick ${loaded.signers.threshold} signers, yourself among them.`);
   const chain = await getChain(network);
   const from = await chainNow(network);
-  const ttl = Math.min(chain.horizonMs, 2 * 3_600_000);
+  const ttl = stopWindow(chain.horizonMs);
   const { buildStreamStop } = await offchain();
   const s = r.schedule.stream;
   const built = await buildStreamStop(chain.builder, loaded, [s], picked, await payerFor(network, payerInput), from, ttl);
@@ -535,4 +563,48 @@ export async function scheduleEnd(row: ProjectRow, id: string): Promise<Schedule
     }
   }
   return null;
+}
+
+/** A claim that left some behind: what it took out of the schedule, when, and its transaction. */
+export type LastClaim = { tx: string; at: number; unit: string; quantity: string };
+const claims = ((globalThis as unknown as { __ykClaims?: Map<string, LastClaim | null> }).__ykClaims ??= new Map());
+
+/**
+ * The schedule's latest claim, read from the chain: the transaction that made its current output.
+ * When that transaction spent the schedule (not the account's wallet), it was a claim, and what it
+ * took is what the script held before less what it holds now. Cached by hash: a hash never changes.
+ */
+export async function lastClaimOf(row: ProjectRow, view: ScheduleView): Promise<LastClaim | null> {
+  const network = row.network as Network;
+  const { loaded } = await loadProject(row);
+  const chain = await getChain(network);
+  const scripts = new Set([loaded.scripts.addresses.vesting, loaded.scripts.addresses.stream]);
+  const { streamOf } = await offchain();
+  // A stoppable one's fee reserve sits beside it in ada and pays its claims' fees: it isn't what was claimed.
+  const reserveOf = (x: { address: string; inline_datum?: string | null }) =>
+    view.unit === "lovelace" && x.address === loaded.scripts.addresses.stream && x.inline_datum
+      ? (() => {
+          try {
+            return streamOf(x.inline_datum!, loaded.scripts.settings.networkId).reserve;
+          } catch {
+            return 0n;
+          }
+        })()
+      : 0n;
+  const of = (xs: { address: string; amount: Amount[]; inline_datum?: string | null }[]) =>
+    xs.filter((x) => scripts.has(x.address)).reduce((n, x) => n + BigInt(x.amount.find((a) => a.unit === view.unit)?.quantity ?? "0") - reserveOf(x), 0n);
+  let best: LastClaim | null = null;
+  for (const hash of new Set(view.refs.map((r) => r.split("#")[0]!))) {
+    let hit = claims.get(hash);
+    if (hit === undefined) {
+      const u = (await chain.provider.get(`txs/${hash}/utxos`).catch(() => null)) as TxUtxos | null;
+      if (!u?.inputs) continue;
+      const took = of(u.inputs) - of(u.outputs);
+      const t = took > 0n ? ((await chain.provider.get(`txs/${hash}`).catch(() => null)) as { block_time?: number } | null) : null;
+      hit = took > 0n && t?.block_time ? { tx: hash, at: t.block_time * 1000, unit: view.unit, quantity: took.toString() } : null;
+      claims.set(hash, hit);
+    }
+    if (hit && (!best || hit.at > best.at)) best = hit;
+  }
+  return best;
 }

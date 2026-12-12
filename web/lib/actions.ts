@@ -9,6 +9,7 @@ import type { Draft } from "./draft";
 import { isNetwork, type Network } from "./networks";
 import { viewer } from "./server/auth";
 import { availability } from "./server/chain";
+import { shortfallWords } from "./server/refusal-words";
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string; refusal?: { label: string; message: string; fix: string | null } };
 
@@ -17,6 +18,11 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
     return { ok: true, value: await fn() };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
+    const short = shortfallWords(e);
+    if (short) {
+      console.error("[action] short:", message);
+      return { ok: false, error: short };
+    }
     // A refusal is the account's own answer; anything else gets its stack (and Mesh's details) in the log.
     const refused = !!e && typeof e === "object" && "label" in e;
     if (refused) console.error("[action]", message);
@@ -176,13 +182,13 @@ export async function abandonOpeningAction(id: string) {
 
 // ---- payments -----------------------------------------------------------------------------------
 
-export async function checkPaymentAction(network: string, slug: string, payouts: { address: string; unit: string; amount: string }[], signers: string[]) {
+export async function checkPaymentAction(network: string, slug: string, payouts: { address: string; unit: string; amount: string }[], signers: string[], verb?: "Pay" | "Use") {
   return run(async () => {
     const { projectRow } = await import("./server/accounts");
     const row = await projectRow(net(network), slug);
     if (!row) throw new Error("No such account.");
     const { checkPayment } = await import("./server/payments");
-    return checkPayment(row, payouts, signers);
+    return checkPayment(row, payouts, signers, verb);
   });
 }
 

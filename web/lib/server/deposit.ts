@@ -11,7 +11,7 @@ import { invalidate, loadProject, projectRow } from "./accounts";
 import { getChain } from "./chain";
 import { payerFor, type PayerInput } from "./opening";
 import { publishApp } from "./app-events";
-import { refusalWords } from "./refusal-words";
+import { refusalWords, shortfallWords } from "./refusal-words";
 
 export type DepositBuilt = { ok: true; tx: string; txHash: string; fee: string } | { ok: false; refusal: { label: string; message: string; fix: string | null } };
 
@@ -51,8 +51,17 @@ export async function buildDepositTx(network: Network, slug: string, value: { un
   } catch (e) {
     if (e instanceof Refused) return { ok: false, refusal: { label: e.label, message: e.message, fix: null } };
     const m = e instanceof Error ? e.message : String(e);
-    if (/INSUFFICIENT|not enough|insufficient/i.test(m))
-      return { ok: false, refusal: { label: "wallet too low", message: "Your wallet holds too little for this deposit and its fee.", fix: network === "preprod" ? "Get test ada from the faucet, then try again." : null } };
+    const short = shortfallWords(e);
+    if (short || /INSUFFICIENT|not enough|insufficient|are missing/i.test(m))
+      return {
+        ok: false,
+        refusal: {
+          label: "wallet too low",
+          message: short ?? "Your wallet holds too little for this deposit and its fee.",
+          // The sentence with the figure already says what to do; the fix adds only where test ada comes from.
+          fix: network === "preprod" ? "Test ada comes from the faucet." : short ? null : "Deposit less, or add ada to the wallet first.",
+        },
+      };
     throw e;
   }
 }

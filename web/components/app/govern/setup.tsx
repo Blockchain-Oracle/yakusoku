@@ -104,7 +104,7 @@ function TokenStep(p: Base) {
     return (
       <div className="space-y-3">
         <p className="text-[13.5px] leading-5 text-ink-2">
-          {g.token!.name} ({g.token!.ticker}), {g.token!.supply} in all. First a seed: ₳2 at the account&apos;s store, which fixes the token&apos;s policy forever.
+          {g.token!.name} ({g.token!.ticker}), {g.token!.supply} in all. First a seed: ₳ 2 at the account&apos;s store, which fixes the token&apos;s policy forever.
         </p>
         <ChainActionButton network={p.network} slug={p.slug} action={{ kind: "launch-seed" }} what={`Seed ${g.token!.ticker}'s policy`} sentLine="Seeded. The policy is fixed.">
           Send the seed

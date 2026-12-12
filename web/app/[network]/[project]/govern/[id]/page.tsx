@@ -5,7 +5,7 @@ import { Ballot } from "@/components/app/govern/holders";
 import { tokenAmount, possessive } from "@/lib/format";
 import { ActionBox } from "@/components/yk/action";
 import { Chip, Glyph, Identicon, Label, Tick, VerifyLink } from "@/components/yk/bits";
-import { ProjectMark } from "@/components/app/shell";
+import { ProgramIdentity } from "@/components/app/program-identity";
 import { type Phase, Phases } from "@/components/yk/decision";
 import { shortAddress } from "@/lib/address";
 import { moment } from "@/lib/format";
@@ -81,16 +81,10 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
       <Link href={`${base}/govern`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
         <ArrowLeft className="size-3.5" /> Govern
       </Link>
-      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[332px_minmax(0,566px)] lg:justify-center lg:gap-16">
+      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[332px_minmax(0,566px)] lg:justify-center lg:gap-8">
         {/* Who decides, what it promises, where it stands: after the proposal's own column on phones, beside it from 1024 px. */}
         <aside className="order-2 min-w-0 space-y-7 lg:order-1">
-          <div className="flex items-center gap-3 rounded-[14px] bg-raised p-4">
-            <ProjectMark name={view.name} color={view.color} size={40} />
-            <div className="min-w-0">
-              <div className="truncate text-[16px] text-ink">{view.name}</div>
-              <div className="text-[13px] text-ink-2">The holders vote, weighed by stake · proposed by {p.by}</div>
-            </div>
-          </div>
+          <ProgramIdentity name={view.name} color={view.color} sub={`The holders vote, weighed by stake · proposed by ${p.by}`} className="hidden lg:flex" />
           <section aria-labelledby="promises">
             <Label>
               <span id="promises">This proposal promises</span>
@@ -123,6 +117,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
         </aside>
 
         <div className="order-1 min-w-0 lg:order-2">
+          <ProgramIdentity compact name={view.name} color={view.color} sub={`The holders vote, weighed by stake · proposed by ${p.by}`} className="mb-4 lg:hidden" />
           <div className="flex flex-wrap items-center gap-2">
             <Glyph place="govern" size={14} />
             <Label>Proposal · pay once</Label>
@@ -141,7 +136,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
               you={you}
               signer={role === "signer"}
               mine={mine}
-              members={view.members.map((m) => ({ key: m.key, label: m.label }))}
+              members={view.members.map((m) => ({ key: m.key, label: m.label, address: m.address }))}
               threshold={view.threshold}
             />
           </ActionBox>

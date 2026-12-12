@@ -127,7 +127,7 @@ export function ReadBack({
   const cardKnown = useMemo(() => (card ? [card.address] : []), [card]);
   const d = useDecoded(p, view, cardKnown);
   const kind = p.kind ?? "payment";
-  const verb = payoutVerb(kind);
+  const verb = payoutVerb(kind, p.detail as Record<string, unknown> | undefined);
   const slip = kind === "payment" || kind === "execute" ? "Payslip" : "Read-back";
   const rules = rulesOf(view);
   const nameOf = (k: string) => view.members.find((m) => m.key === k)?.label ?? view.overseers.find((m) => m.key === k)?.label ?? `${k.slice(0, 8)}…`;
@@ -195,7 +195,7 @@ export function ReadBack({
             home to {view.name}.
             <span className="mt-1 block text-[14px] leading-5 tracking-normal text-ink-2">
               {stopTo === 0n ? "Nothing has vested yet, so all of it comes home" : "What has vested is theirs; the rest comes home"}
-              {stopHome > 0n ? ", its ₳2 fee reserve with it" : ""}.{" "}
+              {stopHome > 0n ? ", its ₳ 2 fee reserve with it" : ""}.{" "}
               {scheduleHref && (
                 <Link href={scheduleHref} className="text-blue underline-offset-[3px] hover:underline">
                   The schedule it stops

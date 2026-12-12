@@ -20,6 +20,7 @@ import { loadProject } from "@/lib/server/accounts";
 import { type Parts, partsOf } from "@/lib/server/part-scripts";
 import { adaPrice } from "@/lib/server/prices";
 import { projectContext, projectHistoryRead, refusalsOf, slotsFor } from "@/lib/server/project";
+import { SET_ASIDE } from "@/lib/item-words";
 
 export const metadata = { title: "Proof" };
 
@@ -267,7 +268,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
               .filter((s) => s.count > 0)
               .map((s) => (
                 <li key={s.kind} className="flex items-baseline justify-between gap-3 py-3 text-[13px] text-ink-2">
-                  Set aside · {s.kind}
+                  Set aside · {SET_ASIDE[s.kind]?.toLowerCase() ?? s.kind}
                   <span className="t-amount text-ink">{s.quantity.map((q) => money(q.unit, q.quantity).text).join(" + ")}</span>
                 </li>
               ))}

@@ -5,7 +5,7 @@ import { CardActions } from "@/components/app/cards/card-actions";
 import { CARD_STAGE, CardFace } from "@/components/app/cards/card-face";
 import { Tilt } from "@/components/app/cards/tilt";
 import { CopyText } from "@/components/app/copy-text";
-import { ProjectMark } from "@/components/app/shell";
+import { ProgramIdentity } from "@/components/app/program-identity";
 import { ActionBox } from "@/components/yk/action";
 import { Chip, Glyph, Identicon, Label, Tick, VerifyLink } from "@/components/yk/bits";
 import { shortAddress } from "@/lib/address";
@@ -57,18 +57,10 @@ export default async function CardPage({ params }: PageProps<"/[network]/[projec
       <Link href={`${base}/cards`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
         <ArrowLeft className="size-3.5" /> Cards
       </Link>
-      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[332px_minmax(0,566px)] lg:justify-center lg:gap-16">
+      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[332px_minmax(0,566px)] lg:justify-center lg:gap-8">
         {/* Who runs it, what it promises, where to check: after the card's own column on phones, beside it from 1024 px. */}
         <aside className="order-2 min-w-0 space-y-7 lg:order-1">
-          <div className="flex items-center gap-3 rounded-[14px] bg-raised p-4">
-            <ProjectMark name={view.name} color={view.color} size={40} />
-            <div className="min-w-0">
-              <div className="truncate text-[16px] text-ink">{view.name}</div>
-              <div className="text-[13px] text-ink-2">
-                {view.threshold} of {view.members.length} signers · issued by {c.issuedBy}
-              </div>
-            </div>
-          </div>
+          <ProgramIdentity name={view.name} color={view.color} sub={`${view.threshold} of ${view.members.length} signers · issued by ${c.issuedBy}`} className="hidden lg:flex" />
           <section aria-labelledby="promises">
             <Label>
               <span id="promises">This card promises</span>
@@ -107,6 +99,7 @@ export default async function CardPage({ params }: PageProps<"/[network]/[projec
         </aside>
 
         <div className="order-1 min-w-0 space-y-8 lg:order-2">
+          <ProgramIdentity compact name={view.name} color={view.color} sub={`${view.threshold} of ${view.members.length} signers · issued by ${c.issuedBy}`} className="mb-4 lg:hidden" />
           <div className="flex flex-wrap items-center gap-2">
             <Glyph place="cards" size={14} />
             <Label>Card {c.number}</Label>
@@ -149,7 +142,7 @@ export default async function CardPage({ params }: PageProps<"/[network]/[projec
                 issuer={you === row.issuedBy}
                 signer={role === "signer"}
                 overseer={role === "overseer"}
-                members={view.members.map((m) => ({ key: m.key, label: m.label }))}
+                members={view.members.map((m) => ({ key: m.key, label: m.label, address: m.address }))}
                 threshold={view.threshold}
                 payees={view.payees.map((p) => ({ address: p.address, label: p.label }))}
                 account={view.name}

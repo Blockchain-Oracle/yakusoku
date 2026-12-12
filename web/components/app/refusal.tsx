@@ -42,7 +42,7 @@ export function RefusalBox({ r, onFix, depositHref, className }: { r: Refusal; o
       onClick={() => onFix!({ kind: "field", target: "amount=max", copy: "" }, r)}
       className="inline-flex h-9 items-center rounded-[10px] border border-hairline bg-raised px-3 text-[13.5px] text-ink hover:bg-sunken"
     >
-      Pay {moneyShort(amount.unit, amount.amount).text} instead
+      {r.amountCopy ?? `Pay ${moneyShort(amount.unit, amount.amount).text}`} instead
     </button>
   );
   const offered = (button && fix?.target === "amount=max") || pay;

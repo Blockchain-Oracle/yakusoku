@@ -9,7 +9,7 @@ import { BalanceChart } from "./balance-chart";
 import { TokenLogo } from "./token-logo";
 
 const PERIOD = (ms: number) => (ms === 86_400_000 ? "Today" : ms === 7 * 86_400_000 ? "This week" : "These 30 days");
-const SET_ASIDE: Record<string, string> = { streams: "Streams", vesting: "Vesting and locks", milestones: "Milestone grants", airdrops: "Airdrops", seasons: "Campaign seasons" };
+import { SET_ASIDE } from "@/lib/item-words";
 
 /** The money (ACC-07, ACC-08): what the account holds, this period against its caps, what is set aside. */
 export function Money({

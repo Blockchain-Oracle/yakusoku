@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { draftStopAction } from "@/lib/actions";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { money, moneyShort, possessive } from "@/lib/format";
+import { moment, money, moneyShort, possessive } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import type { ScheduleView } from "@/lib/server/vesting";
 import { Identicon, Numerals } from "@/components/yk/bits";
@@ -30,16 +30,21 @@ export function ScheduleActions({
   threshold,
   recipientAddress,
   peopleHref,
+  claimFee = null,
+  stopFee = null,
 }: {
   network: Network;
   slug: string;
   s: ScheduleView;
   account: string;
   you: string | null;
-  members: { key: string; label: string }[];
+  members: { key: string; label: string; address?: string | null }[];
   threshold: number;
   recipientAddress: string | null;
   peopleHref: string;
+  /** The last claim's and the last stop's fees here, for "about ₳ 0.35"; null before there was one. */
+  claimFee?: string | null;
+  stopFee?: string | null;
 }) {
   const w = useWallet();
   const mine = you === s.recipient.key || w.connected?.keyHash === s.recipient.key;
@@ -55,8 +60,6 @@ export function ScheduleActions({
     const a = decodeAddress(to.trim());
     return !!a && a.networkId === NETWORK[network].networkId && a.keyPayment;
   })();
-  // If a stop landed now: what has vested and is unclaimed goes to the recipient; the rest, and the reserve, comes home.
-  const home = BigInt(s.total) - BigInt(s.claimed) - claimable + (s.reserve ? BigInt(s.reserve) : 0n);
   const who = mine ? `You are ${s.recipient.label}, its recipient` : me ? `${me.label}, a signer of ${account}` : null;
 
   const claimButton = (full: boolean) => (
@@ -78,9 +81,10 @@ export function ScheduleActions({
       {who && <div className="t-label text-ink-2">{who}</div>}
       <div>
         <div className="t-label">Claimable now</div>
-        <Numerals className="mt-2 text-[40px] leading-[44px]">
-          <span title={money(s.unit, s.claimable).text}>{moneyShort(s.unit, s.claimable).text}</span>
-        </Numerals>
+        <div className="mt-2 flex items-baseline gap-2" title={money(s.unit, s.claimable).text}>
+          <Numerals className="text-[40px] leading-[44px]">{moneyShort(s.unit, s.claimable).value}</Numerals>
+          <span className="text-[15px] text-ink-2">{s.unit === "lovelace" ? "ada" : moneyShort(s.unit, s.claimable).unit}</span>
+        </div>
       </div>
 
       <dl className="space-y-2 text-[13.5px]">
@@ -96,7 +100,16 @@ export function ScheduleActions({
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           <dt className="w-16 shrink-0 text-ink-2">You pay</dt>
-          <dd className="min-w-0 flex-1 text-pretty text-ink">Only the network fee, from your wallet. It shows the exact fee before you sign.</dd>
+          <dd className="min-w-0 flex-1 text-pretty text-ink">
+            {claimFee ? (
+              <>
+                About <span className="whitespace-nowrap font-mono">{moneyShort("lovelace", claimFee).text}</span> network fee, from your wallet.{" "}
+                <span className="text-ink-2">The exact fee shows before you sign.</span>
+              </>
+            ) : (
+              "Only the network fee, from your wallet. It shows the exact fee before you sign."
+            )}
+          </dd>
         </div>
       </dl>
 
@@ -189,7 +202,7 @@ export function ScheduleActions({
             </div>
           ) : (
             <Btn variant="quiet" onClick={() => setMoving(true)}>
-              Lost this wallet? Move it to a new one
+              Move to a new wallet
             </Btn>
           )}
         </div>
@@ -199,14 +212,18 @@ export function ScheduleActions({
         <div className="border-t border-hairline pt-4">
           {stopping ? (
             <div className="space-y-3">
-              <p className="text-pretty text-[13.5px] leading-5 text-ink">
-                If it landed now, {s.recipient.label} would get <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, claimable).text}</span> and{" "}
-                <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, home).text}</span> would come home to {account}
-                {s.reserve ? ", its fee reserve too" : ""}.{" "}
-                <span className="text-ink-2">
-                  The exact split is fixed when it is drafted. It needs {threshold} signature{threshold === 1 ? "" : "s"}; your wallet pays its network fee.
-                </span>
-              </p>
+              {s.stopNow && (
+                <p className="text-pretty text-[13.5px] leading-5 text-ink">
+                  Drafted now, {s.recipient.label} gets <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.toRecipient).text}</span>: what will have vested by{" "}
+                  <span suppressHydrationWarning className="whitespace-nowrap">{moment(s.stopNow.by)}</span>, the latest it can land.{" "}
+                  <span className="whitespace-nowrap font-mono">{moneyShort(s.unit, s.stopNow.home).text}</span> comes home to {account}
+                  {s.reserve && s.unit === "lovelace" ? ", its fee reserve included" : ""}.{" "}
+                  <span className="text-ink-2">
+                    It needs {threshold} signature{threshold === 1 ? "" : "s"}; your wallet pays its network fee
+                    {stopFee ? <>, about <span className="whitespace-nowrap font-mono">{moneyShort("lovelace", stopFee).text}</span></> : ""}.
+                  </span>
+                </p>
+              )}
               <SignersPick members={members} threshold={threshold} you={you!} value={signers} onChange={setSigners} />
               <div className="flex flex-wrap gap-2">
                 <Btn variant="quiet" busy={d.busy} onClick={() => d.draft("Connect the wallet you signed in with.", (payer) => draftStopAction(network, slug, s.id, signers, payer))}>

@@ -48,7 +48,7 @@ export function rulesOf(v: AccountView, now = Date.now()): Rule[] {
         kind: "total",
         script: "accountRules",
         text: `${p.label} is paid at most ${money(t.unit, t.total).text} in all.`,
-        now: `${moneyShort(t.unit, t.paid).text} paid so far`,
+        now: `${moneyShort(t.unit, t.paid).text} sent toward ${p.label} so far`,
       });
   out.push({
     id: "signers",

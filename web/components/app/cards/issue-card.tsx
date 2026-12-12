@@ -17,12 +17,13 @@ import { cn } from "@/lib/utils";
 import { defaultSigners, SignersPick, TroubleNote, type Trouble } from "../chain-action";
 import { Btn, Segmented, TextField } from "../form";
 import { useWallet } from "../wallet";
+import type { CardDraft } from "@/lib/server/cards";
 
 type Period = "day" | "week" | "month";
 const PERIOD_WORD: Record<Period, string> = { day: "a day", week: "a week", month: "every 30 days" };
 
 /** `firstCard`: the account has no card admin at its store yet, so this card's seeds put it there. */
-export function IssueCard({ network, view, you, firstCard }: { network: Network; view: AccountView; you: string; firstCard: boolean }) {
+export function IssueCard({ network, view, you, firstCard, from }: { network: Network; view: AccountView; you: string; firstCard: boolean; from?: CardDraft | null }) {
   const w = useWallet();
   const router = useRouter();
   // The account's allow list (null: it pays anyone). The card can share it only when it names someone:
@@ -31,17 +32,21 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
   // A holder signs with a wallet key: People with one (not another card's or a script's address).
   const people = view.payees.filter((p) => decodeAddress(p.address)?.keyPayment);
   const shared = listed && view.payees.length > 0 ? view.payees : null;
-  const [holder, setHolder] = useState("");
-  const [label, setLabel] = useState("");
-  const [cap, setCap] = useState("200");
-  const [period, setPeriod] = useState<Period>("month");
-  const [pays, setPays] = useState<"account" | "any" | "these">(shared ? "account" : "these");
-  const [picked, setPicked] = useState<string[]>([]);
-  const [other, setOther] = useState("");
+  // "Issue it again" starts from the card that never finished: its holder, limit, payees and their names.
+  const known = (a: string) => view.payees.some((p) => p.address === a);
+  const [holder, setHolder] = useState(from?.holder ?? "");
+  const [label, setLabel] = useState(from?.label ?? "");
+  const [cap, setCap] = useState(from ? String(Number(BigInt(from.cap)) / 1e6) : "200");
+  const [period, setPeriod] = useState<Period>(from?.period ?? "month");
+  const [pays, setPays] = useState<"account" | "any" | "these">(from ? (from.payees ? "these" : "any") : shared ? "account" : "these");
+  const [picked, setPicked] = useState<string[]>(from?.payees?.filter(known) ?? []);
+  const [other, setOther] = useState(from?.payees?.filter((a) => !known(a)).join("\n") ?? "");
   // Names for pasted addresses, so the holder pays "Abena", not six characters.
-  const [names, setNames] = useState<Record<string, string>>({});
-  const [ends, setEnds] = useState<"never" | "date">("date");
-  const [until, setUntil] = useState(() => new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10));
+  const [names, setNames] = useState<Record<string, string>>(from?.names ?? {});
+  const [ends, setEnds] = useState<"never" | "date">(from && from.until === null ? "never" : "date");
+  const [until, setUntil] = useState(() =>
+    new Date(from?.until && from.until > Date.now() ? from.until : Date.now() + 90 * 86_400_000).toISOString().slice(0, 10),
+  );
   const [signers, setSigners] = useState(() => defaultSigners(view.members, view.threshold, you));
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
@@ -248,7 +253,7 @@ export function IssueCard({ network, view, you, firstCard }: { network: Network;
           <p className="text-pretty text-[15px] leading-[22px] text-ink">{sentence}</p>
           <ol className="mt-4 space-y-1.5 text-[13px] leading-[19px] text-ink-2">
             <li>
-              1. You send two small transactions: the card&apos;s seeds and its record (about ₳2 each in deposits and fees).
+              1. You send two small transactions: the card&apos;s seeds and its record (about ₳ 2 each in deposits and fees).
               {firstCard && ` ${possessive(view.name)} first card also keeps the card admin script with the account: about ₳15, back when the account closes.`}
             </li>
             <li>2. {view.threshold > 1 ? `${view.threshold} signers sign` : "You sign"} the card&apos;s wallet.</li>

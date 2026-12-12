@@ -52,6 +52,22 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
   // A card's items read back the card's own terms, from its record.
   const card = p.kind === "card-wallet" || p.kind === "card-fund" ? await cardReadOf(network, row.project, String(p.detail.card ?? ""), view).catch(() => null) : null;
   const scheduleHref = p.kind === "stop" && typeof p.detail.schedule === "string" ? `${base}/vesting/${p.detail.schedule}` : undefined;
+  // Where an item that isn't a plain payment is drafted again: the page it was started from.
+  const purpose = (p.detail.purpose ?? (p.detail.target as { purpose?: unknown } | undefined)?.purpose) as { kind?: string; card?: string } | undefined;
+  const origin =
+    card && p.kind === "card-wallet"
+      ? card.neverIssued
+        ? { href: card.issueAgainHref, cta: "Issue the card again", line: "Issue the card again with the same terms; the signers sign the new card's wallet." }
+        : { href: card.href, cta: `Open card ${card.number}`, line: `Card ${card.number} shows where its issuing stands.` }
+      : card && p.kind === "card-fund"
+        ? { href: card.href, cta: `Fund card ${card.number} again`, line: `Fund card ${card.number} again from its page; everyone signs the new one.` }
+        : scheduleHref
+          ? { href: scheduleHref, cta: "Draft the stop again", line: "Draft the stop again from the schedule; everyone signs the new one." }
+          : p.kind === "execute" && typeof p.detail.proposal === "string"
+            ? { href: `${base}/govern/${p.detail.proposal}`, cta: "Carry it out again", line: "Carry it out again from the proposal; it still pays only what the holders voted for." }
+            : p.kind === "change" && purpose?.kind === "card" && purpose.card
+              ? { href: `${base}/cards/${purpose.card}`, cta: "Open the card", line: "Propose it again from the card's page; everyone signs the new one." }
+              : null;
   // One word per state, the same as Pay's: "paid" for the end, neutral for what moved no money.
   const chip: { tone: "kept" | "waiting" | "refused" | "ink"; text: string } =
     p.state === "confirmed"
@@ -135,7 +151,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
           )}
           <div className="lg:sticky lg:top-[88px] lg:self-start">
             <ActionBox>
-              <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} landedFirst={landedFirst} beforeOnItsWay={beforeOnItsWay} headline={card && p.kind === "card-wallet" ? { title: `Card ${card.number} · ${card.label}`, sub: `up to ${moneyShort("lovelace", card.cap).text} ${card.periodLabel}${card.payees ? `, paying ${card.payees.length === 1 ? card.payees[0]!.label : `${card.payees.length} payees`}` : ""}` } : null} />
+              <SignPanel p={p} view={view} network={network} you={viewer?.keyHash ?? null} landedFirst={landedFirst} beforeOnItsWay={beforeOnItsWay} origin={origin} headline={card && p.kind === "card-wallet" ? { title: `Card ${card.number} · ${card.label}`, sub: `up to ${moneyShort("lovelace", card.cap).text} ${card.periodLabel}${card.payees ? `, paying ${card.payees.length === 1 ? card.payees[0]!.label : `${card.payees.length} payees`}` : ""}` } : null} />
             </ActionBox>
           </div>
         </div>

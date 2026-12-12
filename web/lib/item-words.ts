@@ -1,6 +1,8 @@
 // What an item is called, by kind: the Pay queue, the sign route, the bell and Needs you all say it
 // the same way. A payment stays "Payment 4"; the others name what they do.
 
+import { moment } from "./format";
+
 export type ItemKind = "payment" | "vesting" | "stop" | "change" | "apply" | "card-wallet" | "card-fund" | "launch" | "execute";
 
 const NOUN: Record<ItemKind, string> = {
@@ -9,7 +11,7 @@ const NOUN: Record<ItemKind, string> = {
   stop: "Stop",
   change: "Change",
   apply: "Apply",
-  "card-wallet": "Card",
+  "card-wallet": "Card wallet",
   "card-fund": "Card funding",
   launch: "Mint",
   execute: "Voted payment",
@@ -20,9 +22,24 @@ export function itemTitle(kind: string, number: number) {
   return `${NOUN[kind as ItemKind] ?? "Item"} ${number}`;
 }
 
-/** How an item's outputs read: "Pay ₳ 25 to Abena", "Lock ₳ 300 in Kojo's schedule". */
-export function payoutVerb(kind: string | undefined): { verb: string; to: string } {
-  return kind === "vesting" ? { verb: "Lock", to: "in" } : kind === "card-fund" ? { verb: "Move", to: "to" } : { verb: "Pay", to: "to" };
+/** Money set aside in the account's own scripts, by kind: Overview's money card and Proof say it the same way. */
+export const SET_ASIDE: Record<string, string> = {
+  streams: "Vesting the account can stop",
+  vesting: "Vesting and locks",
+  milestones: "Milestone grants",
+  airdrops: "Airdrops",
+  seasons: "Campaign seasons",
+};
+
+/** A lock is a vesting one second long that ends on its date: everything at once, for certain. */
+export function isLock(detail: Record<string, unknown> | null | undefined) {
+  return !!detail && Number(detail.end) - Number(detail.start) <= 1_000;
+}
+
+/** How an item's outputs read: "Pay ₳ 25 to Abena", "Vest ₳ 300 to Kojo", "Lock ₳ 300 for Kojo". */
+export function payoutVerb(kind: string | undefined, detail?: Record<string, unknown> | null): { verb: string; to: string } {
+  if (kind === "vesting") return isLock(detail) ? { verb: "Lock", to: "for" } : { verb: "Vest", to: "to" };
+  return kind === "card-fund" ? { verb: "Move", to: "to" } : { verb: "Pay", to: "to" };
 }
 
 /** Whether an item moves money out of the account (its read-back leads with who gets what). */
@@ -46,7 +63,9 @@ export function itemLine(kind: string, reason: string, detail: Record<string, un
     case "vesting":
       return `${reason}. Once sent, the schedule is on chain and its recipient claims as it unlocks. ${detail.stoppable ? "The account can stop it." : "Nobody can stop it, not even the signers."}`;
     case "stop":
-      return `${reason}. The recipient gets what has vested by the time it lands; the rest comes home.`;
+      return typeof detail.until === "number"
+        ? `${reason}. The recipient gets what will have vested by ${moment(detail.until)}, the latest it can land, so the split is fixed now; the rest comes home.`
+        : `${reason}. The recipient gets what has vested; the rest comes home.`;
     case "execute":
       return `${reason}. The holders voted for exactly this; the chain refuses anything else.`;
     default:

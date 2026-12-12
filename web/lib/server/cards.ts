@@ -173,6 +173,16 @@ export async function cardRow(network: Network, slug: string, id: string): Promi
   return c ?? null;
 }
 
+/** A card's terms as the issue form's starting values: "Issue it again" after a card that never finished. */
+export type CardDraft = { holder: string; label: string; cap: string; period: CardPeriod; payees: string[] | null; names: Record<string, string>; until: number | null };
+export async function cardDraftFrom(network: Network, slug: string, id: string): Promise<CardDraft | null> {
+  const c = await cardRow(network, slug, id);
+  if (!c) return null;
+  const ref = c.ref as unknown as StoredRef;
+  const period = (Object.keys(CARD_PERIODS) as CardPeriod[]).find((k) => CARD_PERIODS[k].ms === ref.terms.interval) ?? "month";
+  return { holder: c.holderAddress, label: c.label, cap: ref.terms.cap, period, payees: ref.terms.payees ?? null, names: ref.names ?? {}, until: ref.terms.until ?? null };
+}
+
 export async function cardRows(network: Network, slug: string): Promise<CardRow[]> {
   const { db } = await getDb();
   return db.select().from(cards).where(and(eq(cards.network, network), eq(cards.project, slug))).orderBy(desc(cards.number));
@@ -434,6 +444,10 @@ export type CardRead = {
   until: number | null;
   payees: { address: string; label: string }[] | null;
   address: string;
+  /** Its steps' window closed before they all landed: it is issued again from its terms, as a new card. */
+  neverIssued: boolean;
+  /** The issue form, started from this card's terms. */
+  issueAgainHref: string;
 };
 
 export async function cardReadOf(network: Network, slug: string, id: string, view: AccountView): Promise<CardRead | null> {
@@ -453,6 +467,8 @@ export async function cardReadOf(network: Network, slug: string, id: string, vie
     until: ref.terms.until,
     payees: ref.terms.payees ? ref.terms.payees.map((a) => ({ address: a, label: label(a) })) : null,
     address: deriveCard(loaded.scripts, refOf(ref)).address,
+    neverIssued: c.state === "abandoned" || ((c.steps as Step[]).some((s) => !s.landedAt) && Date.now() > ((c.steps as Step[])[0]?.until ?? 0)),
+    issueAgainHref: `/${network}/${slug}/cards/new?from=${id}`,
   };
 }
 

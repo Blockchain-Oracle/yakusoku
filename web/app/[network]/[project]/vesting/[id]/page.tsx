@@ -2,7 +2,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CopyText } from "@/components/app/copy-text";
-import { ProjectMark } from "@/components/app/shell";
+import { ProgramIdentity } from "@/components/app/program-identity";
 import { ScheduleActions } from "@/components/app/vesting/schedule-actions";
 import { UnlockCalendar } from "@/components/app/vesting/unlock-calendar";
 import { ActionBox } from "@/components/yk/action";
@@ -11,8 +11,12 @@ import { Countdown } from "@/components/yk/countdown";
 import { money, moneyShort, moment, shortHash, possessive } from "@/lib/format";
 import { explorerTx, type Network } from "@/lib/networks";
 import { listPayments } from "@/lib/server/payments";
+import { lastFeeOf } from "@/lib/server/chain-actions";
 import { projectContext } from "@/lib/server/project";
-import { scheduleById, scheduleEnd } from "@/lib/server/vesting";
+import { lastClaimOf, scheduleById, scheduleEnd, scheduleIdOfTx } from "@/lib/server/vesting";
+import { loadProject } from "@/lib/server/accounts";
+import { isLock } from "@/lib/item-words";
+import { shortAddress } from "@/lib/address";
 import type { AccountView, ProjectRow } from "@/lib/server/accounts";
 import { Identicon } from "@/components/yk/bits";
 
@@ -28,7 +32,7 @@ const HEAD: Record<string, string> = {
 const STATE: Record<string, { text: string; tone: "accent" | "kept" | "ink" | undefined }> = {
   scheduled: { text: "scheduled", tone: undefined },
   cliff: { text: "before the cliff", tone: undefined },
-  releasing: { text: "unlocking", tone: "accent" },
+  releasing: { text: "unlocking", tone: undefined },
   released: { text: "all unlocked", tone: "kept" },
   recoverable: { text: "recoverable", tone: "ink" },
 };
@@ -47,6 +51,11 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
   const { view } = ctx;
   const now = Date.now();
   const locked = BigInt(s.total) - BigInt(s.vested);
+  // What a claim and a stop cost, from the last ones built here: a figure before the wallet shows the exact one.
+  const claimFee = lastFeeOf(network, "schedule", "claim");
+  const lastClaim = BigInt(s.claimed) > 0n ? await lastClaimOf(ctx.row, s).catch(() => null) : null;
+  const claimedByYou = !!ctx.viewer && ctx.viewer.keyHash === s.recipient.key;
+  const stopFee = s.stoppable ? ((await listPayments(network, project).catch(() => [])).find((p) => p.kind === "stop")?.fee ?? null) : null;
   const countdown = (s.state === "scheduled" || s.state === "cliff") && s.next ? s.next : null;
   const lock = s.cliff !== null && s.cliff === s.end;
   const recipientAddress = s.recipient.address;
@@ -65,18 +74,10 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
       <Link href={`${base}/vesting`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
         <ArrowLeft className="size-3.5" /> Vesting
       </Link>
-      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[332px_minmax(0,566px)] lg:justify-center lg:gap-16">
+      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[332px_minmax(0,566px)] lg:justify-center lg:gap-8">
         {/* What it promises, who runs it, and where to check: after the ticket on phones, beside it from 1024 px. */}
         <aside className="order-2 min-w-0 space-y-7 lg:order-1">
-          <div className="flex items-center gap-3 rounded-[14px] bg-raised p-4">
-            <ProjectMark name={view.name} color={view.color} size={40} />
-            <div className="min-w-0">
-              <div className="truncate text-[16px] text-ink">{view.name}</div>
-              <div className="text-[13px] text-ink-2">
-                {view.threshold} of {view.members.length} signers
-              </div>
-            </div>
-          </div>
+          <ProgramIdentity name={view.name} color={view.color} sub={`${view.threshold} of ${view.members.length} signers`} className="hidden lg:flex" />
           <section aria-labelledby="promises">
             <Label>
               <span id="promises">This schedule promises</span>
@@ -124,17 +125,16 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
         </aside>
 
         <div className="order-1 min-w-0 space-y-8 lg:order-2">
+          <ProgramIdentity compact name={view.name} color={view.color} sub={`${view.threshold} of ${view.members.length} signers`} className="mb-4 lg:hidden" />
           <div className="flex flex-wrap items-center gap-2">
             <Glyph place="vesting" size={14} />
             <Label>{lock ? "A lock" : "A vesting"}</Label>
-            <Chip tone={STATE[s.state]?.tone}>{STATE[s.state]?.text ?? s.state}</Chip>
-            <Chip>{s.stoppable ? "the account can stop it" : "nobody can stop it"}</Chip>
+            <Chip tone={STATE[s.state]?.tone}>{lock && s.state === "cliff" ? "locked" : (STATE[s.state]?.text ?? s.state)}</Chip>
           </div>
+          {/* The promises say who can stop it and what stays the recipient's; the heading says it once, short. */}
           <h1 className="t-display-sm -mt-4 text-balance">
-            {money(s.unit, s.total).text} to {s.recipient.label} {HEAD[s.state]}.{" "}
-            <span className="text-ink-2">
-              {s.stoppable ? `${possessive(view.name)} signers can stop it; what has vested by then stays ${possessive(s.recipient.label)}.` : `Nobody can stop it, not even ${possessive(view.name)} signers.`}
-            </span>
+            {money(s.unit, s.total).text} to {s.recipient.label} {lock && s.state === "cliff" ? "is locked" : HEAD[s.state]}.{" "}
+            <span className="text-ink-2">{s.stoppable ? "The account can stop it." : "Nobody can stop it."}</span>
           </h1>
 
           <ActionBox>
@@ -144,15 +144,33 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
               s={s}
               account={view.name}
               you={ctx.viewer?.keyHash ?? null}
-              members={view.members.map((m) => ({
-                key: m.key,
-                label: m.label,
-              }))}
+              members={view.members.map((m) => ({ key: m.key, label: m.label, address: m.address }))}
               threshold={view.threshold}
               recipientAddress={recipientAddress}
               peopleHref={`${base}/people#payees`}
+              claimFee={claimFee}
+              stopFee={stopFee === null ? null : String(stopFee)}
             />
           </ActionBox>
+          {lastClaim && (
+            <p className="-mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-ink-2">
+              <span>
+                {claimedByYou ? "You" : s.recipient.label} claimed <span className="whitespace-nowrap font-mono text-ink">{moneyShort(lastClaim.unit, lastClaim.quantity).text}</span> on{" "}
+                <span suppressHydrationWarning className="whitespace-nowrap">
+                  {moment(lastClaim.at)}
+                </span>
+                .
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-mono text-[12px]">
+                tx <CopyText text={lastClaim.tx} label={shortHash(lastClaim.tx)} />
+                {explorerTx(network, lastClaim.tx) && (
+                  <a href={explorerTx(network, lastClaim.tx)!} target="_blank" rel="noreferrer" aria-label="On the explorer" className="text-ink-3 hover:text-blue">
+                    <ExternalLink className="size-3" />
+                  </a>
+                )}
+              </span>
+            </p>
+          )}
 
           {countdown && (
             <div className="rounded-[18px] bg-raised p-5">
@@ -207,75 +225,112 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
   );
 }
 
-/** A schedule that holds nothing now: what ended it (a stop from the account's items, else the transaction that last spent it), when, and the way on. */
+/** A schedule that holds nothing now: what ended it (a stop from the account's items, else the transaction that last spent it), when, and the way on. The same two columns as the live page. */
 async function Gone({ network, project, id, name, row, view }: { network: Network; project: string; id: string; name: string; row: ProjectRow; view: AccountView }) {
   const base = `/${network}/${project}`;
   const rows = await listPayments(network, project).catch(() => []);
   const stop = rows.find((p) => p.kind === "stop" && p.state === "confirmed" && (p.detail as Record<string, unknown>)?.schedule === id);
   const d = (stop?.detail ?? {}) as Record<string, unknown>;
+  // The item that made it: its reason names what ended, and its dates say whether it was a lock.
+  const { loaded } = await loadProject(row);
+  const made = (
+    await Promise.all(
+      rows.filter((p) => p.kind === "vesting" && p.state === "confirmed" && p.tx).map(async (p) => ((await scheduleIdOfTx(loaded, p.tx!).catch(() => null)) === id ? p : null)),
+    )
+  ).find((p) => p !== null);
+  const noun = isLock(made?.detail as Record<string, unknown> | undefined) ? "A lock" : "A vesting";
   const end = stop ? null : await scheduleEnd(row, id).catch(() => null);
   const who = end?.to ? (view.payees.find((p) => p.address === end.to)?.label ?? view.members.find((m) => m.address === end.to)?.label ?? null) : null;
   const sum = (xs: { unit: string; quantity: string }[]) => xs.map((x) => money(x.unit, x.quantity).text).join(" + ") || money("lovelace", "0").text;
-  const tx = end ? explorerTx(network, end.tx) : null;
+  const txHash = end?.tx ?? stop?.txHash ?? null;
+  const tx = txHash ? explorerTx(network, txHash) : null;
+  const when = (t: number) => (
+    <span suppressHydrationWarning className="whitespace-nowrap">
+      {moment(t)}
+    </span>
+  );
+  const what = made?.reason ?? `${noun.toLowerCase().replace(/^an? /, "This ")}`;
   return (
     <main className="mx-auto w-full max-w-[1264px] flex-1 px-4 pb-24 pt-8 sm:px-8 md:pt-10">
       <Link href={`${base}/vesting`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
         <ArrowLeft className="size-3.5" /> Vesting
       </Link>
-      <div className="mt-6 max-w-[720px]">
-        <Label>{stop ? "A vesting · stopped" : end?.how === "home" ? "A vesting · recovered" : end ? "A vesting · claimed in full" : "A vesting · ended"}</Label>
-        {stop ? (
-          <h1 className="t-display-sm mt-3 text-balance">
-            {possessive(name)} signers stopped this schedule.{" "}
-            <span className="text-ink-2">
-              {String(d.recipient)} got {money(String(d.unit ?? "lovelace"), String(d.toRecipient ?? "0")).text} and {money(String(d.unit ?? "lovelace"), String(d.home ?? "0")).text} came home
-              {stop.confirmedAt ? <span suppressHydrationWarning>, on {moment(new Date(stop.confirmedAt).getTime())}</span> : null}.
-            </span>
-          </h1>
-        ) : end?.how === "claimed" ? (
-          <h1 className="t-display-sm mt-3 text-balance">
-            Claimed in full{who ? ` by ${who}` : ""}.{" "}
-            <span className="text-ink-2">
-              {sum(end.toRecipient)} on <span suppressHydrationWarning>{moment(end.at)}</span>
-              {end.home.length ? `; its ${sum(end.home)} fee reserve came home to ${name}` : ""}.
-            </span>
-          </h1>
-        ) : end?.how === "home" ? (
-          <h1 className="t-display-sm mt-3 text-balance">
-            Its recovery date passed and what was never claimed came home.{" "}
-            <span className="text-ink-2">
-              {sum(end.home)} back to {name} on <span suppressHydrationWarning>{moment(end.at)}</span>.
-            </span>
-          </h1>
-        ) : (
-          <h1 className="t-display-sm mt-3 text-balance">
-            This schedule holds nothing now. <span className="text-ink-2">Its recipient claimed it all, or what was never claimed came home after its recovery date.</span>
-          </h1>
-        )}
-        {end?.to && end.how === "claimed" && (
-          <div className="mt-5 flex min-w-0 items-center gap-2.5 text-[14px]">
-            <Identicon seed={end.to} size={20} />
-            <span className="text-ink">{who ?? "Its recipient"}</span>
-            <CopyText text={end.to} label={`${end.to.slice(0, 12)}…${end.to.slice(-6)}`} className="min-w-0 truncate font-mono text-[12.5px] text-ink-2" />
+      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[332px_minmax(0,566px)] lg:justify-center lg:gap-8">
+        <aside className="order-2 min-w-0 lg:order-1">
+          <ProgramIdentity name={name} color={view.color} sub={`${view.threshold} of ${view.members.length} signers`} className="hidden lg:flex" />
+        </aside>
+        <div className="order-1 min-w-0 lg:order-2">
+          <ProgramIdentity compact name={name} color={view.color} sub={`${view.threshold} of ${view.members.length} signers`} className="mb-6 lg:hidden" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Glyph place="vesting" size={14} />
+            <Label>{stop ? `${noun} · stopped` : end?.how === "home" ? `${noun} · recovered` : end ? `${noun} · claimed in full` : `${noun} · ended`}</Label>
           </div>
-        )}
-        <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
-          {stop && (
-            <Link href={`/${network}/sign/${stop.id}`} className="text-blue hover:underline">
-              The stop&apos;s receipt
+          {stop ? (
+            <h1 className="t-display-sm mt-3 text-balance">
+              {what}: stopped by {possessive(name)} signers.{" "}
+              <span className="text-ink-2">
+                {String(d.recipient)} got {money(String(d.unit ?? "lovelace"), String(d.toRecipient ?? "0")).text} and {money(String(d.unit ?? "lovelace"), String(d.home ?? "0")).text} came home
+                {stop.confirmedAt ? <>, on {when(new Date(stop.confirmedAt).getTime())}</> : null}.
+              </span>
+            </h1>
+          ) : end?.how === "claimed" ? (
+            <h1 className="t-display-sm mt-3 text-balance">
+              {what}: claimed in full{who ? ` by ${who}` : ""}.{" "}
+              <span className="text-ink-2">
+                {sum(end.toRecipient)} on {when(end.at)}
+                {end.home.length ? `; its ${sum(end.home)} fee reserve came home to ${name}` : ""}.
+              </span>
+            </h1>
+          ) : end?.how === "home" ? (
+            <h1 className="t-display-sm mt-3 text-balance">
+              {what}: its recovery date passed and what was never claimed came home.{" "}
+              <span className="text-ink-2">
+                {sum(end.home)} back to {name} on {when(end.at)}.
+              </span>
+            </h1>
+          ) : (
+            <h1 className="t-display-sm mt-3 text-balance">
+              {what} holds nothing now. <span className="text-ink-2">Its recipient claimed it all, or what was never claimed came home after its recovery date.</span>
+            </h1>
+          )}
+          {end?.to && end.how === "claimed" && (
+            <div className="mt-5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px]">
+              <Identicon seed={end.to} size={20} />
+              <Link href={`${base}/people#payees`} className="text-blue underline-offset-[3px] hover:underline">
+                {who ?? "Its recipient"}
+              </Link>
+              <CopyText text={end.to} label={shortAddress(end.to)} className="min-w-0 truncate font-mono text-[12.5px] text-ink-2" />
+            </div>
+          )}
+          {txHash && (
+            <div className="mt-3 flex items-center gap-2 font-mono text-[12.5px] text-ink-2">
+              <span>tx</span>
+              <CopyText text={txHash} label={shortHash(txHash)} />
+              {tx && (
+                <a href={tx} target="_blank" rel="noreferrer" aria-label="On the explorer" className="text-ink-3 hover:text-blue">
+                  <ExternalLink className="size-3.5" />
+                </a>
+              )}
+            </div>
+          )}
+          <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
+            {stop && (
+              <Link href={`/${network}/sign/${stop.id}`} className="text-blue hover:underline">
+                The stop&apos;s receipt
+              </Link>
+            )}
+            {made && (
+              <Link href={`/${network}/sign/${made.id}`} className="text-blue hover:underline">
+                What its signers signed
+              </Link>
+            )}
+            <Link href={`${base}/activity`} className="text-blue hover:underline">
+              Every step in Activity
             </Link>
-          )}
-          {tx && (
-            <a href={tx} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue hover:underline">
-              The transaction <ExternalLink className="size-3.5" />
-            </a>
-          )}
-          <Link href={`${base}/activity`} className="text-blue hover:underline">
-            Every step in Activity
-          </Link>
-          <Link href={`${base}/vesting`} className="text-blue hover:underline">
-            Back to Vesting
-          </Link>
+            <Link href={`${base}/vesting`} className="text-blue hover:underline">
+              Back to Vesting
+            </Link>
+          </div>
         </div>
       </div>
     </main>

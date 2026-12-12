@@ -68,7 +68,8 @@ export function moneyShort(unit: string, q: bigint | string | number, extra?: Pa
   const step = 10n ** BigInt(t.decimals - 2);
   const v = toBig(q);
   const rounded = ((v < 0n ? v - step / 2n : v + step / 2n) / step) * step;
-  const value = quantity(rounded, t.decimals, 2);
+  const short = quantity(rounded, t.decimals, 2);
+  const value = /\.\d$/.test(short) ? `${short}0` : short;
   return { unit: t.ticker, value, text: unit === "lovelace" ? `₳\u00a0${value}` : `${t.ticker}\u00a0${value}` };
 }
 

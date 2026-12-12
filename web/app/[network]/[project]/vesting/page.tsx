@@ -11,14 +11,14 @@ import { day, moment, moneyShort, money } from "@/lib/format";
 import type { Network } from "@/lib/networks";
 import { listPayments, paymentView } from "@/lib/server/payments";
 import { freshPayments, projectContext } from "@/lib/server/project";
-import { type ScheduleView, schedulesOf } from "@/lib/server/vesting";
+import { type ScheduleView, scheduleEnd, scheduleIdOfTx, schedulesOf } from "@/lib/server/vesting";
 
 export const metadata = { title: "Vesting" };
 
 const STATE: Record<ScheduleView["state"], { text: string; tone: "accent" | "kept" | "ink" | undefined }> = {
   scheduled: { text: "scheduled", tone: undefined },
   cliff: { text: "before the cliff", tone: undefined },
-  releasing: { text: "unlocking", tone: "accent" },
+  releasing: { text: "unlocking", tone: undefined },
   released: { text: "all unlocked", tone: "kept" },
   recoverable: { text: "recoverable", tone: "ink" },
 };
@@ -43,7 +43,7 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
   if (ctx.kind !== "open") return null;
   const { view, role, viewer } = ctx;
   const base = `/${network}/${project}`;
-  const [{ found }, rows] = await Promise.all([schedulesOf(ctx.row), listPayments(network, project)]);
+  const [{ found, loaded }, rows] = await Promise.all([schedulesOf(ctx.row), listPayments(network, project)]);
   const schedules = found.map((f) => f.view).sort((a, b) => a.start - b.start);
   const mine = rows.filter((p) => p.kind === "vesting" || p.kind === "stop");
   const waiting = mine.filter((p) => ["collecting", "ready", "sending"].includes(p.state)).map(paymentView);
@@ -57,10 +57,34 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
   };
   const reasonOf = (s: ScheduleView) => mine.find((p) => locks(p, s))?.reason ?? null;
   // What ended here: schedules this account locked that hold nothing now, and its stops, newest first.
-  const ended = mine
+  const endedItems = mine
     .filter((p) => p.state === "confirmed" && (p.kind === "stop" || !schedules.some((s) => locks(p, s))))
     .sort((a, b) => b.number - a.number)
     .slice(0, 6);
+  // Each row says how it ended and opens the schedule's own page. A stop says what it paid; a schedule
+  // that ran out says who claimed it, read from the chain once (cached), or just "Ended" if that is slow.
+  const nameOf = (a: string | null) => (a ? (view.payees.find((p) => p.address === a)?.label ?? view.members.find((m) => m.address === a)?.label ?? null) : null);
+  const stoppedIds = new Set(endedItems.filter((p) => p.kind === "stop").map((p) => String((p.detail as Record<string, unknown>)?.schedule ?? "")));
+  const ended = (
+    await Promise.all(
+      endedItems.map(async (p) => {
+        const d = (p.detail ?? {}) as Record<string, unknown>;
+        if (p.kind === "stop") {
+          const at = p.confirmedAt ? new Date(p.confirmedAt).getTime() : null;
+          return { p, id: String(d.schedule ?? ""), outcome: `Stopped${at ? ` ${moment(at)}` : ""} · ${String(d.recipient ?? "its recipient")} got ${moneyShort(String(d.unit ?? "lovelace"), String(d.toRecipient ?? "0")).text}` };
+        }
+        const id = p.tx ? await scheduleIdOfTx(loaded, p.tx).catch(() => null) : null;
+        if (id && stoppedIds.has(id)) return null;
+        const end = id ? await Promise.race([scheduleEnd(ctx.row, id).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 2500))]) : null;
+        const outcome = !end
+          ? "Ended"
+          : end.how === "home"
+            ? `Came home after its recovery date · ${moment(end.at)}`
+            : `Claimed in full${nameOf(end.to) ? ` by ${nameOf(end.to)}` : ""} · ${moment(end.at)}`;
+        return { p, id, outcome };
+      }),
+    )
+  ).filter((x) => x !== null);
 
   return (
     <>
@@ -68,7 +92,7 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
         ctx={ctx}
         title="Vesting."
         line="Money promised over time, unlocking on dates the chain keeps."
-        action={signer ? <NewVestingButton network={network} view={view} you={viewer.keyHash} units={units} /> : undefined}
+        action={signer && schedules.length > 0 ? <NewVestingButton network={network} view={view} you={viewer.keyHash} units={units} /> : undefined}
       />
       <main className="mx-auto w-full max-w-[1264px] flex-1 space-y-12 px-4 pb-24 pt-8 sm:px-8 lg:pt-10">
         {waiting.length > 0 && (
@@ -124,9 +148,9 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
                 return (
                   <li key={s.id}>
                     <Link href={`${base}/vesting/${s.id}`} className="group block rounded-[18px] bg-raised p-5 transition-colors duration-200 hover:bg-sheet">
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="flex flex-col-reverse items-start gap-2 min-[400px]:flex-row min-[400px]:justify-between min-[400px]:gap-3">
                         <div className="min-w-0">
-                          <div className="truncate text-[15px] text-ink">{reason ?? `${lock ? "A lock" : "A vesting"} for ${s.recipient.label}`}</div>
+                          <div className="line-clamp-2 text-pretty text-[15px] text-ink">{reason ?? `${lock ? "A lock" : "A vesting"} for ${s.recipient.label}`}</div>
                           <div className="mt-1 flex min-w-0 items-center gap-2 text-[13px] text-ink-2">
                             <Identicon seed={s.recipient.address ?? s.recipient.key} size={16} />
                             <span className="truncate">{s.recipient.label}</span>
@@ -135,12 +159,12 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
                             </span>
                           </div>
                         </div>
-                        <Chip tone={st.tone}>{st.text}</Chip>
+                        <Chip tone={st.tone}>{lock && s.state === "cliff" ? "locked" : st.text}</Chip>
                       </div>
                       <p className="mt-4 text-[14px] leading-5 text-ink" suppressHydrationWarning>
                         {s.state === "scheduled" && s.next ? (
                           <>
-                            Starts in <Left to={s.next} refresh={false} />
+                            <Left to={s.next} prefix="Starts in " done="Starting…" />
                           </>
                         ) : s.state === "cliff" && s.next ? (
                           <>
@@ -175,15 +199,23 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
               <span id="ended">Ended or stopped · latest {ended.length}</span>
             </Label>
             <ul className="mt-3 divide-y divide-hairline border-y border-hairline">
-              {ended.map((p) => (
-                <li key={p.id} className="flex flex-col gap-1 py-3 text-[14px] min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between min-[480px]:gap-3">
+              {ended.map(({ p, id, outcome }) => (
+                <li key={p.id} className="flex flex-col gap-1 py-3 text-[14px] min-[640px]:flex-row min-[640px]:items-center min-[640px]:justify-between min-[640px]:gap-4">
                   <span className="min-w-0">
                     <span className="mr-2 font-mono text-[11.5px] text-ink-3">{itemTitle(p.kind, p.number)}</span>
-                    <span className="text-ink">{p.reason}</span>
+                    {id ? (
+                      <Link href={`${base}/vesting/${id}`} className="text-ink underline-offset-[3px] hover:text-blue hover:underline">
+                        {p.reason}
+                      </Link>
+                    ) : (
+                      <span className="text-ink">{p.reason}</span>
+                    )}
+                    <span suppressHydrationWarning className="block text-[13px] text-ink-2">
+                      {outcome}
+                    </span>
                   </span>
-                  <Link href={`/${network}/sign/${p.id}`} className="shrink-0 text-[13.5px] text-blue hover:underline" suppressHydrationWarning>
-                    {p.kind === "stop" ? "Stopped" : "Locked"}
-                    {p.confirmedAt ? ` ${day(new Date(p.confirmedAt).getTime())}` : ""} · receipt
+                  <Link href={`/${network}/sign/${p.id}`} className="shrink-0 text-[13.5px] text-blue hover:underline">
+                    Receipt
                   </Link>
                 </li>
               ))}

@@ -7,6 +7,7 @@ import { money, relative, shortHash } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
 import type { HistoryItem } from "@/lib/server/history";
+import { isLock, itemTitle } from "@/lib/item-words";
 
 type Who = { label: string | null; address: string; href: string | null };
 
@@ -29,8 +30,12 @@ export function describe(h: HistoryItem, view: AccountView): string {
   if (h.kind === "opened") return "Opened, every rule switched on.";
   if (h.kind === "deposit") return `${into.map((d) => money(d.unit, d.quantity).text).join(" and ")} added${h.from ? ` by ${name(h.from)}` : ""}.`;
   if (h.kind === "payment") {
+    const item = h.payment ? ` · ${itemTitle(h.payment.kind, h.payment.number)}${h.payment.reason ? `, ${h.payment.reason}` : ""}` : "";
+    const d = h.payment?.detail;
+    if (h.payment?.kind === "vesting") return `${isLock(d) ? "Locked for" : "Vested to"} ${d?.label ?? (d?.recipient ? name(d.recipient) : "its recipient")}${item}.`;
+    if (h.payment?.kind === "stop") return `Stopped ${d?.recipient ?? "a"} vesting; ${money(d?.unit ?? "lovelace", d?.home ?? "0").text} came home${item}.`;
     const to = h.paid.map((p) => `${name(p.address)} ${money(p.unit, p.quantity).text}`).join(", ");
-    return `Paid ${to}${h.payment ? ` · payment ${h.payment.number}${h.payment.reason ? `, ${h.payment.reason}` : ""}` : ""}.`;
+    return `Paid ${to}${item}.`;
   }
   return "The account's records changed.";
 }
@@ -71,6 +76,30 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
         .
       </>
     );
+  const item = h.payment && (
+    <>
+      {" · "}
+      <Link href={`/${network}/sign/${h.payment.id}`} className={linkLook}>
+        {itemTitle(h.payment.kind, h.payment.number)}
+      </Link>
+      {h.payment.reason ? `, ${h.payment.reason}` : ""}
+    </>
+  );
+  const d = h.payment?.detail;
+  if (h.kind === "payment" && h.payment?.kind === "vesting")
+    return (
+      <>
+        {isLock(d) ? "Locked for" : "Vested to"}{" "}
+        {d?.recipient ? <Person who={{ ...whoIs(d.recipient, view, base), label: whoIs(d.recipient, view, base).label ?? d.label ?? null }} /> : (d?.label ?? "its recipient")}
+        {item}.
+      </>
+    );
+  if (h.kind === "payment" && h.payment?.kind === "stop")
+    return (
+      <>
+        Stopped {d?.recipient ? `${d.recipient}'s` : "a"} vesting; the rest came home{item}.
+      </>
+    );
   if (h.kind === "payment")
     return (
       <>
@@ -81,16 +110,7 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
             <Person who={whoIs(p.address, view, base)} />
           </span>
         ))}
-        {h.payment && (
-          <>
-            {" · "}
-            <Link href={`/${network}/sign/${h.payment.id}`} className={linkLook}>
-              payment {h.payment.number}
-            </Link>
-            {h.payment.reason ? `, ${h.payment.reason}` : ""}
-          </>
-        )}
-        .
+        {item}.
       </>
     );
   return <>{describe(h, view)}</>;
@@ -99,7 +119,8 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
 /** The money a movement moved: in with +, out with −; exact, in mono, right-aligned. */
 /** What the movement did to the account, unit by unit: a payment's figure includes its network fee, so the list adds up to the balance. */
 function amountOf(h: HistoryItem): string[] {
-  const moved = h.delta.filter((d) => (h.kind === "payment" ? BigInt(d.quantity) < 0n : BigInt(d.quantity) > 0n));
+  const out = h.kind === "payment" && h.payment?.kind !== "stop";
+  const moved = h.delta.filter((d) => (out ? BigInt(d.quantity) < 0n : BigInt(d.quantity) > 0n));
   return moved.map((d) => {
     const q = BigInt(d.quantity);
     return `${q < 0n ? "−" : "+"}\u2009${money(d.unit, q < 0n ? -q : q).text}`;
@@ -174,7 +195,12 @@ export function MovementRow({ h, view, network, checks }: { h: HistoryItem; view
             {a}
           </span>
         ))}
-        {h.fee && <span className="t-amount block whitespace-nowrap text-[11.5px] text-ink-3">fee {money("lovelace", h.fee).text}</span>}
+        {h.fee && (
+          <span className="t-amount block whitespace-nowrap text-[11.5px] text-ink-3">
+            fee {money("lovelace", h.fee).text}
+            {h.payment?.detail?.feeBy ? ` · ${h.payment.detail.feeBy}'s wallet` : ""}
+          </span>
+        )}
       </span>
     </li>
   );

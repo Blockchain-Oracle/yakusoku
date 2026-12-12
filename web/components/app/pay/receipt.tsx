@@ -67,7 +67,7 @@ export function Receipt({ p, view, network, scheduleHref, start }: { start?: boo
                 <Row l={`Home to ${view.name}`} r={money(stop.unit, stop.home).text} />
               </>
             )}
-            <Row l={feeBy ? `Network fee · ${possessive(feeBy)} wallet` : "Network fee"} r={money("lovelace", p.fee).text} />
+            <Row l="Network fee" sub={feeBy ? `paid by ${possessive(feeBy)} wallet` : undefined} r={money("lovelace", p.fee).text} />
             {totals.size > 0 && <div className="h-1.5" />}
             {[...totals].map(([unit, q], i) => (
               <Row key={unit} l={i === 0 ? `Total from ${view.name}` : ""} r={money(unit, q).text} strong />
@@ -108,10 +108,13 @@ export function Receipt({ p, view, network, scheduleHref, start }: { start?: boo
   );
 }
 
-function Row({ l, r, strong }: { l: string; r: string; strong?: boolean }) {
+function Row({ l, r, sub, strong }: { l: string; r: string; sub?: string; strong?: boolean }) {
   return (
     <div className={cn("flex justify-between gap-3", strong && "text-[13.5px] font-medium")}>
-      <span className="min-w-0 truncate">{l}</span>
+      <span className="min-w-0 text-pretty">
+        {l}
+        {sub && <span className="block text-[10.5px] text-ink-3">{sub}</span>}
+      </span>
       <span className="shrink-0 tabular-nums">{r}</span>
     </div>
   );
