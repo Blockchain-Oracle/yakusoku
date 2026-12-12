@@ -32,9 +32,11 @@ export default async function Invite({ params }: PageProps<"/[network]/join/pay/
           <small>Private invitation · {network}</small>
         </span>
       </div>
-      <h1>{project.name} wants to pay you</h1>
+      <h1>{row.payee ? "Confirm your new payout wallet" : project.name + " wants to pay you"}</h1>
       <p>
-        {row.lead} invited you to join as {row.terms.role}. Check your terms and connect the wallet where you want to receive payments.
+        {row.payee
+          ? "Review the remaining terms with " + project.name + ". Sign with the new wallet, then your team must approve before future pay moves here. Existing schedules stay with your previous address."
+          : row.lead + " invited you to join as " + row.terms.role + ". Check your terms and connect the wallet where you want to receive payments."}
       </p>
       <Terms terms={row.terms} price={await adaPrice(network)} test={network !== "mainnet"} />
       <Accept network={network} code={code} email={!!row.email} />
