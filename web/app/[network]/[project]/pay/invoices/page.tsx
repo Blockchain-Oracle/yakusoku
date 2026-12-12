@@ -1,3 +1,4 @@
+import { RequestQR, ScanRequest } from "@/components/app/business/request-qr";
 import { EmailUpdate } from "@/components/app/business/email-update";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, FileText, LockKeyhole } from "lucide-react";
@@ -149,6 +150,7 @@ export default async function Invoices({ params, searchParams }: PageProps<"/[ne
               </a>
               {selected.parent && <Link href={here + "?id=" + selected.parent}>Previous invoice</Link>}
             </div>
+            {reviewable && <RequestQR path={href} />}
             <small>SHA-256 fingerprint</small>
             <code>{selected.fingerprint}</code>
             {p && s === "Paid" && <PublicProof network={network} hash={p.txHash} index={slip?.index} />}
@@ -203,6 +205,7 @@ export default async function Invoices({ params, searchParams }: PageProps<"/[ne
       {heading}
       <header>
         <h1>Invoices</h1>
+        {role === "signer" && <ScanRequest path={here} />}
         {payee && (
           <Link href={here + "?new=1"} className="pill primary">
             Request payment

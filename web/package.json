@@ -36,6 +36,7 @@
     "drizzle-orm": "0.45.4",
     "fumadocs-core": "16.17.5",
     "fumadocs-ui": "16.17.5",
+    "jsqr": "1.4.0",
     "lucide-react": "^1.89.0",
     "next": "16.5.1",
     "pdfkit": "0.21.0",

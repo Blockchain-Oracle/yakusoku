@@ -1,3 +1,4 @@
+import { ScanRequest } from "@/components/app/business/request-qr";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
@@ -131,6 +132,7 @@ export default async function PayPage({ params, searchParams }: PageProps<"/[net
         }
       />
       {!community&&<nav className="desk flex flex-wrap gap-2 pt-5" aria-label="Business payments">
+        {role==="signer"&&<ScanRequest path={base+"/pay/invoices"}/>}
         {(onAccount||role==="payee")&&<Link className="pill" href={base+"/pay/invoices"}>Invoices</Link>}
         {view.payees.some(p=>p.key===you)&&<Link className="pill primary" href={base+"/pay/invoices?new=1"}>Request payment</Link>}
         <Link className="pill" href={base+"/pay/milestones"}>Milestones</Link>
