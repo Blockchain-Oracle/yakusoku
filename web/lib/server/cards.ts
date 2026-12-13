@@ -367,20 +367,21 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
   const funded = funding.find((p) => p.state === "confirmed");
   const issued = c.state !== "planned" && c.state !== "abandoned";
   // The card is listed once the account's wallet runs the new rules: that is the rules update after the
-  // change, the last one confirmed before the next change confirmed. Changes run one at a time.
+  // change, the last one sent before the next change confirmed. Changes run one at a time.
   const listedBy = await (async () => {
     const t0 = confirmed(changeItem)?.at;
     if (t0 == null || (payeeStep !== "done" && !listed?.includes(scripts.address))) return null;
     const next = items.flatMap((p) => (p.kind === "change" && p.state === "confirmed" && p !== changeItem ? [confirmed(p)?.at ?? 0] : [])).filter((t) => t > t0);
     const t1 = next.length ? Math.min(...next) : Infinity;
+    // By when it was sent: an operation is marked confirmed when the app reconciles it, which can be a restart later.
     const ops = await (await getDb()).db
-      .select({ hash: operations.hash, at: operations.confirmedAt })
+      .select({ hash: operations.hash, at: operations.submittedAt, state: operations.state })
       .from(operations)
-      .where(and(eq(operations.network, network), eq(operations.project, row.slug), eq(operations.kind, "change-swap"), eq(operations.state, "confirmed")));
+      .where(and(eq(operations.network, network), eq(operations.project, row.slug), eq(operations.kind, "change-swap"), inArray(operations.state, ["pending", "confirmed"])));
     const swap = ops
-      .flatMap((o) => (o.at && o.at.getTime() > t0 && o.at.getTime() < t1 ? [{ at: o.at.getTime(), tx: o.hash }] : []))
-      .sort((a, b) => b.at - a.at)[0];
-    return swap ?? null;
+      .flatMap((o) => (o.at && o.at.getTime() > t0 && o.at.getTime() < t1 ? [{ at: o.at.getTime(), tx: o.hash, sure: o.state === "confirmed" }] : []))
+      .sort((a, b) => Number(b.sure) - Number(a.sure) || b.at - a.at)[0];
+    return swap ? { at: swap.at, tx: swap.tx } : null;
   })();
   const raw: { key: string; text: string; done: boolean; at: number | null; tx: string | null; note: string | null }[] = [
     ...(["seeds", "records"] as const).map((n) => {
