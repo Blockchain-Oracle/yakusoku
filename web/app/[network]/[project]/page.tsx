@@ -23,6 +23,7 @@ import {RewardAccount} from "@/components/app/account/reward-account";
 import {ReadAgain} from "@/components/app/account/read-again";
 import { OperatingMode } from "@/components/app/account/operating-mode";
 import { projectContext, projectHistory, refusalsOf, slotsFor } from "@/lib/server/project";
+import { memberRole } from "@/components/app/projects/member-role";
 
 export default async function Overview({ params }: PageProps<"/[network]/[project]">) {
   const { network: n, project } = await params;
@@ -54,7 +55,9 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
     refusalsOf(network, project),
   ]);
   const adaUsd = price?.adaUsd ?? null;
-  const access=await accessFor(network,project,viewer?.keyHash);
+  const [access, ownRole] = await Promise.all([accessFor(network,project,viewer?.keyHash), memberRole(network, project, viewer?.keyHash, role)]);
+  // Visitors see the public project; Payroll and Agents are for its own people (W13).
+  const member = !!(access || ownRole);
   const assets=await pricedBalances(network,view.balances,price,view.tokens);
   const rules = rulesOf(view);
   const words = headline(view);
@@ -227,9 +230,9 @@ export default async function Overview({ params }: PageProps<"/[network]/[projec
         )}
       </section>
       <section className="manage">
-        <h2>Manage {view.name}</h2>
+        <h2>{member ? "Manage " : "Inside "}{view.name}</h2>
         {purpose && <p>{purpose}</p>}
-        <Areas base={base} dao={view.mode==="community"} />
+        <Areas base={base} dao={!!(ctx.row.setup as { govern?: { dao?: unknown } } | null)?.govern?.dao} member={member} />
       </section>
       <section className="panel">
         <div className="desk-row">

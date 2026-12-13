@@ -1,0 +1,323 @@
+/* Walk 13 Dec: nav */
+
+/* W01: the Projects menu. Rows are the menu's own children (no group wrapper), so each one is
+   a flex row: the mark, then the name with its role or kind underneath. */
+.switch-list {
+  width: min(340px, calc(100vw - 24px));
+}
+.switch-list .switch-label {
+  padding: 12px 13px 6px;
+  font-size: 12px;
+  font-weight: 520;
+  color: var(--ink-2);
+}
+.switch-list > a.switch-row {
+  gap: 11px;
+  min-height: 52px;
+  padding: 8px 11px;
+}
+.switch-list > a.switch-row > span:not(.project-mark) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.switch-list > a.switch-row small {
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.switch-list > a.switch-row[aria-current] {
+  background: var(--sunken);
+}
+.switch-list > a.switch-more {
+  min-height: 36px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.switch-list > a > svg:first-child {
+  margin-inline: 8px 2px;
+  color: var(--ink-2);
+}
+
+/* W13: who you are on this project, at the top of its pages. */
+.viewer-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  max-width: 100%;
+  padding: 6px 14px 6px 11px;
+  border: 1px solid var(--hairline);
+  border-radius: 99px;
+  background: var(--sheet);
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.viewer-strip > span {
+  min-width: 0;
+}
+.viewer-strip b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.viewer-strip > svg {
+  flex-shrink: 0;
+}
+.desk .viewer-strip small {
+  display: inline;
+  margin: 0;
+  padding-left: 9px;
+  border-left: 1px solid var(--hairline);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.viewer-strip[data-member] {
+  background: var(--project-tint);
+  border-color: color-mix(in srgb, var(--project) 28%, var(--hairline));
+}
+.viewer-strip[data-member] > svg {
+  color: var(--project-ink);
+}
+@media (max-width: 520px) {
+  .desk .viewer-strip small {
+    display: none;
+  }
+}
+
+/* W13: a visitor at a private place (Payroll) */
+.private-panel {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+.private-panel > svg {
+  flex-shrink: 0;
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+.private-panel p {
+  margin-top: 8px;
+  color: var(--ink-2);
+  max-width: 56ch;
+}
+.private-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+/* W01: the projects directory */
+.dir-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.dir-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1 1 260px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid var(--hairline);
+  border-radius: 99px;
+  background: var(--sheet);
+  color: var(--ink-2);
+}
+.dir-search:focus-within {
+  border-color: var(--ink-3);
+}
+.dir-search input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  background: none;
+  outline: none;
+  color: var(--ink);
+  font-size: 14px;
+}
+.dir-search input::placeholder {
+  color: var(--ink-faint);
+}
+.dir-list {
+  padding-block: 8px;
+}
+.dir-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+  border-bottom: 1px solid var(--hairline);
+}
+.dir-empty {
+  padding: 28px 0 20px;
+  color: var(--ink-2);
+}
+.dir-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.6fr) minmax(0, 0.9fr) minmax(0, 1.3fr) 82px 16px;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.dir-row:last-of-type {
+  border-bottom: 0;
+}
+.dir-row:hover .dir-name {
+  color: var(--accent);
+}
+.dir-name,
+.dir-kind {
+  min-width: 0;
+  font-weight: 560;
+}
+.dir-name small,
+.dir-kind small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dir-kind {
+  font-size: 14px;
+  font-weight: 520;
+}
+.dir-has {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.dir-has i,
+.dir-role b,
+.needs-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 520;
+  white-space: nowrap;
+}
+.dir-has i {
+  background: var(--sunken);
+  color: var(--ink-2);
+}
+.dir-role {
+  display: flex;
+  justify-content: flex-end;
+}
+.dir-role b,
+.needs-badge {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+.dir-row > svg {
+  color: var(--ink-2);
+}
+.dir-more {
+  margin: 14px auto 6px;
+  display: flex;
+  width: fit-content;
+}
+@media (max-width: 860px) {
+  .dir-row {
+    grid-template-columns: auto minmax(0, 1fr) auto 16px;
+    row-gap: 8px;
+  }
+  .dir-kind {
+    display: none;
+  }
+  .dir-has {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .dir-role {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+/* W02: the Treasury home */
+.treasury-home .home-heading {
+  font:
+    615 24px/1.25 DM,
+    Inter,
+    sans-serif;
+  letter-spacing: -0.045em;
+}
+.your-projects > .desk-row small {
+  margin: 0;
+}
+.your-projects h3 {
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.needs-badge {
+  align-self: flex-start;
+}
+.every-treasury > .desk-row {
+  align-items: flex-start;
+}
+.every-treasury > .desk-row p {
+  margin-top: 8px;
+  color: var(--ink-2);
+}
+.treasury-rows {
+  margin-top: 16px;
+}
+.treasury-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 16px;
+  padding: 13px 0;
+  border-top: 1px solid var(--hairline);
+  font-weight: 560;
+}
+.treasury-row:hover .treasury-row-name {
+  color: var(--accent);
+}
+.treasury-row > span {
+  min-width: 0;
+}
+.treasury-row small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.treasury-row-figure {
+  font-variant-numeric: tabular-nums;
+}
+.treasury-row-last {
+  font-size: 14px;
+  font-weight: 500;
+}
+.treasury-row > svg {
+  color: var(--ink-2);
+}
+.first-project .pill.primary {
+  margin-top: 4px;
+}
+@media (max-width: 720px) {
+  .treasury-row {
+    grid-template-columns: auto minmax(0, 1fr) auto 16px;
+  }
+  .treasury-row-last {
+    display: none;
+  }
+  .treasury-row-figure {
+    text-align: right;
+  }
+}

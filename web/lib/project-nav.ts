@@ -45,11 +45,39 @@ export const projectSections = [
 
 export type ProjectFeatures = { token?: boolean; dao?: boolean; template?: string };
 
-export function available(p: ProjectFeatures) {
+/** Places only the project's own people see: everyone else gets the public project (W13). */
+const PRIVATE = new Set<string>(["payroll", "agents"]);
+
+/** Whether a role (any role at all: signer, overseer, payee, holder, member) makes the viewer one of the project's people. */
+export const isMember = (role: string | null | undefined) => !!role;
+
+/**
+ * The project's places this viewer sees. Visitors see the public project: Treasury, its Token (if
+ * any), Governance (if it votes) and Rewards. Payroll and Agents show only to its people.
+ */
+export function available(p: ProjectFeatures, role: string | null | undefined) {
   return projectSections.filter((s) =>
-    s.key === "governance" ? p.dao : s.key === "launch" ? p.token || p.template === "community" : true,
+    s.key === "governance" ? p.dao : s.key === "launch" ? p.token || p.template === "community" : PRIVATE.has(s.key) ? isMember(role) : true,
   );
 }
+
+/** "a signer", "an overseer": the role as the project header says it. */
+export function roleWithArticle(role: string) {
+  const word = ROLE_WORDS[role] ?? role;
+  return (/^[aeiou]/i.test(word) ? "an " : "a ") + word;
+}
+/** "Signer", "Card holder": the role as a menu or a list shows it. */
+export function roleLabel(role: string) {
+  const word = ROLE_WORDS[role] ?? role;
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+const ROLE_WORDS: Record<string, string> = {
+  signer: "signer",
+  overseer: "overseer",
+  payee: "payee",
+  holder: "holder",
+  member: "member",
+};
 
 export function sectionFor(path: string, p: ProjectFeatures) {
   const part = path.split("/")[3] ?? "";

@@ -12,6 +12,9 @@ import { shortAddress } from "@/lib/address";
 import { money } from "@/lib/format";
 import { emailOn } from "@/lib/server/email";
 import { Identicon } from "@/components/yk/bits";
+import { memberRole } from "@/components/app/projects/member-role";
+import type { Network } from "@/lib/networks";
+import { PayrollPrivate } from "./private";
 
 export const metadata = { title: "Payroll" };
 function state(x: PersonPay) {
@@ -40,6 +43,10 @@ export default async function Payroll({ params, searchParams }: PageProps<"/[net
   const ctx = await projectContext(network, project);
   const base = "/" + network + "/" + project,
     here = base + "/payroll";
+  if (ctx.kind === "missing") return null;
+  // A visitor gets a short page, not the tools (W13): payroll is for the project's own people.
+  if (!(await memberRole(network as Network, project, ctx.viewer?.keyHash, ctx.role)))
+    return <PayrollPrivate name={ctx.row.name} base={base} signedIn={!!ctx.viewer} />;
   if (ctx.kind !== "open" || !ctx.viewer || ctx.role !== "signer" || ctx.view.mode === "community")
     return (
       <main className="desk stack account-body">

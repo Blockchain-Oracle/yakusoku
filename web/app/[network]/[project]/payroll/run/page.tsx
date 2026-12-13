@@ -5,12 +5,18 @@ import { adaPrice } from "@/lib/server/prices";
 import { feeEstimate } from "@/lib/server/payments";
 import { RunReview } from "@/components/app/payroll/run";
 import { SignInButton } from "@/components/app/ctas";
+import { memberRole } from "@/components/app/projects/member-role";
+import type { Network } from "@/lib/networks";
+import { PayrollPrivate } from "../private";
 
 export const metadata = { title: "Pay run" };
 export default async function Run({ params }: PageProps<"/[network]/[project]/payroll/run">) {
   const { network, project } = await params;
   const ctx = await projectContext(network, project);
   const base = "/" + network + "/" + project;
+  if (ctx.kind === "missing") return null;
+  if (!(await memberRole(network as Network, project, ctx.viewer?.keyHash, ctx.role)))
+    return <PayrollPrivate name={ctx.row.name} base={base} signedIn={!!ctx.viewer} />;
   if (ctx.kind !== "open" || !ctx.viewer || ctx.role !== "signer" || ctx.view.mode === "community")
     return (
       <main className="desk stack account-body">

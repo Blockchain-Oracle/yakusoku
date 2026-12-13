@@ -5,10 +5,10 @@ import * as Popover from "@radix-ui/react-popover";
 import * as MenuList from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Areas } from "./workspace";
-import { available, sectionFor, type ProjectFeatures } from "@/lib/project-nav";
+import { available, isMember, roleWithArticle, sectionFor, type ProjectFeatures } from "@/lib/project-nav";
 import { ProjectSwitcher } from "./project-switcher";
 import { Art } from "./art";
-import { Bell, Check, ChevronDown, ArrowLeft, ArrowUpRight, FilePenLine, Globe2, Layers3, Menu, X, Plus, Settings } from "lucide-react";
+import { Bell, Check, ChevronDown, ArrowUpRight, Eye, FilePenLine, Globe2, Layers3, Menu, X, Settings, UserRoundCheck } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
@@ -93,7 +93,7 @@ export function TopBar({
   const project=projects.find(p=>p.slug===current);
   const root="/"+w.network;
   const active = pageAccount?.product ?? (project ? sectionFor(pathname,project).key : null);
-  const top = project ? available(project).map(s=>({key:s.key,name:s.label,art:s.art,href:root+"/"+project.slug+(s.path?"/"+s.path:"")})) :
+  const top = project ? available(project, project.role).map(s=>({key:s.key,name:s.label,art:s.art,href:root+"/"+project.slug+(s.path?"/"+s.path:"")})) :
     sections.filter(s=>!["wallet","proof"].includes(s.key)).map(s=>({...s,href:placePath(w.network,s.key)}));
   const personal = sections.filter(s=>["wallet","proof"].includes(s.key)).map(s=>({...s,href:placePath(w.network,s.key)}));
   const links = [...top,...personal].map((p,i)=>
@@ -120,8 +120,8 @@ export function TopBar({
               <BellButton key={w.network + ":" + w.session?.keyHash} />
               <Link
                 className="tool-button drafts-tool"
-                aria-label="Account drafts"
-                title="Account drafts"
+                aria-label="Project drafts"
+                title="Project drafts"
                 href={"/" + w.network + "/home#drafts"}
               >
                 <FilePenLine size={17} />
@@ -142,7 +142,7 @@ export function TopBar({
                     {links}
                     <Link onClick={() => setMobile(false)} href={"/" + w.network + "/home#drafts"}>
                       <FilePenLine size={22} />
-                      Account drafts
+                      Project drafts
                     </Link>
                     <Link onClick={() => setMobile(false)} href={"/" + w.network + "/settings"}>
                       <Settings size={22} />
@@ -166,7 +166,8 @@ export function Footer({ networks }: { networks: NetworkChoice[] }) {
     <footer className="site-foot">
       <YakusokuMark href={base} />
       <nav aria-label="More">
-        <Link href={base + "/home"}>Accounts</Link>
+        <Link href={base + "/home"}>Treasury</Link>
+        <Link href={base + "/projects"}>Projects</Link>
         <Link href={base + "/explore"}>Explore</Link>
         <Link href={base + "/map"}>Product map</Link>
         <Link href={base + "/settings"}>Settings</Link>
@@ -333,6 +334,7 @@ export function ProjectTabs({
   color,
   ready = true,
   community = false,
+  role: chainRole = null,
 }: {
   tabs: TabDef[];
   active?: string;
@@ -340,12 +342,17 @@ export function ProjectTabs({
   color: string | null;
   ready?: boolean;
   community?: boolean;
+  /** The viewer's role as the chain says it; the directory's (app member, card holder) fills in when it has none. */
+  role?: string | null;
 }) {
   const { network } = useWallet(),
     pathname = usePathname();
   const base = tabs[0].href,
     accounts = useContext(Directory),
     current = accounts.find((p) => "/" + network + "/" + p.slug === base);
+  const role = chainRole ?? current?.role ?? null,
+    member = isMember(role),
+    hasOwn = accounts.some((p) => p.role);
   const [open, setOpen] = useState(false);
   const active =
     forced ??
@@ -356,12 +363,23 @@ export function ProjectTabs({
   const isTreasury=section.key==="treasury";
   const visible=tabs.filter(t=>t.key==="activity" || (isTreasury && !["govern","campaigns"].includes(t.key)) || (section.key==="launch" && t.key==="vesting"));
   const title=active==="activity"?"Activity":section.label;
+  // A visitor at a private place (Payroll) sees who they are here and the page's own note, not its tools.
+  const closedToYou = !member && (section.key === "payroll" || section.key === "agents");
   return (
     <div className="desk desk-head">
       <div className="desk-row">
-        <span className="network-tag">{name} · {NETWORK[network].label} · {current?.role ?? "Public view"}</span>
-        <Link href={"/" + network + "/home"} className="back-link">All accounts <ArrowUpRight size={14}/></Link>
+        <p className="viewer-strip" data-member={member ? "" : undefined}>
+          {member ? <UserRoundCheck size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+          <span>
+            {member ? <>You’re {roleWithArticle(role!)} of <b>{name}</b></> : <>You’re viewing <b>{name}</b> as a visitor</>}
+          </span>
+          <small>{NETWORK[network].label}</small>
+        </p>
+        <Link href={"/" + network + (hasOwn ? "/home" : "/projects")} className="back-link">
+          {hasOwn ? "Your projects" : "All projects"} <ArrowUpRight size={14}/>
+        </Link>
       </div>
+      {!closedToYou && <>
       <div className="desk-row title-row">
         <div>
           <h1>{title}</h1>
@@ -376,7 +394,7 @@ export function ProjectTabs({
       {ready && (
         <div className="local-links">
           <nav aria-label="Account">
-            {section.key==="payroll" && [["payroll","People"],["payroll/run","Pay run"],["pay/invoices","Invoices"],["pay/milestones","Milestones"],["vesting","Schedules"]].map(([url,label])=>
+            {section.key==="payroll" && member && [["payroll","People"],["payroll/run","Pay run"],["pay/invoices","Invoices"],["pay/milestones","Milestones"],["vesting","Schedules"]].map(([url,label])=>
               <Link key={url} href={base+"/"+url} aria-current={pathname===base+"/"+url?"page":undefined}>{label}</Link>)}
             {section.key==="launch" && <Link href={base+"/launch"}>Token overview</Link>}
             {visible.map((t) => (
@@ -394,17 +412,18 @@ export function ProjectTabs({
               <Dialog.Overlay className="focus-shade" />
               <Dialog.Content aria-describedby={undefined} className="focus-box areas-box">
                 <div className="focus-head">
-                  <Dialog.Title>Manage {name}</Dialog.Title>
+                  <Dialog.Title>{member ? "Manage " : "Inside "}{name}</Dialog.Title>
                   <Dialog.Close className="tool-button" aria-label="Close">
                     <X size={17} />
                   </Dialog.Close>
                 </div>
-                <Areas dao={current?.dao} base={base} close={() => setOpen(false)} />
+                <Areas dao={current?.dao} member={member} base={base} close={() => setOpen(false)} />
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
         </div>
       )}
+      </>}
     </div>
   );
 }

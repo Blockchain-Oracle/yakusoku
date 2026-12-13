@@ -9,7 +9,7 @@ export function Lost({ network }: { network?: string }) {
       actions={
         <>
           <Link href={network ? "/" + network + "/home" : "/"} className="pill primary">
-            {network ? "All accounts" : "Go home"}
+            {network ? "Your projects" : "Go home"}
           </Link>
           {network && network !== "preprod" && (
             <Link href="/preprod/home" className="pill">

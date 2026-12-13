@@ -1,5 +1,5 @@
 export const sections = [
-  { key: 'treasury', name: 'Treasury', art: 'safe', description: 'Balances, payroll & spending rules' },
+  { key: 'treasury', name: 'Treasury', art: 'safe', description: 'Project treasuries, approvals & spending rules' },
   { key: 'governance', name: 'Governance', art: 'vote', description: 'Proposals, votes & decisions' },
   { key: 'launch', name: 'Launchpad', art: 'launch', description: 'Token supply, allocation & locks' },
   { key: 'wallet', name: 'My wallet', art: 'wallet', description: 'Claims, unlocks, voting & documents' },

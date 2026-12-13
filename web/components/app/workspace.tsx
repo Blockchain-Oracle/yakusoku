@@ -18,10 +18,18 @@ export const areas = [
   ["deposit", "Deposit", "Accepted assets and a shareable link", "coin0"],
 ] as const;
 
-export function Areas({ base, close, dao }: { base: string; dao?:boolean; close?: () => void }) {
+/** Areas only the project's own people open (W13): visitors see the public project. */
+export const privateAreas = new Set<string>(["payroll", "agents"]);
+
+/** The project's areas this viewer can open: Governance only where it votes, Payroll and Agents only for its people. */
+export function areasFor({ dao, member }: { dao?: boolean; member: boolean }) {
+  return areas.filter(([key]) => (key !== "govern" || dao) && (member || !privateAreas.has(key)));
+}
+
+export function Areas({ base, close, dao, member }: { base: string; dao?: boolean; member: boolean; close?: () => void }) {
   return (
     <div className="area-list">
-      {areas.filter(([key])=>key!=="govern"||dao).map(([key, title, info, art]) => (
+      {areasFor({ dao, member }).map(([key, title, info, art]) => (
         <Link key={key} onClick={close} href={base + "/" + key}>
           <Art name={art} />
           <span>

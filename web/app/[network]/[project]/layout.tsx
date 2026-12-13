@@ -22,7 +22,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
     <ProjectColour color={ctx.row.color}>
       {ctx.kind === "open" && <NameTokens tokens={ctx.view.tokens} />}
       <ProjectTabs
-        name={ctx.row.name} color={ctx.row.color} community={ctx.kind==="open"&&ctx.view.mode==="community"} ready={ctx.kind==="open"}
+        name={ctx.row.name} color={ctx.row.color} community={ctx.kind==="open"&&ctx.view.mode==="community"} ready={ctx.kind==="open"} role={ctx.role}
         tabs={accountTabs(base, needsMe, ctx.row.template, ctx.kind === "open" ? ctx.needsByPlace : {})}
       />
       {ctx.kind === "open" && ctx.view.paused && <PausedStrip name={ctx.view.name} resumers={resumersOf(ctx.view)} />}

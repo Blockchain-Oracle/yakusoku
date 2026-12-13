@@ -37,7 +37,7 @@ export default async function ProfilePage({ params, searchParams }: PageProps<"/
       <div className="desk-row">
         <Link className="back-link" href={base + "/home"}>
           <ArrowLeft size={16} />
-          All accounts
+          Treasury
         </Link>
         <span className="network-tag">{NETWORK[network].label}</span>
       </div>
