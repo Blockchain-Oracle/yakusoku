@@ -85,6 +85,16 @@ export function moneyShort(unit: string, q: bigint | string | number, extra?: Pa
   return { unit: t.ticker, value, text: unit === "lovelace" ? `₳\u00a0${value}` : `${t.ticker}\u00a0${value}` };
 }
 
+/**
+ * Several payouts as one figure per token, for lists: eleven LEAF payouts read "LEAF 248,050.00",
+ * not eleven amounts joined with "+". Rounded like moneyShort; receipts keep every payout exact.
+ */
+export function moneyTotal(xs: { unit: string; quantity?: bigint | string | number; amount?: bigint | string | number }[]): string {
+  const sums = new Map<string, bigint>();
+  for (const x of xs) sums.set(x.unit, (sums.get(x.unit) ?? 0n) + toBig(x.quantity ?? x.amount ?? 0));
+  return [...sums].map(([u, q]) => moneyShort(u, q).text).join(" + ");
+}
+
 /** Whole units typed by a person ("1,200.5") into base units; null when it isn't a number of that precision. */
 export function parseAmount(text: string, decimals: number): bigint | null {
   const s = text.replace(/[,\s_]/g, "");

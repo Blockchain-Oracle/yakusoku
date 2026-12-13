@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { discardPaymentAction, draftPaymentAction, sendPaymentAction } from "@/lib/actions";
-import { duration, moment, money } from "@/lib/format";
+import { duration, moment, money, moneyTotal } from "@/lib/format";
 import { condition } from "@/lib/graph/conditions";
 import type { Network } from "@/lib/networks";
 import { DEAD } from "@/lib/payment-states";
@@ -73,7 +73,7 @@ export function PaymentCard({
   const waiting = p.signers.filter((k) => !p.signed.includes(k));
   const mineToSign = !!you && waiting.includes(you) && p.state === "collecting";
   const onAccount = role === "signer" || role === "overseer";
-  const total = p.payouts.map((x) => money(x.unit, x.amount).text).join(" + ");
+  const total = moneyTotal(p.payouts);
   const dead = DEAD.includes(p.state);
   // Refused colour only for the network refusing it; stale and expired are a neutral "build it again".
   const tone = p.state === "failed" ? "refused" : dead ? undefined : "waiting";

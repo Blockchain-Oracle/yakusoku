@@ -10,7 +10,7 @@ import { DiscardAll, PaymentCard } from "@/components/app/pay/payment-card";
 import { Glyph, Label } from "@/components/yk/bits";
 import { Named, peopleOf } from "@/components/yk/named";
 import { shortAddress } from "@/lib/address";
-import { listWords, money, relative, shortHash } from "@/lib/format";
+import { listWords, money, moneyTotal, relative, shortHash } from "@/lib/format";
 import { explorerTx, type Network } from "@/lib/networks";
 import { itemTitle, landedVerb } from "@/lib/item-words";
 import { DEAD } from "@/lib/payment-states";
@@ -69,7 +69,7 @@ export default async function PayPage({ params, searchParams }: PageProps<"/[net
   const lines: Line[] = [
     ...closed.map((p): Line => {
       const payouts = p.payouts as { label: string; unit: string; amount: string }[];
-      const amount = payouts.map((x) => money(x.unit, x.amount).text).join(" + ");
+      const amount = moneyTotal(payouts);
       const refusal = p.state === "refused" ? (JSON.parse(p.error ?? "{}") as { label?: string; message?: string }) : null;
       const signers = (p.signed as string[]).map(nameOf);
       // A payment says who it paid; every other item says what it did, in its own word ("Minted", "Locked").
@@ -105,7 +105,7 @@ export default async function PayPage({ params, searchParams }: PageProps<"/[net
         at: h.time,
         text: `Paid ${listWords(h.paid.map((x) => label(x.address)), "and")}`,
         tone: "kept",
-        amount: h.paid.map((x) => money(x.unit, x.quantity).text).join(" + "),
+        amount: moneyTotal(h.paid),
         payment: null,
         sub: "Signed outside Yakusoku; the account's rules checked it all the same",
         hash: h.hash,
@@ -214,7 +214,7 @@ export default async function PayPage({ params, searchParams }: PageProps<"/[net
                     <li key={l.key} className="flex items-start gap-3 py-3.5">
                       <Glyph place="pay" size={15} className="mt-[3px]" mono={l.tone !== "kept"} />
                       {/* Under 400px the amount and time sit on a line under the title, so the title and its line keep the width. */}
-                      <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-3 min-[400px]:grid-cols-[minmax(0,1fr)_auto]">
+                      <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-3 min-[400px]:grid-cols-[minmax(0,1fr)_minmax(0,max-content)]">
                         <p className={cn("text-[14px] leading-5 min-[400px]:col-start-1 min-[400px]:row-start-1", l.tone === "refused" ? "text-refused-text" : "text-ink")}>
                           <Named text={l.text} people={people} />
                           {l.payment && (
@@ -230,7 +230,7 @@ export default async function PayPage({ params, searchParams }: PageProps<"/[net
                             <Link className="text-blue hover:underline" href={l.repeat}>Repeat payment</Link>
                           </>}
                         </p>
-                        <div className="mt-0.5 flex items-baseline gap-2 min-[400px]:col-start-2 min-[400px]:row-span-3 min-[400px]:row-start-1 min-[400px]:mt-0 min-[400px]:block min-[400px]:text-right">
+                        <div className="mt-0.5 flex items-baseline gap-2 min-[400px]:max-w-[15rem] min-[400px]:col-start-2 min-[400px]:row-span-3 min-[400px]:row-start-1 min-[400px]:mt-0 min-[400px]:block min-[400px]:text-right">
                           <div className={l.tone === "kept" ? "t-amount text-[14px] text-ink" : "t-amount text-[14px] text-ink-3 line-through decoration-ink-3/50"}>{l.amount}</div>
                           <div className="text-[12px] text-ink-3 min-[400px]:mt-0.5 min-[400px]:whitespace-nowrap">{relative(l.at)}</div>
                         </div>

@@ -15,7 +15,7 @@ import { Amount, Chip, Identicon, Tick } from "@/components/yk/bits";
 import { PromiseRow } from "@/components/yk/promise-row";
 import { Named, peopleOf } from "@/components/yk/named";
 import { shortAddress } from "@/lib/address";
-import { duration, moment, money, relative, shortHash, usd, possessive } from "@/lib/format";
+import { duration, moment, money, moneyShort, relative, shortHash, usd, possessive } from "@/lib/format";
 import { explorerAddress, explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
 import { listPayments } from "@/lib/server/payments";
@@ -190,9 +190,9 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
       {!unread&&<section className="ledger-box mt-8">
         <div className="browse-line"><h2>Treasury history</h2><Link className="back-link" href="#payments">View transactions</Link></div>
         <div className="token-metrics my-5">
-         <div><small>Available ADA</small><strong>{money("lovelace",view.balances.find(b=>b.unit==="lovelace")?.quantity??"0").text}</strong></div>
-         <div><small>ADA in</small><strong>{money("lovelace",inflow).text}</strong></div>
-         <div><small>ADA out</small><strong>{money("lovelace",outflow).text}</strong></div>
+         <div><small>Available ADA</small><strong>{moneyShort("lovelace",view.balances.find(b=>b.unit==="lovelace")?.quantity??"0").text}</strong></div>
+         <div><small>ADA in</small><strong>{moneyShort("lovelace",inflow).text}</strong></div>
+         <div><small>ADA out</small><strong>{moneyShort("lovelace",outflow).text}</strong></div>
          <div><small>Payment destinations</small><strong>{destinations}</strong></div>
         </div>
         <p className="text-xs text-ink-2">Net ADA movements in the {history.length} transactions shown, including fees paid by the account. Destinations include contracts.</p>

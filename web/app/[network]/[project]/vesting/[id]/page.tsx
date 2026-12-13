@@ -9,7 +9,7 @@ import { Art } from "@/components/app/art";
 import { Left } from "@/components/app/live-time";
 import { ScheduleActions } from "@/components/app/vesting/schedule-actions";
 import { UnlockCalendar } from "@/components/app/vesting/unlock-calendar";
-import { exactMoment, money, moment, shortHash } from "@/lib/format";
+import { exactMoment, money, moneyShort, moment, shortHash } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { listPayments } from "@/lib/server/payments";
 import { lastFeeOf } from "@/lib/server/chain-actions";
@@ -155,15 +155,15 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
             <div className="release-summary">
               <div>
                 <small>Total promised</small>
-                <strong>{money(s.unit, s.total).text}</strong>
+                <strong>{moneyShort(s.unit, s.total).text}</strong>
               </div>
               <div>
                 <small>Claimed</small>
-                <strong>{money(s.unit, s.claimed).text}</strong>
+                <strong>{moneyShort(s.unit, s.claimed).text}</strong>
               </div>
               <div>
                 <small>Still locked</small>
-                <strong>{money(s.unit, locked > 0n ? locked : 0n).text}</strong>
+                <strong>{moneyShort(s.unit, locked > 0n ? locked : 0n).text}</strong>
               </div>
             </div>
             {!lock && (
