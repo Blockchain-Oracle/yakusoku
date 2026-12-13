@@ -2,7 +2,7 @@
 
 // Buy and sell a project's token through its Minswap V2 pool, with the live price from the pool's
 // reserves (the page re-reads them on every block). The wallet signs a market order; Minswap's
-// batcher fills it, usually within a minute, and pays the wallet. If the price moves past the
+// batcher fills it (on mainnet usually within a minute; Preprod's can pause for hours) and pays the wallet. If the price moves past the
 // minimum, Minswap returns the order instead. Yakusoku never holds the money.
 
 import Link from "next/link";
@@ -193,8 +193,11 @@ export function TradePanel(p: TradeProps) {
         {side === "buy" ? "Buy " + p.ticker : "Sell " + p.ticker}
       </ChainActionButton>
       <p className="trade-fine">
-        Orders go to Minswap&apos;s order contract and Minswap fills them against this token&apos;s pool, usually within a minute. If
-        the price moves past your minimum, Minswap returns your {inName} instead.
+        Orders go to Minswap&apos;s order contract, and Minswap&apos;s batcher fills them against this token&apos;s pool.{" "}
+        {p.network === "preprod"
+          ? "On Preprod the batcher can pause for hours; an open order stays yours, and Cancel below returns everything in it. "
+          : "An open order stays yours until it fills, and Cancel below returns everything in it. "}
+        If the price moves past your minimum, Minswap returns your {inName} instead.
       </p>
       {order && <OrderStatus network={p.network} {...order} />}
       <YourOrders {...p} bump={order?.hash ?? ""} />

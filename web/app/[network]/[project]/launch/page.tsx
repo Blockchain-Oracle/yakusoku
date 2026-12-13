@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { marketTerms, reserveQuote } from "@/lib/server/minswap";
 import { PoolAccess, PoolForm } from "@/components/app/discover/pool-access";
 import { TokenSnapshot } from "@/components/app/discover/token-snapshot";
+import { TokenConsole } from "@/components/app/discover/token-console";
 import { ArrowLeft, ArrowUpRight, ArrowRight } from "lucide-react";
 import { projectContext, freshPayments } from "@/lib/server/project";
 import { loadProject } from "@/lib/server/accounts";
@@ -84,6 +85,7 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
   const title = edit ? (token ? "Edit token plan" : "Create a token") : published ? token?.name : "Token launch";
   const contacts = edit && viewer ? await openingContacts(viewer, network) : [];
   const done = g.steps.holders === "done";
+  const manage = published && !edit && !!token?.unit && (signer || role === "overseer");
   const step = published
     ? done
       ? "Supply issued"
@@ -119,6 +121,11 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
                 ? "Issued once · " + quantity(token!.inWallet, token!.decimals) + " " + token!.ticker + " in the project account"
                 : "The account’s rules apply to every step."}
           </p>
+          {manage && (
+            <a className="manage-jump" href="#manage">
+              Manage this token <ArrowRight size={15} />
+            </a>
+          )}
         </div>
         <Art name="launch" />
       </div>
@@ -159,6 +166,17 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
           }
         >
           <TokenSnapshot {...{ view, token, row, active }} />
+        </Suspense>
+      )}
+      {manage && token?.unit && (
+        <Suspense
+          fallback={
+            <div id="manage" className="ledger-box mb-6" role="status">
+              Reading what holders check…
+            </div>
+          }
+        >
+          <TokenConsole network={network} view={view} row={row} token={{ ...token, unit: token.unit }} active={active} g={g} signer={signer} />
         </Suspense>
       )}
       {edit ? (
@@ -247,7 +265,7 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
                 )}
               </section>
             )}
-            <section className="ledger-box">
+            <section id="launch-step" className="ledger-box">
               <div className="browse-line">
                 <h2>{step}</h2>
                 {canEdit && (
@@ -313,19 +331,9 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
                 </Link>
               )}
             </section>
-            {published && (
+            {published && !manage && (
               <section className="ledger-box">
-                <h2>Project tools</h2>
-                {signer && view.mode !== "community" && token.unit && BigInt(token.inWallet) > 0n && (
-                  <>
-                    <Link className="browse-account" href={base + "/pay/new?asset=" + encodeURIComponent(token.unit)}>
-                      Send {token.ticker} <ArrowRight size={16} />
-                    </Link>
-                    <Link className="browse-account" href={base + "/vesting/new?asset=" + encodeURIComponent(token.unit)}>
-                      Schedule {token.ticker} <ArrowRight size={16} />
-                    </Link>
-                  </>
-                )}
+                <h2>More about {token.ticker}</h2>
                 {[
                   ["/vesting", "Vesting & locks"],
                   ["/campaigns", "Reward campaigns"],

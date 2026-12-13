@@ -1,3 +1,4 @@
+import { cache } from "react";
 import "server-only";
 import type { Network } from "@/lib/networks";
 import { distribution, unvested, type Holding } from "@/lib/token-distribution";
@@ -21,8 +22,12 @@ export async function holdings(n: Network, unit: string, supply: string) {
   return distribution(rows, supply);
 }
 
+// One schedule read per request: the token page asks for the token's locks and the LP's locks, in
+// the snapshot and again in the signers' console.
+const projectSchedules = cache((row: ProjectRow) => schedulesOf(row));
+
 export async function lockedSupply(row: ProjectRow, unit: string, supply: string) {
-  const { found, skipped } = await schedulesOf(row);
+  const { found, skipped } = await projectSchedules(row);
   if (skipped) throw Error("Some schedules could not be read");
   const live = found.map((x) => x.view).filter((x) => x.unit === unit);
   const amount = unvested(live, unit);

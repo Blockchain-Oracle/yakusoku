@@ -202,7 +202,15 @@ In this devnet example the initial trading reserves were 2 test ADA and 250 YRC.
 
 ## Lock liquidity
 
-Review both assets, reserves and the LP lock date before signing. Permission to pay the pool contracts and creation of the pool are separate steps. The example locked 223,597 LP units through 12 March 2027. Locking LP units restricts withdrawal of that liquidity. It does not freeze transfers of YRC. This example tested pool creation on a local network. It did not exercise a trading batcher or create a preprod pool.
+Review both assets, reserves and the LP lock date before signing. Permission to pay the pool contracts and creation of the pool are separate steps. The example locked 223,597 LP units through 12 March 2027. Locking LP units restricts withdrawal of that liquidity. It does not freeze transfers of YRC. This example ran on a local network. On Preprod, Lumen Works opened its SPRK pool the same way, with 76 test ADA and 38,000 SPRK, and locked its 1,699,402 LP units until 27 January 2027.
+
+## Buy and sell
+
+Anyone can trade from the token page through the token's own Minswap V2 pool. The panel quotes from the pool's reserves, shows the price impact and the 2 ADA Minswap order fee, and sets a price limit of 1, 2 or 5%. An order waits at Minswap's order contract until Minswap's batcher fills it. **Cancel** under "Your open orders" returns everything in it.
+
+## Manage it from the token page
+
+Signers see **Manage this token** on the token page. It lists what holders check, each with its proof or the next move: the supply issued once, the first distribution, team and investor tokens on a schedule, a Minswap pool, locked LP, the notice before rule changes, and the name and artwork. It shows the project's share of the pool, then the moves: send, vest or stream, airdrop to a list, run a reward campaign and lock LP units. The notice period is fixed when the project opens, so the panel shows it rather than offering to change it.
 `,
   ),
   guide(

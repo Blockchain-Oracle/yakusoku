@@ -54,3 +54,33 @@
 .trade-mine-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 0;font-size:13px}
 .trade-mine-row strong{display:block;font-weight:600}
 .trade-mine-row small{display:block;color:var(--color-ink-2)}
+
+/* Signers' console on the token page (walk W08). */
+.manage-jump{display:inline-flex;align-items:center;gap:6px;margin-top:14px;padding:8px 14px;border-radius:999px;background:var(--ink);color:var(--paper);font-size:14px;font-weight:550}
+.manage-jump:hover{opacity:.88}
+.token-console{display:grid;gap:22px;margin-bottom:24px;scroll-margin-top:84px}
+.console-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
+.console-head p{margin-top:4px;color:var(--ink-2);font-size:14px}
+.console-score{padding:5px 11px;border-radius:999px;background:var(--sunken);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.console-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px}
+.console-grid h3{margin-bottom:10px;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--ink-2);text-transform:uppercase}
+.console-checks{display:grid}
+.console-checks li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:13px 0;border-bottom:1px solid var(--hairline)}
+.console-checks li:last-child{border-bottom:0}
+.console-checks b{display:block;font-size:15px;font-weight:550}
+.console-checks small{display:block;margin-top:2px;color:var(--ink-2);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.console-checks .back-link{white-space:nowrap;font-size:13.5px;padding-top:1px}
+.console-mark{display:grid;place-items:center;width:20px;height:20px;margin-top:1px;border-radius:999px;border:1.5px solid var(--ink-3)}
+.console-checks li[data-done="true"] .console-mark{border-color:var(--success);background:var(--success);color:var(--paper)}
+.console-side{display:grid;gap:24px;align-content:start}
+.console-pool{padding:16px;border-radius:14px;background:var(--sunken)}
+.console-pool strong{display:block;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.console-pool p{margin-top:4px;font-size:14px}
+.console-pool small{display:block;margin-top:8px;color:var(--ink-2);font-size:12.5px;line-height:1.45}
+.console-moves{display:grid;gap:8px}
+.console-moves a{display:block;padding:12px 14px;border:1px solid var(--hairline);border-radius:12px;transition:border-color .15s,background .15s}
+.console-moves a:hover{border-color:var(--ink-3);background:var(--sunken)}
+.console-moves b{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14.5px;font-weight:550}
+.console-moves small{display:block;margin-top:2px;color:var(--ink-2);font-size:13px}
+@media (max-width:860px){.console-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:420px){.console-checks li{grid-template-columns:22px minmax(0,1fr)}.console-checks .back-link{grid-column:2}}
