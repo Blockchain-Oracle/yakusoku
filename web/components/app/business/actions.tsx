@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, FileText } from "lucide-react";
 import { defaultSigners, SignersPick, TroubleNote, useDraftItem } from "../chain-action";
+import { Select } from "../select";
 import type { AccountView } from "@/lib/server/accounts";
 import { type Invoice, assetsOf, fileLimit } from "@/lib/business";
 import { quantity } from "@/lib/format";
@@ -138,19 +139,26 @@ export function InvoiceForm({
     >
       {parent && <input type="hidden" name="parent" value={parent} />}
       {adjustment && <label>Item type
-        <select name="adjustment" value={item} onChange={e=>selectItem(e.target.value)}>
-          <option value="Expense">Expense reimbursement</option><option>Bonus</option><option>Overtime</option>
-        </select>
+        <Select
+          variant="field"
+          name="adjustment"
+          value={item}
+          onChange={selectItem}
+          options={[
+            { value: "Expense", label: "Expense reimbursement" },
+            { value: "Bonus", label: "Bonus" },
+            { value: "Overtime", label: "Overtime" },
+          ]}
+        />
       </label>}
       <label>
         Pay to
-        <select name="address" defaultValue={previous?.address ?? target}>
-          {people.map((m) => (
-            <option key={m.address} value={m.address}>
-              {m.label} · {m.address.slice(-10)}
-            </option>
-          ))}
-        </select>
+        <Select
+          variant="field"
+          name="address"
+          defaultValue={previous?.address ?? target}
+          options={people.map((m) => ({ value: m.address, label: m.label + " · " + m.address.slice(-10) }))}
+        />
       </label>
       <div className="work-cols">
         <label>
@@ -199,13 +207,16 @@ export function InvoiceForm({
         </label>
         <label>
           Asset
-          <select name="asset" value={selected} onChange={(e) => set(e.target.value)}>
-            {assets.map((a) => (
-              <option value={a.unit} key={a.unit}>
-                {a.ticker} {a.unit === "lovelace" ? "" : a.unit.slice(0, 8) + "…" + a.unit.slice(-6)}
-              </option>
-            ))}
-          </select>
+          <Select
+            variant="field"
+            name="asset"
+            value={selected}
+            onChange={set}
+            options={assets.map((a) => ({
+              value: a.unit,
+              label: a.ticker + (a.unit === "lovelace" ? "" : " " + a.unit.slice(0, 8) + "…" + a.unit.slice(-6)),
+            }))}
+          />
         </label>
       </div>
       {selected !== "lovelace" && <code>{selected}</code>}

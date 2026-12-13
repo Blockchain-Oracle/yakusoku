@@ -2,7 +2,9 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowUpRight, Clock3, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, Clock3 } from "lucide-react";
+import { Select } from "../select";
+import { proposalDocuments } from "@/app/[network]/explore/[area]/[action]/docs";
 import { Find, Empty, Refresh } from "./tools";
 import type { CardanoRow, council } from "@/lib/server/cardano-actions";
 
@@ -58,6 +60,17 @@ export function NetworkDecisions({ data, network }: { data: Awaited<ReturnType<t
   back.delete("view");
   const suffix = back.size ? "?" + back.toString() : "";
   const now = useNow(data?.at ?? 0);
+  // Each card's "Read" link: the action's proposal document (its on-chain anchor).
+  const [docs, setDocs] = useState<Record<string, string>>({});
+  const net = data?.net;
+  useEffect(() => {
+    if (!net) return;
+    let live = true;
+    proposalDocuments(net).then((d) => live && setDocs(d), () => {});
+    return () => {
+      live = false;
+    };
+  }, [net]);
   if (!data)
     return (
       <div className="browse-empty" role="status">
@@ -114,39 +127,37 @@ export function NetworkDecisions({ data, network }: { data: Awaited<ReturnType<t
           ))}
         </div>
         <div className="chain-sort">
-          <label>
-            <SlidersHorizontal size={15} />
-            <select
-              aria-label="Proposal type"
-              value={kind}
-              onChange={(e) => {
-                setKind(e.target.value);
-                show(12);
-              }}
-            >
-              <option value="All">All types</option>
-              {[...new Set(data.proposals.map((p) => p.kind))].sort().map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-          </label>
-          <select aria-label="Sort proposals" value={sort} onChange={(e) => order(e.target.value)}>
-            <option value="Recent">Newest first</option>
-            <option value="Closing">Closing soon</option>
-            <option value="Oldest">Oldest first</option>
-          </select>
+          <Select
+            label="Proposal type"
+            align="end"
+            value={kind}
+            onChange={(v) => {
+              setKind(v);
+              show(12);
+            }}
+            options={[
+              { value: "All", label: "All types" },
+              ...[...new Set(data.proposals.map((p) => p.kind))].sort().map((k) => ({ value: k, label: k })),
+            ]}
+          />
+          <Select
+            label="Sort proposals"
+            align="end"
+            value={sort}
+            onChange={order}
+            options={[
+              { value: "Recent", label: "Newest first" },
+              { value: "Closing", label: "Closing soon" },
+              { value: "Oldest", label: "Oldest first" },
+            ]}
+          />
         </div>
       </div>
       <div className="chain-cards">
         {items.slice(0, limit).map((p) => {
           const active = state(p) === "Voting";
           return (
-            <Link
-              key={p.id}
-              prefetch={false}
-              className="chain-card"
-              href={"/" + network + "/explore/governance/" + p.id + suffix}
-            >
+            <article key={p.id} className="chain-card chain-card-links">
               <div className="chain-row">
                 <span className="decision-state" data-state={state(p)}>
                   {state(p)}
@@ -162,7 +173,11 @@ export function NetworkDecisions({ data, network }: { data: Awaited<ReturnType<t
                   )}
                 </span>
               </div>
-              <h3>{p.title}</h3>
+              <h3>
+                <Link prefetch={false} className="chain-card-open" href={"/" + network + "/explore/governance/" + p.id + suffix}>
+                  {p.title}
+                </Link>
+              </h3>
               <p>
                 {p.kind}
                 {p.value ? " · " + p.value : ""}{" "}
@@ -172,11 +187,18 @@ export function NetworkDecisions({ data, network }: { data: Awaited<ReturnType<t
               </p>
               <div className="chain-row chain-foot">
                 <small>{active ? "Closes " + day(p.closes) : "Proposed " + day(p.at)}</small>
-                <b>
-                  {active ? "View & vote" : "View results"} <ArrowUpRight size={15} />
-                </b>
+                <span className="chain-card-actions">
+                  {docs[p.id] && (
+                    <a className="chain-read" href={docs[p.id]} target="_blank" rel="noreferrer" aria-label={"Read the proposal document: " + p.title}>
+                      Read <ArrowUpRight size={14} />
+                    </a>
+                  )}
+                  <b>
+                    {active ? "View & vote" : "View results"} <ArrowUpRight size={15} />
+                  </b>
+                </span>
               </div>
-            </Link>
+            </article>
           );
         })}
       </div>

@@ -1,7 +1,8 @@
 import { Left } from "@/components/app/live-time";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, MessagesSquare } from "lucide-react";
 import {Suspense} from "react";
 import {Discussion} from "@/components/app/govern/discussion";
+import { discussionLink } from "@/lib/governance-power";
 import {Power} from "@/components/app/govern/power";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -164,6 +165,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
           : p.phase === "missed"
             ? "The draft closed before voting opened."
             : "Each counted vote is weighted by stake.";
+  const talk = p.link ? discussionLink(p.link) : null;
   return (
     <main className="product-page proposal-page">
       <nav className="browse-line mb-6" aria-label="Proposal navigation">
@@ -195,6 +197,16 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
             Proposed by {p.by} · {moment(p.times.proposed)}
             {network==="preprod" && ((ctx.row.setup as {purpose?:string})?.purpose??"").startsWith("Preprod demonstration") && <span className="block mt-1">Demo proposal with test wallets</span>}
           </small>
+          {talk && (
+            <nav className="chain-links" aria-label="Proposal discussion">
+              <a href="#discussion">
+                <MessagesSquare size={14} /> Discussion
+              </a>
+              <a href={talk} target="_blank" rel="noopener noreferrer">
+                Open on {new URL(talk).hostname} <ArrowUpRight size={13} />
+              </a>
+            </nav>
+          )}
         </div>
         <Art name="vote" />
       </header>
@@ -231,6 +243,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
         <div className="proposal-content">
           {p.body&&<section className="ledger-box"><h2>Proposal details</h2><p className="whitespace-pre-wrap break-words mt-3">{p.body}</p>
            <small>Provided by the proposer. The payment below shows what this vote authorizes.</small></section>}
+          {p.link&&<Suspense fallback={<section id="discussion" className="ledger-box" role="status">Loading forum discussion…</section>}><Discussion input={p.link} {...{network,project}} proposal={p.id} signedIn={!!viewer}/></Suspense>}
           {!before && p.phase !== "missed" && (
             <section className="ledger-box">
               <div className="browse-line">
@@ -369,7 +382,6 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
               outcome:p.ended||p.phase==="decided"?p.outcome:null,execution:p.ended
             },null,2)}</pre>
           </details>
-          {p.link&&<Suspense fallback={<section className="ledger-box" role="status">Loading forum discussion…</section>}><Discussion input={p.link} {...{network,project}} proposal={p.id} signedIn={!!viewer}/></Suspense>}
         </div>
       </div>
     </main>

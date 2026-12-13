@@ -24,6 +24,7 @@ import type { Refusal } from "@/lib/server/payments";
 import { cn } from "@/lib/utils";
 import { Identicon } from "@/components/yk/bits";
 import { Btn, Problem, TextField } from "../form";
+import { Select } from "../select";
 import { useWallet } from "../wallet";
 import { KEEP_LOVELACE, refusalTitle } from "@/lib/rules";
 import type { Fix } from "@/lib/graph/conditions";
@@ -278,12 +279,7 @@ export function NewPayment({
       return next;
     });
   };
-  const options = units.map((u) => (
-    <option key={u} value={u}>
-      {unitInfo(u).ticker}
-      {u !== "lovelace" ? " · " + u.slice(0, 6) : ""}
-    </option>
-  ));
+  const options = units.map((u) => ({ value: u, label: unitInfo(u).ticker + (u !== "lovelace" ? " · " + u.slice(0, 6) : "") }));
   if (missingAsset)
     return (
       <section className="ledger-box">
@@ -369,16 +365,15 @@ export function NewPayment({
                   </summary>
                   <div className="transfer-amount">
                     {units.length > 1 && (
-                      <select
-                        aria-label="Shared asset"
+                      <Select
+                        label="Shared asset"
                         value={bulkUnit}
-                        onChange={(e) => {
-                          setBulkUnit(e.target.value);
+                        onChange={(v) => {
+                          setBulkUnit(v);
                           setBulk("");
                         }}
-                      >
-                        {options}
-                      </select>
+                        options={options}
+                      />
                     )}
                     <TextField
                       className="grow min-w-0"
@@ -446,13 +441,12 @@ export function NewPayment({
                         <div className="transfer-fields">
                           <div className="transfer-amount">
                             {units.length > 1 && (
-                              <select
+                              <Select
                                 value={unit}
-                                aria-label={"Asset for " + p.label}
-                                onChange={(e) => set({ unit: e.target.value, amount: "" })}
-                              >
-                                {options}
-                              </select>
+                                label={"Asset for " + p.label}
+                                onChange={(v) => set({ unit: v, amount: "" })}
+                                options={options}
+                              />
                             )}
                             <TextField
                               label={"Amount to " + p.label}

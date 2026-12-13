@@ -16,6 +16,7 @@ import {
 } from "@/lib/payroll";
 import type { AccountView } from "@/lib/server/accounts";
 import { TextField } from "../form";
+import { Select } from "../select";
 import styles from "./payroll.module.css";
 
 export type Source = "Spreadsheet" | "Templates" | "Repeat payment";
@@ -274,21 +275,22 @@ export function PayrollTools({
                   {choices?.length ? (
                     <label>
                       {source === "Templates" ? "Saved templates" : "Recent confirmed payments"}
-                      <select
+                      <Select
+                        variant="field"
                         value={selection}
-                        onChange={(e) => {
-                          select(e.target.value);
+                        onChange={(v) => {
+                          select(v);
                           confirmRemove(false);
                           announce("");
                         }}
-                      >
-                        <option value="">Select a {source === "Templates" ? "template" : "payment"}</option>
-                        {choices.map((r) => (
-                          <option key={r.name} value={r.name}>
-                            {r.name} · {r.lines.length} {r.lines.length === 1 ? "recipient" : "recipients"}
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: "", label: "Select a " + (source === "Templates" ? "template" : "payment") },
+                          ...choices.map((r) => ({
+                            value: r.name,
+                            label: r.name + " · " + r.lines.length + " " + (r.lines.length === 1 ? "recipient" : "recipients"),
+                          })),
+                        ]}
+                      />
                     </label>
                   ) : source === "Repeat payment" ? (
                     <small>

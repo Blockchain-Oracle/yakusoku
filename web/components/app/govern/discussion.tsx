@@ -22,7 +22,7 @@ export async function Discussion({
   const topic = forumTopic(link);
   const thread = topic ? await threadOf(topic).catch(() => null) : null;
   return (
-    <section className="ledger-box forum-thread">
+    <section id="discussion" className="ledger-box forum-thread">
       <div className="browse-line">
         <h2>Discussion</h2>
         <a href={link} target="_blank" rel="noopener noreferrer" className="back-link">

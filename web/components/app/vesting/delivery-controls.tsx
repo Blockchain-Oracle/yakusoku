@@ -8,6 +8,7 @@ import { schedulePlanAction } from "@/lib/actions";
 import { exactMoment } from "@/lib/format";
 import { frequencies, type PlanView } from "@/lib/schedule-plan";
 import type { Network } from "@/lib/networks";
+import { Select } from "../select";
 
 const names = { daily: "Daily", weekly: "Weekly", monthly: "Monthly", final: "Final unlock only" };
 export function DeliveryControls({
@@ -85,18 +86,14 @@ export function DeliveryControls({
         <>
           <label className="block text-sm">
             Frequency
-            <select
+            <Select
+              variant="field"
+              className="mt-2"
               value={choice}
-              onChange={(e) => set(e.target.value)}
+              onChange={set}
               disabled={busy}
-              className="mt-2 block w-full rounded-xl border border-hairline bg-sheet p-3 text-ink"
-            >
-              {frequencies.map((f) => (
-                <option key={f} value={f}>
-                  {names[f]}
-                </option>
-              ))}
-            </select>
+              options={frequencies.map((f) => ({ value: f, label: names[f] }))}
+            />
           </label>
           <p className="text-sm">
             {choice === "final"

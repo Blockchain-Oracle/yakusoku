@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { Identicon } from "@/components/yk/bits";
 import { SignersPick, TroubleNote, useDraftItem } from "../chain-action";
 import { Btn, TextField } from "../form";
+import { Select } from "../select";
 import { type Check, CheckLine } from "../pay/new-payment";
 import { KEEP_LOVELACE } from "@/lib/rules";
 import { ReleaseSplit } from "./release-split";
@@ -304,6 +305,7 @@ function ScheduleEditor({
   const remaining = theirLeft !== null && stoppable && unit === "lovelace" ? theirLeft - RESERVE : theirLeft;
   const most = remaining !== null && remaining < spare ? remaining : spare;
   const max = unit === "lovelace" ? (most / 10_000n) * 10_000n : most;
+  const unitOptions = units.map((u) => ({ value: u, label: tokenOf(u, view.tokens.find((a) => a.unit === u)).ticker }));
   const amountHint = `${view.name} holds ${moneyShort(unit, held).text}${theirLeft !== null && who ? ` · ${moneyShort(unit, theirLeft > 0n ? theirLeft : 0n).text} left of ${possessive(who.label)} total` : ""}${units.length > 1 ? "" : ` · only ${t.ticker} here`}`;
   const base = "/" + network + "/" + view.slug;
   const ready = !problem && check.state === "ok" && !!reason.trim() && new TextEncoder().encode(reason.trim()).length <= 64;
@@ -445,24 +447,15 @@ function ScheduleEditor({
           {importing ? (
             <label className="schedule-asset">
               Asset for all rows
-              <select
+              <Select
+                variant="field"
                 value={unit}
-                onChange={(e) => {
-                  setUnit(e.target.value);
+                onChange={(v) => {
+                  setUnit(v);
                   setAmount("");
                 }}
-              >
-                {units.map((u) => (
-                  <option key={u} value={u}>
-                    {
-                      tokenOf(
-                        u,
-                        view.tokens.find((a) => a.unit === u),
-                      ).ticker
-                    }
-                  </option>
-                ))}
-              </select>
+                options={unitOptions}
+              />
               <small className="mt-2 [overflow-wrap:anywhere]">
                 {unit === "lovelace" ? "ADA" : unit} · {t.decimals} decimal places
               </small>
@@ -482,24 +475,15 @@ function ScheduleEditor({
                   />
                   <label className="schedule-asset">
                     Asset
-                    <select
+                    <Select
+                      variant="field"
                       value={unit}
-                      onChange={(e) => {
-                        setUnit(e.target.value);
+                      onChange={(v) => {
+                        setUnit(v);
                         setAmount("");
                       }}
-                    >
-                      {units.map((u) => (
-                        <option key={u} value={u}>
-                          {
-                            tokenOf(
-                              u,
-                              view.tokens.find((a) => a.unit === u),
-                            ).ticker
-                          }
-                        </option>
-                      ))}
-                    </select>
+                      options={unitOptions}
+                    />
                   </label>
                 </div>
               ) : (

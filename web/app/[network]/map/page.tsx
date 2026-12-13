@@ -7,6 +7,7 @@ import { switcherProjects } from "@/lib/server/home";
 import { availability } from "@/lib/server/chain";
 import { Art } from "@/components/app/art";
 import { ProjectMark } from "@/components/app/shell";
+import { Select } from "@/components/app/select";
 export const metadata = { title: "Product map" };
 export default async function MapPage({ params, searchParams }: PageProps<"/[network]/map">) {
   const { network: n } = await params;
@@ -70,13 +71,13 @@ export default async function MapPage({ params, searchParams }: PageProps<"/[net
               <form action={root + "/map"} className="campaign-form my-4">
                 <label>
                   Project
-                  <select aria-label="Project" name="project" defaultValue={selected.slug}>
-                    {choices.map((p) => (
-                      <option key={p.slug} value={p.slug}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  <Select
+                    label="Project"
+                    variant="field"
+                    name="project"
+                    defaultValue={selected.slug}
+                    options={choices.map((p) => ({ value: p.slug, label: p.name }))}
+                  />
                 </label>
                 <button className="pill">Show tools</button>
               </form>

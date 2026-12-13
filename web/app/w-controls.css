@@ -1,0 +1,288 @@
+/* Walk 13 Dec: controls */
+
+/* W07: the app's own dropdown (components/app/select.tsx) */
+.y-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.y-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  cursor: pointer;
+  color: var(--ink);
+  text-align: left;
+  transition: background 0.18s, border-color 0.18s;
+}
+.y-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.y-select-value {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.y-select-trigger[data-empty] .y-select-value {
+  color: var(--ink-faint);
+}
+.y-select-trigger > svg {
+  flex-shrink: 0;
+  color: var(--ink-2);
+  transition: transform 0.18s var(--ease-out);
+}
+.y-select-trigger[data-state="open"] > svg {
+  transform: rotate(180deg);
+}
+
+/* Pill: filters and toolbars, the look of .pill */
+.y-select-pill .y-select-trigger {
+  min-height: 40px;
+  padding: 0 12px 0 15px;
+  border: 1px solid var(--hairline);
+  border-radius: 99px;
+  background: var(--sheet);
+  font-size: 13.5px;
+  font-weight: 540;
+  line-height: 1.25;
+}
+.y-select-pill .y-select-trigger:hover,
+.y-select-pill .y-select-trigger[data-state="open"] {
+  border-color: var(--ink-3);
+}
+
+/* Field: inside forms, the look of the form's inputs */
+.y-select-field {
+  display: flex;
+  width: 100%;
+}
+.y-select-field .y-select-trigger {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--paper);
+  font-size: 15px;
+  font-weight: 420;
+  line-height: 1.3;
+}
+.y-select-field .y-select-trigger:hover,
+.y-select-field .y-select-trigger[data-state="open"] {
+  border-color: var(--ink-3);
+}
+.work-form .y-select-field .y-select-trigger {
+  background: var(--sunken);
+  border-radius: 13px;
+  font-size: 16px;
+}
+.campaign-form .y-select-field {
+  margin-top: 7px;
+}
+
+/* Kept for native form validation (required): sits under the trigger, unseen */
+.y-select > input.y-select-input.y-select-input {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The menu: float-menu with a check on the chosen item */
+.y-select-menu {
+  width: auto;
+  min-width: max(180px, var(--radix-dropdown-menu-trigger-width));
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 6px;
+  border-radius: 16px;
+}
+.y-select-menu > [role="group"] {
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+.y-select-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.y-select-item > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.y-select-item[data-state="checked"] {
+  font-weight: 600;
+}
+.y-select-item[data-disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.y-select-check {
+  display: inline-flex;
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .y-select-field .y-select-trigger {
+    font-size: 16px;
+  }
+}
+.pay-fields .y-select-field .y-select-trigger {
+  border-radius: 11px;
+  padding: 12px 13px;
+  font-weight: 430;
+  line-height: 1.4;
+}
+.transfer-amount .y-select {
+  max-width: 38%;
+}
+.transfer-amount .y-select-trigger {
+  height: 42px;
+  min-height: 42px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--sunken);
+  padding: 0 10px;
+}
+@media (max-width: 530px) {
+  .transfer-amount .y-select {
+    max-width: 100%;
+    width: 100%;
+  }
+  .transfer-amount .y-select-trigger {
+    width: 100%;
+  }
+}
+.schedule-asset .y-select-field {
+  margin-top: 6px;
+}
+.schedule-asset .y-select-field .y-select-trigger {
+  background: var(--sheet);
+}
+
+/* W14: Cardano governance cards link out ("Read") while the whole card still opens the action */
+.chain-card-links {
+  position: relative;
+}
+.chain-card-open {
+  color: inherit;
+  outline: none;
+}
+.chain-card-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.chain-card-links:has(.chain-card-open:focus-visible) {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.chain-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+.chain-card-actions b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chain-read {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  margin: -4px 0;
+  border: 1px solid var(--hairline);
+  border-radius: 99px;
+  color: var(--ink);
+  font-weight: 540;
+  background: var(--sheet);
+}
+.chain-read:hover {
+  border-color: var(--ink-3);
+}
+
+/* W14: the action page's row of outside links, under its title */
+.chain-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.chain-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 99px;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 540;
+  line-height: 1.2;
+}
+.chain-links a:hover {
+  border-color: var(--ink-3);
+}
+.chain-links a svg {
+  flex-shrink: 0;
+  color: var(--ink-2);
+}
+.chain-refs {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.chain-refs a {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.chain-refs a:hover {
+  text-decoration: underline;
+}
+#discussion {
+  scroll-margin-top: 88px;
+}
+.decision-hero .chain-links {
+  margin-top: 12px;
+}
+/* Beat form-wide "label span" rules */
+.y-select.y-select-field {
+  display: flex;
+}
+.y-select .y-select-value {
+  display: block;
+}
+.chain-sort .y-select-trigger > svg {
+  display: block;
+}

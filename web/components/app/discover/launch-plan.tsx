@@ -5,6 +5,7 @@ import { shareOf } from "@/lib/token-distribution";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, ChevronDown } from "lucide-react";
+import { Select } from "../select";
 import { RewardRecipients, recipientText, type RecipientInput, type RewardContact } from "../reward-recipients";
 import { rewardList } from "@/lib/reward-list";
 import { parseAmount, quantity } from "@/lib/format";
@@ -212,11 +213,12 @@ export function LaunchPlan({
           </label>
           <label>
             Decimal places
-            <select value={decimals} onChange={(e) => setDecimals(Number(e.target.value))}>
-              {Array.from({ length: 9 }, (_, n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
+            <Select
+              variant="field"
+              value={String(decimals)}
+              onChange={(v) => setDecimals(Number(v))}
+              options={Array.from({ length: 9 }, (_, n) => ({ value: String(n), label: String(n) }))}
+            />
           </label>
         </div>
         <details className="token-meta" open={!!(initial?.url || initial?.description || initial?.logo) || undefined}>

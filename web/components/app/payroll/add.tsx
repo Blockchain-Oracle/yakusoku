@@ -20,6 +20,7 @@ import { createPerson } from "@/app/[network]/[project]/payroll/actions";
 import type { AccountView } from "@/lib/server/accounts";
 import type { Price } from "@/lib/server/prices";
 import { Rate, Terms } from "./terms";
+import { Select } from "../select";
 
 const steps = ["Person", "Pay", "Dates", "Review", "Invite"];
 const labels = ["Who are you adding?", "How will they be paid?", "When does work start?", "Review the agreement", "Invite your payee"];
@@ -53,6 +54,13 @@ export function Add({
     value: form[name],
     onChange: (e: { target: { value: string } }) => {
       set({ ...form, [name]: e.target.value });
+      report("");
+    },
+  });
+  const choice = (name: keyof TermsForm) => ({
+    value: String(form[name]),
+    onChange: (v: string) => {
+      set({ ...form, [name]: v });
       report("");
     },
   });
@@ -136,21 +144,19 @@ export function Add({
                 {!edit && templates.length > 0 && (
                   <label>
                     Start from a template
-                    <select
+                    <Select
+                      variant="field"
                       defaultValue=""
-                      onChange={(e) => {
-                        if (!e.target.value) return;
-                        const f = fromTerms(templates[Number(e.target.value)]);
+                      onChange={(v) => {
+                        if (!v) return;
+                        const f = fromTerms(templates[Number(v)]);
                         set({ ...f, name: form.name, email: form.email, start: freshTerms().start, end: "", note: "" });
                       }}
-                    >
-                      <option value="">New terms</option>
-                      {templates.map((t, i) => (
-                        <option value={i} key={i}>
-                          {t.role} · {t.name}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: "New terms" },
+                        ...templates.map((t, i) => ({ value: String(i), label: t.role + " · " + t.name })),
+                      ]}
+                    />
                   </label>
                 )}
                 <label>
@@ -172,11 +178,7 @@ export function Add({
               <>
                 <label>
                   Pay type
-                  <select {...field("kind")}>
-                    {kinds.map((k) => (
-                      <option key={k}>{k}</option>
-                    ))}
-                  </select>
+                  <Select variant="field" {...choice("kind")} options={kinds.map((k) => ({ value: k, label: k }))} />
                 </label>
                 <div className="pay-pair">
                   <label>
@@ -185,13 +187,11 @@ export function Add({
                   </label>
                   <label>
                     Asset
-                    <select {...field("unit")}>
-                      {assets.map((a) => (
-                        <option key={a.unit} value={a.unit}>
-                          {a.unit === "lovelace" ? "ADA" : a.ticker}
-                        </option>
-                      ))}
-                    </select>
+                    <Select
+                      variant="field"
+                      {...choice("unit")}
+                      options={assets.map((a) => ({ value: a.unit, label: a.unit === "lovelace" ? "ADA" : a.ticker }))}
+                    />
                   </label>
                 </div>
                 {form.unit === "lovelace" ? (
@@ -205,11 +205,7 @@ export function Add({
                 {form.kind === "Fixed" ? (
                   <label>
                     Frequency
-                    <select {...field("frequency")}>
-                      {frequencies.map((f) => (
-                        <option key={f}>{f}</option>
-                      ))}
-                    </select>
+                    <Select variant="field" {...choice("frequency")} options={frequencies.map((f) => ({ value: f, label: f }))} />
                   </label>
                 ) : (
                   <p>
@@ -241,11 +237,7 @@ export function Add({
                   <>
                     <label>
                       First payment
-                      <select {...field("first")}>
-                        {firstOptions.map((f) => (
-                          <option key={f}>{f}</option>
-                        ))}
-                      </select>
+                      <Select variant="field" {...choice("first")} options={firstOptions.map((f) => ({ value: f, label: f }))} />
                     </label>
                     {form.first === "Custom" && (
                       <label>

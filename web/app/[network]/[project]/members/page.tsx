@@ -5,6 +5,7 @@ import { projectContext, freshPayments } from "@/lib/server/project";
 import { records } from "@/lib/server/work-requests";
 import { listPayments } from "@/lib/server/payments";
 import { SignInButton } from "@/components/app/ctas";
+import { Select } from "@/components/app/select";
 import { CopyLink } from "@/components/app/business/actions";
 import { retryable } from "@/lib/business";
 import { shortAddress } from "@/lib/address";
@@ -113,15 +114,13 @@ export default async function Members({ params, searchParams }: PageProps<"/[net
               </label>
               <label>
                 App role
-                <select name="role">
-                  {Object.entries(appRoles)
-                    .filter(([role]) => role !== "proposer" || view.mode !== "community")
-                    .map(([key]) => (
-                      <option value={key} key={key}>
-                        {key}
-                      </option>
-                    ))}
-                </select>
+                <Select
+                  name="role"
+                  variant="field"
+                  options={Object.keys(appRoles)
+                    .filter((role) => role !== "proposer" || view.mode !== "community")
+                    .map((key) => ({ value: key, label: key }))}
+                />
               </label>
               <small>
                 Proposers draft payments. Bookkeepers can read and export private statements. Viewers follow public activity.
@@ -154,15 +153,15 @@ export default async function Members({ params, searchParams }: PageProps<"/[net
           <h2>Propose a payment</h2>
           <label>
             Approved recipient
-            <select name="to" required>
-              {view.payees
+            <Select
+              name="to"
+              required
+              variant="field"
+              placeholder="Choose a recipient"
+              options={view.payees
                 .filter((x) => x.key !== viewer?.keyHash)
-                .map((x) => (
-                  <option key={x.address} value={x.address}>
-                    {x.label} · {shortAddress(x.address)}
-                  </option>
-                ))}
-            </select>
+                .map((x) => ({ value: x.address, label: x.label + " · " + shortAddress(x.address) }))}
+            />
           </label>
           <label>
             Amount in ADA

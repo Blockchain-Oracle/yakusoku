@@ -29,6 +29,7 @@ import { explorerTx, NETWORK } from "@/lib/networks";
 import { proofPath } from "@/lib/wallet-report";
 import { CopyText } from "../copy-text";
 import styles from "./statement.module.css";
+import { Select } from "../select";
 
 type Props = { path: string; initial: Period; options: (Period & { label: string })[] };
 const amount = (n: string, a: Balance) => quantity(n, a.decimals ?? 0);
@@ -223,14 +224,15 @@ function Report({ s, endpoint, refresh }: { s: Statement; endpoint: string; refr
             <div className={styles.assets}>
               <label>
                 Asset
-                <select aria-label="Asset" value={unit} onChange={(e) => change(e.target.value)}>
-                  {s.assets.map((x) => (
-                    <option value={x.unit} key={x.unit}>
-                      {symbol(x)}
-                      {x.unit === "lovelace" ? "" : " · " + shortHash(x.unit)}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  label="Asset"
+                  value={unit}
+                  onChange={change}
+                  options={s.assets.map((x) => ({
+                    value: x.unit,
+                    label: symbol(x) + (x.unit === "lovelace" ? "" : " · " + shortHash(x.unit)),
+                  }))}
+                />
               </label>
               {unit !== "lovelace" && <code>{unit}</code>}
             </div>
@@ -249,19 +251,22 @@ function Report({ s, endpoint, refresh }: { s: Statement; endpoint: string; refr
             <label htmlFor="accounting">Accounting export</label>
           </div>
           <div className={styles.choose}>
-            <select
+            <Select
               id="accounting"
+              variant="field"
+              className="flex-1"
               value={format}
-              onChange={(e) => {
-                choose(e.target.value as ExportType);
+              onChange={(v) => {
+                choose(v as ExportType);
                 warn("");
               }}
-            >
-              <option value="journal">Full journal</option>
-              <option value="xero">Xero</option>
-              <option value="quickbooks">QuickBooks</option>
-              <option value="koinly">Koinly Universal</option>
-            </select>
+              options={[
+                { value: "journal", label: "Full journal" },
+                { value: "xero", label: "Xero" },
+                { value: "quickbooks", label: "QuickBooks" },
+                { value: "koinly", label: "Koinly Universal" },
+              ]}
+            />
             <button className="pill" onClick={() => download(format)} disabled={!!busy || !!reason}>
               <Download size={15} />
               {busy === format ? "Saving…" : "CSV"}

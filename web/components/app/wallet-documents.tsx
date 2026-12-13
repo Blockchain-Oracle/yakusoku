@@ -7,6 +7,7 @@ import { day, quantity } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
 import { canImport, during, proofPath, utcDate, walletCsv, type WalletFormat, type WalletReport } from "@/lib/wallet-report";
 import { Art } from "./art";
+import { Select } from "./select";
 
 export function WalletDocuments({ network, address, hidden }: { network: Network; address: string; hidden: boolean }) {
   const [refresh, reload] = useState(0);
@@ -103,10 +104,15 @@ export function WalletDocuments({ network, address, hidden }: { network: Network
               </div>
               <label>
                 CSV format
-                <select value={format} onChange={(e) => choose(e.target.value as WalletFormat)}>
-                  <option value="detailed">Detailed receipts</option>
-                  <option value="koinly">Koinly Universal</option>
-                </select>
+                <Select
+                  variant="field"
+                  value={format}
+                  onChange={(v) => choose(v as WalletFormat)}
+                  options={[
+                    { value: "detailed", label: "Detailed receipts" },
+                    { value: "koinly", label: "Koinly Universal" },
+                  ]}
+                />
               </label>
             </div>
             {invalid ? (

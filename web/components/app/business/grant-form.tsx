@@ -5,6 +5,7 @@ import { assetsOf, planOf, fileLimit, type GrantInput, type GrantPlan } from "@/
 import { defaultSigners, SignersPick, TroubleNote, useDraftItem } from "../chain-action";
 import { fundGrantAction, releaseGrantAction } from "@/lib/actions";
 import { SignerSet, WorkForm } from "./actions";
+import { Select } from "../select";
 import { declineAction, evidenceAction } from "@/app/[network]/[project]/pay/milestones/actions";
 import { money, exactMoment } from "@/lib/format";
 import { shortAddress } from "@/lib/address";
@@ -69,28 +70,26 @@ export function GrantForm({ view, you }: { view: AccountView; you: string }) {
         </label>
         <label>
           Vendor
-          <select name="vendor" required defaultValue="">
-            <option disabled value="">
-              Choose a recipient
-            </option>
-            {view.payees.map((p) => (
-              <option key={p.address} value={p.address}>
-                {p.label} · {shortAddress(p.address)}
-              </option>
-            ))}
-          </select>
+          <Select
+            variant="field"
+            name="vendor"
+            required
+            defaultValue=""
+            placeholder="Choose a recipient"
+            options={view.payees.map((p) => ({ value: p.address, label: p.label + " · " + shortAddress(p.address) }))}
+          />
         </label>
         <div className="work-cols">
           <label>
             Asset
-            <select name="unit">
-              {assets.map((t) => (
-                <option key={t.unit} value={t.unit}>
-                  {t.ticker}
-                  {t.unit !== "lovelace" && " · " + t.unit.slice(0, 8) + "…" + t.unit.slice(-6)}
-                </option>
-              ))}
-            </select>
+            <Select
+              variant="field"
+              name="unit"
+              options={assets.map((t) => ({
+                value: t.unit,
+                label: t.ticker + (t.unit !== "lovelace" ? " · " + t.unit.slice(0, 8) + "…" + t.unit.slice(-6) : ""),
+              }))}
+            />
           </label>
           <label>
             Deadline · UTC
@@ -184,14 +183,14 @@ export function GrantForm({ view, you }: { view: AccountView; you: string }) {
           </label>
           <label>
             Independent arbiter
-            <select name="arbiter">
-              <option value="">No arbiter</option>
-              {people.map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.label} · {m.key.slice(0, 8)}
-                </option>
-              ))}
-            </select>
+            <Select
+              variant="field"
+              name="arbiter"
+              options={[
+                { value: "", label: "No arbiter" },
+                ...people.map((m) => ({ value: m.key, label: m.label + " · " + m.key.slice(0, 8) })),
+              ]}
+            />
           </label>
         </div>
         <small>The arbiter can release a tranche alone. The vendor may hold neither review role.</small>

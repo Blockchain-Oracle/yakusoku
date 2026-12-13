@@ -3,6 +3,7 @@ import { startTransition, useActionState, useState } from "react";
 import Link from "next/link";
 import { updateProfile } from "./update";
 import { Logo } from "../../settings/logo";
+import { Select } from "@/components/app/select";
 
 type Brand = { name: string; description: string; links: Record<string, string> };
 type Props = {
@@ -50,14 +51,20 @@ export function AccountForm({ network, slug, name, label, brand, hasLogo, closed
         {choices.length > 0 && (
           <label>
             Project profile
-            <select className={field} name="root" value={root} onChange={(e) => setRoot(e.target.value)}>
-              <option value={slug}>Use this account’s profile</option>
-              {choices.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name} · /{c.slug}
-                </option>
-              ))}
-            </select>
+            <Select
+              className="mt-2"
+              variant="field"
+              name="root"
+              value={root}
+              onChange={(v) => {
+                setRoot(v);
+                setEdited(true);
+              }}
+              options={[
+                { value: slug, label: "Use this account’s profile" },
+                ...choices.map((c) => ({ value: c.slug, label: c.name + " · /" + c.slug })),
+              ]}
+            />
           </label>
         )}
         <p className="text-sm text-ink-2">Your address, rules, history and links stay the same.</p>

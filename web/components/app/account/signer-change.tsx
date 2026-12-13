@@ -5,6 +5,7 @@ import { leaveSignerAction, proposeSignersAction } from "@/lib/actions";
 import type { AccountView } from "@/lib/server/accounts";
 import { duration } from "@/lib/format";
 import { Btn, TextField } from "../form";
+import { Select } from "../select";
 import { SignersPick, TroubleNote, useDraftItem } from "../chain-action";
 
 export function SignerChange({ view, you, leaving, waiting }: { view: AccountView; you: string; leaving: string[]; waiting: boolean }) {
@@ -85,22 +86,14 @@ export function SignerChange({ view, you, leaving, waiting }: { view: AccountVie
             </Btn>
             <label className="block">
               New threshold{" "}
-              <select
-                className="ml-2 rounded-lg bg-raised p-2"
-                value={threshold}
-                onChange={(e) => setThreshold(Number(e.target.value))}
-              >
-                {Array.from({ length: next }, (_, i) => (
-                  <option value={i + 1} key={i}>
-                    {i + 1} of {next}
-                  </option>
-                ))}
-                {threshold > next && (
-                  <option disabled value={threshold}>
-                    Choose a valid threshold
-                  </option>
-                )}
-              </select>
+              <Select
+                className="ml-2"
+                label="New threshold"
+                value={String(threshold)}
+                onChange={(v) => setThreshold(Number(v))}
+                placeholder="Choose a valid threshold"
+                options={Array.from({ length: next }, (_, i) => ({ value: String(i + 1), label: i + 1 + " of " + next }))}
+              />
             </label>
             {view.members
               .filter((m) => !keep.includes(m.key))

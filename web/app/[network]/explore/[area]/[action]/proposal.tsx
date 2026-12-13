@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowUpRight, Check, Clock3, Code2, FileText, Vote } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Clock3, Code2, FileText, MessagesSquare, Vote } from "lucide-react";
 import { useWallet } from "@/components/app/wallet";
 import { CopyButton } from "@/components/app/copy-text";
 import { Find, Empty, Refresh } from "@/components/app/discover/tools";
@@ -11,6 +11,7 @@ import { moment, shortHash, quantity } from "@/lib/format";
 import { isRefusal } from "@/lib/wallet/cip30";
 import type { cardanoDetail } from "@/lib/server/cardano-actions";
 import { prepareBallot, attachBallot } from "./vote";
+import { actionLinks, references } from "./links";
 
 type Data = NonNullable<Awaited<ReturnType<typeof cardanoDetail>>>;
 type Choice = "yes" | "no" | "abstain";
@@ -322,6 +323,8 @@ export function Proposal({ data, network }: { data: Data; network: string }) {
   const open = r.state === "Voting" && now < r.closes;
   const body = raw.meta_json?.body;
   const sections = ["abstract", "motivation", "rationale", "comment", "references"].filter((k) => body && body[k]);
+  const refs = references(body);
+  const out = actionLinks(data.net, r, (raw as { meta_url?: unknown }).meta_url, body);
   const net = data.net === "preprod" ? "Preprod" : "Mainnet";
   const root = "/" + network + "/explore/governance";
   const filters = useSearchParams();
@@ -360,6 +363,26 @@ export function Proposal({ data, network }: { data: Data; network: string }) {
           </div>
         </div>
         <h1>{r.title}</h1>
+        <nav className="chain-links" aria-label="This action outside Yakusoku">
+          {out.document && (
+            <a href={out.document} target="_blank" rel="noreferrer">
+              <FileText size={14} /> Proposal document <ArrowUpRight size={13} />
+            </a>
+          )}
+          {out.discussion && (
+            <a href={out.discussion} target="_blank" rel="noreferrer">
+              <MessagesSquare size={14} /> Discussion <ArrowUpRight size={13} />
+            </a>
+          )}
+          {out.govtool && (
+            <a href={out.govtool} target="_blank" rel="noreferrer">
+              GovTool <ArrowUpRight size={13} />
+            </a>
+          )}
+          <a href={out.cardanoscan} target="_blank" rel="noreferrer">
+            Cardanoscan <ArrowUpRight size={13} />
+          </a>
+        </nav>
         <div className="chain-row chain-caption">
           Proposed {when(r.at)}
           {open ? " · Closes " + when(r.closes) : ""}
@@ -391,7 +414,19 @@ export function Proposal({ data, network }: { data: Data; network: string }) {
               {sections.map((k) => (
                 <section key={k}>
                   <h2>{k === "abstract" ? "Summary" : k[0]!.toUpperCase() + k.slice(1)}</h2>
-                  <p>{typeof body![k] === "string" ? String(body![k]) : JSON.stringify(body![k], null, 2)}</p>
+                  {k === "references" && refs.length ? (
+                    <ul className="chain-refs">
+                      {refs.map((x, i) => (
+                        <li key={i}>
+                          <a href={x.href} target="_blank" rel="noreferrer">
+                            {x.label} ↗
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>{typeof body![k] === "string" ? String(body![k]) : JSON.stringify(body![k], null, 2)}</p>
+                  )}
                 </section>
               ))}
               {raw.withdrawal?.length ? (
