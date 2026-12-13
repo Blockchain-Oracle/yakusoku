@@ -7,6 +7,8 @@
 
 import { ArrowUpRight, Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { PREPROD_LEAF } from "@/lib/networks";
+import { TestFunds } from "../test-funds";
 import { useState } from "react";
 import { Tick } from "@/components/yk/bits";
 import { Countdown } from "@/components/yk/countdown";
@@ -640,8 +642,11 @@ function NoStake({ t, need, token, href, doing }: { t: (q: string | bigint) => s
         To {doing}, you need {t(need)} or more staked that isn&apos;t already behind this proposal.
       </p>
       <Link href={href} className="mt-1 inline-flex items-center gap-1 text-blue hover:underline">
-        Stake {token.ticker} on Govern <ChevronRight className="size-3.5" />
+        Stake {token.ticker} to {doing} <ChevronRight className="size-3.5" />
       </Link>
+      {token.unit === PREPROD_LEAF && href.startsWith("/preprod/") && (
+        <TestFunds network="preprod" compact className="mt-4 border-t border-hairline pt-3" />
+      )}
     </div>
   );
 }

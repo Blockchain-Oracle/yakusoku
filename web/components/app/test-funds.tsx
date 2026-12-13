@@ -58,7 +58,7 @@ export function TestFunds({
 
   if (network !== "preprod") return null;
   const stable = NETWORK.preprod.stable!;
-  const what = state?.kind === "ready" ? [money("lovelace", state.ada).text, state.stable ? `${money(stable.unit, state.stable).text}` : null].filter(Boolean).join(" and ") : null;
+  const what = state?.kind === "ready" ? [money("lovelace", state.ada).text, state.stable ? money(stable.unit, state.stable).text : null, state.leaf ? state.leaf + " LEAF" : null].filter(Boolean).join(" · ") : null;
 
   const send = async () => {
     setPhase({ p: "sending" });
@@ -86,7 +86,7 @@ export function TestFunds({
     const url = explorerTx(network, phase.txHash);
     line = (
       <>
-        <span className="text-kept-text">In your wallet.</span> Open an account with it, or keep it for paying in.{" "}
+        <span className="text-kept-text">In your wallet.</span> {state?.kind === "ready" && state.leaf ? <a href="/preprod/canopy-commons/govern#positions" className="text-blue underline">Stake LEAF to vote</a> : "You can now open an account or make a payment."}{" "}
         {url && (
           <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-blue hover:underline">
             See it <ExternalLink className="size-3" />
@@ -113,7 +113,8 @@ export function TestFunds({
     );
   } else if (!state) line = <span className="text-ink-3">Checking the test-funds wallet…</span>;
   else if (state.kind === "ready") {
-    line = <>Get {what} from us, once a day: enough to open an account and pay from it.</>;
+    line = <><strong className="block">{what}</strong>
+      {state.leaf ? "Use LEAF to vote in Canopy Commons. One request per wallet per day." : "Get test funds for a new account and its payments once a day."}</>;
     action = (
       <Btn busy={phase.p === "sending"} onClick={send} variant="quiet">
         {phase.p === "sending" ? "Sending…" : phase.p === "error" ? "Try again" : "Get test funds"}
@@ -128,8 +129,8 @@ export function TestFunds({
         {next.getDate() !== new Date().getDate() ? " tomorrow" : ""}.
       </>
     );
-  } else if (state.kind === "empty") line = <>Our test-funds wallet is empty right now; the public faucets still give test ada.</>;
-  else line = <>Preprod runs on test money: the public faucets give it for free.</>;
+  } else if (state.kind === "empty") line = <>Our test funds are unavailable right now. Try the public faucets below.</>;
+  else line = <>The public faucets give you free Preprod test funds.</>;
 
   return (
     <div className={cn(compact ? "" : "rounded-lg bg-raised p-5 sm:p-6", className)}>

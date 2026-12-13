@@ -116,7 +116,41 @@ async function funds() {
     { name: "Preprod test source", wallet },
   );
 }
+// Stock the existing Preprod faucet in eight separate outputs. The public address
+// is supplied explicitly and must match this installation's configured faucet.
+async function stockFaucet(address) {
+  assert(signed("canopy-distribution") && address?.startsWith("addr_test1"));
+  const drip = parse(fs.readFileSync(path.join(base, "../../.env.local"))).DRIP_MNEMONIC;
+  const faucet = await server.mnemonicWallet(chain, drip.trim().split(/\s+/));
+  assert.equal(address, await faucet.getChangeAddress());
+  const source = await server.mnemonicWallet(chain, env.MNEMONIC.trim().split(/\s+/));
+  const sender = await source.getChangeAddress();
+  const stable = "e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9" + "0014df10745553444d";
+  const leader = members[0];
+  const { unit } = read("canopy-token");
+  assert(sender.startsWith("addr_test1") && sender !== address && leader.address !== address);
+  await confirm(
+    "test-faucet-stock",
+    async () => {
+      assert((await balance(sender)) > lovelace(4000));
+      const at = await provider.fetchAddressUTxOs(leader.address);
+      const leaf = at.find((x) => sdk.valueOf(x).get(unit) === 160000n && x.output.amount.length === 2);
+      assert(leaf, "Review distribution before stocking the faucet");
+      const parts = [
+        spend.pubKey({ utxo: leaf }),
+        output({ address: leader.address, value: { lovelace: sdk.valueOf(leaf).get("lovelace"), [unit]: 159200n } }),
+      ];
+      for (let i = 0; i < 8; i++)
+        parts.push(output({ address, value: { lovelace: lovelace(251), [unit]: 100n, [stable]: 100000000n } }));
+      const tx = await builder.build(parts, { payer: source });
+      assert(tx.fee < 1000000n && tx.outputs.every((o) => [sender, address, leader.address].includes(o.address)));
+      return tx;
+    },
+    { name: "Preprod test source", wallet: source, key: server.paymentKeyOf(sender), cosigner: leader },
+  );
+}
 async function run() {
+  if (command === "stock") return stockFaucet(which);
   if (command === "populate") {
     assert(signed("community-funds"), "Run fund explicitly to allocate Preprod test ADA before populating.");
     for (const id of ["canopy", "lumen"]) {
@@ -298,16 +332,14 @@ function project(id) {
     description: first ? "Vote on garden grants on Preprod." : "Vote on film commissions on Preprod.",
     logo: "https://app.yakusoku.ink/art/" + ticker.toLowerCase() + ".png",
   };
-  const holders = members
-    .slice(2)
-    .map((p, i) => ({
-      ...p,
-      amount: BigInt(
-        (first
-          ? [15000, 13000, 11000, 9000, 8100, 7500, 6100, 5700, 4150, 3500]
-          : [9800, 12100, 14300, 8250, 9700, 6600, 7300, 10500, 4500, 2300])[i],
-      ),
-    }));
+  const holders = members.slice(2).map((p, i) => ({
+    ...p,
+    amount: BigInt(
+      (first
+        ? [15000, 13000, 11000, 9000, 8100, 7500, 6100, 5700, 4150, 3500]
+        : [9800, 12100, 14300, 8250, 9700, 6600, 7300, 10500, 4500, 2300])[i],
+    ),
+  }));
   return { id, title, token, purpose, holders, leader };
 }
 async function execute(command, id) {

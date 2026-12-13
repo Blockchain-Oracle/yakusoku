@@ -7,7 +7,7 @@ import { and, asc, desc, eq, gt } from "drizzle-orm";
 import type { MeshWallet } from "yakusoku-off-chain/server";
 import { getDb } from "../db";
 import { drips } from "../db/schema";
-import { NETWORK, type Network } from "../networks";
+import { NETWORK, PREPROD_LEAF, type Network } from "../networks";
 import { getChain } from "./chain";
 import { getConfig } from "./config";
 import { offchainServer } from "./offchain";
@@ -15,13 +15,14 @@ import { offchainServer } from "./offchain";
 const DAY = 86_400_000;
 /** Enough for an opening (about ₳160) with room for a deposit and a payment's fees. */
 export const DRIP_ADA = 250_000_000n;
+const DRIP_LEAF = 100n;
 export const DRIP_STABLE = 100_000_000n;
 /** What the drip keeps back for its own fees. */
 const RESERVE = 3_000_000n;
 
 export type DripState =
   | { kind: "off" }
-  | { kind: "ready"; ada: string; stable: string | null }
+  | { kind: "ready"; ada: string; stable: string | null; leaf?: string | null }
   | { kind: "used"; next: number; txHash: string | null }
   | { kind: "empty" };
 
@@ -40,10 +41,10 @@ function dripWallet(): Promise<MeshWallet> {
   return g.__ykDrip;
 }
 
-const g2 = globalThis as unknown as { __ykDripHeld?: { at: number; held: Promise<{ ada: bigint; stable: bigint }> } };
+const g2 = globalThis as unknown as { __ykDripHeld?: { at: number; held: Promise<{ ada: bigint; stable: bigint; leaf: bigint }> } };
 
 /** What the drip holds, read at most once a minute (Home shows it on every visit). */
-function holdings(fresh = false): Promise<{ ada: bigint; stable: bigint }> {
+function holdings(fresh = false): Promise<{ ada: bigint; stable: bigint; leaf: bigint }> {
   const c = g2.__ykDripHeld;
   if (!fresh && c && Date.now() - c.at < 60_000) return c.held;
   const held = readHoldings();
@@ -52,18 +53,20 @@ function holdings(fresh = false): Promise<{ ada: bigint; stable: bigint }> {
   return held;
 }
 
-async function readHoldings(): Promise<{ ada: bigint; stable: bigint }> {
+async function readHoldings(): Promise<{ ada: bigint; stable: bigint; leaf: bigint }> {
   const w = await dripWallet();
   const utxos = await w.getUtxos();
   const unit = NETWORK.preprod.stable?.unit;
   let ada = 0n;
   let stable = 0n;
+  let leaf = 0n;
   for (const u of utxos)
     for (const a of u.output.amount) {
       if (a.unit === "lovelace") ada += BigInt(a.quantity);
       else if (a.unit === unit) stable += BigInt(a.quantity);
+      else if (a.unit === PREPROD_LEAF) leaf += BigInt(a.quantity);
     }
-  return { ada, stable };
+  return { ada, stable, leaf };
 }
 
 async function lastSend(network: Network, keyHash: string) {
@@ -83,11 +86,16 @@ export async function dripState(network: Network, keyHash: string): Promise<Drip
   if (last && Date.now() - last.sentAt.getTime() < DAY) return { kind: "used", next: last.sentAt.getTime() + DAY, txHash: last.txHash };
   const h = await holdings().catch(() => null);
   if (!h || h.ada < DRIP_ADA + RESERVE) return { kind: "empty" };
-  return { kind: "ready", ada: DRIP_ADA.toString(), stable: h.stable >= DRIP_STABLE ? DRIP_STABLE.toString() : null };
+  return {
+    kind: "ready", ada: DRIP_ADA.toString(),
+    stable: h.stable >= DRIP_STABLE ? DRIP_STABLE.toString() : null,
+    leaf: h.leaf >= DRIP_LEAF ? DRIP_LEAF.toString() : null,
+  };
 }
 
 /** Sends the day's test funds to the signed-in wallet. The row is written first, so two clicks send once. */
 export async function sendDrip(network: Network, who: { keyHash: string; address: string }): Promise<{ txHash: string }> {
+  if (network !== "preprod" || !who.address.startsWith("addr_test1")) throw new Error("Connect your Preprod wallet.");
   const state = await dripState(network, who.keyHash);
   if (state.kind === "off") throw new Error("Test funds are only on Preprod.");
   if (state.kind === "used") throw new Error("This wallet had its test funds today. Use the public faucet, or come back tomorrow.");
@@ -109,6 +117,7 @@ export async function sendDrip(network: Network, who: { keyHash: string; address
     const { sendFrom } = await offchainServer();
     const value: Record<string, bigint> = { lovelace: BigInt(state.ada) };
     if (state.stable) value[NETWORK.preprod.stable!.unit] = BigInt(state.stable);
+    if (state.leaf) value[PREPROD_LEAF] = BigInt(state.leaf);
     const txHash = await sendFrom(await getChain("preprod"), await dripWallet(), who.address, value);
     await db.update(drips).set({ txHash }).where(eq(drips.id, id));
     g2.__ykDripHeld = undefined;

@@ -21,6 +21,9 @@ export type NetworkMeta = {
   stable: { unit: string; ticker: string; decimals: number } | null;
 };
 
+// Preprod-only asset issued by Canopy Commons. Match the whole unit, including
+// the policy, before offering voting tokens to a new participant.
+export const PREPROD_LEAF = "10dd83becc26455aed784f5d71e58dba6ecda01e041b45e234b404250014df1043616e6f7079204c656166";
 export const TUSDM = "e675b46e4d2242c991a8932a99db3044e80515ae14b4c4ccf6b3f4c9" + "0014df10745553444d";
 export const USDM = "c48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad" + "0014df105553444d";
 
