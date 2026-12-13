@@ -310,7 +310,7 @@ The SPRK pool's current output sits at [`ca4a5a2c…#0`](https://preprod.cardano
 | Aiken (`cd on-chain && aiken check`) | 250 tests pass: 249 unit, 1 property; 169 expect a refusal | 13 Dec 2026 |
 | Off-chain unit (vitest) | 22 pass | 13 Dec 2026 |
 | Web unit (vitest) | 154 pass, 1 skipped, in 36 files | 13 Dec 2026 |
-| Full `just build` and `CARDANO_INIT_REQUIRE_DEVNET=1 just test` | Every stage passes; the devnet stage runs 69 off-chain cases (22 unit, 47 end to end) in 8 files on a fresh Yaci network | 12 Dec 2026, commit `ae95ab9`, clean Linux container |
+| Full `just build`, `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, then `just frontend` | Every stage passes: the three suites above, then 69 off-chain cases (22 unit, 47 end to end) in 8 files on a fresh Yaci network (35 minutes), then the built app's `/api/health` and a live Preprod block (5,522,974) | 13 Dec 2026, commit `2eef611`, clean Linux container (x86_64, Node 22.24.0) |
 
 [CI](.github/workflows/ci.yml) builds [ci/Dockerfile](ci/Dockerfile) (Node 22, just 1.58.0, Aiken 1.1.24, Yaci DevKit 0.12.0) and runs [ci/run.sh](ci/run.sh): `just build`, then `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, then `just frontend` against Preprod when a key is given.
 
