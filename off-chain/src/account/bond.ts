@@ -31,6 +31,7 @@ import {
   certificate,
   mConStr0,
   mConStr1,
+  minCoin,
   mint,
   output,
   type PartEntry,
@@ -189,6 +190,17 @@ export async function buildBondRegister(
   payer: Payer,
   window?:{from:number;until:number},
 ): Promise<BuiltTx> {
+  // A register insertion also rewrites the predecessor. A populated next
+  // pointer can make either inline datum too large for the SDK's fixed 2 ADA.
+  const { params } = await builder.chain();
+  function fundNodes(part: PartEntry): PartEntry {
+    if (Array.isArray(part)) return part.map(fundNodes);
+    if (!part || typeof part !== "object" || !("kind" in part) || part.kind !== "output") return part;
+    const minimum = minCoin(part, params);
+    const { amount } = part.output;
+    if (BigInt(amount.coin ?? 0) >= minimum) return part;
+    return { ...part, output: { ...part.output, amount: { ...amount, coin: minimum.toString() } } };
+  }
   const admin = loaded.scripts.scripts.bondAdmin;
   return builder.build(
     [
@@ -196,13 +208,13 @@ export async function buildBondRegister(
       teamParts(loaded, signers, "only the team opens a bond"),
       referenceInput({ utxo: record }),
       byReference(
-        registerParts({
+        fundNodes(registerParts({
           deployment,
           bond: bond.bond,
           covering: covering.utxo,
           coveringNode: covering.node,
           authorizer: { scriptCbor: admin.code, redeemer: BondAction.register(bond.name) },
-        }),
+        })),
         bond.stored,
       ),
     ],

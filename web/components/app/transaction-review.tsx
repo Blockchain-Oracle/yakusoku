@@ -46,10 +46,10 @@ export function TransactionReview({
   const change = built.ruleChange;
   const member = built.member;
   const membershipNotes = {
-    join: "Your deposit goes to the vault. Your wallet also funds the ADA held with your membership certificate.",
-    advance: "You will receive a voucher. Redeem it at the vault to receive ADA.",
-    retire: "This ends your membership and issues a deposit voucher. Redeem it to receive ADA.",
-    redeem: "These vouchers will be spent and the vault will pay your wallet.",
+    join: "Your deposit goes to the membership fund. Your wallet also funds the ADA held with your membership certificate.",
+    advance: "Your reward will be ready to redeem for ADA.",
+    retire: "This ends your membership. Redeem your deposit to receive ADA.",
+    redeem: "The membership fund will send the redeemed amount to your wallet.",
   };
   const fee = money("lovelace", built.fee).text;
   const confirm = async () => {

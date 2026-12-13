@@ -230,7 +230,7 @@ export async function draftMembership(network: Network, slug: string, me: Actor,
       !Number.isSafeInteger(from + interval * steps) ||
       from + interval * steps > 8.64e15
     )
-      throw new Error("Give your season a name and choose 1 to 255 steps of at least a minute each.");
+      throw new Error("Give your season a name and choose 1 to 255 reward periods of at least a minute each.");
     const amounts = Array(steps).fill(Number(positive(reward))) as number[];
     const terms = { principal: Number(positive(principal)), amounts, interval, reserve: 5_000_000n };
     const coins = (await payer.getUtxos()).filter(
@@ -304,16 +304,16 @@ export async function draftMembership(network: Network, slug: string, me: Actor,
   }
   if (input.stage === "allow") {
     const listed = view.ref.settings.payees;
-    if (!listed || listed.includes(bond.vaultAddress)) throw new Error("The vault can already receive payments.");
+    if (!listed || listed.includes(bond.vaultAddress)) throw new Error("The reward fund can already receive payments.");
     return draftChange(
       network,
       slug,
       me,
       {
-        what: "Allow the account to fund the " + terms.name + " membership vault",
+        what: "Allow the account to fund the " + terms.name + " membership fund",
         purpose: { kind: "membership", season: input.id, name: terms.name },
         settings: { payees: [...listed, bond.vaultAddress], deposits: view.ref.settings.deposits as never },
-        people: { [bond.vaultAddress]: { role: "payee", label: terms.name + " vault" } },
+        people: { [bond.vaultAddress]: { role: "payee", label: terms.name + " reward fund" } },
       },
       signers,
       payerInput,
@@ -342,8 +342,8 @@ export async function draftMembership(network: Network, slug: string, me: Actor,
       kind: "membership",
       detail,
       reads: ["control", "signers", "terms", "wallet"],
-      payouts: [{ unit: "lovelace", amount: String(budget), label: terms.name + " vault", address: bond.vaultAddress }],
-      reason: "Fund the " + terms.name + " membership vault",
+      payouts: [{ unit: "lovelace", amount: String(budget), label: terms.name + " reward fund", address: bond.vaultAddress }],
+      reason: "Fund the " + terms.name + " membership fund",
       ask: "funding " + terms.name,
     },
     asItem(built.tx, from),
@@ -360,10 +360,10 @@ export async function memberTx(
   me: Actor | null,
   payerInput: PayerInput,
 ) {
-  if (!me) throw new Error("Connect and sign in with the wallet taking this step.");
+  if (!me) throw new Error("Connect and sign in with the wallet you use for this membership.");
   const { loaded, bond, chain, deployment, off, terms } = await season(network, slug, id);
   const payer = await payerFor(network, payerInput);
-  if ((await payer.getChangeAddress()) !== me.address) throw new Error("Wallet changed. Reconnect and review this step again.");
+  if ((await payer.getChangeAddress()) !== me.address) throw new Error("Wallet changed. Reconnect and review the transaction again.");
   const from = await buildFrom(network);
   if (action === "store") {
     if (!loaded.signers.members.includes(me.keyHash)) throw new Error("Only an account signer can publish this season.");

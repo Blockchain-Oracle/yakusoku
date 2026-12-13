@@ -51,7 +51,7 @@ export async function directory(network: Network, key?: string) {
     name: row.name,
     color: row.color,
     logo:row.logo,
-    dao: !!governOf(row).dao,
+    dao: row.template === "community" && !!governOf(row).dao,
     signer: !!key && (row.people as Record<string, { role: string }>)?.[key]?.role === "signer",
   }));
   return { rows, accounts };

@@ -22,7 +22,7 @@ const status = {
   join: "Membership started",
   advance: "Reward collected",
   retire: "Deposit requested",
-  redeem: "Vault paid your wallet",
+  redeem: "Reward fund paid your wallet",
 };
 
 export function IssueMembership({
@@ -72,10 +72,10 @@ export function IssueMembership({
     stage === "open"
       ? "Membership terms"
       : stage === "allow"
-        ? "Approve the vault as a payee"
+        ? "Approve the reward fund"
         : stage === "register"
           ? "Register the membership"
-          : "Fund the vault";
+          : "Add reward funds";
   return (
     <form
       className="ledger-box campaign-form"
@@ -98,12 +98,12 @@ export function IssueMembership({
             <input inputMode="decimal" required value={terms.principal} onChange={(e) => change({ ...terms, principal: e.target.value })} />
           </label>
           <label>
-            Reward per step · ADA
+            Reward per period · ADA
             <input inputMode="decimal" required value={terms.reward} onChange={(e) => change({ ...terms, reward: e.target.value })} />
           </label>
           <div className="member-inputs">
             <label>
-              Steps
+              Reward periods
               <input
                 type="number"
                 min={1}
@@ -148,19 +148,19 @@ export function IssueMembership({
       {stage === "register" && <p>The registry links this issuer’s policy to the rules for collecting and redeeming rewards.</p>}
       {stage === "allow" && (
         <p>
-          The account only pays approved addresses. Adding this vault changes the rules.
+          The account only pays approved addresses. The team must approve the reward fund before it can receive payments.
           {noticeMs > 0 ? " Notice lasts " + memberInterval(noticeMs / 60_000) + " from the close of signing." : ""} Apply the change before
           funding.
         </p>
       )}
       {stage === "allow" && pass && (
         <div className="tx-item">
-          Vault address <CopyText label={shortHash(pass.vaultAddress)} text={pass.vaultAddress} />
+          Reward fund address <CopyText label={shortHash(pass.vaultAddress)} text={pass.vaultAddress} />
         </div>
       )}
       {stage === "fund" && (
         <label>
-          Vault budget · ADA
+          Reward budget · ADA
           <input inputMode="decimal" required value={budget} onChange={(e) => setBudget(e.target.value)} />
           <small>
             At least {ada(minimum)} including the reserve and one full reward schedule. Set aside enough for every planned member.

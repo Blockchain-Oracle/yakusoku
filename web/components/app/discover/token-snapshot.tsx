@@ -9,6 +9,8 @@ import { assetPrices, adaPrice } from "@/lib/server/prices";
 import { holdings, lockedSupply } from "@/lib/server/token-distribution";
 import type { AccountView, ProjectRow } from "@/lib/server/accounts";
 import type { GovernView } from "@/lib/server/govern";
+import {governOf,daoRefOf} from "@/lib/server/govern";
+import {offchain} from "@/lib/server/offchain";
 import { TokenShare } from "./token-share";
 
 export async function TokenSnapshot({
@@ -43,6 +45,17 @@ export async function TokenSnapshot({
   );
   names.set(view.addresses.wallet, "Project treasury");
   if (active) names.set(active.address, "Minswap V2 pool");
+  const gov=governOf(row),proof=gov.token?.issuance;
+  const trades=(gov.token?.trades??[]).filter(t=>t.unit===unit&&t.kind==="peer");
+  const tags:Record<string,string>={airdrop:"Airdrop",stream:"Scheduled payments",vesting:"Vesting and locks",claims:"Reward pool",milestone:"Milestones",revenue:"Revenue"};
+  for(const [key,label]of Object.entries(tags))if(view.addresses[key])names.set(view.addresses[key],label);
+  if(gov.dao){
+    const sdk=await offchain();
+    const ref=row.ref as import("yakusoku-off-chain").AccountRef;
+    const dao=sdk.deriveDao(sdk.deriveAccount(ref.seeds,ref.settings),daoRefOf(gov.dao));
+    names.set(dao.addresses.stake,"Voting stake");
+  }
+  const explorer="/"+n+"/explore/transaction/";
   const bucket = holders?.filter((h) => h.address !== view.addresses.wallet && decodeAddress(h.address)?.keyPayment);
   const addresses = new Set(bucket?.map((h) => decodeAddress(h.address)?.paymentHash));
   return (
@@ -113,17 +126,36 @@ export async function TokenSnapshot({
           </details>
         </div>
       )}
+      <div>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-sm"><b>Supply held outside the treasury</b><span>{shareOf(total-BigInt(token.inWallet),total)}</span></div>
+        <div className="h-2 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-blue" style={{width:Number((total-BigInt(token.inWallet))*10000n/total)/100+"%"}}/></div>
+        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-sm">
+          {proof&&<Link className="back-link" href={explorer+proof.hash}>Issuance receipt ↗</Link>}
+          {proof?.distribution&&<Link className="back-link" href={explorer+proof.distribution}>First distribution ↗</Link>}
+          {gov.dao&&view.mode==="community"&&<Link className="back-link" href={base+"/govern"}>Stake and vote ↗</Link>}
+          <Link className="back-link" href={base+"/proof"}>Project rules ↗</Link>
+        </div>
+      </div>
+      {trades.length>0&&<section className="border-t border-hairline pt-5">
+        <h2>Peer trades</h2>
+        <small>Direct exchanges between Preprod test wallets. Each buyer and seller signed the same transaction.</small>
+        {trades.map(t=><Link key={t.hash} href={explorer+t.hash} className="mt-3 flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2 rounded-xl bg-sunken p-4 text-sm">
+          <span><strong>{t.buyer} bought {exact(t.quantity)}</strong><small>From {t.seller} · {moment(t.at)}</small></span>
+          <span>{quantity(t.price,6)} test ADA <span className="text-blue">↗</span><small>View transaction</small></span>
+        </Link>)}
+      </section>}
       <div className="token-records">
         <details open>
-          <summary>Current distribution</summary>
+          <summary>Holders {holders?"· "+holders.length:""}</summary>
           {!holders ? (
             <p>Current address balances are incomplete. Check the issuance receipt below.</p>
           ) : (
             <>
-              <p>Wallet count groups addresses by payment key. Treasury and contract balances are listed separately.</p>
-              {holders.slice(0, 10).map((h) => (
+              <p>The ten largest addresses hold {shareOf(holders.slice(0,10).reduce((n,h)=>n+BigInt(h.quantity),0n),total)} of supply, including treasury and contract balances.</p>
+              {holders.map((h,index) => (
                 <div key={h.address} className="token-owner">
-                  <span title={h.address}>
+                  <span className="min-w-0 [overflow-wrap:anywhere]" title={h.address}>
+                    <span className="mr-2 inline-block min-w-5 text-xs text-ink-3">{index+1}</span>
                     {names.get(h.address) ||
                       (decodeAddress(h.address)?.keyPayment ? shortAddress(h.address) : "Contract · " + shortAddress(h.address))}
                   </span>
@@ -131,7 +163,7 @@ export async function TokenSnapshot({
                   <small>{shareOf(BigInt(h.quantity), total)}</small>
                 </div>
               ))}
-              {holders.length > 10 && <small>Showing the ten largest addresses.</small>}
+
             </>
           )}
         </details>

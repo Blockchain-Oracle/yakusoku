@@ -13,7 +13,7 @@ const NOUN: Record<ItemKind, string> = {
   membership: "Membership",
   vesting: "Vesting",
   stop: "Stop",
-  change: "Change",
+  change: "Rule proposal",
   apply: "Apply",
   "card-wallet": "Card wallet",
   "card-fund": "Funding",
@@ -22,8 +22,18 @@ const NOUN: Record<ItemKind, string> = {
   execute: "Voted payment",
 };
 
-/** "Payment 4", "Change 5", "Card 6". */
+const ruleTitles = new Map<string, string>([
+  ["operating-mode", "Account type"], ["spending-limit", "Spending limit"],
+  ["signers", "Signer update"], ["minswap", "Pool approval"], ["recipients", "Recipient approval"],
+  ["membership", "Membership funding"], ["card", "Card approval"],
+  ["govern-token", "Token approval"], ["govern-switch", "Voting authority"],
+]);
 export function itemTitle(kind: string, number: number, detail?: unknown) {
+  if (kind === "change" || kind === "apply") {
+    const key = (detail as {purpose?: {kind?: string}} | undefined)?.purpose?.kind;
+    const title = ruleTitles.get(key ?? "");
+    if (title) return (kind === "apply" ? "Apply " + title.toLowerCase() : title) + " · " + number;
+  }
   // A card's items go by the card's own number: "Card 3's wallet", "Funding 7 · card 3".
   const card = (detail as { cardNumber?: number } | null | undefined)?.cardNumber;
   if (kind === "card-wallet" && card !== undefined) return `Card ${card}'s wallet`;

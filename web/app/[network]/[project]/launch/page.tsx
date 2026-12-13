@@ -1,3 +1,4 @@
+import {ReadAgain} from "@/components/app/account/read-again";
 import {tokenImage} from "@/lib/token-image";
 import {ProjectMark} from "@/components/app/shell";
 import Link from "next/link";
@@ -39,12 +40,13 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
       </Link>
     </div>
   );
+  if(ctx.kind==="error")return <ReadAgain name={ctx.row.name} network={network}/>;
   if (ctx.kind !== "open")
     return (
       <main className="product-page market-page launch-editor">
         {back}
         <h1>Token setup unavailable</h1>
-        <p>{ctx.kind === "error" ? ctx.message : "This project must be open to issue a token."}</p>
+        <p>This project must be open to issue a token.</p>
       </main>
     );
   const { view, row, viewer, role } = ctx;

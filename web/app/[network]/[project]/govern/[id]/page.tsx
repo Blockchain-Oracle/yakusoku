@@ -172,7 +172,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
           <ArrowLeft size={15} />
           {view.name} governance
         </Link>
-        <Link href={"/" + network + "/explore/governance"} className="back-link">
+        <Link href={"/" + network + "/explore/governance?view=projects"} className="back-link">
           All proposals <ArrowUpRight size={15} />
         </Link>
       </nav>
