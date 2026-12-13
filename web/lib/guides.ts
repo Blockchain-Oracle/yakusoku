@@ -50,7 +50,7 @@ The signed amounts travel together. Each person sees their own receipt. An obser
 
 ## Start on preprod
 
-Open the [product map](/preprod/map) or [Explorer](/preprod/explore/proof). You can look around without signing in. The hosted preview requires a passphrase. Use a browser wallet set to Cardano preprod and only test ADA for actions. The local projects shown here live on a separate devnet.
+Open the [product map](/preprod/map) or [Explorer](/preprod/explore/proof). You can look around without signing in. To act, open [Try Yakusoku](/preprod/try): one click makes a funded Preprod test wallet in your browser and walks you through each place, with no extension. A browser wallet set to Cardano preprod works too; use only test ADA. The local projects shown here live on a separate devnet.
 `,
   ),
   guide(
