@@ -34,7 +34,7 @@ const hero = [
   [
     'Give back to',
     'your holders',
-    'Plan an airdrop, set a campaign budget, or calculate how much revenue goes to your community.',
+    'Airdrop to a published list of wallets, fund a reward campaign, or run a membership that pays members who deposit.',
     'View rewards',
   ],
   [
