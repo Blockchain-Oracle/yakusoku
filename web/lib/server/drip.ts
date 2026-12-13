@@ -115,7 +115,7 @@ export async function sendDrip(network: Network, who: { keyHash: string; address
   }
   try {
     const { sendFrom } = await offchainServer();
-    // A guest wallet (judge access) takes a smaller share, so one stash serves more visitors.
+    // A caller may cap the share. Guest wallets ask for 250, the same as a connected wallet gets: opening a project costs ~171.
     const ada = cap !== undefined && cap < BigInt(state.ada) ? cap : BigInt(state.ada);
     const value: Record<string, bigint> = { lovelace: ada };
     if (state.stable) value[NETWORK.preprod.stable!.unit] = BigInt(state.stable);
