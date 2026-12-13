@@ -39,8 +39,11 @@ export default async function Explore({ params, searchParams }: Props) {
     const address = watch ? raw.trim() : (me?.address ?? "");
     const problem = watch ? addressProblem(address, network, { key: true }) : null;
     const key = problem ? null : decodeAddress(address)?.paymentHash;
-    const data = key ? await portfolio(network, key, !watch && me?.keyHash === key, address, area) : null;
-    if (area === "wallet")
+    // Started now, awaited where it's needed: Rewards reads its offers alongside it.
+    const dataP = key ? portfolio(network, key, !watch && me?.keyHash === key, address, area) : Promise.resolve(null);
+    dataP.catch(() => {});
+    if (area === "wallet") {
+      const data = await dataP;
       return (
         <InboxPage
           key={address + String(watch)}
@@ -49,6 +52,7 @@ export default async function Explore({ params, searchParams }: Props) {
           name={me ? (chosenName(me) ?? me.wallet ?? "") : ""}
         />
       );
+    }
     const { db } = await getDb();
     const [accounts, counts, published] = await Promise.all([
       allProjects(network),
@@ -75,7 +79,7 @@ export default async function Explore({ params, searchParams }: Props) {
       const account = projects.find((p) => p.slug === slug);
       return account ? [{ slug, id, name, account: account.name }] : [];
     });
-    const offers=await earn(network,accounts,funding,seasons,watch&&!problem?address:"",key&&!watch?address:"");
+    const [offers, data] = await Promise.all([earn(network,accounts,funding,seasons,watch&&!problem?address:"",key&&!watch?address:""), dataP]);
     return <RewardDirectory offers={offers} seasons={seasons} key={address} signedIn={!!me} {...{ network, address, watch, problem, data, projects }} />;
   }
   return <Places network={network} area={area} viewer={me?.keyHash} params={await searchParams} />;

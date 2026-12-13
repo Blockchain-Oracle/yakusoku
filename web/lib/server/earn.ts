@@ -19,6 +19,36 @@ type Listing = {
   people: string;
   rule: string;
 };
+// The directory needs only a season's stage, members and benefits, and reading a season takes
+// seconds. Serve a read up to 30 s old as is, and up to 5 min old while a fresh one runs behind it.
+// A member's own pages call membershipView directly and stay fresh.
+type Held = { at: number; value: Promise<Awaited<ReturnType<typeof membershipView>>>; refreshing?: boolean };
+const g = globalThis as unknown as { __ykListedSeasons?: Map<string, Held> };
+function listedSeason(network: Network, slug: string, id: string, address: string) {
+  const seasons = (g.__ykListedSeasons ??= new Map());
+  const key = [network, slug, id, address].join("|");
+  const hit = seasons.get(key);
+  const age = hit ? Date.now() - hit.at : Infinity;
+  const read = () => {
+    const entry: Held = { at: Date.now(), value: membershipView(network, slug, id, address) };
+    entry.value.catch(() => seasons.get(key) === entry && seasons.delete(key));
+    return entry;
+  };
+  if (hit && age < 30_000) return hit.value;
+  if (hit && age < 300_000) {
+    if (!hit.refreshing) {
+      hit.refreshing = true;
+      const next = read();
+      next.value.then(() => seasons.set(key, next), () => (hit.refreshing = false));
+    }
+    return hit.value;
+  }
+  if (seasons.size > 200) seasons.clear();
+  const entry = read();
+  seasons.set(key, entry);
+  return entry.value;
+}
+
 export async function earn(
   network: Network,
   accounts: ProjectRow[],
@@ -59,7 +89,7 @@ export async function earn(
       });
     for (const season of seasons.filter((s) => s.slug === slug))
       tasks.push(async () => {
-        const pass = await membershipView(network, slug, season.id, memberAddress);
+        const pass = await listedSeason(network, slug, season.id, memberAddress);
         if (pass.stage !== "live") return;
         const { terms, metrics } = pass;
         listings.push({
