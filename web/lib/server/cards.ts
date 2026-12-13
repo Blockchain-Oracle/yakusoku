@@ -370,7 +370,7 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
   // change, the last one confirmed before the next change confirmed. Changes run one at a time.
   const listedBy = await (async () => {
     const t0 = confirmed(changeItem)?.at;
-    if (t0 == null || payeeStep !== "done") return null;
+    if (t0 == null || (payeeStep !== "done" && !listed?.includes(scripts.address))) return null;
     const next = items.flatMap((p) => (p.kind === "change" && p.state === "confirmed" && p !== changeItem ? [confirmed(p)?.at ?? 0] : [])).filter((t) => t > t0);
     const t1 = next.length ? Math.min(...next) : Infinity;
     const ops = await (await getDb()).db
