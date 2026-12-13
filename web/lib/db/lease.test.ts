@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
 
+if (!url) console.info("skipped: the Postgres lock test needs TEST_DATABASE_URL, a throwaway Postgres database it may write to.");
 describe.skipIf(!url)("holdLock on Postgres", () => {
   const handles: Array<{ close(): Promise<void> }> = [];
   afterAll(async () => {

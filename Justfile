@@ -53,8 +53,20 @@ build: build-on-chain build-off-chain build-web
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-web test-integration
-    @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
+# A skip never reads as a pass: what can't run here is named first, with its fix, and again at the end.
+# Every suite: validators, off-chain, web, then the devnet end to end. Needs no keys
+test: test-plan build-on-chain test-on-chain test-off-chain test-web test-integration
+    @sh scripts/test-check.sh after
+
+# What `just test` will run on this machine, and what it would skip
+test-plan:
+    @sh scripts/test-check.sh before
+
+# Read-only: every script in deployments/<network>.json derives from this code and sits on chain.
+# Check a live deployment (preprod or mainnet) against this code; needs DEMETER_API_KEY(_MAINNET)
+test-deployment network="preprod":
+    @echo '{{BOLD + CYAN}}▶ deployment · checking {{network}} against this checkout{{NORMAL}}'
+    @just -f off-chain/Justfile check-deployment {{network}}
 
 # What CI and the clean-container check run: build all, then all tests with the devnet required
 ci:

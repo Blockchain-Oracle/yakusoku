@@ -234,7 +234,20 @@ async function changeTermsOf(
 const DAY = 86_400_000;
 const MINUTES = 60_000;
 
-describe.skipIf(!url || bundledBlueprint === null)("an account's life on the devnet", () => {
+// Skipped here on purpose: `just test` runs these cases again in its devnet stage, on a throwaway network.
+// A devnet named in .env but stopped is one clear failure with the fix, not 47 connection errors.
+const answers = url
+  ? await fetch(url.replace(/\/$/, "") + "/blocks/latest", { signal: AbortSignal.timeout(4000) }).then((r) => r.ok, () => false)
+  : false;
+if (!url) console.info("skipped: the devnet end-to-end cases need a running devnet (INDEXER_URL). `just test-integration` starts one and runs them.");
+else if (bundledBlueprint === null) console.info("skipped: no compiled blueprint. Run `just build-on-chain` first.");
+const devnetUp = Boolean(url) && answers && bundledBlueprint !== null;
+it.runIf(url && !answers)("the devnet named in INDEXER_URL answers", () => {
+  throw new Error(
+    `INDEXER_URL is ${url}, but no devnet answers there. Start it (just -f devnet/Justfile dev) or clear it from .env (just -f devnet/Justfile clean).`,
+  );
+});
+describe.skipIf(!devnetUp)("an account's life on the devnet", () => {
   let alice: Awaited<ReturnType<typeof person>>;
   let bob: typeof alice;
   let carol: typeof alice;
@@ -558,7 +571,7 @@ describe.skipIf(!url || bundledBlueprint === null)("an account's life on the dev
   });
 });
 
-describe.skipIf(!url || bundledBlueprint === null)("a grant paid on delivery: milestones, reviewers, an arbiter", () => {
+describe.skipIf(!devnetUp)("a grant paid on delivery: milestones, reviewers, an arbiter", () => {
   let maria: Person;
   let sam: Person;
   let otto: Person;
@@ -705,7 +718,7 @@ describe.skipIf(!url || bundledBlueprint === null)("a grant paid on delivery: mi
   });
 });
 
-describe.skipIf(!url || bundledBlueprint === null)("a reward season and a revenue share on the devnet", () => {
+describe.skipIf(!devnetUp)("a reward season and a revenue share on the devnet", () => {
   let sol: Person;
   let bo: Person;
   let cy: Person;
@@ -925,7 +938,7 @@ describe.skipIf(!url || bundledBlueprint === null)("a reward season and a revenu
   });
 });
 
-describe.skipIf(!url || bundledBlueprint === null)("points per purchase on the devnet", () => {
+describe.skipIf(!devnetUp)("points per purchase on the devnet", () => {
   let wren: Person;
   let yara: Person;
   let ref: AccountRef;
@@ -986,7 +999,7 @@ describe.skipIf(!url || bundledBlueprint === null)("points per purchase on the d
   });
 });
 
-describe.skipIf(!url || bundledBlueprint === null)("an airdrop on the devnet: shards, proofs, batch claims, the end", () => {
+describe.skipIf(!devnetUp)("an airdrop on the devnet: shards, proofs, batch claims, the end", () => {
   let tara: Person;
   let relay: Person;
   let uma: Person;
@@ -1171,7 +1184,7 @@ describe.skipIf(!url || bundledBlueprint === null)("an airdrop on the devnet: sh
   });
 });
 
-describe.skipIf(!url || bundledBlueprint === null)("a community account on the devnet: its token, its vote", () => {
+describe.skipIf(!devnetUp)("a community account on the devnet: its token, its vote", () => {
   let frank: Awaited<ReturnType<typeof person>>;
   let grace: typeof frank;
   let heidi: typeof frank;
@@ -1344,7 +1357,7 @@ describe.skipIf(!url || bundledBlueprint === null)("a community account on the d
   });
 });
 
-describe.skipIf(!url || bundledBlueprint === null)("a membership season on the devnet: the account as a bond's issuer and as a member", () => {
+describe.skipIf(!devnetUp)("a membership season on the devnet: the account as a bond's issuer and as a member", () => {
   let oscar: Person;
   let peggy: Person;
   let victor: Person;
@@ -1539,7 +1552,7 @@ describe.skipIf(!url || bundledBlueprint === null)("a membership season on the d
   });
 });
 
-describe.skipIf(!url || bundledBlueprint === null)("the open measurements: every rule, many streams", () => {
+describe.skipIf(!devnetUp)("the open measurements: every rule, many streams", () => {
   let ivan: Person;
   let judy: Person;
   let ken: Person;

@@ -53,5 +53,10 @@ yk *args: _install
 deploy network: _install
     npx tsx scripts/deploy.ts {{network}}
 
+# Read-only: check deployments/<network>.json against this checkout's code and the chain. Needs
+# DEMETER_API_KEY (preprod) or DEMETER_API_KEY_MAINNET (mainnet); stops with the fix when it's missing.
+check-deployment network: _install
+    @npx tsx scripts/check-deployment.ts {{network}}
+
 clean:
     @rm -rf node_modules dist
