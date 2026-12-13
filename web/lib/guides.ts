@@ -1,3 +1,5 @@
+import { examples, headline, positioning, summary } from "./intro";
+
 export type Guide = { id: string; title: string; description: string; group: string; body: string };
 export const href = (g: Guide) => (g.id === "start" ? "/docs" : "/docs/" + g.id);
 export const articleUrl = (g: Guide) => "/llms.mdx/docs/" + g.id + ".md";
@@ -30,27 +32,42 @@ export const guides = [
   guide(
     "Get started",
     "start",
-    "Who can move the money?",
-    "Yakusoku gives a Cardano project one shared treasury. Signers agree on who can be paid, how much and when. Anyone can check the result.",
+    headline.join(" ") + ".",
+    summary,
     `
-## Follow a payment
+## What happens after approval?
 
-A coordinator has two people to pay. Ama is owed 2.40 ADA and Yaa is owed 3.15. The coordinator checks both agreements, then prepares one transaction. The signer sees each person and the 5.55 ADA total before the wallet opens.
+${positioning} When a team agrees on a budget, two questions follow. Can the next payment go through under the rules? How can the recipient check what actually arrived?
 
-![A signer reviewing two payments in one transaction on a local devnet](/guides/pay-review.webp)
+[See the Cardano examples behind these questions](/demo#background), or follow one payment below.
 
-The signed amounts travel together. Each person sees their own receipt. An observer can compare the transaction outputs with the public rules without opening the payroll register. These are test wallets on a local Cardano network.
+## Follow an invoice
 
-## Choose your role
+Open [Keta Studio](${examples.studio}) on Cardano Preprod. You can check these test transactions without signing in.
 
-- **Signer** — [Fund the account](/docs/treasury), [invite a payee](/docs/payroll) and inspect each payment before signing.
-- **Payee** — [Accept an agreement](/docs/payee), check your next pay date or find a payslip.
-- **Token holder** — [Check the supply](/docs/token), [vote on a payment](/docs/governance) or [collect a reward](/docs/rewards).
-- **Reviewer** — [Verify an output](/docs/proof) or [trace the contracts](/docs/architecture).
+[![Keta Studio shows the signing threshold, wallet balance and period limit](/guides/treasury.jpg)](${examples.studio})
 
-## Start on preprod
+Keta currently requires two of three signers for each payment. Its **balance** is what it holds. **Spent this period** tracks how much of its budget it has used, including network fees. Depositing more ADA increases the balance while the period limit stays the same.
 
-Open the [product map](/preprod/map) or [Explorer](/preprod/explore/proof). You can look around without signing in. To act, open [Try Yakusoku](/preprod/try): one click makes a funded Preprod test wallet in your browser and walks you through each place, with no extension. A browser wallet set to Cardano preprod works too; use only test ADA. The local projects shown here live on a separate devnet.
+Open [Keta’s payment history](${examples.proof}). Find **Payment 1, Invoice payment** and check who approved it. Open the [receipt](${examples.invoice}) to see the 2.40 test ADA Kojo received. The larger amount in payment history includes the network fee of 0.842159 test ADA. The public record contains a fingerprint of the invoice. The invoice file stays private.
+
+## Run a project
+
+- [Open a treasury](/docs/setup), choose who signs, then [set limits and review payments](/docs/treasury).
+- [Run payroll](/docs/payroll), approve an invoice or fund a grant. Give a person or [an AI assistant](/docs/agents) a separate allowance.
+- [Launch a token](/docs/token), schedule releases and lock your share of the trading pool.
+
+## Take part
+
+- **Contributors** can [check agreements and payslips](/docs/payee) and [claim rewards](/docs/rewards).
+- **Holders** can check [Lumen’s pool lock](${examples.lock}) and [trade SPRK](${examples.trade}). They can also [vote on payments](/docs/governance) in projects that use holder voting.
+- **Anyone** can [verify an output](/docs/proof). To try signing, [make a test wallet](/preprod/try) or connect a [Preprod wallet](/docs/wallet).
+
+## How the parts fit together
+
+![A browser wallet, the transaction builder, Cardano validators and Minswap](/guides/system-light.png)
+
+The treasury holds the project’s funds. Its smart contracts check payments. Participants use their own wallets to receive payments and claim rewards. Read [how a payment works](/docs/architecture) or explore [the code and deployment records](https://github.com/Blockchain-Oracle/yakusoku#proof).
 `,
   ),
   guide(
@@ -59,6 +76,12 @@ Open the [product map](/preprod/map) or [Explorer](/preprod/explore/proof). You 
     "Wallet and settings",
     "Use the same wallet to return to your accounts, private agreements and claims.",
     `
+## Choose a wallet
+
+[Try Yakusoku](/preprod/try) creates a **server-hosted test wallet** for this browser. Wait for the funding transaction. Test ADA, tUSDM and LEAF depend on available funds and request limits. Use this wallet only on Preprod. Clearing browser data can remove access.
+
+Choose **Use my own wallet** for an extension you control. Preprod balances and prices are for testing. Local Devnet examples in these guides use separate wallets and a separate ledger.
+
 ## Connect and sign in
 
 Check the network in the footer before you connect. Sign the sign-in challenge to see private information. A transaction opens a separate review with the network, outputs and fee. A request to sign in should never ask for recovery words.
@@ -67,11 +90,37 @@ If a wallet reports the wrong network, switch it to preprod and reconnect. An ad
 
 ## Find your next action
 
-[Accounts](/preprod/home) groups the work waiting for you under **Needs you**. Use **My wallet** for your own balances and claims. Press Command or Control and K to search, or use the [product map](/preprod/map) to see what this wallet can do for each project.
+[Treasury](/preprod/home) groups the work waiting for you under **Needs you**. Use **My wallet** for your own balances and claims. Press Command or Control and K to search, or use the [product map](/preprod/map) to see what this wallet can do for each project.
 
 ## Control notifications
 
 In [Settings](/preprod/settings), save your name, pick an avatar and choose which activity can reach your email. The bell keeps the in-app record even when email is off. A saved Telegram handle is a profile field. Telegram delivery is unavailable. Review signed-in devices and end other sessions when a shared device is still connected.
+`,
+  ),
+  guide(
+    "Run a project",
+    "setup",
+    "Start a project",
+    "Choose who controls the money now, what members can check and how those rules can change.",
+    `
+## Choose the starting rules
+
+Open [Start a project](/preprod/new) with a funded test wallet. A project has one treasury. Its template determines the tools you see.
+
+- **Team payroll** starts with named recipients. **Treasury-funded team** adds a return of surplus ADA to Cardano when the account closes. Opening this account does not apply for funding.
+- **Company** supports spending limits, extra approvals and cards.
+- **Token project** starts with issuance and allocation. **Community DAO** starts under steward control. Set up a token and governance, then hand control to the holders.
+- **Own rules** lets you choose the terms directly.
+
+## Check before signing
+
+The new project form starts with your wallet as the only signer. For two approvals out of three, add two other signing wallets and set the threshold to two. Check any overseers, authorized recipients, asset limits, notice period and return address. The notice period is fixed at opening. Zero adds no delay after the signing window closes. Approved changes still need to be applied.
+
+Review the funding estimate, including deposits and network fees. Keep the opening page available as you sign each step. Wait for confirmation before funding a second time. Then open [Treasury](/docs/treasury) and compare the public rules with your choices.
+
+## Invite the right people
+
+A project role grants access to the relevant screens. A signer controls payments. A payee can review their own agreement. Visitors will see a different set of tabs from members. In particular, **Payroll** and **Agents** belong to the project’s people.
 `,
   ),
   guide(
@@ -86,6 +135,10 @@ Open **Treasury**. Check the project name, the network and what is available aft
 
 ![Treasury balance, authority, pending agent proposal and account controls](/guides/guide-treasury.webp)
 
+## Check the remaining budget
+
+[Keta Studio](${examples.studio}) set a limit of 100 test ADA. In the recorded example its treasury held 59.90 and had 79.90 left under its limit. It could spend only what it held, including fees. Two smaller payments in the same period count toward the same limit.
+
 ## Give the right access
 
 App membership and signing authority have different effects. A proposer can prepare work for a signer. A bookkeeper can check records and statements. Adding a member does not give them signing power. Confirm the wallet on a private membership link before sharing it.
@@ -95,7 +148,7 @@ For an account rule change, read which recipients, limits or signing keys will c
 ## Move funds
 
 1. Open **Add money** and check the source wallet and destination project. Wait for a confirmed balance.
-2. Choose **Send** and select the approved recipient, asset and amount. A limit refusal means the amount or the rule must change.
+2. Choose **Send** and select the approved recipient, asset and amount. If the payment exceeds the period limit, reduce the amount, wait for the limit to reset or propose a rule change.
 3. Review the outputs and fee. Collect the required signatures. A waiting signature means the payment has yet to settle.
 4. Find the result in Activity. If the outcome is unknown, [check the transaction](/docs/proof) before creating another.
 
@@ -124,6 +177,10 @@ The employment column describes the agreement. Onboarding describes what the per
 
 ## Approve and pay
 
+In this separate Devnet example, Ama is due 2.40 test ADA and Yaa is due 3.15. The signer reviews 5.55 before fees.
+
+![Reviewing a two-person payroll on local Devnet](/guides/pay-review.webp)
+
 Open **Review pay run**. Match each name, wallet, period and amount. Choose **Approve and pay**. On the transaction review, use **Download pay run · JSON** if you need a private copy before signing. The payment commits to its fingerprint. A new register with different contents will have a different fingerprint.
 
 Check the recipient outputs and fee, then collect the required signatures. A pending period is reserved so it cannot be included in another run. After confirmation check the receipt and ask the person to open [My pay](/docs/payee). A zero due count can mean the current periods are already covered.
@@ -141,7 +198,7 @@ Check the project, role, rate, dates and network on the private invitation. Requ
 
 ## Find a payment
 
-Open **My pay** from your wallet. A scheduled amount is still due until the project pays it. Open a confirmed entry for the transaction and PDF payslip. Sign in with the original wallet if a record is missing. Other workers’ agreements are private.
+Open [My pay](/preprod/explore/wallet/pay) from your wallet. A scheduled amount is still due until the project pays it. Open a confirmed entry for the transaction and PDF payslip. Sign in with the original wallet if a record is missing. Other workers’ agreements are private.
 
 ## Ask for a payment
 
@@ -168,7 +225,7 @@ With a separate payment grant, the same agent received a refusal for 500 test AD
 
 Pick the recipients, period limit and expiry. Check the card wallet and issue it. Approve its address as a project payee, wait through any public notice and finish the rule update. Then fund the card. The signing wallet also needs its own ADA-only collateral output.
 
-For example, a card for Yaa and Kojo with a limit of 20 ADA every 30 days must leave room for fees. A request for 20 ADA plus a fee would exceed the limit. Disconnect a client to end its access. Revoke the card to stop the card itself and return its balance.
+For example, a card for Yaa and Kojo with a limit of 20 ADA every 30 days must leave room for fees. A request for 20 ADA plus a fee would exceed the limit. Adding funds does not reset the limit for the current period. Disconnect a client to end its access. Revoke the card to stop the card itself and return its balance.
 
 ## Connect a local MCP client
 
@@ -179,7 +236,7 @@ Use Node 22 or newer. Configure the client to run **node** with four arguments, 
 3. The ID copied from Agents.
 4. **read**, **propose** or **pay**.
 
-Review the project and requested access in the browser. Choose the specific funded card for a payment grant. The grant lasts an hour. Use **read** to get recipient addresses. Use at least 1 ADA with at most six decimal places. Give each new payment a unique request_id of 8–80 letters, digits, dots, hyphens or underscores. Use **status** with the same ID if the result is unclear. The hosted preview gate limits external clients.
+Review the project and requested access in the browser. Choose the specific funded card for a payment grant. The grant lasts an hour. Use **read** to get recipient addresses. Use at least 1 ADA with at most six decimal places. Give each new payment a unique request_id of 8–80 letters, digits, dots, hyphens or underscores. Use **status** with the same ID if the result is unclear. Disconnect the client when finished.
 `,
   ),
   guide(
@@ -188,6 +245,12 @@ Review the project and requested access in the browser. Choose the specific fund
     "Supply and liquidity",
     "Follow an allocation from issuance to its release date or a pool lock.",
     `
+## Inspect Lumen Works
+
+Open [Lumen’s token](${examples.trade}). Compare the fixed supply with the amount still in the treasury. **Vesting & locks** shows which assets have actually moved into a schedule.
+
+[![Lumen locked its pool position until 27 January 2027 on Preprod](/guides/lock.jpg)](${examples.lock})
+
 ## Decide where the supply goes
 
 Open **Token**. Choose a name, ticker and supply. Allocate the entire supply across the treasury and planned destinations. Check every wallet and the date when each locked allocation first becomes available. A cliff delays access to the first release.
@@ -206,11 +269,17 @@ Review both assets, reserves and the LP lock date before signing. Permission to 
 
 ## Buy and sell
 
-Anyone can trade from the token page through the token's own Minswap V2 pool. The panel quotes from the pool's reserves, shows the price impact, the 2 ADA Minswap order fee and the 2 ADA deposit that comes back with the result, and sets a price limit of 1, 2 or 5%. An order waits at Minswap's order contract until Minswap's batcher fills it. On Preprod a ₳5 buy from the token page filled 31 seconds after it landed, paying the 2,339 SPRK the panel quoted and the 2 ADA deposit back. **Cancel** under "Your open orders" returns everything in it.
+[Open Trade SPRK](${examples.trade}) on Preprod. Buy and Sell use the connected wallet’s funds. The treasury’s pool position can stay locked while holders trade.
+
+![A SPRK quote panel and market history on Preprod](/guides/trade.jpg)
+
+Enter an amount to see a quote, price impact and minimum output. Review the price tolerance, network fee, Minswap order fee of up to 2 test ADA and refundable deposit of 2 test ADA. A signed order waits for Minswap to process it. A recorded buy of 5 test ADA returned 2,339 SPRK and the deposit. The next quote can differ.
+
+For an unfilled order, use **Your open orders → Cancel** and wait for a confirmed refund. A network fee applies. Check the original order before retrying.
 
 ## Manage it from the token page
 
-Signers see **Manage this token** on the token page. It lists what holders check, each with its proof or the next move: the supply issued once, the first distribution, team and investor tokens on a schedule, a Minswap pool, locked LP, the notice before rule changes, and the name and artwork. It shows the project's share of the pool, then the moves: send, vest or stream, airdrop to a list, run a reward campaign and lock LP units. The notice period is fixed when the project opens, so the panel shows it rather than offering to change it.
+Signers and overseers can open **Manage this token** after issuance. Check the supply, distribution, planned vesting, pool position, LP locks, notice period and artwork. Depending on the treasury’s balances, signers can send tokens, vest or stream them, fund an airdrop or reward campaign, or lock LP units. In community mode, the panel directs signers to propose a payment for a holder vote.
 `,
   ),
   guide(
@@ -219,9 +288,19 @@ Signers see **Manage this token** on the token page. It lists what holders check
     "Voting on payments",
     "Inspect the actual destination, amount and voting thresholds before deciding.",
     `
+## Pick the right vote
+
+[Governance → Projects](/preprod/explore/governance?view=projects) covers decisions inside a project. [Governance → Cardano](/preprod/explore/governance) lists actions for the selected network. A registered delegated representative (DRep) can vote on an open network action using a compatible CIP-95 browser wallet. Guest wallets cannot cast those votes. Use [GovTool](https://gov.tools/) to propose a Cardano network action.
+
+## Follow a project payment
+
+Open [Canopy Commons](${examples.vote}) on Preprod. In **Fund 24 shade trees for the east footpath**, Abena proposes paying Dayo 24 test ADA. A vote in progress is still a proposal. Once the count is complete, the stewards must sign to execute a winning payment. The contract checks the approved recipient and amount.
+
+![The shade tree, water tank and generator proposals on Preprod](/guides/governance.jpg)
+
 ## Check your voting power
 
-Choose a community project with Governance. A team account uses signer approvals instead. Check how much voting power is available for this proposal. A token in your wallet must be staked before it can vote. Check delegated positions and locks before changing a stake.
+Choose a community project with Governance. A team account uses signer approvals instead. Check how much voting power is available for this proposal. A token in your wallet must be staked before it can vote. Check the minimum stake for each action. Canopy’s recorded thresholds were 10 LEAF to vote and 1,000 LEAF to propose. A new test wallet may have enough for one action and too little for the other.
 
 ## Read a proposal
 
@@ -240,6 +319,10 @@ Look for the confirmed vote, then follow counting and execution as separate step
     "Rewards and membership",
     "Compare the available funds with the benefits promised before you join.",
     `
+## Check a funded list
+
+[Lumen’s volunteer campaign](${examples.campaign}) shows the funding receipt and eligible wallets. Open **Funding receipt and public list** to compare addresses and amounts. The project publishes these details when it funds the campaign. Only a listed wallet can claim its amount once during the window.
+
 ## Find a claim
 
 Use [Rewards](/preprod/explore/rewards) to find a campaign or a membership. Check the asset, eligible wallet and claim window. Funding requires the organizer to confirm that the recipient list can be published. Review the selected claims together and check the fee before signing.
@@ -265,6 +348,14 @@ Check the vault payment in your history. A voucher still in the wallet has yet t
     "Check a receipt",
     "Start with a transaction hash and check what actually arrived.",
     `
+## Check Kojo’s payment
+
+[Open the invoice receipt](${examples.invoice}). The payment to Kojo was 2.40 test ADA. Find output 0 and compare its address and value with the transfer. The network fee is separate.
+
+[![Keta Studio’s invoice payment confirmed on Cardano Preprod](/guides/receipt.jpg)](${examples.invoice})
+
+**See approvals** leads to the project’s records. Check **Payment 1**. Use **Check file fingerprint** if you have the original invoice. A matching fingerprint means the bytes match the file referenced by the transaction. It cannot tell you if the work was delivered.
+
 ## Find the right network
 
 Open [Explorer](/preprod/explore/proof) or use the search shortcut. Try an account name, address, token policy, proposal or transaction hash. A local devnet transaction cannot be found on a public preprod explorer.
@@ -275,11 +366,11 @@ A receipt can contain several payments, change to the account and a fee. Find th
 
 ![Transaction summary from a local Cardano devnet](/guides/explorer-receipt.webp)
 
-The integrated transaction viewer covers devnet. Use the external explorer link for a public network. For example, [the preprod account opening](https://preprod.cardanoscan.io/transaction/c2f40620eac1435a176ace1044e6babfbd83703ecf624c165387640f1e4e7128) is a public transaction.
+Use the local transaction viewer on Devnet. On Preprod, compare the receipt with the external explorer link. For example, [the preprod account opening](https://preprod.cardanoscan.io/transaction/c2f40620eac1435a176ace1044e6babfbd83703ecf624c165387640f1e4e7128) is a public transaction.
 
 ## Inspect the account
 
-Choose **Treasury → View public rules** for the rule history and account activity. A change still under notice can differ from the current spending rules. For a private pay run, compare the fingerprint of your original register with the commitment on the receipt. The public record does not reveal the full register.
+Choose **Treasury → View public rules** for current rules, pending changes and recent account activity. A change still under notice can differ from the current spending rules. For a private pay run, compare the fingerprint of your original register with the commitment on the receipt. The public record does not reveal the full register.
 `,
   ),
   guide(
@@ -288,6 +379,12 @@ Choose **Treasury → View public rules** for the rule history and account activ
     "How a payment works",
     "Follow one decision from a wallet review to a Cardano output.",
     `
+## From a project to its participants
+
+![The treasury, contracts and services used to read and submit transactions](/guides/system-light.png)
+
+A team funds a project wallet. Payroll and grant payments leave under its rules. A holder buying SPRK places a separate order from their own wallet. Minswap processes the order against the pool. Those two transactions have different signers and different receipts.
+
 ## From terms to a receipt
 
 ![Payment flow through the browser, transaction builder, Cardano scripts and receipt](/guides/payment-flow.svg)

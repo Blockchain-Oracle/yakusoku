@@ -795,3 +795,62 @@
 .front .tryLine{display:inline-flex;align-items:center;gap:6px;margin-top:18px;font-size:14px;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hairline)}
 .front .tryLine:hover{color:var(--ink);text-decoration-color:currentColor}
 .front .tryLine svg{width:15px;height:15px}
+
+.front .hero .intro h1 {
+  font-size: min(5.45vw, 88px);
+}
+.front .movesTop,
+.front .perspective {
+  display: flex;
+  align-items: center;
+}
+.front .movesTop {
+  justify-content: space-between;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  margin-bottom: clamp(32px, 4vw, 58px);
+}
+.front .movesTop h2 {
+  margin: 0;
+}
+.front .movesTop p {
+  font-size: clamp(16px, 1.4vw, 20px);
+  max-width: 51ch;
+  margin-top: 14px;
+  color: var(--ink-2);
+}
+.front .perspective {
+  padding: 4px;
+  border: 1px solid var(--hairline);
+  background: var(--soft);
+  border-radius: 40px;
+}
+.front .perspective button {
+  border-radius: 30px;
+  padding: 12px 18px;
+  font-size: 14px;
+  font-weight: 560;
+}
+.front .perspective [aria-pressed=true] {
+  background: var(--fg);
+  color: var(--panel);
+}
+.front .example {
+  margin-block: clamp(64px, 8vw, 120px) 32px;
+  padding-block: clamp(32px, 4vw, 64px);
+  border-block: 1px solid var(--hairline);
+}
+.front .example h2 {
+  margin: 18px 0;
+}
+.front .example p {
+  font-size: clamp(16px, 1.45vw, 21px);
+  max-width: 56ch;
+  margin-bottom: 26px;
+}
+@media (max-width:740px) {
+  .front .hero .intro h1 { font-size: min(10.9vw, 64px); }
+  .front .moveSteps a { width: fit-content; }
+  .front .example .btn { font-size: 13px; padding-inline: 12px; gap: 6px; }
+  .front .example .row { gap: 8px; }
+}

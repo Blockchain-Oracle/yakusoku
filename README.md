@@ -3,57 +3,62 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
       <source media="(prefers-color-scheme: light)" srcset=".github/assets/banner-light.png">
-      <img src=".github/assets/banner-light.png" width="100%" alt="Yakusoku: One treasury. Your rules. Pay your team, lock a token allocation or put a grant to a vote. Cardano enforces the rules and anyone can check the receipt.">
+      <img src=".github/assets/banner-light.png" width="100%" alt="Yakusoku · Run your project on Cardano. Pay your team, launch a token or let holders vote on treasury spending. Contributors and holders can check the rules and receipts.">
     </picture>
   </a>
 </p>
 
 <h1 align="center">Yakusoku · 約束</h1>
 
-<p align="center"><i>No single key. No broken promises.</i></p>
-<p align="center"><b>One treasury. Your rules.</b><br>Pay your team, lock a token allocation or put a grant to a vote. Cardano enforces the rules and anyone can check the receipt.</p>
+<p align="center"><b>Run your project on Cardano.</b><br>Pay your team, launch a token or let holders vote on treasury spending. Contributors and holders can check the rules and receipts.</p>
 
-<p align="center"><b><a href="https://app.yakusoku.ink/preprod/try">Try it in one click</a> · <a href="https://app.yakusoku.ink/preprod/home">Open the app</a> · <a href="#demo-video">Demo</a> · <a href="https://docs.yakusoku.ink/docs">Docs</a> · <a href="#contracts-on-preprod">Contracts</a> · <a href="#transactions">Transactions</a> · <a href="#run-it-locally">Run it locally</a></b></p>
+<p align="center"><b><a href="https://yakusoku.ink/demo">Watch the demo</a> · <a href="https://app.yakusoku.ink/preprod/try">Try Preprod</a> · <a href="https://app.yakusoku.ink/preprod/home">Open the app</a> · <a href="https://docs.yakusoku.ink/docs">Docs</a> · <a href="#contracts-on-preprod">Contracts</a> · <a href="#transactions">Transactions</a> · <a href="#run-it-locally">Run it locally</a></b></p>
 
-Yakusoku is one shared account for a Cardano team, DAO or token project, where every way money leaves it runs under rules the signers set and cannot break, with public proof for everyone else. A project opens one treasury on Cardano and pays from it: payroll and pay runs, payments with signer review, allowance cards for people and AI agents, a token launch with allocations, vesting and a locked Minswap V2 pool, Buy and Sell from the token page, rewards campaigns, memberships and holder-voted proposals. Every payment is checked by the project's own Aiken validators and the [Contracts Library](https://github.com/input-output-hk/contracts-library) smart wallet it is built on, then gets a public receipt.
+Yakusoku is a financial management platform for Cardano teams, companies, DAOs and token projects. The team sets spending limits and approval rules on a shared [Contracts Library](https://github.com/input-output-hk/contracts-library) wallet. Cardano checks those rules when the treasury pays an invoice, funds a reward campaign or carries out a vote.
 
-Built for the **Cardano DevX Hackathon** (one brief: a DeFi dApp or protocol) · [how it meets the brief](#how-yakusoku-meets-the-hackathon). *Yakusoku* (約束) is Japanese for "promise".
+**Running a project?** Set up [payroll](https://docs.yakusoku.ink/docs/payroll), give a person or an AI assistant a [limited allowance](https://docs.yakusoku.ink/docs/agents), or [issue a token](https://docs.yakusoku.ink/docs/token), schedule releases and lock your share of a Minswap pool.
 
-**Team:** Abu ([@Blockchain-Oracle](https://github.com/Blockchain-Oracle)), solo entry.
+**Taking part?** Find your payslips in [My pay](https://app.yakusoku.ink/preprod/explore/wallet/pay), collect rewards, [inspect and trade SPRK](https://app.yakusoku.ink/preprod/lumen-works/launch#trade) or [vote on a grant](https://app.yakusoku.ink/preprod/canopy-commons/govern). Anyone can [check a payment](https://app.yakusoku.ink/preprod/keta-studio/proof) without connecting a wallet.
+
+**Team** · Abu ([@Blockchain-Oracle](https://github.com/Blockchain-Oracle)), solo entry for the [Cardano DevX Hackathon](#how-yakusoku-meets-the-hackathon). *Yakusoku* (約束) means “promise” in Japanese.
 
 ## At a glance
 
 | | |
 |---|---|
-| **What it is** | A shared Cardano treasury whose payments, cards, vesting, token supply, rewards and votes all run under on-chain rules the signers set. |
+| **What it is** | [Project finances](https://docs.yakusoku.ink/docs) on Cardano, with [spending rules](on-chain/validators/rules.ak) and [public receipts](https://docs.yakusoku.ink/docs/proof). |
 | **Who it's for** | Teams, companies, community DAOs and token projects; their payees and holders; anyone who wants to check where a project's money went. |
 | **On chain** | 22 Aiken validators in [10 files](on-chain/validators), composed with Contracts Library v0.2.0 (smart wallet, two Settings records, vesting, allow-list, fee cap, DAO, bond). 24 scripts applied on Preprod, listed [below](#contracts-on-preprod). |
 | **Networks** | Preprod, live at [app.yakusoku.ink](https://app.yakusoku.ink/preprod/home). Mainnet runs the same code: one command deploys it and writes its addresses [into this README](#mainnet). A throwaway Yaci devnet runs the end-to-end tests. |
-| **How you act** | A CIP-30 browser wallet, or the one-click Preprod guest wallet. AI agents act over MCP inside an allowance card. A [command line](off-chain/src/cli.ts) covers every account operation. |
+| **How you act** | A CIP-30 browser wallet, or the one-click Preprod guest wallet. AI agents act over MCP inside an allowance card. The [CLI](off-chain/src/cli.ts) supports account administration and payments. |
 | **Safety** | The chain refuses a payment over a period cap, to a payee off the allow-list, after the end date, while paused or without enough signers. The app refuses it first, in a plain sentence, before anyone signs. Rule changes are public and wait the account's notice period. |
 | **Proof** | [Real Preprod transactions](#proof) for three demonstration projects, each with a public receipt in the app's Explorer. |
 | **Tests** | 250 Aiken tests, 47 devnet end-to-end cases, 22 off-chain and 154 web unit tests ([details](#tests-and-ci)). |
 | **Size** | About 88,000 lines of Aiken and TypeScript. First commit 10 Dec 2026, 14:10 UTC, from cardano-init. |
-| **Try it** | [app.yakusoku.ink/preprod/try](https://app.yakusoku.ink/preprod/try): a funded Preprod wallet in one click, no extension. |
+| **Try it** | [app.yakusoku.ink/preprod/try](https://app.yakusoku.ink/preprod/try): a server-hosted test wallet on Preprod, no extension. |
 | **Docs** | [docs.yakusoku.ink](https://docs.yakusoku.ink/docs), also as one text file: [llms-full.txt](https://docs.yakusoku.ink/llms-full.txt). |
 
-**All the documentation in one file:** [llms-full.txt](https://docs.yakusoku.ink/llms-full.txt) is the whole documentation site as plain text ([llms.txt](https://docs.yakusoku.ink/llms.txt) is its index). Every claim below links to the code that does it; [Everything Yakusoku does](#everything-yakusoku-does) and [Under the hood](#under-the-hood) are the full reference, [Proof](#proof) lists every contract and transaction, and the [code map](#code-map) says where each piece lives.
+[All guides in plain text](https://docs.yakusoku.ink/llms-full.txt) · [Guide index](https://docs.yakusoku.ink/llms.txt) · [Feature reference](#everything-yakusoku-does) · [Under the hood](#under-the-hood) · [Code map](#code-map)
 
 ## The problem
 
-A Cardano project's money usually sits in a wallet that whoever holds the keys can empty. On 7 September 2026, Empowa [disclosed](https://www.empowa.io/news/community-update-unauthorised-transfers/) that its project wallets were plain seed-phrase wallets created in March 2022. Between November 2025 and June 2026 about 143,700 ada left its treasury wallet. About 36,000 NIGHT from its Midnight airdrop allocation and about 4.24 million EMP, the undistributed rest of its public and ISPO allocations, left too. In the project's words, "no person was authorised to move these assets."
+Liqwid DAO proposed a [12-month salary budget of $1.61 million](https://gov.liqwid.finance/t/liqwid-dao-core-development-team-operating-budget-2025-2026-salary-plan/1890) with a monthly borrowing limit of $134,167. In a separate [token sale discussion](https://gov.liqwid.finance/t/strengthening-institutional-readiness-and-liqwids-financial-foundations-with-a-private-lq-token-sale/1936), members asked when investors would receive their tokens. The team explained how it would release them in quarterly installments.
 
-Many projects run the same way today. The founders make a wallet, or a multisig, and share the keys. Payroll is a spreadsheet and a round of manual sends. Team and investor allocations sit in an ordinary wallet, and the unlock schedule lives in a blog post. A vote happens on a forum, then someone with the keys pays out. Contributors and holders find out what happened from screenshots.
+**Once a community agrees on the terms, what makes the money move that way? How can a member check?**
 
-A multisig answers one question: who signs. It cannot say who may be paid, how much per month, when an allocation unlocks, or that only a passed vote can spend. Nobody outside the signers can check any of it. When the keys change hands, or one person keeps them, every promise is only as good as that person.
+Who controls a project wallet matters. In September 2026, [Empowa reported unauthorized transfers](https://www.empowa.io/news/community-update-unauthorised-transfers/) from three project wallets involving roughly 143,700 ADA, 36,000 NIGHT and 4.24 million EMP. [Amaru built its own treasury contracts](https://github.com/pragma-org/amaru-treasury) to restrict spending by budget and require another budget owner’s approval. It also publishes a transaction journal.
+
+Cardano already has [network governance](https://gov.tools/), and [Clarity](https://www.clarity.community/) supports community voting and treasury management. Yakusoku focuses on the everyday work that follows a decision. Can a team put a budget into effect without building its own treasury software? Can a contributor check a payment while keeping the invoice private?
 
 ## The idea
 
-Yakusoku turns those promises into the treasury's spending rules. The signers write them once: who signs, the threshold, approved payees and their totals, caps per day, week or 30 days, extra approvals above an amount, an end date and where leftovers go. Cardano then checks every way money leaves against them. Pay runs, cards, vesting, a token's supply, reward lists and voted payments all spend through the same rules, and closing has its own: before the end date it needs the signers, any overseers and a passed vote where the account has one; after it, anyone can close; either way everything goes to the return address. A rule change is proposed on chain and applies only after the account's notice period (2 days by default, from 0 to 60).
+Start with the treasury. Signers choose eligible recipients, limits per asset and when extra approval is required. The [validator](on-chain/validators/rules.ak) counts earlier payments in the same period. Splitting a payment into smaller ones still uses the same budget. Signers publish changes and apply them after the signing window and any configured notice period.
 
-The signers' job becomes reviewing real transactions instead of trusting each other. A contributor accepts terms with their own wallet and later downloads a payslip. A holder sees exactly what unlocks and when. Anyone can open a receipt and see who approved a payment and which rule allowed it.
+The same project has a public side. A contributor can verify a transfer without sharing an invoice. A holder can check which tokens are actually locked. In a community treasury, stewards can execute a successful payment vote only for the [approved recipients and amounts](on-chain/validators/dao.ak).
 
-**One journey on Preprod, from real transactions.** Keta Studio is a demonstration company account run with test wallets.
+### Follow Kojo’s invoice
+
+Open [Keta Studio](https://app.yakusoku.ink/preprod/keta-studio), a demonstration company on Cardano Preprod. Keta paid this invoice before it changed its signing threshold and spending limit. The transactions below show the sequence.
 
 1. It [opened](https://preprod.cardanoscan.io/transaction/e3862d75851ea5fa9fe72a9a04520c93d17b378efe6bc709884a0043f116a8cd) in six transactions and took a [deposit](https://preprod.cardanoscan.io/transaction/1f8a21d45a187f22adc382fc6321ea1051e1ebc29f4db319f46e9b1b01ce15a1).
 2. It paid Kojo Mensah's invoice, ₳2.40, with [two signatures](https://preprod.cardanoscan.io/transaction/85d3fe0de2c737850c50447e68d9329fa2e251c1a0c4539ace7145a034613b34). The invoice file's SHA-256 is in the transaction metadata.
@@ -64,11 +69,11 @@ The signers' job becomes reviewing real transactions instead of trusting each ot
 <table>
   <tr>
     <td width="50%"><a href="https://app.yakusoku.ink/preprod/keta-studio"><img src=".github/assets/screen-treasury.jpg" alt="Keta Studio's treasury: 2 of 3 signers approve each payment; ₳20.10 of its ₳100 limit spent this period"></a><br><sub><b>Treasury:</b> who can move money, and how much is left this period</sub></td>
-    <td width="50%"><a href="https://app.yakusoku.ink/preprod/keta-studio/proof"><img src=".github/assets/screen-proof.jpg" alt="Keta Studio's proof page: 11 promises, all kept; every payment matched every rule; verify all 24 scripts in your browser"></a><br><sub><b>Proof:</b> every payment checked against the rules, re-checkable in your browser</sub></td>
+    <td width="50%"><a href="https://app.yakusoku.ink/preprod/keta-studio/proof"><img src=".github/assets/screen-proof.jpg" alt="Keta Studio's proof page: 11 promises, all kept; every payment matched every rule; verify all 24 scripts in your browser"></a><br><sub><b>Proof:</b> check recorded payments and verify script hashes in your browser</sub></td>
   </tr>
   <tr>
     <td width="50%"><a href="https://app.yakusoku.ink/preprod/explore/proof?receipt=85d3fe0de2c737850c50447e68d9329fa2e251c1a0c4539ace7145a034613b34"><img src=".github/assets/screen-receipt.jpg" alt="Public receipt for Keta Studio's ₳2.40 invoice payment, confirmed on Preprod in block 5,522,092"></a><br><sub><b>Public receipt</b> for Kojo Mensah's ₳2.40 invoice, open to anyone</sub></td>
-    <td width="50%"><a href="https://app.yakusoku.ink/preprod/try"><img src=".github/assets/screen-try.jpg" alt="Try Yakusoku: make a funded Preprod test wallet in one click, no extension or seed words"></a><br><sub><b>Try it in one click:</b> a funded Preprod wallet, no extension and no seed words</sub></td>
+    <td width="50%"><a href="https://app.yakusoku.ink/preprod/try"><img src=".github/assets/screen-try.jpg" alt="Try Yakusoku: make a funded Preprod test wallet in one click, no extension or seed words"></a><br><sub><b>Try it in one click:</b> a server-hosted Preprod wallet without an extension</sub></td>
   </tr>
   <tr>
     <td width="50%"><a href="https://app.yakusoku.ink/preprod/lumen-works/launch#trade"><img src=".github/assets/screen-trade.jpg" alt="Lumen Works' token page: SPRK price since the pool opened, the latest trade, and Buy and Sell through Minswap V2 with every fee shown"></a><br><sub><b>Buy and Sell</b> through Minswap V2's order contract, every fee shown first</sub></td>
@@ -82,15 +87,15 @@ The signers' job becomes reviewing real transactions instead of trusting each ot
 
 ## Demo video
 
-<p align="center"><a href="https://app.yakusoku.ink/preprod/try"><img src=".github/assets/demo-cover.png" width="760" alt="Try Yakusoku live on Preprod: a funded test wallet in one click"></a></p>
+<p align="center"><a href="https://yakusoku.ink/demo"><img src=".github/assets/demo-cover.png" width="760" alt="Watch Yakusoku · From the project treasury to a public receipt"></a></p>
 
-The cover opens the live app rather than a recording. Follow the proof yourself:
+[Watch the captioned walkthrough](https://yakusoku.ink/demo) or follow the same records in the app. The three demonstration projects use test wallets on Cardano Preprod. The payroll and AI allowance screens come from a local Devnet.
 
-1. Open [the Try page](https://app.yakusoku.ink/preprod/try) and press **Make my test wallet**. It makes a Preprod wallet for your browser, signs you in and sends it test ada, tUSDM and LEAF.
-2. On [Lumen Works' token page](https://app.yakusoku.ink/preprod/lumen-works/launch#trade), buy SPRK. The order goes to Minswap's order contract and Minswap's batcher fills it, about 30 seconds on 13 Dec; the trade then shows on the price chart. **Cancel** under "Your open orders" returns everything in an order that hasn't filled.
-3. Open [Explorer](https://app.yakusoku.ink/preprod/explore/proof) and follow any payment to its receipt.
-4. Read [Canopy Commons' proposals](https://app.yakusoku.ink/preprod/canopy-commons/govern), where LEAF holders vote on payments.
-5. [Start a project](https://app.yakusoku.ink/preprod/new) of your own: name the signers, set the rules and sign the opening with the test wallet.
+1. **Run a team.** Compare [Keta’s spending limit](https://app.yakusoku.ink/preprod/keta-studio) with [Kojo’s approvals](https://app.yakusoku.ink/preprod/keta-studio/proof). The [payroll guide](https://docs.yakusoku.ink/docs/payroll) shows what a signer sees in a private pay run on local devnet.
+2. **Check a launch.** Open [Lumen’s lock](https://app.yakusoku.ink/preprod/lumen-works/vesting). The lock covers the tokens representing the project’s share of the pool. Holders can still [buy and sell SPRK](https://app.yakusoku.ink/preprod/lumen-works/launch#trade). Check the funded list for [volunteer rewards](https://app.yakusoku.ink/preprod/lumen-works/campaigns).
+3. **Follow a vote.** [Canopy Commons](https://app.yakusoku.ink/preprod/canopy-commons/govern) asks LEAF holders to decide who gets paid. Compare the proposed recipient and amount with the outcome once counting and execution are complete.
+
+To act, [make a Preprod test wallet](https://app.yakusoku.ink/preprod/try) and wait for funding, or connect a compatible wallet on Preprod. [Start your own project](https://app.yakusoku.ink/preprod/new) to try the team controls. A visitor cannot open someone else’s private payroll.
 
 ## How it works
 
@@ -122,12 +127,12 @@ The browser asks the server for a transaction. The [builders](off-chain/src/acco
 The app has six places: **Treasury, Governance, Launchpad, My wallet, Rewards** and **Explorer** ([product-nav.ts](web/lib/product-nav.ts)). Inside a project: Treasury, Payroll, Token, Governance, Rewards and Agents ([project-nav.ts](web/lib/project-nav.ts)).
 
 <details>
-<summary><b>Try and the guest wallet</b>: a funded Preprod wallet in one click</summary>
+<summary><b>Try and the guest wallet</b>: a server-hosted test wallet on Preprod</summary>
 
 - [`/preprod/try`](web/app/%5Bnetwork%5D/try/page.tsx) offers **Make my test wallet** or **Use my own wallet**. The first time a wallet is ready, a seven-step tour opens in a modal, one place per step with a link to it ([try-tour.tsx](web/components/app/try-tour.tsx)), and the page keeps a short list of six things to try.
 - The server makes a key, seals it with AES-256-GCM in `guest_wallets` and gives the browser an httpOnly cookie for 60 days ([guest-wallets.ts](web/lib/server/guest-wallets.ts)).
 - The page registers a CIP-30 wallet, "Yakusoku guest", on Preprod pages only ([guest-wallet.tsx](web/components/app/guest-wallet.tsx)).
-- It is funded with 250 test ada, plus 25 tUSDM and 100 LEAF while the app's drip holds them ([drip.ts](web/lib/server/drip.ts)). At most 30 new wallets per IP address an hour, and 60 a day in all.
+- It requests 250 test ada, plus 25 tUSDM and 100 LEAF while the app's drip holds them ([drip.ts](web/lib/server/drip.ts)). At most 30 new wallets per IP address an hour, and 60 a day in all.
 
 </details>
 
@@ -151,7 +156,7 @@ The app has six places: **Treasury, Governance, Launchpad, My wallet, Rewards** 
 | What a person can do | Code |
 |---|---|
 | Add a person on fixed, per-task or milestone pay; **Send invitation** or **Create invite link**. The payee will **Accept and sign** with the wallet that receives the pay. | [add.tsx](web/components/app/payroll/add.tsx), [accept.tsx](web/app/%5Bnetwork%5D/join/pay/%5Bcode%5D/accept.tsx) |
-| **Approve and pay** a pay run: everyone due, in one transaction, with the run file's SHA-256 attached. | [run.tsx](web/components/app/payroll/run.tsx), [pay-agreements.ts](web/lib/server/pay-agreements.ts) |
+| **Approve and pay** a pay run: selected eligible periods in one transaction, with the run file's SHA-256 attached. | [run.tsx](web/components/app/payroll/run.tsx), [pay-agreements.ts](web/lib/server/pay-agreements.ts) |
 | Draft a payment with an optional file or link fingerprint; payees **Request payment**; signers fund milestone grants a reviewer releases. | [new-payment.tsx](web/components/app/pay/new-payment.tsx), [milestone.ts](off-chain/src/account/milestone.ts) |
 | Review the real outputs and fee, then **Sign with** a wallet or **Decline payment**; download a receipt PDF and payslips. | [sign-panel.tsx](web/components/app/pay/sign-panel.tsx) |
 | As a payee, see what you are owed and your own payslips only. | [My pay](web/app/%5Bnetwork%5D/explore/wallet/pay/page.tsx) |
@@ -179,7 +184,7 @@ The app has six places: **Treasury, Governance, Launchpad, My wallet, Rewards** 
 | Issue it once: a CIP-68 policy that mints only by spending a seed, with the team's approval. | [launch.ak](on-chain/validators/launch.ak), [launch.ts](off-chain/src/account/launch.ts) |
 | Vesting, timed locks and continuous pay, with CSV import, a cliff and who may stop it (nobody, or the account). | [new-vesting.tsx](web/components/app/vesting/new-vesting.tsx), [schedules.ak](on-chain/validators/schedules.ak) |
 | **Create pool and lock LP**: a Minswap V2 pool funded from the treasury, its LP tokens locked in a vesting script. | [pool.ts](off-chain/src/account/pool.ts) |
-| Buy and Sell with live quotes, price impact, the ₳2 Minswap order fee, the ₳2 deposit that comes back with the result, and a 1, 2 or 5% price limit; **Cancel** under "Your open orders". Preprod only. | [trade.tsx](web/components/app/discover/trade.tsx), [swap.ts](web/lib/server/swap.ts), [minswap-order.ts](off-chain/src/account/minswap-order.ts) |
+| Buy and Sell with live quotes, price impact, a Minswap order fee of up to ₳2, a refundable ₳2 deposit, and a 1, 2 or 5% price limit; **Cancel** under "Your open orders". Preprod only. Cancellation needs an unfilled order and incurs a network fee. | [trade.tsx](web/components/app/discover/trade.tsx), [swap.ts](web/lib/server/swap.ts), [minswap-order.ts](off-chain/src/account/minswap-order.ts) |
 | Signers **Manage this token** from its page: what holders check (supply issued once, first distribution, schedules, a Minswap pool, locked LP, the rule-change notice, name and artwork), each with its proof or next move; the project's share of the pool; and Send, Vest or stream, Airdrop to a list, Run a reward campaign and Lock LP tokens. | [token-console.tsx](web/components/app/discover/token-console.tsx) |
 
 <p align="center"><img src=".github/assets/screen-trade.jpg" width="720" alt="Lumen Works token page on Preprod: the SPRK price since the pool opened, the latest trade, and Buy and Sell through Minswap V2 with every fee shown"></p>
@@ -204,7 +209,7 @@ The app has six places: **Treasury, Governance, Launchpad, My wallet, Rewards** 
 |---|---|
 | Stake the project token, propose a payment, co-sign, vote and count; stewards execute what passed. | [govern.ts](web/lib/server/govern.ts), [dao.ts](off-chain/src/account/dao.ts) |
 | In a community account every payment needs `dao_execute`, which pays exactly what the winning proposal said. | [rules.ak](on-chain/validators/rules.ak), [dao.ak](on-chain/validators/dao.ak) |
-| Read Cardano governance actions in Explorer. | [cardano-actions.ts](web/lib/server/cardano-actions.ts) |
+| **Governance → Cardano** lists network actions. A registered DRep can review and submit a vote with a compatible CIP-95 browser wallet. The guest wallet cannot cast this vote. | [cardano-actions.ts](web/lib/server/cardano-actions.ts), [vote.ts](web/app/%5Bnetwork%5D/explore/%5Barea%5D/%5Baction%5D/vote.ts) |
 
 <p align="center"><img src=".github/assets/screen-governance.jpg" width="720" alt="Canopy Commons governance on Preprod: three proposals in voting, 15 holder wallets, 10 stakers"></p>
 
@@ -217,12 +222,12 @@ The app has six places: **Treasury, Governance, Launchpad, My wallet, Rewards** 
 |---|---|
 | My wallet: cards, votes, membership, approvals, payments, documents; **Check a wallet**; **Get test funds** on Preprod. | [inbox.tsx](web/components/app/inbox.tsx), [test-funds.tsx](web/components/app/test-funds.tsx) |
 | Any project's public proof: history, who can move money, the rules, every check as CSV. | [proof page](web/app/%5Bnetwork%5D/%5Bproject%5D/proof/page.tsx) |
-| A receipt for any transaction hash, with explorer links; eleven guides. | [wallet-report.ts](web/lib/wallet-report.ts), [guides.ts](web/lib/guides.ts) |
+| A receipt for any transaction hash, with explorer links; twelve guides. | [wallet-report.ts](web/lib/wallet-report.ts), [guides.ts](web/lib/guides.ts) |
 
 </details>
 
 <details>
-<summary><b>Command line</b>: every account operation</summary>
+<summary><b>Command line</b> · account and protocol operations</summary>
 
 [`cli.ts`](off-chain/src/cli.ts) has 66 commands. Revenue sweeps, points, bonds, delegation and closing an account have no web screen.
 
@@ -247,7 +252,7 @@ A consumed seed gives each account its control NFT ([account.ak](on-chain/valida
 <details>
 <summary><b>Rules change only in the open</b></summary>
 
-Signers and terms are two Contracts Library Settings records. Signers propose a change ([`team_auth`](on-chain/validators/account.ak)); it applies only after the notice period and can't close the record early ([`apply_no_close`](on-chain/validators/account.ak)). The wallet admin (`account_admin`) swaps rules only to the exact new terms and closes only to the return address.
+Signers and terms are two Contracts Library Settings records. Signers propose a change ([`team_auth`](on-chain/validators/account.ak)); it applies only after the notice period and can't close the record early ([`apply_no_close`](on-chain/validators/account.ak)). The wallet admin (`account_admin`) swaps rules only to the exact new terms and checks the destination on closure. Early closure requires the applicable signatures, oversight and community vote. After the end date anyone can close. Tokens return to the designated address. On Cardano treasury-funded accounts, surplus ADA goes back to the Cardano treasury after fees and the ADA needed to return tokens.
 
 </details>
 
@@ -274,16 +279,16 @@ The builders check a payment against the live rules and explain a failure in a s
 </details>
 
 <details>
-<summary><b>Keys stay with their owners</b></summary>
+<summary><b>Who holds each signing key</b></summary>
 
 People sign in their own CIP-30 wallet. The server keeps a key only for Preprod guest wallets, hosted test agent wallets and Preprod practice signers, each sealed with AES-256-GCM under a key derived from `AGENT_KEY_SECRET` ([work-requests.ts](web/lib/server/work-requests.ts)). Hosted agent wallets refuse mainnet ([agents.ts](web/lib/server/agents.ts)); the test-funds drip runs only on Preprod ([drip.ts](web/lib/server/drip.ts)).
 
 </details>
 
 <details>
-<summary><b>Nothing is sent twice</b></summary>
+<summary><b>Tracking a submitted transaction</b></summary>
 
-The signed transaction and its hash are stored before submission. A submitted one is looked up on chain before anything new is built, and its effects apply once ([operations.ts](web/lib/server/operations.ts)). The chain follower detects rollbacks and rewinds ([follower](web/lib/follower/index.ts)).
+The signed transaction and its hash are stored before submission. Use that hash to follow the original transaction while confirmation is uncertain. A fresh payment could pay twice ([operations.ts](web/lib/server/operations.ts)). The chain follower detects rollbacks and rewinds ([follower](web/lib/follower/index.ts)).
 
 </details>
 
@@ -294,7 +299,7 @@ The brief: “Ship a DeFi dApp or protocol that holds up on mainnet.” Among it
 | Rule or criterion (verbatim) | How Yakusoku meets it | Where to check |
 |---|---|---|
 | “Technical execution: Architecture, code quality, engineering.” | 22 validators composed with the library; one set of builders behind the app, the CLI and MCP; reconciliation by hash; 116 transactions measured against protocol limits. | [on-chain](on-chain/validators), [off-chain/src/account](off-chain/src/account), [measurements.json](deployments/measurements.json) |
-| “Innovation and real world applicability.” | Rules on where money goes, not only who signs, across payroll, cards, AI agents, token launch, rewards and votes; public receipts for outsiders. | [The problem](#the-problem), [the Keta journey](#the-idea) |
+| “Innovation and real world applicability.” | Teams set budgets for payroll, fund limited cards and distribute tokens. Contributors and holders can verify the results. | [The problem](#the-problem), [the Keta journey](#the-idea) |
 | “Completion: Is the project complete?” | Live on Preprod with three demonstration projects, trading and a one-click wallet. | [Proof](#proof), [app.yakusoku.ink/preprod/try](https://app.yakusoku.ink/preprod/try) |
 | “Security: Is the protocol secure?” | 250 Aiken tests, 169 of them refusals; pause; notice periods; refusals before signing; no server keys on mainnet. | [Under the hood](#under-the-hood), [Tests](#tests-and-ci) |
 | “Tools: Does the protocol use the designated tools correctly?” · event page: “Does the protocol use cardano-init and ContractsLibrary correctly?” | Generated by cardano-init; the account is a library smart wallet with library Settings, vesting, allow-list, fee cap, DAO and bond. | [first commit](https://github.com/Blockchain-Oracle/yakusoku/commit/54752d8), [scripts.ts](off-chain/src/account/scripts.ts) |
@@ -405,7 +410,7 @@ After that fill the SPRK pool held 35,661 SPRK ([`3dfa2a88…#1`](https://prepro
 
 ### Where each feature is proven
 
-Every feature except Minswap trading runs in the [devnet suite](off-chain/src/account.integration.test.ts) on each `just test`. The middle column says which also ran on Preprod, in the [transactions](#transactions) above.
+The middle column links these features to [Preprod activity](#transactions). The last column points to the [local integration tests](off-chain/src/account.integration.test.ts). Run `just ci` to require a working devnet.
 
 | Feature | On Preprod | Devnet end to end (test line) |
 |---|---|---|
@@ -424,7 +429,7 @@ Every feature except Minswap trading runs in the [devnet suite](off-chain/src/ac
 | Airdrops | not yet on Preprod | [1085](off-chain/src/account.integration.test.ts#L1085), [1097](off-chain/src/account.integration.test.ts#L1097), [1111](off-chain/src/account.integration.test.ts#L1111), [1150](off-chain/src/account.integration.test.ts#L1150) |
 | Points per purchase | not yet on Preprod | [947](off-chain/src/account.integration.test.ts#L947) |
 | Close an account | Canopy's field budget account | [547](off-chain/src/account.integration.test.ts#L547), [561](off-chain/src/account.integration.test.ts#L561) |
-| Buy and Sell through Minswap V2 | guest buys filled by Minswap's batcher, and cancels | Preprod only (the devnet has no Minswap) |
+| Buy and Sell through Minswap V2 | a confirmed buy and a cancelled order | Local tests create pools. Order filling needs the Minswap batcher |
 
 ### Tests and CI
 
@@ -549,8 +554,8 @@ The deploy opens the deployment account in six transactions, showing each fee be
 - The 116 [transaction measurements](deployments/measurements.json) against protocol limits came from devnet, not Preprod.
 - Guest wallets are Preprod-only, and their keys live on the server by design.
 - Automatic stream payouts run only on local devnet. Revenue sweeps, points, bonds, closing an account and freezing a card are command-line only.
-- Signers choose the threshold and the notice. Team, company and community accounts start at 2 of 3 signatures and a 2-day notice (a community: 10 minutes, so its setup fits one sitting); Own rules starts with one signer; any account can go down to one signature and no notice.
-- The three Preprod projects are demonstrations run with test wallets. Canopy Commons' three proposals were still in their voting window on 13 Dec, so no voted payment has executed on Preprod yet; DAO execution is covered by the devnet suite.
+- The [new project form](web/components/app/create/start.tsx) starts with one signer. Teams can add signers and require multiple approvals. The notice period can be zero.
+- The featured Preprod projects are demonstrations with test wallets, not customer usage. Canopy Commons' three proposals were still in their voting window on 13 Dec, so no voted payment has executed on Preprod yet; DAO execution is covered by the devnet suite.
 
 ## Licence and credits
 

@@ -101,6 +101,7 @@ export function TopBar({
       href={p.href} aria-current={active===p.key || (!project && pathname===p.href)?"page":undefined}>
       <Art name={p.art}/>{p.name}
     </Link>);
+  const landing = pathname === "/" || pathname === root;
   return (
     <header className="product-bar">
       <div className="product-nav">
@@ -109,6 +110,7 @@ export function TopBar({
         {!closed && (
           <nav className="product-links" aria-label="Products">
             {links}
+            {landing && <a href="/demo">Demo</a>}
           </nav>
         )}
         <div className="product-tools">
@@ -140,6 +142,7 @@ export function TopBar({
                     aria-label="Navigation"
                   >
                     {links}
+                    {landing && <a href="/demo">Demo</a>}
                     <Link onClick={() => setMobile(false)} href={"/" + w.network + "/home#drafts"}>
                       <FilePenLine size={22} />
                       Project drafts
@@ -171,6 +174,7 @@ export function Footer({ networks }: { networks: NetworkChoice[] }) {
         <Link href={base + "/explore"}>Explore</Link>
         <Link href={base + "/map"}>Product map</Link>
         <Link href={base + "/settings"}>Settings</Link>
+        <a href="/demo">Demo</a>
         <a href="/docs">Docs</a>
         <Link href="/status">Status</Link>
         <NetworkPill networks={networks} />

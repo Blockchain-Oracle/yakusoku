@@ -1,3 +1,4 @@
+import { headline, summary } from "@/lib/intro";
 import type { Metadata } from "next";
 
 import "./globals.css";
@@ -18,8 +19,8 @@ import "./w-agents.css";
 import { ThemeSync } from "@/components/theme-sync";
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: { default: "Yakusoku", template: "%s · Yakusoku" },
-    description: "One shared account for a Cardano team, DAO or token project, where every way money leaves it runs under rules the signers set and cannot break, with public proof for everyone else.",
+    title: { default: "Yakusoku · " + headline.join(" "), template: "%s · Yakusoku" },
+    description: summary,
     robots: process.env.NOINDEX === "1" ? { index: false, follow: false } : undefined,
   };
 }

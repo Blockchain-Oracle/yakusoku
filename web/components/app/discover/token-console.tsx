@@ -144,7 +144,7 @@ export async function TokenConsole({
         { href: base + "/proof", title: "Public proof", detail: "The rules, scripts and receipts holders can check." },
       ]
     : view.mode === "community" && signer
-      ? [{ href: base + "/govern", title: "Propose a " + token.ticker + " payment", detail: "Holders vote; a passed proposal pays out on its own." }]
+      ? [{ href: base + "/govern", title: "Propose a " + token.ticker + " payment", detail: "Holders vote. If the proposal passes, stewards must sign the payment." }]
       : [];
 
   return (

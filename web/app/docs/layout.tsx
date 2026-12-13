@@ -33,6 +33,7 @@ export default function GuideLayout({ children }: { children: React.ReactNode })
             <div className="guide-foot">
               <ThemeToggle />
               <a href="/preprod/home">Open app ↗</a>
+              <a href="/demo">Demo</a>
               <a href="/llms.txt">Index</a>
             </div>
           ),

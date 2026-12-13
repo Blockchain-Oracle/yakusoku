@@ -1,77 +1,74 @@
 "use client"
 
 import {useRef, useState} from "react"
-import {ArrowLeft,ArrowRight,ArrowUpRight,Compass} from "lucide-react"
+import {ArrowLeft,ArrowRight,ArrowUpRight,Compass,Play} from "lucide-react"
 import {sections,placePath} from "@/lib/product-nav"
 import type {Network} from "@/lib/networks"
+import {headline,summary,examples,positioning} from "@/lib/intro"
 import {Art,Cardano} from "./art"
 
 const hero = [
+  [...headline, summary, 'Start a project'],
   [
-    'One treasury.',
-    'Your rules',
-    'Pay your team, lock a token allocation or put a grant to a vote. Cardano enforces the rules and anyone can check the receipt.',
-    'Open treasury',
+    'Put spending',
+    'to a vote',
+    'Propose a payment from a community treasury. Holders vote on the recipient and amount. Stewards can only pay what passed.',
+    'See project votes',
   ],
   [
-    'A vote with',
-    'a paper trail',
-    'Read the proposal, follow the vote, and check what passed. See which payments followed.',
-    'See proposals',
-  ],
-  [
-    'One supply.',
-    'Every share',
-    'Set the supply, divide it among your community and team, and plan when each share unlocks.',
+    'Launch your',
+    'token',
+    'Set the supply, schedule releases and lock your share of a Minswap pool. Holders can check the lock and trade on Preprod.',
     'Open launchpad',
   ],
   [
-    'Your money,',
-    'in one place',
-    'See what you can claim, when your next payment unlocks and which projects need your signature.',
+    'What’s due',
+    'to you',
+    'See your pay, rewards and upcoming releases across projects. Open a payslip or check a payment that needs your signature.',
     'Open wallet',
   ],
   [
-    'Give back to',
-    'your holders',
-    'Airdrop to a published list of wallets, fund a reward campaign, or run a membership that pays members who deposit.',
+    'Reward your',
+    'community',
+    'Fund a campaign for a list of wallets or start a membership season. Each person can look up their share and claim it.',
     'View rewards',
   ],
   [
-    'Follow the',
-    'money',
-    'Inspect the public ledger and trace a payment from its approvals to the transaction on Cardano.',
-    'View public proof',
+    'Check a',
+    'payment',
+    'Look up a project or transaction. Match the recipient and amount to the public record on Cardano, even without a wallet.',
+    'Open Explorer',
   ],
 ]
-const steps = [
+
+const stories = [
   {
-    art: 'safe',
-    title: 'A team sets the rules',
-    body: 'It opens a project and sets its treasury rules: who signs, how much can leave and who can be paid.',
-    link: 'Start a project',
-    href: (n: string) => '/' + n + '/new',
+    art: 'payroll',
+    title: 'Payroll',
+    team: ['Choose who can sign, set a spending limit and pay eligible team members together. Give an assistant its own allowance.', 'Run payroll', '/docs/payroll'],
+    member: ['Open a payslip in My pay. To check a transfer, match the wallet and amount on the receipt. The pay agreement stays private.', 'Check Kojo’s receipt', examples.invoice],
   },
   {
-    art: 'coin1',
-    title: 'Money leaves only within the rules',
-    body: 'Payroll, token launches, rewards, votes and AI agents on an allowance all pay from the treasury, and Cardano checks the rules on every payment.',
-    link: 'See treasuries',
-    href: (n: string) => placePath(n, 'treasury'),
+    art: 'launch',
+    title: 'Token launch',
+    team: ['Issue a fixed supply, schedule team allocations and lock the tokens that represent your share of the trading pool.', 'Plan a launch', '/docs/token'],
+    member: ['Check when Lumen Works can withdraw its share of the pool. See the supply and trade SPRK through Minswap on Preprod.', 'Inspect Lumen’s lock', examples.lock],
   },
   {
-    art: 'proof',
-    title: 'Anyone can check every payment',
-    body: 'Each payment has a public receipt that traces it from its approvals to the transaction on Cardano.',
-    link: 'Explore proof',
-    href: (n: string) => placePath(n, 'proof'),
+    art: 'vote',
+    title: 'Community spending',
+    team: ['Put a grant to a vote, or fund a reward campaign and let eligible wallets collect their share.', 'Set up a vote', '/docs/governance'],
+    member: ['See who would receive a grant and how much. Stake your project tokens to vote, then follow the count and the payment.', 'See Canopy’s votes', examples.vote],
   },
-]
+] as const
+
 export function Landing({network}: {network: Network}) {
   const [pick, select] = useState(0)
+  const [role, setRole] = useState<'team' | 'member'>('team')
   const path = (key: string) => placePath(network,key)
   const [one, two, body, action] = hero[pick]
   const s = sections[pick]
+  const primary = pick === 0 ? '/' + network + '/new' : pick === 1 ? path(s.key) + '?view=projects' : path(s.key)
   const stage = useRef<HTMLDivElement>(null)
   function preview(i: number) {
     select(i)
@@ -81,16 +78,16 @@ export function Landing({network}: {network: Network}) {
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       })
   }
-  const move = (n: number) => preview((pick + n + 6) % 6)
+  const move = (n: number) => preview((pick + n + sections.length) % sections.length)
   return (
     <div className="front">
       <main className="landing frame">
         <div className="hero">
           <div className="heroText">
             <div className="eyebrow">
-              <Cardano /> Built on Cardano
+              <Cardano /> Yakusoku · Project finance
             </div>
-            <div key={s.key} className="change" aria-live="polite">
+            <div key={s.key} className={pick === 0 ? "change intro" : "change"} aria-live="polite">
               <h1>
                 {one}
                 <br />
@@ -100,17 +97,21 @@ export function Landing({network}: {network: Network}) {
               <p>{body}</p>
             </div>
             <div className="row ctas">
-              <a className="btn orange" href={path(s.key)}>
+              <a className="btn orange" href={primary}>
                 {action}
                 <ArrowUpRight />
               </a>
-              <a className="btn light" href={pick === 5 ? path('governance') : path('proof')}>
-                <Compass />
-                {pick === 5 ? 'See proposals' : 'Explore proof'}
-              </a>
+              {pick === 0 ? (
+                <a className="btn light" href="/demo"><Play />Watch demo</a>
+              ) : (
+                <a className="btn light" href={pick === 5 ? path('governance') : path('proof')}>
+                  <Compass />
+                  {pick === 5 ? 'See proposals' : 'Explore proof'}
+                </a>
+              )}
             </div>
             <a className="tryLine" href="/preprod/try">
-              No wallet? Try it on Preprod with a free test wallet, in one click <ArrowUpRight />
+              Try Preprod with a free test wallet <ArrowUpRight />
             </a>
           </div>
           <div
@@ -178,23 +179,40 @@ export function Landing({network}: {network: Network}) {
           ))}
         </div>
         <section className="moves" aria-labelledby="moves-title">
-          <h2 id="moves-title">
-            How the money moves<em>.</em>
-          </h2>
-          <ol className="moveSteps">
-            {steps.map((step, i) => (
-              <li key={step.art}>
-                <Art name={step.art} />
-                <span className="kicker">0{i + 1}</span>
-                <h3>{step.title}</h3>
-                <p>{step.body}</p>
-                <a href={step.href(network)}>
-                  {step.link}
-                  <ArrowRight size={17} />
-                </a>
-              </li>
-            ))}
+          <div className="movesTop">
+            <div>
+              <h2 id="moves-title">How the money moves<em>.</em></h2>
+              <p>{positioning}</p>
+            </div>
+            <div className="perspective" role="group" aria-label="Choose a perspective">
+              <button aria-pressed={role === 'team'} onClick={() => setRole('team')}>Run a project</button>
+              <button aria-pressed={role === 'member'} onClick={() => setRole('member')}>Take part</button>
+            </div>
+          </div>
+          <ol className="moveSteps" aria-live="polite">
+            {stories.map((step, i) => {
+              const [description, label, destination] = step[role]
+              return (
+                <li key={step.art}>
+                  <Art name={step.art} />
+                  <span className="kicker">0{i + 1}</span>
+                  <h3>{step.title}</h3>
+                  <p>{description}</p>
+                  <a href={destination}>{label}<ArrowRight size={17} /></a>
+                </li>
+              )
+            })}
           </ol>
+        </section>
+        <section className="moves example" aria-labelledby="example-title">
+          <span className="kicker">Keta Studio · Preprod</span>
+          <h2 id="example-title">Who approved Kojo’s invoice<em>?</em></h2>
+          <p>Keta recorded two approvals for a payment of 2.40 test ADA. Check the approvals, then match the amount to Kojo’s wallet on Cardano. The invoice itself stays private.</p>
+          <div className="row wrap">
+            <a className="btn orange" href={examples.proof}>See approvals <ArrowUpRight /></a>
+            <a className="btn light" href={examples.invoice}>Open receipt <ArrowUpRight /></a>
+          </div>
+          <a className="tryLine" href="/demo#background">Why we built Yakusoku <ArrowRight /></a>
         </section>
       </main>
     </div>

@@ -12,7 +12,7 @@ import { GATE_COOKIE, gateToken, sameText } from "./lib/server/gate";
 const OPEN = [/^\/api\/health$/, /^\/gate$/, /^\/api\/gate$/, /^\/robots\.txt$/, /^\/\.well-known\//, /^\/api\/mcp(\/|$)/, /^\/api\/webhooks\//];
 
 // On the bare domain these stay put; every other page moves to app., so sessions live on one host.
-const LANDING = [/^\/$/, /^\/(preprod|mainnet|devnet)$/, /^\/api\//, /\.[a-z0-9]+$/i];
+const LANDING = [/^\/$/, /^\/demo\/?$/, /^\/(preprod|mainnet|devnet)$/, /^\/api\//, /\.[a-z0-9]+$/i];
 
 function hostRoute(request: NextRequest): NextResponse | null {
   const root = (process.env.ROOT_DOMAIN ?? "").trim().toLowerCase();

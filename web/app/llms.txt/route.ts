@@ -1,3 +1,4 @@
+import { headline, summary } from "@/lib/intro";
 import { guides, articleUrl } from "@/lib/guides";
 export function GET(req: Request) {
   const root = process.env.ROOT_DOMAIN?.trim();
@@ -5,7 +6,7 @@ export function GET(req: Request) {
   return new Response(
     [
       "# Yakusoku",
-      "> Shared accounts and payment rules on Cardano.",
+      "> " + headline.join(" ") + ". " + summary,
       "",
       ...guides.map((g) => "- [" + g.title + "](" + new URL(articleUrl(g), origin) + ") — " + g.description),
     ].join("\n"),
