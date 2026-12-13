@@ -41,6 +41,11 @@ ${positioning} When a team agrees on a budget, two questions follow. Can the nex
 
 [See the Cardano examples behind these questions](/demo#background), or follow one payment below.
 
+## Choose a network
+
+- **Preprod** is the starting point for these guides. [Try a free test wallet](/preprod/try) to follow Keta Studio, Lumen Works and Canopy Commons with test funds.
+- [Mainnet beta](/mainnet) uses real ADA. Check availability and [connect your own Cardano wallet](/docs/wallet#mainnet-beta) to sign. Yakusoku’s contracts are unaudited. Use small amounts.
+
 ## Follow an invoice
 
 Open [Keta Studio](${examples.studio}) on Cardano Preprod. You can check these test transactions without signing in.
@@ -54,7 +59,7 @@ Open [Keta’s payment history](${examples.proof}). Find **Payment 1, Invoice pa
 ## Run a project
 
 - [Open a treasury](/docs/setup), choose who signs, then [set limits and review payments](/docs/treasury).
-- [Run payroll](/docs/payroll), approve an invoice or fund a grant. Give a person or [an AI assistant](/docs/agents) a separate allowance.
+- [Run payroll](/docs/payroll), approve an invoice or fund a grant. Try [an AI assistant’s allowance](/docs/agents) on Preprod.
 - [Launch a token](/docs/token), schedule releases and lock your share of the trading pool.
 
 ## Take part
@@ -74,7 +79,7 @@ The treasury holds the project’s funds. Its smart contracts check payments. Pa
     "Get started",
     "wallet",
     "Wallet and settings",
-    "Use the same wallet to return to your accounts, private agreements and claims.",
+    "Choose a free Preprod test wallet or connect your own Cardano wallet for the mainnet beta.",
     `
 ## Choose a wallet
 
@@ -82,11 +87,17 @@ The treasury holds the project’s funds. Its smart contracts check payments. Pa
 
 Choose **Use my own wallet** for an extension you control. Preprod balances and prices are for testing. Local Devnet examples in these guides use separate wallets and a separate ledger.
 
+## Mainnet beta
+
+[Open Mainnet beta](/mainnet) to check whether this site has enabled it. Mainnet transactions spend real funds and incur fees in ADA. The contracts are unaudited. Use small amounts.
+
+Set your own Cardano browser wallet to **Mainnet**, then choose **Connect wallet**. On a phone, use the browser inside your wallet app. Check the network, recipient, amount and fee in the wallet before signing. The free test wallet and practice signers work only on Preprod.
+
 ## Connect and sign in
 
 Check the network in the footer before you connect. Sign the sign-in challenge to see private information. A transaction opens a separate review with the network, outputs and fee. A request to sign in should never ask for recovery words.
 
-If a wallet reports the wrong network, switch it to preprod and reconnect. An address beginning with **addr_test** alone cannot distinguish all Cardano test networks.
+If the networks differ, choose the intended network in the footer, match it in your wallet and reconnect. An address beginning with **addr_test** alone cannot distinguish all Cardano test networks.
 
 ## Find your next action
 
@@ -105,7 +116,7 @@ In [Settings](/preprod/settings), save your name, pick an avatar and choose whic
     `
 ## Choose the starting rules
 
-Open [Start a project](/preprod/new) with a funded test wallet. A project has one treasury. Its template determines the tools you see.
+Practice with a funded test wallet on [Preprod](/preprod/new). For a real treasury, read the [mainnet beta precautions](/docs/wallet#mainnet-beta) and select **Start a project** on [Mainnet beta](/mainnet). A project has one treasury. Its template determines the tools you see.
 
 - **Team payroll** starts with named recipients. **Treasury-funded team** adds a return of surplus ADA to Cardano when the account closes. Opening this account does not apply for funding.
 - **Company** supports spending limits, extra approvals and cards.
@@ -209,11 +220,11 @@ Use a payment request for work outside the regular run. An invoice records the a
     "Run a project",
     "agents",
     "Agents and cards",
-    "Give one assistant permission to read, propose or spend from a particular card.",
+    "Use test funds to give one assistant permission to read, propose or spend from a particular card.",
     `
 ## Start with a proposal
 
-In **Agents** on a team or company account, create a separate identity. The self-managed option supports reading and proposals. The hosted test wallet can also sign a card payment on the server. Only use test funds.
+Agents run on Preprod and local Devnet. The mainnet beta has no hosted agents. In **Agents** on a team or company account, create a separate identity. The self-managed option supports reading and proposals. The hosted test wallet can also sign a card payment on the server.
 
 ![An agent with a card awaiting approval and a history of requests](/guides/guide-agents.webp)
 
@@ -358,7 +369,7 @@ Check the vault payment in your history. A voucher still in the wallet has yet t
 
 ## Find the right network
 
-Open [Explorer](/preprod/explore/proof) or use the search shortcut. Try an account name, address, token policy, proposal or transaction hash. A local devnet transaction cannot be found on a public preprod explorer.
+Open Explorer on the network that processed the transaction. Use [Preprod Explorer](/preprod/explore/proof) for Kojo’s payment and [Mainnet Explorer](/mainnet/explore/proof) for real ADA payments when mainnet is enabled. Try an account name, address, token policy, proposal or transaction hash. Local Devnet uses a separate ledger.
 
 ## Compare the outputs
 
@@ -366,7 +377,9 @@ A receipt can contain several payments, change to the account and a fee. Find th
 
 ![Transaction summary from a local Cardano devnet](/guides/explorer-receipt.webp)
 
-Use the local transaction viewer on Devnet. On Preprod, compare the receipt with the external explorer link. For example, [the preprod account opening](https://preprod.cardanoscan.io/transaction/c2f40620eac1435a176ace1044e6babfbd83703ecf624c165387640f1e4e7128) is a public transaction.
+Use the local transaction viewer on Devnet. On Preprod and mainnet, follow the external explorer link and compare the transaction hash, recipient output and fee.
+
+To compare public records without connecting a wallet, open the final account setup transaction on [Preprod](https://preprod.cardanoscan.io/transaction/c2f40620eac1435a176ace1044e6babfbd83703ecf624c165387640f1e4e7128) and [mainnet](https://cardanoscan.io/transaction/f606721b3130f4136062ee5b5694103b3d4a95c346f399148c873f2677d0eb40). Each network has its own [deployment record](/docs/architecture#verify-a-deployment).
 
 ## Inspect the account
 
@@ -401,11 +414,17 @@ Apps can be wrong about pending work. If an indexer lags after submission, keep 
 
 ## Inspect the code
 
-The project began with [cardano-init](https://github.com/input-output-hk/cardano-init). Look in **on-chain/validators** for the local Plutus V3 rules and **off-chain/src/account** for the Mesh transaction builders. The web app uses Demeter for public network reads and Yaci for the local devnet. The preprod manifest records six opening transactions and four stored reference scripts. A derived script hash alone does not demonstrate a user flow.
+The project began with [cardano-init](https://github.com/input-output-hk/cardano-init). Look in **on-chain/validators** for the local Plutus V3 rules and **off-chain/src/account** for the Mesh transaction builders. The web app uses Demeter for public network reads and Yaci for local Devnet.
+
+## Verify a deployment
+
+Choose the [Preprod manifest](https://github.com/Blockchain-Oracle/yakusoku/blob/master/deployments/preprod.json) or the [mainnet manifest](https://github.com/Blockchain-Oracle/yakusoku/blob/master/deployments/mainnet.json). Look under **accounts → yakusoku → opened** for the account opening transactions. Check the hashes in the explorer for that network. A deployment records the account and scripts. A payment needs its own [receipt](/docs/proof).
 
 ## Run the frontend
 
 Use the toolchain in the [repository](https://github.com/Blockchain-Oracle/yakusoku). Copy **.env.example** to **.env.local**, set **DEMETER_API_KEY** to your own Cardano Blockfrost preprod port key and run **just frontend** at the repository root. Open **http://localhost:3000/preprod/home**. Never place recovery words or a private key in the browser configuration.
+
+Mainnet beta requires both a recorded account in **deployments/mainnet.json** and a separate **DEMETER_API_KEY_MAINNET** on the server. Without both, the mainnet page explains that access is closed.
 `,
   ),
 ];

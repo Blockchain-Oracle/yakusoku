@@ -22,6 +22,12 @@ export async function NetworkFrame({ network, children }: { network: Network; ch
         <TopBar projects={projects} networks={networks} closed={!here.open} />
         {here.open ? (
           <>
+            {network === "mainnet" && (
+              <aside id="mainnet-risk" className="border-b border-hairline bg-raised px-4 py-2 text-center text-sm text-ink">
+                <strong>Mainnet beta · Real funds.</strong> The contracts are unaudited. Use small amounts.{" "}
+                <a className="underline underline-offset-2" href="/docs/wallet#mainnet-beta">Wallet guide</a>
+              </aside>
+            )}
             <LiveRefresh network={network} />
             {children}
             <LandedNote />

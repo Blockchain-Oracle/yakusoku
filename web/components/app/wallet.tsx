@@ -553,7 +553,7 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
                   <Loader2 className="size-4 animate-spin" /> Looking for wallets…
                 </div>
               ) : found.length === 0 && !tests?.length ? (
-                <NoWallets />
+                <NoWallets network={w.network} />
               ) : (
                 found.map((x) => (
                   <WalletRow
@@ -681,10 +681,12 @@ export function WalletIcon({
   );
 }
 
-function NoWallets() {
+function NoWallets({ network }: { network: Network }) {
   return (
     <div className="rounded-lg bg-raised p-4">
-      <p className="text-[13.5px] leading-5 text-ink-2">No Cardano wallet in this browser. Add one, set it to Preprod, then come back.</p>
+      <p className="text-[13.5px] leading-5 text-ink-2">
+        No Cardano wallet in this browser. Add one and set it to {network === "mainnet" ? "Mainnet" : NETWORK[network].label}, then connect again.
+      </p>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {KNOWN_WALLETS.slice(0, 3).map((k) => (
           <a

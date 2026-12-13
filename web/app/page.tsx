@@ -7,6 +7,11 @@ export default async function Root() {
   // Per request, never prerendered: the build has no provider keys, so a prerender would bake in
   // "Preprod isn't open here yet" and serve it for a year.
   await connection();
-  const network = openNetworks()[0] ?? "preprod";
-  return <NetworkFrame network={network}><Landing network={network} /></NetworkFrame>;
+  const available = openNetworks();
+  const network = available[0] ?? "preprod";
+  return (
+    <NetworkFrame network={network}>
+      <Landing network={network} mainnetOpen={available.includes("mainnet")} />
+    </NetworkFrame>
+  );
 }

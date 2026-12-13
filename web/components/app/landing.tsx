@@ -18,7 +18,7 @@ const hero = [
   [
     'Launch your',
     'token',
-    'Set the supply, schedule releases and lock your share of a Minswap pool. Holders can check the lock and trade on Preprod.',
+    'Set the supply, schedule releases and lock your share of a Minswap pool. Holders can check the unlock date.',
     'Open launchpad',
   ],
   [
@@ -45,7 +45,7 @@ const stories = [
   {
     art: 'payroll',
     title: 'Payroll',
-    team: ['Choose who can sign, set a spending limit and pay eligible team members together. Give an assistant its own allowance.', 'Run payroll', '/docs/payroll'],
+    team: ['Choose who can sign, set a spending limit and pay eligible team members together. Try an assistant’s allowance on Preprod.', 'Run payroll', '/docs/payroll'],
     member: ['Open a payslip in My pay. To check a transfer, match the wallet and amount on the receipt. The pay agreement stays private.', 'Check Kojo’s receipt', examples.invoice],
   },
   {
@@ -62,7 +62,7 @@ const stories = [
   },
 ] as const
 
-export function Landing({network}: {network: Network}) {
+export function Landing({network, mainnetOpen}: {network: Network; mainnetOpen: boolean}) {
   const [pick, select] = useState(0)
   const [role, setRole] = useState<'team' | 'member'>('team')
   const path = (key: string) => placePath(network,key)
@@ -84,9 +84,30 @@ export function Landing({network}: {network: Network}) {
       <main className="landing frame">
         <div className="hero">
           <div className="heroText">
-            <div className="eyebrow">
-              <Cardano /> Yakusoku · Project finance
-            </div>
+            {mainnetOpen ? (
+              <div className="networkIntro">
+                <div className="networkIdentity">
+                  <span className="kicker">Yakusoku</span>
+                  <a
+                    className="mainnetLive"
+                    href={network === 'mainnet' ? '/mainnet/yakusoku' : '/mainnet'}
+                    aria-describedby="mainnet-risk"
+                  >
+                    <span className="liveDot" aria-hidden="true" />
+                    Live on Cardano mainnet
+                    <span className="liveBeta">Beta</span>
+                    <ArrowUpRight size={17} aria-hidden="true" />
+                  </a>
+                </div>
+                {network !== 'mainnet' && (
+                  <small id="mainnet-risk">Mainnet uses real ADA. Unaudited contracts. Use small amounts.</small>
+                )}
+              </div>
+            ) : (
+              <div className="eyebrow">
+                <Cardano /> Yakusoku · Project finance
+              </div>
+            )}
             <div key={s.key} className={pick === 0 ? "change intro" : "change"} aria-live="polite">
               <h1>
                 {one}
@@ -98,7 +119,7 @@ export function Landing({network}: {network: Network}) {
             </div>
             <div className="row ctas">
               <a className="btn orange" href={primary}>
-                {action}
+                {pick === 0 && mainnetOpen && network === 'preprod' ? 'Start on Preprod' : action}
                 <ArrowUpRight />
               </a>
               {pick === 0 ? (
@@ -182,7 +203,7 @@ export function Landing({network}: {network: Network}) {
           <div className="movesTop">
             <div>
               <h2 id="moves-title">How the money moves<em>.</em></h2>
-              <p>{positioning}</p>
+              <p>{role === 'member' ? 'Follow these examples on Cardano Preprod. All three use test funds.' : positioning}</p>
             </div>
             <div className="perspective" role="group" aria-label="Choose a perspective">
               <button aria-pressed={role === 'team'} onClick={() => setRole('team')}>Run a project</button>

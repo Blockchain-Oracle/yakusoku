@@ -238,7 +238,7 @@
   line-height: 1.52;
   letter-spacing: -0.025em;
   margin-top: 25px;
-  color: #595b57;
+  color: var(--muted);
 }
 .front .ctas {
   margin-top: 34px;
@@ -795,6 +795,81 @@
 .front .tryLine{display:inline-flex;align-items:center;gap:6px;margin-top:18px;font-size:14px;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hairline)}
 .front .tryLine:hover{color:var(--ink);text-decoration-color:currentColor}
 .front .tryLine svg{width:15px;height:15px}
+.front .networkIntro { margin-bottom: clamp(17px, 1.75vw, 26px); }
+.front .networkIdentity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.front .networkIdentity .kicker { font-size: 13px; letter-spacing: .09em; }
+.front .mainnetLive {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 7px 13px 7px 19px;
+  background: #def5e9;
+  color: #085238;
+  border: 1px solid #aedbc5;
+  border-radius: 999px;
+  font: 640 16px/1.2 DM, sans-serif;
+  letter-spacing: -.025em;
+}
+.front .mainnetLive:hover { background: #c8efdc; }
+.front .mainnetLive:focus-visible { outline: 3px solid var(--accent); }
+.front .liveBeta {
+  font: 500 11px/1 Plex, monospace;
+  letter-spacing: .055em;
+  text-transform: uppercase;
+  border-left: 1px solid #8dbeaa;
+  padding-left: 10px;
+}
+.front .liveDot {
+  position: relative;
+  width: 9px;
+  height: 9px;
+  margin-right: 2px;
+  border-radius: 50%;
+  background: #04794d;
+  box-shadow: 0 0 0 4px #0d995621;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .front .liveDot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid #078456;
+    border-radius: 50%;
+    animation: mainnet-pulse 2.2s ease-out 2;
+  }
+}
+@keyframes mainnet-pulse {
+  from { transform: scale(1); opacity: .9; }
+  76%, to { transform: scale(2.85); opacity: 0; }
+}
+.front .networkIntro small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  margin-top: 9px;
+  text-wrap: balance;
+}
+.dark .front .mainnetLive { background: #103527; border-color: #27684d; color: #a9f7d7; }
+.dark .front .mainnetLive:hover { background: #134a34; }
+.dark .front .liveDot { background: #43dea2; box-shadow: 0 0 0 4px #43dea22b; }
+.dark .front .liveDot::after { border-color: #43dea2; }
+@media (max-width: 960px) {
+  .front .networkIdentity { gap: 8px 11px; }
+  .front .networkIdentity .kicker { font-size: 11px; }
+  .front .mainnetLive { font-size: 14px; gap: 7px; padding-inline: 14px 9px; }
+  .front .liveBeta { padding-left: 7px; }
+}
+@media (max-width:740px) {
+  .front .networkIdentity { justify-content: center; }
+  .front .networkIntro small { margin: 8px auto 0; max-width: 28em; }
+}
 
 .front .hero .intro h1 {
   font-size: min(5.45vw, 88px);
