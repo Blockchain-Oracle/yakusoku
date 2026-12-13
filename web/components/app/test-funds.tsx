@@ -19,11 +19,13 @@ export function TestFunds({
   network,
   initial,
   initialPhase,
+  stakeHref,
   className,
   compact,
 }: {
   network: Network;
   initial?: DripState;
+  stakeHref?: string;
   /** For the component gallery: start in a result state. */
   initialPhase?: Phase;
   className?: string;
@@ -86,7 +88,7 @@ export function TestFunds({
     const url = explorerTx(network, phase.txHash);
     line = (
       <>
-        <span className="text-kept-text">In your wallet.</span> {state?.kind === "ready" && state.leaf ? <a href="/preprod/canopy-commons/govern#positions" className="text-blue underline">Stake LEAF to vote</a> : "You can now open an account or make a payment."}{" "}
+        <span className="text-kept-text">In your wallet.</span> {state?.kind === "ready" && state.leaf ? <a href={stakeHref ?? "/preprod/canopy-commons/govern#positions"} className="text-blue underline">Stake LEAF to vote</a> : "You can now open an account or make a payment."}{" "}
         {url && (
           <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-blue hover:underline">
             See it <ExternalLink className="size-3" />

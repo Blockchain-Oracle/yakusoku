@@ -216,7 +216,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
               account={view.name}
               circulating={g.circulating}
               fees={fees}
-              governHref={`${base}/govern`}
+              governHref={`${base}/govern?proposal=${p.id}#positions`}
               now={g.now}
             />
           </ActionBox>

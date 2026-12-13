@@ -10,7 +10,8 @@ import { SignInButton } from "@/components/app/ctas";
 import { Chip, Glyph, Identicon, Label } from "@/components/yk/bits";
 import { duration, listWords, moment, money, tokenAmount } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Network } from "@/lib/networks";
+import { PREPROD_LEAF, type Network } from "@/lib/networks";
+import { TestFunds } from "@/components/app/test-funds";
 import { loadProject } from "@/lib/server/accounts";
 import { lastFeeOf } from "@/lib/server/chain-actions";
 import { phaseWord } from "@/lib/govern-words";
@@ -21,7 +22,7 @@ import { freshPayments, projectContext } from "@/lib/server/project";
 export const metadata = { title: "Govern" };
 
 
-export default async function GovernPage({ params }: PageProps<"/[network]/[project]/govern">) {
+export default async function GovernPage({ params, searchParams }: PageProps<"/[network]/[project]/govern">) {
   const { network: n, project } = await params;
   const network = n as Network;
   await freshPayments(network, project);
@@ -40,6 +41,8 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
   const payees = [...view.payees.map((p) => ({ address: p.address, label: p.label })), ...(g.token?.holders ?? []).map((h) => ({ address: h.address, label: h.label }))].filter(
     (p, i, a) => a.findIndex((x) => x.address === p.address) === i,
   );
+  const target = (await searchParams).proposal;
+  const backToVote = g.proposals.find(p=>p.id===target);
   const voteOpen = g.steps.vote === "done";
   const amt = (unit: string, q: string) => (tok && unit === tok.unit ? tokenAmount(tok, q) : money(unit,q).text);
   const paysWords = (pays: ProposalView["pays"]) => pays.map((x) => `${amt(x.unit, x.amount)} to ${x.label}`).join(", ");
@@ -262,6 +265,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
         </div>
 
         <aside id="positions" className={cn("min-w-0 lg:sticky lg:top-[88px] lg:self-start scroll-mt-24", stakeFirst && !g.proposals.length && "order-first lg:order-last")}>
+          {backToVote && <Link className="back-link mb-4" href={base+"/govern/"+backToVote.id}>← Back to {backToVote.title}</Link>}
           {community&&<div className="hidden lg:block mb-5"><Power {...{g,base,you}}/></div>}
           {voteOpen && tok && holder ? (
             <ActionBox>
@@ -274,6 +278,7 @@ export default async function GovernPage({ params }: PageProps<"/[network]/[proj
                 : g.steps.vote === "doing"
                   ? `Once the vote is set up on chain, holders stake ${g.token?.ticker ?? "the token"} here to propose and vote.`
                   : `Once the vote is set up, holders stake ${g.token?.ticker ?? "the token"} here to propose and vote.`}
+              {voteOpen && viewer && network==="preprod" && tok?.unit===PREPROD_LEAF && <TestFunds network={network} compact className="mt-4" />}
               {voteOpen && !viewer && <SignInButton className="mt-4" label={`Connect to stake ${g.token?.ticker ?? "the token"}`} />}
             </div>
           )}

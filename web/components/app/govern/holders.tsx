@@ -645,7 +645,7 @@ function NoStake({ t, need, token, href, doing }: { t: (q: string | bigint) => s
         Stake {token.ticker} to {doing} <ChevronRight className="size-3.5" />
       </Link>
       {token.unit === PREPROD_LEAF && href.startsWith("/preprod/") && (
-        <TestFunds network="preprod" compact className="mt-4 border-t border-hairline pt-3" />
+        <TestFunds network="preprod" compact stakeHref={href} className="mt-4 border-t border-hairline pt-3" />
       )}
     </div>
   );
