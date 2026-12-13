@@ -1,8 +1,7 @@
 "use client";
 
 // The card leans toward the pointer and catches the light, then settles back: it reads as an object
-// you hold, not a panel. Idea taken from Framer's "3D Hover Credit Card" (Quzmo Studios), rebuilt
-// here (its licence is limited). Fine pointers only; still under reduced motion.
+// you hold, not a panel. Fine pointers only; still under reduced motion.
 
 import { useRef } from "react";
 import { cn } from "@/lib/utils";

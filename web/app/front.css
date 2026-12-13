@@ -747,15 +747,6 @@
 .front .moveSteps a:hover {
   color: var(--accent);
 }
-/* Credits (walk W16): one plain line in the footer, on the landing only.
-   The footer itself is shared (components/app/shell.tsx), so the line is added here. */
-.front + .site-foot::after {
-  content: 'Built on Cardano with Mesh and Demeter';
-  order: 99;
-  flex-basis: 100%;
-  color: var(--ink-3);
-  font-size: 12.5px;
-}
 @media (max-width: 1050px) {
   .front .moves {
     padding-left: 0;
