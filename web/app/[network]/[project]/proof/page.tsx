@@ -8,6 +8,7 @@ import { MovementRow, type Check } from "@/components/app/account/activity-list"
 import { ProposalCard } from "@/components/app/account/proposal-card";
 import { VerifyAll, VerifyScript, VerifyStatus } from "@/components/app/account/verify";
 import {RewardAccount} from "@/components/app/account/reward-account";
+import {ReadAgain} from "@/components/app/account/read-again";
 import { Identity } from "@/components/app/account/identity";
 import { CopyText } from "@/components/app/copy-text";
 import { Amount, Chip, Identicon, Tick } from "@/components/yk/bits";
@@ -67,6 +68,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
   const { network: n, project } = await params;
   const network = n as Network;
   const ctx = await projectContext(network, project);
+  if(ctx.kind==="error")return <ReadAgain name={ctx.row.name} network={network}/>;
   if (ctx.kind !== "open") return null;
   const { view } = ctx;
   const {loaded: chainRecords}=await (await import("@/lib/server/accounts")).loadProject(ctx.row);

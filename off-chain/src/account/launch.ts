@@ -67,7 +67,7 @@ export type TokenScripts = {
 };
 
 export function deriveToken(account: AccountScripts, seed: OutRef): TokenScripts {
-  const policy = ours("launch.token_policy", [account.a, outRefToData(seed.txHash, seed.outputIndex)]);
+  const policy = ours("launch.token_policy", [account.a, outRefToData(seed.txHash, seed.outputIndex)],account.settings.validatorBuild);
   return { policy, metadataAddress: scriptAddress(policy.hash, null, account.settings.networkId) };
 }
 

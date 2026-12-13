@@ -369,6 +369,7 @@ export async function planAccount(
     wallet: seedRef("wallet"),
   };
   const full: ScriptSettings = {
+    validatorBuild:"traced",
     ...settings,
     noticeMs: setup.noticeMs,
     payees: setup.payees,

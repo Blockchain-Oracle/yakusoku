@@ -27,6 +27,7 @@ import {
   vestingScript,
 } from "@contracts-library/meshjs";
 
+import { plainBlueprint,legacyBuild } from "../blueprint.generated.js";
 import { bundledBlueprint } from "../blueprint.js";
 import { type Parts, SETTINGS_TOKEN, WALLET_TOKEN } from "./data.js";
 
@@ -40,6 +41,8 @@ export type AccountSeeds = { control: OutRef; signers: OutRef; terms: OutRef; wa
 
 /** What the scripts' hashes depend on besides the seeds. */
 export type ScriptSettings = {
+  /** Compiler traces change every dependent script hash. Preserve this across changes and exports. */
+  validatorBuild?: "plain"|"traced";
   /** The notice period for changes to signers and terms (ms). */
   noticeMs: number;
   /**
@@ -58,14 +61,15 @@ export type ScriptSettings = {
 
 const VERSION = "V3" as const;
 
-function compiled(title: string): string {
-  if (bundledBlueprint === null) {
+function compiled(title: string,build:ScriptSettings["validatorBuild"]): string {
+  const blueprint=(build??legacyBuild)==="plain"?plainBlueprint:bundledBlueprint;
+  if (blueprint === null) {
     throw new Error(
       "No blueprint was bundled into this build. Run the on-chain build (it writes " +
         "../blueprint/plutus.json), then the off-chain build.",
     );
   }
-  const v = bundledBlueprint.validators.find((x) => x.title.startsWith(`${title}.`));
+  const v = blueprint.validators.find((x) => x.title.startsWith(`${title}.`));
   if (!v) throw new Error(`Validator ${title} is not in the blueprint`);
   return v.compiledCode;
 }
@@ -73,8 +77,8 @@ function compiled(title: string): string {
 const outRef = (r: OutRef): Data => mConStr0([r.txHash, r.outputIndex]);
 export const scriptCredential = (hash: string): Data => mConStr1([hash]);
 
-export function ours(title: string, params: Data[]): Script {
-  const code = applyParamsToScript(compiled(title), params, "Mesh");
+export function ours(title: string, params: Data[],build?:ScriptSettings["validatorBuild"]): Script {
+  const code = applyParamsToScript(compiled(title,build), params, "Mesh");
   return { code, version: VERSION, hash: resolveScriptHash(code, VERSION), name: title };
 }
 
@@ -86,9 +90,9 @@ export type AccountScripts = ReturnType<typeof deriveAccount>;
 
 /** Every script of the account made from `seeds`, its parts record and its addresses. */
 export function deriveAccount(seeds: AccountSeeds, s: ScriptSettings) {
-  const account = ours("account.account", [outRef(seeds.control)]);
+  const account = ours("account.account", [outRef(seeds.control)],s.validatorBuild);
   const a = account.hash;
-  const byA = (title: string) => ours(title, [a]);
+  const byA = (title: string) => ours(title, [a],s.validatorBuild);
 
   const teamAuth = byA("account.team_auth");
   const applyNoClose = byA("account.apply_no_close");
@@ -156,7 +160,7 @@ export function deriveAccount(seeds: AccountSeeds, s: ScriptSettings) {
       ? null
       : [...new Set([...s.payees, addresses.stream, addresses.vesting, addresses.milestone, addresses.airdrop, addresses.claims])];
 
-  const accountRules = ours("rules.account_rules", [a, scriptCredential(wallet.hash), WALLET_TOKEN]);
+  const accountRules = ours("rules.account_rules", [a, scriptCredential(wallet.hash), WALLET_TOKEN],s.validatorBuild);
   const allowList =
     allowed === null
       ? null

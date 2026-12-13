@@ -93,9 +93,9 @@ export function deriveDao(account: AccountScripts, ref: DaoRef) {
   const stake = named(stakeScript(params), "dao stake");
   const proposal = named(proposalScript(params), "dao proposal");
   const vote = named(voteScript(params), "dao vote");
-  const reject = ours("dao.dao_reject", [proposal.hash]);
-  const payload = ours("dao.proposal_payload", [account.a, proposal.hash, reject.hash]);
-  const execute = ours("dao.dao_execute", [account.a, proposal.hash, payload.hash]);
+  const reject = ours("dao.dao_reject", [proposal.hash],account.settings.validatorBuild);
+  const payload = ours("dao.proposal_payload", [account.a, proposal.hash, reject.hash],account.settings.validatorBuild);
+  const execute = ours("dao.dao_execute", [account.a, proposal.hash, payload.hash],account.settings.validatorBuild);
   const n = account.settings.networkId;
   return {
     ref,

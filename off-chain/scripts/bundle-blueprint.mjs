@@ -32,5 +32,13 @@ if (existsSync(blueprintPath)) {
   console.log("No blueprint found; emitted a null placeholder.");
 }
 
+// Both editions are built from the same validator sources. Trace flags change the addresses.
+// Old hosted rows predate a build label. Explicitly labeled accounts work on either platform.
+const plainPath = resolve(here,"../../blueprint/plain.json");
+const plain = existsSync(plainPath)?JSON.parse(readFileSync(plainPath,"utf-8")):null;
+const legacyPlain = process.env.YK_LEGACY_PLAIN === "1";
+if(legacyPlain&&!plain)throw Error("Missing compatibility blueprint");
+body += "export const plainBlueprint: Blueprint | null = "+JSON.stringify(plain?{validators:plain.validators.map(({title,compiledCode})=>({title,compiledCode}))}:null)+";\n";
+body += "export const legacyBuild: 'plain'|'traced' = "+JSON.stringify(legacyPlain?"plain":"traced")+";\n";
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, header + body);

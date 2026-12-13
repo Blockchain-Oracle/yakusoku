@@ -15,7 +15,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && find /tmp/aiken -type f -name aiken -exec install -m 0755 {} /usr/local/bin/aiken \;
 WORKDIR /repo/on-chain
 COPY on-chain/ ./
-RUN aiken build && mkdir -p /repo/blueprint && cp plutus.json /repo/blueprint/plutus.json
+RUN mkdir -p /repo/blueprint && aiken build && cp plutus.json /repo/blueprint/plain.json \
+ && aiken build --trace-level verbose --trace-filter user-defined && cp plutus.json /repo/blueprint/plutus.json
 
 # ---- 2. Off-chain library and the web app ---------------------------------------------------------
 FROM node:22-bookworm-slim AS build
@@ -24,12 +25,12 @@ COPY off-chain/package.json off-chain/package-lock.json off-chain/
 RUN cd off-chain && npm ci --no-fund --no-audit --loglevel=error
 COPY web/package.json web/package-lock.json web/
 RUN cd web && npm ci --no-fund --no-audit --loglevel=error
-COPY --from=onchain /repo/blueprint/plutus.json blueprint/plutus.json
+COPY --from=onchain /repo/blueprint/ blueprint/
 COPY off-chain/ off-chain/
 COPY deployments/ deployments/
 COPY web/ web/
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN cd off-chain && npm run --silent build \
+RUN cd off-chain && YK_LEGACY_PLAIN=1 npm run --silent build \
  && cd ../web && npm run --silent build \
  && cd ../off-chain && npm prune --omit=dev --no-fund --no-audit --loglevel=error \
  && cd ../web && npm prune --omit=dev --no-fund --no-audit --loglevel=error

@@ -108,7 +108,7 @@ export function deriveCard(account: AccountScripts, ref: CardRef) {
   );
   const cred = { kind: "script" as const, hash: wallet.hash };
   const until: Data = t.until === null ? mConStr1([]) : mConStr0([t.until]);
-  const rules = ours("rules.card_rules", [account.a, scriptCredential(wallet.hash), WALLET_TOKEN, until]);
+  const rules = ours("rules.card_rules", [account.a, scriptCredential(wallet.hash), WALLET_TOKEN, until],account.settings.validatorBuild);
   const limit = named(
     lovelaceSpendingPeriodLimitScript({ wallet: cred, walletTokenName: WALLET_TOKEN, interval: t.interval, maxSpend: Number(t.cap) }),
     "card cap",

@@ -10,6 +10,8 @@
 # the compiler's): a refused transaction names its rule, which the off-chain
 # table turns into a sentence. They run only when a check fails.
 build:
+    @aiken build
+    @cp -f plutus.json ../blueprint/plain.json
     @aiken build --trace-level verbose --trace-filter user-defined
     @cp -f plutus.json ../blueprint/plutus.json
 
