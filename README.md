@@ -22,18 +22,23 @@ Yakusoku is a financial management platform for Cardano teams, companies, DAOs a
 
 **Team** · Abu ([@Blockchain-Oracle](https://github.com/Blockchain-Oracle)), solo entry for the [Cardano DevX Hackathon](#how-yakusoku-meets-the-hackathon). *Yakusoku* (約束) means “promise” in Japanese.
 
+<p align="center">
+  <a href="https://yakusoku.ink/demo"><img src=".github/assets/demo-cover.png" width="960" alt="Play the 2 minute 53 second Yakusoku demo. Abu shows a confirmed 1.25 ADA treasury payment on Cardano mainnet."></a>
+  <br><b><a href="https://yakusoku.ink/demo">Watch the demo</a></b> · 2:53 · <a href="https://yakusoku.ink/demo?t=12">Mainnet receipts</a> · <a href="https://yakusoku.ink/demo?t=85">Agent allowance</a> · <a href="https://youtu.be/QhzNCJUJZA8">YouTube</a>
+</p>
+
 ## At a glance
 
 | | |
 |---|---|
 | **What it is** | [Project finances](https://docs.yakusoku.ink/docs) on Cardano, with [spending rules](on-chain/validators/rules.ak) and [public receipts](https://docs.yakusoku.ink/docs/proof). |
 | **Who it's for** | Teams, companies, community DAOs and token projects; their payees and holders; anyone who wants to check where a project's money went. |
-| **On chain** | 22 Aiken validators in [10 files](on-chain/validators), composed with Contracts Library v0.2.0 (smart wallet, two Settings records, vesting, allow-list, fee cap, DAO, bond). 24 scripts applied on Preprod, listed [below](#contracts-on-preprod). |
+| **On chain** | 22 Aiken validators in [10 files](on-chain/validators), composed with Contracts Library v0.2.0 (smart wallet, two Settings records, vesting, allow-list, fee cap, DAO, bond). 24 applied scripts on [mainnet](#mainnet) and [Preprod](#contracts-on-preprod). |
 | **Networks** | [Cardano mainnet](https://app.yakusoku.ink/mainnet) is live in beta with real ADA. It is unaudited. Use small amounts. [Preprod](https://app.yakusoku.ink/preprod/try) provides free test funds. Local Yaci devnet runs the end-to-end tests. |
 | **How you act** | A CIP-30 browser wallet, or the one-click Preprod guest wallet. AI agents act over MCP inside an allowance card. The [CLI](off-chain/src/cli.ts) supports account administration and payments. |
 | **Safety** | The chain refuses a payment over a period cap, to a payee off the allow-list, after the end date, while paused or without enough signers. The app refuses it first, in a plain sentence, before anyone signs. Rule changes are public and wait the account's notice period. |
 | **Proof** | [Mainnet receipts](#mainnet-transactions) show the project using its own funds. [Preprod examples](#transactions) cover payroll, trading and community votes with test wallets. |
-| **Tests** | 250 Aiken tests, 47 devnet end-to-end cases, 22 off-chain and 154 web unit tests ([details](#tests-and-ci)). |
+| **Tests** | 250 Aiken tests, 47 devnet end-to-end cases, 22 off-chain and 186 web unit tests ([details](#tests-and-ci)). |
 | **Size** | About 88,000 lines of Aiken and TypeScript. First commit 10 Dec 2026, 14:10 UTC, from cardano-init. |
 | **Try it** | [app.yakusoku.ink/preprod/try](https://app.yakusoku.ink/preprod/try): a server-hosted test wallet on Preprod, no extension. |
 | **Docs** | [docs.yakusoku.ink](https://docs.yakusoku.ink/docs), also as one text file: [llms-full.txt](https://docs.yakusoku.ink/llms-full.txt). |
@@ -87,7 +92,7 @@ Open [Keta Studio](https://app.yakusoku.ink/preprod/keta-studio), a demonstratio
 
 ## Demo video
 
-<p align="center"><a href="https://yakusoku.ink/demo"><img src=".github/assets/demo-cover.png" width="760" alt="Watch Yakusoku · From the project treasury to a public receipt"></a></p>
+Switch between **Mainnet** and **Preprod** in the header, banner or wallet picker. You can browse either network without connecting. The wallet’s own network setting stays under your control. [Explore the mainnet treasury](https://app.yakusoku.ink/mainnet/yakusoku), [verify receipts](https://app.yakusoku.ink/mainnet/explore/proof) or [find five Cardano DAOs](https://app.yakusoku.ink/mainnet/explore/governance?view=daos). The directory links to each community’s own governance process. Yakusoku’s example project votes run on Preprod.
 
 [Watch the demo](https://yakusoku.ink/demo) and [check the mainnet transactions](#mainnet-transactions). Keta Studio, Lumen Works and Canopy Commons use Preprod test wallets. The payroll and AI allowance scenes use local Devnet.
 
@@ -505,7 +510,7 @@ The middle column links these features to [Preprod activity](#transactions). The
 |---|---|---|
 | Validators | `just test-on-chain` | 250 pass: 249 unit, 1 property; 169 expect a refusal |
 | Off-chain unit | `just test-off-chain` | 22 pass |
-| Web unit | `just test-web` | 154 pass in 36 files; 1 skipped without `TEST_DATABASE_URL`, and the run says so |
+| Web unit | `just test-web` | 186 pass in 40 files; 1 skipped without `TEST_DATABASE_URL`, and the run says so |
 | Devnet end to end | `just test-integration` | 47 pass on a fresh Yaci network in about 35 minutes |
 | Everything, as CI runs it | [ci/run.sh](ci/run.sh) in [ci/Dockerfile](ci/Dockerfile) | `just build`, then `CARDANO_INIT_REQUIRE_DEVNET=1 just test` (what `just ci` runs), then `just frontend` against Preprod. Passed in a clean Linux container (x86_64, Node 22) from a fresh clone of `81f0041` on 13 Dec, in 42 minutes: off-chain 69 of 70 with the devnet (the one skip is the stale-`INDEXER_URL` probe, which runs only when that devnet doesn't answer), web 154 of 155, then the app read Preprod block 5,523,716 |
 

@@ -1,61 +1,124 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { ArrowDown, ArrowUpRight, Play } from "lucide-react";
 
 const chapters = [
   [0, "Meet Yakusoku"],
-  [22, "The team budget"],
-  [35, "Payroll and AI allowances"],
-  [55, "Kojo’s payment"],
-  [81, "Token supply and trading"],
-  [115, "Volunteer rewards"],
-  [129, "A community vote"],
+  [12, "Live on mainnet"],
+  [19, "From budget to payday"],
+  [41, "Who can spend?"],
+  [62, "Keta’s spending limit"],
+  [72, "Payroll"],
+  [85, "The agent’s allowance"],
+  [102, "Kojo’s receipt"],
+  [116, "Lumen’s trading pool"],
+  [140, "Volunteer rewards"],
+  [146, "A community vote"],
+  [157, "Try Yakusoku"],
 ] as const;
 
-export function Walkthrough() {
-  const video = useRef<HTMLVideoElement>(null);
-  const [current, setCurrent] = useState(0);
+const film = "QhzNCJUJZA8";
+const recording = "/demo/yakusoku.mp4?v=mainnet";
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+// Only a Play click or an explicit chapter URL loads the third-party player.
+export function Walkthrough({ start }: { start: number | null }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const chapterList = useRef<HTMLElement>(null);
+  const [player, setPlayer] = useState<"poster" | "youtube" | "local">("poster");
+  const [localTime, setLocalTime] = useState(0);
   const [failed, setFailed] = useState(false);
-  function jump(time: number) {
-    const player = video.current;
-    if (!player) return;
-    player.currentTime = time;
-    player.scrollIntoView({ block: "nearest" });
-    void player.play().catch(() => player.focus());
-  }
+  const [replay, setReplay] = useState(0);
+  const at = start ?? 0;
+  const selected = chapters.findLastIndex(([seconds]) => seconds <= (player === "local" ? localTime : at));
+  const youtube = `https://youtu.be/${film}${at ? "?t=" + at : ""}`;
+  const local = recording + (at ? "#t=" + at : "");
+
+  // Bring a shared chapter into view inside the list without scrolling the page.
+  useEffect(() => {
+    const list = chapterList.current;
+    const item = list?.querySelector<HTMLElement>("[aria-current]");
+    if (!list || !item) return;
+    if (list.scrollWidth > list.clientWidth) list.scrollLeft = item.offsetLeft;
+    if (list.scrollHeight > list.clientHeight) list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
+  }, [selected]);
 
   return (
     <div className="tour-player">
-      <video
-        ref={video}
-        controls
-        playsInline
-        preload="metadata"
-        poster="/demo/cover.jpg"
-        aria-label="Yakusoku product walkthrough"
-        src="/demo/yakusoku.mp4"
-        onError={() => setFailed(true)}
-        onTimeUpdate={(event) => {
-          const time = event.currentTarget.currentTime;
-          setCurrent(chapters.findLastIndex(([start]) => time >= start));
-        }}
-      >
-        <track kind="captions" src="/demo/captions.vtt" srcLang="en" label="English" default />
-      </video>
-      {failed ? (
-        <p role="status">This browser couldn’t play the recording. <a href="/docs">Follow the illustrated guide</a>.</p>
-      ) : (
-        <nav aria-label="Video chapters">
-          {chapters.map(([start, name], i) => (
-            <button key={start} onClick={() => jump(start)} aria-current={current === i ? "step" : undefined}>
-              <span>{Math.floor(start / 60)}:{String(start % 60).padStart(2, "0")}</span>
-              {name}
-              {current === i && <Play aria-hidden size={14} />}
+      <div className="tour-screen">
+        <div className="tour-film" ref={frame}>
+          {player === "local" ? (
+            <video
+              key={at + "-" + replay}
+              controls
+              playsInline
+              autoPlay
+              aria-label="Yakusoku product walkthrough"
+              src={local}
+              onError={() => setFailed(true)}
+              onTimeUpdate={event => setLocalTime(Math.floor(event.currentTarget.currentTime))}
+            >
+              <track kind="captions" src="/demo/captions.vtt?v=mainnet" srcLang="en" label="English" />
+            </video>
+          ) : player === "youtube" || start !== null ? (
+            <iframe
+              key={at + "-" + replay}
+              title="Yakusoku product walkthrough on YouTube"
+              src={`https://www.youtube-nocookie.com/embed/${film}?rel=0&playsinline=1&autoplay=1&start=${at}`}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allowFullScreen
+            />
+          ) : (
+            <button className="tour-poster" type="button" aria-label="Play the Yakusoku walkthrough" onClick={() => setPlayer("youtube")}>
+              <img src="/demo/cover.jpg" width={1920} height={1080} alt="" fetchPriority="high" />
+              <span><Play fill="currentColor" aria-hidden /></span>
             </button>
-          ))}
-        </nav>
-      )}
+          )}
+        </div>
+        <div className="tour-actions">
+          <a href={youtube} target="_blank" rel="noopener noreferrer">
+            Watch on YouTube <ArrowUpRight aria-hidden />
+          </a>
+          {player === "local" ? (
+            <button type="button" onClick={() => { setPlayer("youtube"); setFailed(false); }}>Use YouTube player</button>
+          ) : (
+            <a href={local} onClick={event => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              setLocalTime(at);
+              setPlayer("local");
+            }}>Play locally</a>
+          )}
+          <a href="#demo-live">Mainnet receipts <ArrowDown aria-hidden /></a>
+        </div>
+        {failed && (
+          <p role="status">This browser couldn’t play the recording. <a href="/docs">Follow the illustrated guide</a>.</p>
+        )}
+      </div>
+      <nav aria-label="Video chapters" ref={chapterList}>
+        {chapters.map(([seconds, name], i) => (
+          <Link
+            key={seconds}
+            href={`/demo?t=${seconds}`}
+            scroll={false}
+            prefetch={false}
+            aria-current={selected === i ? "step" : undefined}
+            onNavigate={() => {
+              // Replaying the selected chapter has no URL change, so restart it here.
+              if (start === seconds) setReplay(n => n + 1);
+              setFailed(false);
+              frame.current?.scrollIntoView({ block: "nearest" });
+            }}
+          >
+            <span>{clock(seconds)}</span>
+            {name}
+            {selected === i && <Play aria-hidden size={14} />}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }
