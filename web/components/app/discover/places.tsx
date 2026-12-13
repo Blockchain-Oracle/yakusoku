@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Plus, Vote, LockKeyhole, ArrowUpRight } from "lucide-react";
+import { Plus, Vote, LockKeyhole, ArrowUpRight, UsersRound } from "lucide-react";
 import { Art, Cardano } from "../art";
 import { NETWORK, type Network } from "@/lib/networks";
 import { decisions, directory, issues, publicRecords } from "@/lib/server/discovery";
@@ -12,6 +12,8 @@ import { ChooseProject, Issues, Pools } from "./market";
 import { CheckReceipt, Receipt } from "./proof";
 import { Motions, Records } from "./forum";
 import { Directory } from "./tools";
+import { DaoDirectory } from "./dao-directory";
+import { governanceView } from "@/lib/mainnet-daos";
 
 type Projects = Awaited<ReturnType<typeof directory>>;
 function Loading({ text }: { text: string }) {
@@ -105,10 +107,10 @@ export async function Places({
 }) {
   const view = typeof params.view === "string" ? params.view : "";
   if (area === "proof" && typeof params.receipt === "string") return <Receipt network={network} input={params.receipt} />;
-  const projects = await directory(network, viewer);
-  if (area === "launch") return <Launch network={network} view={view} projects={projects} />;
-  const { accounts } = projects;
-  if (area === "proof")
+  if (area === "launch") return <Launch network={network} view={view} projects={await directory(network, viewer)} />;
+  if (area === "proof") {
+    const projects = await directory(network, viewer);
+    const { accounts } = projects;
     return (
       <main className="product-page">
         <CheckReceipt network={network} />
@@ -118,31 +120,37 @@ export async function Places({
         </div>
       </main>
     );
-  const chain = view !== "projects";
+  }
+  const mode = governanceView(network, view);
+  const projects = mode === "projects" ? await directory(network, viewer) : null;
   const net = network === "mainnet" ? "mainnet" : "preprod";
   const path = "/" + network + "/explore/governance";
-  const ordered = accounts.filter(a=>a.dao);
   return (
     <main className="product-page forum-page">
       <Landscape />
       <section className="forum-header">
         <div className="browse-line">
-          <div className="forum-badge">{chain ? <Cardano /> : <Vote />}</div>
+          <div className="forum-badge" aria-hidden="true">{mode === "daos" ? <UsersRound /> : projects ? <Vote /> : <Cardano />}</div>
           <nav className="wallet-switch" aria-label="Governance views">
-            <Link href={path} aria-current={chain ? "page" : undefined} aria-pressed={chain}>Cardano</Link>
-            <Link href={path + "?view=projects"} aria-current={!chain ? "page" : undefined} aria-pressed={!chain}>Projects</Link>
+            <Link href={path} aria-current={mode === "cardano" ? "page" : undefined}>Cardano</Link>
+            <Link href={path + "?view=projects"} aria-current={mode === "projects" ? "page" : undefined}>Projects</Link>
+            {network === "mainnet" && (
+              <Link href={path + "?view=daos"} aria-current={mode === "daos" ? "page" : undefined}>DAOs</Link>
+            )}
           </nav>
         </div>
         <div className="browse-line">
           <div>
-            <h1>{chain ? "Cardano governance" : "Community governance"}</h1>
+            <h1>{mode === "daos" ? "Cardano DAOs" : projects ? "Community governance" : "Cardano governance"}</h1>
             <p>
-              {chain
-                ? (net === "preprod" ? "Preprod" : "Mainnet") + " · Network proposals and votes"
-                : NETWORK[network].label + " · Decisions by project token holders"}
+              {mode === "daos"
+                ? "Mainnet · Each DAO hosts its own discussions and voting. Links open on external sites."
+                : projects
+                  ? NETWORK[network].label + " · Decisions by Yakusoku project token holders"
+                  : (net === "preprod" ? "Preprod" : "Mainnet") + " · Network proposals and votes"}
             </p>
           </div>
-          {!chain && (
+          {projects && (
             <Link href={"/" + network + "/new"} className="connect-wallet">
               <Plus size={16} />
               Open an account
@@ -150,11 +158,13 @@ export async function Places({
           )}
         </div>
       </section>
-      <div className={chain ? "forum-body chain-board" : "forum-body"} key={view}>
-        <Suspense fallback={<Loading text="Reading proposals" />}>
-          {chain ? <NetworkActions network={network} /> : <DaoActions network={network} projects={projects} />}
-        </Suspense>
-        {!chain && <Directory accounts={ordered} title="Project governance" network={network} path="govern" />}
+      <div className={projects ? "forum-body" : "forum-body chain-board"} key={mode}>
+        {mode === "daos" ? <DaoDirectory /> : (
+          <Suspense fallback={<Loading text="Reading proposals" />}>
+            {projects ? <DaoActions network={network} projects={projects} /> : <NetworkActions network={network} />}
+          </Suspense>
+        )}
+        {projects && <Directory accounts={projects.accounts.filter(a => a.dao)} title="Project governance" network={network} path="govern" />}
       </div>
     </main>
   );

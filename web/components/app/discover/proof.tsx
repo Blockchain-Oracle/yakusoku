@@ -11,12 +11,14 @@ import { payments, operations } from "@/lib/db/schema";
 import { CheckEvidence } from "../pay/payment-evidence";
 import { evidenceOfMetadata, evidenceOfTx } from "@/lib/payment-evidence";
 import { offchainServer } from "@/lib/server/offchain";
+import { deploymentContext } from "@/lib/server/public-activity";
+import { readLedgerActivity } from "@/lib/server/ledger-activity";
 import { getChain } from "@/lib/server/chain";
 import { NETWORK, explorerTx, type Network } from "@/lib/networks";
 import { parseReceiptReference, receiptInputLimit } from "@/lib/receipt-links";
 import { proofPath } from "@/lib/wallet-report";
 import { getConfig } from "@/lib/server/config";
-import { clean, quantity } from "@/lib/format";
+import { clean, exactMoment, quantity } from "@/lib/format";
 import { CopyButton } from "../copy-text";
 import { Art } from "../art";
 import type { ClaimEffect } from "@/lib/server/campaigns";
@@ -52,15 +54,10 @@ export function CheckReceipt({ network, input = "" }: { network: Network; input?
 async function inspect(network: Network, hash: string) {
   try {
     const { provider } = await getChain(network);
-    // The two providers return different output shapes on fetchTxInfo.
-    const tx = await provider.fetchTxInfo(hash);
-    // Yaci reports a height without a block hash. Require inclusion evidence from either provider.
-    if (tx.hash !== hash || (!tx.block && !(Number.isSafeInteger(tx.blockHeight) && tx.blockHeight! > 0))) return null;
-    if (tx.validContract !== true) return { valid: tx.validContract };
-    const outputs = await provider.fetchUTxOs(hash);
-    if (!outputs.length || !outputs.every((r) => r.input.txHash === hash && Number.isInteger(r.input.outputIndex))) return null;
+    const receipt = await readLedgerActivity(provider, network, hash);
+    if (!receipt?.valid) return receipt;
     const metadata = await provider.get(`txs/${hash}/metadata`).catch(() => null);
-    return { valid: true as const, tx, outputs, metadata };
+    return { ...receipt, metadata };
   } catch {
     return null;
   }
@@ -132,18 +129,19 @@ export async function Receipt({ network, input }: { network: Network; input: str
       "We couldn’t verify this transaction",
       "Check the network and ID. The transaction may still be confirming or the provider may be unavailable. Keep the receipt and check again before paying.",
     );
-  if (!result.tx || !result.outputs)
+  if (!result.valid)
     return result.valid === false
       ? problem("The transaction failed", "The script did not pass. This transaction cannot prove a payout.")
       : problem("Validation status unavailable", "The network has a record of this transaction. Its script result could not be verified.");
   const { tx, outputs } = result;
-  const visible = outputs.filter((o) => index === null || index === o.input.outputIndex);
+  const deployment = deploymentContext(network, result);
+  const visible = outputs.filter((o) => index === null || index === o.output_index);
   if (!visible.length)
     return problem(
       "Output not found",
       "The transaction exists, but has no output #" + index + ". Remove the output number to inspect all destinations.",
     );
-  const units=[...new Set(visible.flatMap(o=>o.output.amount.map(a=>a.unit)).filter(u=>u!=="lovelace"))];
+  const units=[...new Set(visible.flatMap(o=>o.amount.map(a=>a.unit)).filter(u=>u!=="lovelace"))];
   const assets=await issuedAssets(network,units).catch(()=>null);
   const tokenAmount=(a:{unit:string;quantity:string})=>{
     const asset=assets?.get(a.unit);
@@ -196,7 +194,7 @@ export async function Receipt({ network, input }: { network: Network; input: str
             <h1>{index === null ? "Transaction receipt" : "Receipt for output #" + index}</h1>
             {index !== null && (
               <strong>
-                {visible[0].output.amount
+                {visible[0].amount
                   .map((a) => (a.unit === "lovelace" ? ada(a.quantity) : tokenAmount(a) ?? quantity(a.quantity, 0) + " token base units"))
                   .join(" + ")}
               </strong>
@@ -214,7 +212,7 @@ export async function Receipt({ network, input }: { network: Network; input: str
         {network!=="devnet"&&<a href={"https://"+(network==="preprod"?"preprod.":"")+"cardanoscan.io/transaction/"+hash} target="_blank" rel="noreferrer">Cardanoscan ↗</a>}
         <div className="browse-line">
           <span>
-            {tx.blockHeight != null ? "Block " + tx.blockHeight : "Slot " + tx.slot} · Network fee {ada(tx.fees)}
+            {tx.block_height != null ? "Block " + tx.block_height : "Slot " + tx.slot} · Network fee {ada(String(tx.fees))}
           </span>
           {outside && (
             <a href={outside} rel="noreferrer" target="_blank">
@@ -224,6 +222,18 @@ export async function Receipt({ network, input }: { network: Network; input: str
         </div>
         {flow&&<div className="receipt-summary"><small>Project transfer · excluding fee</small><strong>{flow.amount} {flow.usd&&<span>{flow.usd} now{network!=="mainnet"?" · test estimate":""}</span>}</strong>
           <p>{flow.from} → {flow.to}</p></div>}
+        {deployment && (index === null || deployment.outputs.includes(index)) && (
+          <div className="receipt-summary">
+            <small>Yakusoku · {exactMoment(deployment.at)}</small>
+            <strong>{deployment.title}</strong>
+            {deployment.flow && <p>{deployment.flow.detail}</p>}
+            {deployment.related && (
+              <Link className="underline" href={proofPath(network, deployment.related)}>
+                {deployment.kind === "wallet" ? "See original lock" : "See claim"} <ArrowUpRight size={15} />
+              </Link>
+            )}
+          </div>
+        )}
         <CheckEvidence evidence={evidence} />
         {context?.payment && (
           <Link className="underline" href={"/" + network + "/sign/" + context.payment.id}>
@@ -250,9 +260,9 @@ export async function Receipt({ network, input }: { network: Network; input: str
             </Link>
           )}
         </div>
-        {visible.map(({ input, output }) => {
-          const ref = hash + "#" + input.outputIndex;
-          const claim = claims?.lines.find((c) => c.outputIndex === input.outputIndex);
+        {visible.map((output) => {
+          const ref = hash + "#" + output.output_index;
+          const claim = claims?.lines.find((c) => c.outputIndex === output.output_index);
           const verified =
             claim &&
             claims?.address === output.address &&
@@ -261,7 +271,7 @@ export async function Receipt({ network, input }: { network: Network; input: str
             <article key={ref}>
               <div className="browse-line">
                 <b>
-                  #{input.outputIndex}
+                  #{output.output_index}
                   {verified ? " · Reward payout" : ""}
                 </b>
                 <CopyButton text={ref} what="receipt" label="Copy receipt" />

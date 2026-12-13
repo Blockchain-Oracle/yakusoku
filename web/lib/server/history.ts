@@ -12,9 +12,12 @@ import type { Network } from "../networks";
 import type { AccountView } from "./accounts";
 import { evidenceOfTx, type PaymentEvidence } from "../payment-evidence";
 import { getChain } from "./chain";
+import { readLedgerActivity } from "./ledger-activity";
 
 type Amount = { unit: string; quantity: string };
-type TxBody = { inputs: { address: string; amount: Amount[] }[]; outputs: { address: string; amount: Amount[] }[] };
+type Funds = { address: string; amount: Amount[] };
+type TxBody = { version: 2; inputs: Funds[]; outputs: Funds[]; fee: string };
+const funds = ({ address, amount }: Funds): Funds => ({ address, amount });
 
 export type HistoryItem = {
   hash: string;
@@ -35,7 +38,7 @@ export type HistoryItem = {
     /** A vesting's recipient, a stop's split, who paid a stop's fee: the line says them in words. */
     detail: { stops?: import("../stream-stop").StopLine[]; recipient?: string; label?: string; toRecipient?: string; home?: string; unit?: string; feeBy?: string; start?: number; end?: number; cardNumber?: number };
   } | null;
-  /** The network fee in lovelace, for the account's own payments (an outside transaction's fee isn't read). */
+  /** The transaction fee in lovelace on outgoing payments. */
   fee: string | null;
 };
 
@@ -43,7 +46,7 @@ const g = globalThis as unknown as { __ykHist?: Map<string, { at: number; items:
 
 export async function accountHistory(view: AccountView, opts: { fresh?: boolean } = {}): Promise<HistoryItem[]> {
   g.__ykHist ??= new Map();
-  const key = `${view.network}/${view.slug}`;
+  const key = `v2/${view.network}/${view.slug}`;
   const hit = g.__ykHist.get(key);
   if (hit && !opts.fresh && Date.now() - hit.at < 8_000) return hit.items;
   const items = read(view).catch((e) => {
@@ -67,20 +70,31 @@ async function read(view: AccountView): Promise<HistoryItem[]> {
   const { db } = await getDb();
   const hashes = listed.map((t) => t.tx_hash);
   const cached = await db.select().from(chainTxs).where(and(eq(chainTxs.network, network), inArray(chainTxs.hash, hashes)));
-  const bodies = new Map(cached.map((c) => [c.hash, c.body as TxBody]));
+  // Old cache rows discarded reference and collateral flags before filtering.
+  // Never reuse them, even if the provider is unavailable during the refresh.
+  const bodies = new Map<string, TxBody>();
+  for (const row of cached) {
+    const body = row.body as TxBody;
+    if (body?.version === 2) bodies.set(row.hash, body);
+  }
   for (const t of listed) {
     if (bodies.has(t.tx_hash)) continue;
-    const u = (await chain.provider.get(`txs/${t.tx_hash}/utxos`).catch(() => null)) as TxBody | null;
-    if (!u?.inputs) continue;
+    const tx = await readLedgerActivity(chain.provider, network, t.tx_hash).catch(() => null);
+    if (!tx?.valid) continue;
     const body: TxBody = {
-      inputs: u.inputs.map((i) => ({ address: i.address, amount: i.amount })),
-      outputs: u.outputs.map((o) => ({ address: o.address, amount: o.amount })),
+      version: 2,
+      inputs: tx.inputs.map(funds),
+      outputs: tx.outputs.map(funds),
+      fee: String(tx.tx.fees),
     };
     bodies.set(t.tx_hash, body);
     await db
       .insert(chainTxs)
       .values({ network, hash: t.tx_hash, blockTime: t.block_time * 1000, blockHeight: t.block_height ?? null, body })
-      .onConflictDoNothing();
+      .onConflictDoUpdate({
+        target: [chainTxs.network, chainTxs.hash],
+        set: { body, fetchedAt: new Date() },
+      });
   }
 
   const ours = await db.select().from(payments).where(and(eq(payments.network, network), eq(payments.project, view.slug)));
@@ -89,8 +103,13 @@ async function read(view: AccountView): Promise<HistoryItem[]> {
   const openingHashes = new Set(opened.flatMap((o) => ((o.steps as { txHash: string }[] | null) ?? []).map((s) => s.txHash)));
   const own = new Set(Object.values(view.addresses));
 
+  const atWallet = (o: Funds) => o.address === wallet;
+  const marked = (o: Funds) => atWallet(o) && o.amount.some((a) => a.unit === view.marker && BigInt(a.quantity) === 1n);
   return listed
-    .filter((t) => bodies.has(t.tx_hash))
+    .filter((t) => {
+      const b = bodies.get(t.tx_hash);
+      return b && (b.inputs.some(atWallet) || b.outputs.some(atWallet));
+    })
     .map((t) => {
       const b = bodies.get(t.tx_hash)!;
       const net = new Map<string, bigint>();
@@ -105,15 +124,20 @@ async function read(view: AccountView): Promise<HistoryItem[]> {
       const out = delta.some((d) => BigInt(d.quantity) < 0n);
       const into = delta.some((d) => BigInt(d.quantity) > 0n);
       const payers = new Set(b.inputs.filter((i) => i.address !== wallet).map((i) => i.address));
-      const kind: HistoryItem["kind"] = openingHashes.has(t.tx_hash) ? "opened" : p || out ? "payment" : into ? "deposit" : "change";
+      // An account opened by the operator has no app opening record.
+      const minted = b.outputs.some(marked) && !b.inputs.some(marked);
+      const kind: HistoryItem["kind"] = minted || openingHashes.has(t.tx_hash) ? "opened" : p || out ? "payment" : into ? "deposit" : "change";
       const paid =
         kind !== "payment"
           ? []
           : p
             ? (p.payouts as { address: string; unit: string; amount: string; label?: string }[]).map((x) => ({ address: x.address, unit: x.unit, quantity: x.amount, label: x.label }))
             : b.outputs
-                .filter((o) => !own.has(o.address) && !payers.has(o.address))
-                .flatMap((o) => o.amount.map((a) => ({ address: o.address, unit: a.unit, quantity: a.quantity })));
+                .filter((o) => (!own.has(o.address) || o.address === view.addresses.vesting) && !payers.has(o.address))
+                .flatMap((o) => o.amount.map((a) => ({
+                  address: o.address, unit: a.unit, quantity: a.quantity,
+                  ...(o.address === view.addresses.vesting ? { label: "Vesting contract" } : {}),
+                })));
       return {
         hash: t.tx_hash,
         time: t.block_time * 1000,
@@ -133,7 +157,7 @@ async function read(view: AccountView): Promise<HistoryItem[]> {
               ),
             }
           : null,
-        fee: kind === "payment" && p ? String(p.fee) : null,
+        fee: kind === "payment" ? b.fee : null,
       };
     });
 }

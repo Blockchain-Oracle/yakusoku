@@ -11,6 +11,8 @@ import type { Network } from "../networks";
 import { allProjects, loadProject } from "./accounts";
 import { governOf, governView, type ProposalView } from "./govern";
 import { listPayments } from "./payments";
+import { publicActivity, type RecordItem } from "./public-activity";
+import { adaPrice } from "./prices";
 import type { ClaimEffect } from "./campaigns";
 
 export type Listing = { demonstration?:boolean; logo?:string|null; name: string; slug: string; color: string | null; signer: boolean; dao: boolean };
@@ -211,7 +213,7 @@ export async function decisions(network: Network, { accounts, rows }: Awaited<Re
   }
   return { motions: motions.sort((a, b) => Number(b.status === "Voting") - Number(a.status === "Voting") || b.at - a.at), missing };
 }
-export type RecordItem = { slug: string; hash: string; title: string; at: number; outputs: number[]; signId?: string; movement?:import("./explorer").Movement };
+export type { RecordItem } from "./public-activity";
 export async function publicRecords(network: Network,projects:Awaited<ReturnType<typeof directory>>) {
   const { db } = await getDb();
   const [shared, wallet] = await Promise.all([
@@ -241,13 +243,14 @@ export async function publicRecords(network: Network,projects:Awaited<ReturnType
     title: itemTitle(r.kind, r.number),
     at: r.at?.getTime() ?? 0,
     outputs: [],
+    kind: "account",
     signId: r.id,
   }));
   for (const op of wallet) {
     const outputs = op.kind === "campaign-claim" ? (op.effect as ClaimEffect).lines.map((l) => l.outputIndex) : [];
     const title = outputs.length ? "Reward claim" : op.kind.replace(/-/g, " ").replace(/^./, (s) => s.toUpperCase());
-    entries.push({ slug: op.slug, hash: op.hash, title, at: op.at?.getTime() ?? 0, outputs });
+    entries.push({ slug: op.slug, hash: op.hash, title, at: op.at?.getTime() ?? 0, outputs, kind: op.kind === "campaign-claim" ? "reward" : "wallet" });
   }
   for(const item of entries)item.movement=describe(item.slug,payouts.get(item.hash)??[]);
-  return entries.sort((a, b) => b.at - a.at);
+  return publicActivity(network, entries, network === "mainnet" ? (await adaPrice(network))?.adaUsd ?? null : null);
 }

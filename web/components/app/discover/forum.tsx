@@ -3,7 +3,7 @@ import { Left } from "../live-time";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
-import { moment, shortHash } from "@/lib/format";
+import { exactMoment, moment, shortHash } from "@/lib/format";
 import type { Decision, Listing, RecordItem } from "@/lib/server/discovery";
 
 
@@ -91,7 +91,14 @@ export function Motions({ network, motions, missing }: { network: string; motion
           )}
         </Link>
       ))}
-      {!rows.length && (
+      {network === "mainnet" && !motions.length && !missing.length ? (
+        <div className="browse-empty">
+          <p>No Yakusoku project proposals yet.</p>
+          <Link className="dao-browse" href="/mainnet/explore/governance?view=daos">
+            Browse independent Cardano DAOs <ChevronRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
+      ) : !rows.length && (
         <Empty
           text={
             motions.length
@@ -115,10 +122,16 @@ export function Records({ network, accounts, items }: { network: string; account
   const [limit, setLimit] = useState(12);
   const names = new Map(accounts.map((a) => [a.slug, a.name]));
   const path = "/" + network + "/explore/proof?receipt=";
+  const filters = ["All", "Accounts", "Wallets", "Rewards"];
+  if (items.some((t) => t.kind === "setup")) filters.push("Setup");
   const rows = items.filter(
     (t) =>
-      (scope === "All" || (scope === "Rewards" ? t.outputs.length > 0 : scope === "Accounts" ? !!t.signId : !t.signId)) &&
-      matches([t.hash, t.slug,t.movement?.to,t.movement?.amount, t.title, names.get(t.slug), ...t.outputs.map((o) => t.hash + "#" + o)].join(" ")),
+      (scope === "All" ||
+        (scope === "Accounts" && (t.kind === "account" || t.kind === "setup")) ||
+        (scope === "Wallets" && (t.kind === "wallet" || t.kind === "reward")) ||
+        (scope === "Rewards" && t.kind === "reward") ||
+        (scope === "Setup" && t.kind === "setup")) &&
+      matches([t.hash, t.slug, t.movement?.from, t.movement?.to,t.movement?.amount, t.title, names.get(t.slug), ...t.outputs.map((o) => t.hash + "#" + o)].join(" ")),
   );
   return (
     <section>
@@ -126,8 +139,8 @@ export function Records({ network, accounts, items }: { network: string; account
         <h2>Confirmed transactions</h2>
         <Find query={query} change={search} label="Filter by account or ID" />
       </div>
-      <Filters options={["All", "Accounts", "Wallets", "Rewards"]} value={scope} set={choose} />
-      <p className="record-note">Current USD estimates{network!=="mainnet"?" for test assets":""} exclude network fees. Transfers without a complete price use native amounts.</p>
+      <Filters options={filters} value={scope} set={choose} />
+      <p className="record-note">USD estimates use current prices{network !== "mainnet" ? " for test assets" : ""}. Amounts exclude network fees unless marked.</p>
       {rows.slice(0, limit).map((t) => (
         <article key={t.hash} className="record-entry">
           <Link href={path + t.hash} prefetch={false}>
@@ -136,7 +149,7 @@ export function Records({ network, accounts, items }: { network: string; account
               {t.movement&&<div className="record-flow"><strong>{t.movement.amount}</strong>{t.movement.usd&&<span>{t.movement.usd}</span>}</div>}
               <small>
                 {t.movement?t.movement.from+" → "+t.movement.to:names.get(t.slug) ?? t.slug}
-                {t.at ? " · " + moment(t.at) : ""}
+                {t.at ? " · " + exactMoment(t.at) : ""}
               </small>
             </div>
             <code>{shortHash(t.hash)}</code>
@@ -146,7 +159,7 @@ export function Records({ network, accounts, items }: { network: string; account
             <div className="record-refs">
               {t.outputs.map((o) => (
                 <Link key={o} prefetch={false} href={path + encodeURIComponent(t.hash + "#" + o)}>
-                  Receipt #{o} <ArrowUpRight size={13} />
+                  {t.kind === "reward" ? "Receipt" : "Output"} #{o} <ArrowUpRight size={13} />
                 </Link>
               ))}
             </div>
