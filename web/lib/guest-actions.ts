@@ -62,11 +62,11 @@ export async function guestCallAction(method: string, args: unknown[]): Promise<
 }
 
 /** The guest wallet's address and its funding transaction, once the drip has sent it. */
-export async function guestFundingAction(): Promise<{ address: string; tx: string | null } | null> {
+export async function guestFundingAction(): Promise<{ address: string; tx: string | null; failed: string | null } | null> {
   try {
     const g = await import("./server/guest-wallets");
     const row = await g.guestRow((await cookies()).get(g.GUEST_COOKIE)?.value);
-    return row ? { address: row.address, tx: row.fundedTx ?? null } : null;
+    return row ? { address: row.address, tx: row.fundedTx ?? null, failed: row.fundedTx ? null : g.fundingFailure(row.id) } : null;
   } catch {
     return null;
   }

@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { Check, Wallet } from "lucide-react";
 import { useWallet } from "@/components/app/wallet";
-import { guestFundingAction } from "@/lib/guest-actions";
+import { guestFundingAction, guestOpenAction } from "@/lib/guest-actions";
 import { explorerTx } from "@/lib/networks";
 
 type Step = { s: "idle" } | { s: "working" } | { s: "error"; message: string };
@@ -13,7 +13,7 @@ type Step = { s: "idle" } | { s: "working" } | { s: "error"; message: string };
 export function TryStart() {
   const w = useWallet();
   const [step, setStep] = useState<Step>({ s: "idle" });
-  const [funding, setFunding] = useState<{ address: string; tx: string | null } | null>(null);
+  const [funding, setFunding] = useState<{ address: string; tx: string | null; failed: string | null } | null>(null);
   const guest = w.connected?.id === "yakusoku";
 
   // Sign in once the guest wallet is connected (connect sets state; signIn reads it on the next render).
@@ -35,7 +35,7 @@ export function TryStart() {
         return r;
       });
     void read();
-    const id = setInterval(() => void read().then((r) => r?.tx && clearInterval(id)), 4000);
+    const id = setInterval(() => void read().then((r) => (r?.tx || r?.failed) && clearInterval(id)), 4000);
     return () => {
       stop = true;
       clearInterval(id);
@@ -47,6 +47,9 @@ export function TryStart() {
     if (!(window as unknown as { cardano?: Record<string, unknown> }).cardano?.yakusoku) {
       return setStep({ s: "error", message: "The test wallet isn't ready yet. Reload the page and try again." });
     }
+    // Make it first, so a refusal (an empty drip, a busy network) reaches the visitor word for word.
+    const made = await guestOpenAction();
+    if (!made.ok) return setStep({ s: "error", message: made.error });
     const ok = await w.connect("yakusoku");
     if (!ok) setStep({ s: "error", message: "Couldn't make the test wallet. Try again in a moment, or connect your own Preprod wallet." });
   };
@@ -63,15 +66,23 @@ export function TryStart() {
           <p>
             {funding?.tx ? (
               <>
-                100 test ada, 100 tUSDM and LEAF tokens were sent to it.{" "}
+                250 test ada, 100 tUSDM and LEAF tokens were sent to it.{" "}
                 {explorerTx("preprod", funding.tx) && (
                   <a href={explorerTx("preprod", funding.tx)!} target="_blank" rel="noreferrer" className="underline">
                     See the transaction
                   </a>
                 )}
               </>
+            ) : funding?.failed ? (
+              <span role="alert">
+                The test funds couldn&apos;t be sent: {funding.failed} Get test ada from the{" "}
+                <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer" className="underline">
+                  public faucet
+                </a>{" "}
+                for the address above.
+              </span>
             ) : (
-              "100 test ada, 100 tUSDM and LEAF tokens are on their way. They arrive with the next block, in about 20 seconds."
+              "250 test ada, 100 tUSDM and LEAF tokens are on their way. They arrive with the next block, in about 20 seconds."
             )}
           </p>
           <p className="text-ink-2">This browser keeps the wallet. It signs for you here, and only on Preprod.</p>

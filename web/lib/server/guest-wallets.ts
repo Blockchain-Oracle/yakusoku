@@ -18,7 +18,13 @@ export const GUEST_COOKIE = "yk_guest";
 const PER_IP_HOUR = 30;
 const PER_DAY = 60;
 /** Enough to open a project, pay from it and trade on Minswap; the rest of the drip (tUSDM, LEAF) as for anyone. */
-const GUEST_ADA = 100_000_000n;
+// Enough to open a project (₳ 170.57 on Preprod, most of it returned on closing) and still trade:
+// the same as a day's test funds.
+const GUEST_ADA = 250_000_000n;
+const failures = ((globalThis as unknown as { __ykGuestFail?: Map<string, string> }).__ykGuestFail ??= new Map());
+
+/** Why the drip couldn't fund this guest wallet, if it couldn't. */
+export const fundingFailure = (id: string) => failures.get(id) ?? null;
 
 const g = globalThis as unknown as { __ykGuests?: Map<string, Promise<MeshWallet>> };
 const seal = (id: string) => "guest/preprod/" + id;
@@ -60,6 +66,12 @@ export async function createGuest(ip: string): Promise<{ id: string; address: st
   ]);
   if ((mine?.n ?? 0) >= PER_IP_HOUR) throw new Error("Too many guest wallets from this network this hour. Try again later, or connect your own wallet.");
   if ((all?.n ?? 0) >= PER_DAY) throw new Error("Today's guest wallets are all handed out. Connect your own Preprod wallet instead.");
+  // Never hand out a wallet the drip can't fund.
+  const { dripState } = await import("./drip");
+  const drip = await dripState("preprod", "0".repeat(56));
+  if (drip.kind === "off") throw new Error("Test funds are off on this server. Connect your own Preprod wallet instead.");
+  if (drip.kind === "empty")
+    throw new Error("The test-funds wallet is empty right now, so a new test wallet can't be funded. Connect your own Preprod wallet and use the public faucet.");
   const lib = await offchainServer();
   const id = randomBytes(16).toString("hex");
   const words = lib.newMnemonic();
@@ -79,7 +91,9 @@ async function fund(id: string, who: { keyHash: string; address: string }) {
     const { db } = await getDb();
     await db.update(guestWallets).set({ fundedTx: txHash }).where(eq(guestWallets.id, id));
   } catch (e) {
-    console.warn("[guest] funding failed:", e instanceof Error ? e.message : e);
+    const message = e instanceof Error ? e.message : String(e);
+    failures.set(id, message);
+    console.warn("[guest] funding failed:", message);
   }
 }
 
