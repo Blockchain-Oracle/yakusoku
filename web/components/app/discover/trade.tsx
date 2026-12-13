@@ -1,9 +1,9 @@
 "use client";
 
 // Buy and sell a project's token through its Minswap V2 pool, with the live price from the pool's
-// reserves (the page re-reads them on every block). The wallet signs a market order; Minswap's
-// batcher fills it (on mainnet usually within a minute; Preprod's can pause for hours) and pays the wallet. If the price moves past the
-// minimum, Minswap returns the order instead. Yakusoku never holds the money.
+// reserves (the page re-reads them on every block). The wallet signs a market order holding the amount,
+// the batcher fee and a deposit; Minswap's batcher fills it (a ₳5 Preprod buy filled in 31 seconds) and
+// pays the wallet. If the price moves past the minimum, Minswap returns the order instead. Yakusoku never holds the money.
 
 import Link from "next/link";
 import { ArrowDownUp, Check, ExternalLink, LoaderCircle } from "lucide-react";
@@ -32,6 +32,8 @@ export type TradeProps = {
 
 const FEE_DENOMINATOR = 10_000n;
 const ORDER_FEE = 2_000_000n;
+/** ADA the order holds so the batcher can send the result home; it comes back with it. */
+const ORDER_DEPOSIT = 2_000_000n;
 const swapOut = (rIn: bigint, rOut: bigint, amountIn: bigint, fee: bigint) => {
   if (rIn <= 0n || rOut <= 0n || amountIn <= 0n) return 0n;
   const inWithFee = (FEE_DENOMINATOR - fee) * amountIn;
@@ -159,6 +161,10 @@ export function TradePanel(p: TradeProps) {
           <dd>up to ₳ {quantity(ORDER_FEE, 6, 0)} · the unused part comes back</dd>
         </div>
         <div>
+          <dt>Deposit</dt>
+          <dd>₳ {quantity(ORDER_DEPOSIT, 6, 0)} · comes back with what you receive</dd>
+        </div>
+        <div>
           <dt>If the price moves</dt>
           <dd className="trade-slip">
             {[1, 2, 5].map((s) => (
@@ -194,9 +200,7 @@ export function TradePanel(p: TradeProps) {
       </ChainActionButton>
       <p className="trade-fine">
         Orders go to Minswap&apos;s order contract, and Minswap&apos;s batcher fills them against this token&apos;s pool.{" "}
-        {p.network === "preprod"
-          ? "On Preprod the batcher can pause for hours; an open order stays yours, and Cancel below returns everything in it. "
-          : "An open order stays yours until it fills, and Cancel below returns everything in it. "}
+        An open order stays yours until it fills, and Cancel below returns everything in it.{" "}
         If the price moves past your minimum, Minswap returns your {inName} instead.
       </p>
       {order && <OrderStatus network={p.network} {...order} />}

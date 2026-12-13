@@ -22,6 +22,12 @@ export const MINSWAP_V2 = {
 
 /** The most Minswap's batcher may take per V2 order; the unused part comes back with the result. */
 export const MINSWAP_ORDER_FEE = 2_000_000n;
+/**
+ * The ADA an order holds on top of the swap and the fee, so the batcher can send the result home
+ * (an output carrying tokens needs ADA of its own). It comes back with the result. Minswap's own
+ * orders hold it (amount + 2 + 2); an order without it sits at the contract and is never filled.
+ */
+export const MINSWAP_ORDER_DEPOSIT = 2_000_000n;
 /** The pool fee is a numerator over this (30 = 0.3 %). */
 export const MINSWAP_FEE_DENOMINATOR = 10_000n;
 
@@ -79,7 +85,9 @@ export async function buildSwapOrder(builder: TxBuilder, o: SwapOrder, payer: Pa
   if (o.minReceive <= 0n) throw new Error("This amount is too small to receive anything. Try a larger amount.");
   if (!/^[0-9a-f]{56}[0-9a-f]{0,64}$/.test(o.unit)) throw new Error("Unknown token.");
   const value: Record<string, bigint> =
-    o.side === "buy" ? { lovelace: o.amountIn + MINSWAP_ORDER_FEE } : { lovelace: MINSWAP_ORDER_FEE, [o.unit]: o.amountIn };
+    o.side === "buy"
+      ? { lovelace: o.amountIn + MINSWAP_ORDER_FEE + MINSWAP_ORDER_DEPOSIT }
+      : { lovelace: MINSWAP_ORDER_FEE + MINSWAP_ORDER_DEPOSIT, [o.unit]: o.amountIn };
   return builder.build(
     [
       output({ address: o.orderAddress, value, datum: { type: "inline", data: swapOrderDatum(o) } }),

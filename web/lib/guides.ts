@@ -206,7 +206,7 @@ Review both assets, reserves and the LP lock date before signing. Permission to 
 
 ## Buy and sell
 
-Anyone can trade from the token page through the token's own Minswap V2 pool. The panel quotes from the pool's reserves, shows the price impact and the 2 ADA Minswap order fee, and sets a price limit of 1, 2 or 5%. An order waits at Minswap's order contract until Minswap's batcher fills it. **Cancel** under "Your open orders" returns everything in it.
+Anyone can trade from the token page through the token's own Minswap V2 pool. The panel quotes from the pool's reserves, shows the price impact, the 2 ADA Minswap order fee and the 2 ADA deposit that comes back with the result, and sets a price limit of 1, 2 or 5%. An order waits at Minswap's order contract until Minswap's batcher fills it. On Preprod a ₳5 buy from the token page filled 31 seconds after it landed, paying the 2,339 SPRK the panel quoted and the 2 ADA deposit back. **Cancel** under "Your open orders" returns everything in it.
 
 ## Manage it from the token page
 
