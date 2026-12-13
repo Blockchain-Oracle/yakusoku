@@ -109,6 +109,16 @@ export function ChainActionButton({
   const pending = usePending(network, slug, w.connected?.address, pendingKey);
   const [phase, setPhase] = useState<Phase>({ p: "idle" });
   const [trouble, setTrouble] = useState<Trouble | null>(null);
+  // A step that lands can hand this same button its next step (a card's seeds, then its record; a vote's
+  // parts 1, 2, 3): once the landed transaction is behind it, show the new step's button, not "Sent.".
+  const [shownFor, setShownFor] = useState(pendingKey);
+  if (shownFor !== pendingKey) {
+    setShownFor(pendingKey);
+    if (phase.p === "sent" && phase.landed) {
+      setPhase({ p: "idle" });
+      setTrouble(null);
+    }
+  }
   // One confirmation, where the person is looking: the line in place while this stays on the page;
   // the corner note only when the refresh that follows the landing replaces it (a step that moves on).
   const justLanded = useRef<{ line: string; txHash: string } | null>(null);

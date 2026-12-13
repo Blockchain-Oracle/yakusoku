@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Glyph, Identicon } from "@/components/yk/bits";
 import { CopyText } from "../copy-text";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { moneyShort, money, possessive, relative, shortHash } from "@/lib/format";
+import { counted, moneyShort, money, possessive, relative, shortHash } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
 import type { HistoryItem } from "@/lib/server/history";
@@ -49,7 +49,7 @@ export function describe(h: HistoryItem, view: AccountView): string {
     if (h.payment?.kind === "grant") return `Funded a milestone grant for ${d?.label ?? "the vendor"}${item}.`;
     if (h.payment?.kind === "recovery") return `Unreleased funds and reserve returned to the account${item}.`;
     if (h.payment?.kind === "vesting") return `${isLock(d) ? "Locked for" : "Vested to"} ${d?.label ?? (d?.recipient ? name(d.recipient) : "its recipient")}${item}.`;
-    if (h.payment?.kind === "stop"&&Array.isArray(h.payment.detail?.stops)) return `Stopped ${h.payment.detail.stops.length} streams together${item}.`;
+    if (h.payment?.kind === "stop"&&Array.isArray(h.payment.detail?.stops)) return `Stopped ${counted(h.payment.detail.stops.length, "stream")} together${item}.`;
     if (h.payment?.kind === "stop") return `Stopped ${vestingOf(d?.recipient ? (whoIs(d.recipient,view,"").label || d.label || shortAddress(d.recipient)) : d?.label)}; ${money(d?.unit ?? "lovelace", d?.home ?? "0").text} came home${item}.`;
     // A mint's reason says the same thing again: its title is enough.
     if (h.payment?.kind === "launch") return `Minted ${mintedOf(h) ?? "its token"} into the account · ${itemTitle("launch", h.payment.number, h.payment.detail)}.`;
@@ -119,7 +119,7 @@ function Sentence({ h, view, network }: { h: HistoryItem; view: AccountView; net
         {item}.
       </>
     );
-  if (h.kind === "payment" && h.payment?.kind === "stop"&&Array.isArray(h.payment.detail?.stops))return <>Stopped {h.payment.detail.stops.length} streams together{item}.</>;
+  if (h.kind === "payment" && h.payment?.kind === "stop"&&Array.isArray(h.payment.detail?.stops))return <>Stopped {counted(h.payment.detail.stops.length, "stream")} together{item}.</>;
   if (h.kind === "payment" && h.payment?.kind === "stop")
     return (
       <>

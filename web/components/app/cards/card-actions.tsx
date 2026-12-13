@@ -128,7 +128,7 @@ function Issuing({ network, slug, c, issuer, you, youLabel, members }: Ctx) {
         {issuer ? (
           <>
             <Who who={youLabel ? `${youLabel}, who started this card` : null} fee={step.fee} line="your wallet pays it" />
-            <ChainActionButton network={network} slug={slug} full action={{ kind: "card-step", card: c.id, step: step.name as "seeds" | "records" }} what={`Send ${STEP_WORD[step.name]} for ${c.label}`} sentLine="Sent.">
+            <ChainActionButton key={step.name} network={network} slug={slug} full action={{ kind: "card-step", card: c.id, step: step.name as "seeds" | "records" }} what={`Send ${STEP_WORD[step.name]} for ${c.label}`} sentLine="Sent.">
               Send {STEP_WORD[step.name]}
             </ChainActionButton>
             <Bar top={`Send ${STEP_WORD[step.name]}`} sub={`Card ${c.number}, issuing ${step.name === "seeds" ? 1 : 2} of 3`} button="Send it" />
@@ -151,7 +151,7 @@ function Issuing({ network, slug, c, issuer, you, youLabel, members }: Ctx) {
       </p>
       {mine ? (
         <>
-          <Who who={youLabel ? `${youLabel}, one of its ${w.signers} signers` : null} fee={w.fee} />
+          <Who who={youLabel ? (w.signers === 1 ? `${youLabel}, its only signer` : `${youLabel}, one of its ${w.signers} signers`) : null} fee={w.fee} />
           <LinkButton href={`/${network}/sign/${w.id}`} className="w-full">
             Sign the card&apos;s wallet
           </LinkButton>

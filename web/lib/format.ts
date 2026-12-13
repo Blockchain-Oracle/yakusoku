@@ -42,6 +42,11 @@ function hexToText(hex: string): string | null {
 }
 
 /** Strip control and bidirectional characters from text someone else wrote (SEC-04). */
+/** "1 agreement", "3 agreements": a count with its noun in the right number. */
+export function counted(n: number, one: string, many = one + "s"): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
 export function clean(text: string, max = 120): string {
   return text
     .replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g, "")

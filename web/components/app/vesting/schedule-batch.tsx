@@ -7,7 +7,7 @@ import { ArrowRight, Download, Upload } from "lucide-react";
 import { checkScheduleBatch, draftScheduleRow } from "@/app/[network]/[project]/vesting/new/batch-actions";
 import { firstUnlock } from "@/lib/cliff";
 import { shortAddress } from "@/lib/address";
-import { moment, money, tokenOf, type Token } from "@/lib/format";
+import { counted, moment, money, tokenOf, type Token } from "@/lib/format";
 import { MAX_PAYROLL_BYTES, type PayrollPreview } from "@/lib/payroll";
 import { scheduleTemplate, remainingSchedules, scheduleProgress, type ScheduleBatch } from "@/lib/schedule-batch";
 import type { AccountView } from "@/lib/server/accounts";
@@ -119,7 +119,7 @@ export function ScheduleImport({
       ) : preview ? (
         <div>
           <div className="browse-line">
-            <strong>{preview.lines.length} agreements</strong>
+            <strong>{counted(preview.lines.length, "agreement")}</strong>
             <strong>
               {
                 money(

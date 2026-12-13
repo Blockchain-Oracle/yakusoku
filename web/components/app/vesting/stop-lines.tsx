@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { exactMoment, money } from "@/lib/format";
+import { counted, exactMoment, money } from "@/lib/format";
 import { shortAddress } from "@/lib/address";
 import { stopLines } from "@/lib/stream-stop";
 import type { AccountView } from "@/lib/server/accounts";
@@ -15,7 +15,7 @@ export function StopBreakdown({ detail, view, hash }: { detail: unknown; view: A
   if (items.length < 2) return null;
   return (
     <section className="min-w-0 space-y-2 py-2 [overflow-wrap:anywhere]">
-      <strong>{items.length} streams · One transaction</strong>
+      <strong>{counted(items.length, "stream")} · One transaction</strong>
       <div className="text-sm text-ink-2">Earnings through {exactMoment(items[0].until)}. Each return includes the reserve.</div>
       {items.map((line) => (
         <div key={line.schedule} className="space-y-1 border-t border-hairline pt-3 pb-1 text-sm">

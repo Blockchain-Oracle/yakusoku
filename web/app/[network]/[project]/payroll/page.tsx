@@ -9,7 +9,7 @@ import { adaPrice } from "@/lib/server/prices";
 import { invitationPath, roster, type PersonPay } from "@/lib/server/pay-agreements";
 import { dayMs, today, displayDate } from "@/lib/pay-cycle";
 import { shortAddress } from "@/lib/address";
-import { money } from "@/lib/format";
+import { counted, money } from "@/lib/format";
 import { emailOn } from "@/lib/server/email";
 import { Identicon } from "@/components/yk/bits";
 import { memberRole } from "@/components/app/projects/member-role";
@@ -87,7 +87,7 @@ export default async function Payroll({ params, searchParams }: PageProps<"/[net
         <div>
           <h2>People</h2>
           <small>
-            {rows.length} agreements · {others.length} other approved recipients
+            {counted(rows.length, "agreement")} · {counted(others.length, "other approved recipient")}
           </small>
         </div>
         <div className="desk-actions">

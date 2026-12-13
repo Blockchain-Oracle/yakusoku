@@ -15,7 +15,7 @@ import { Amount, Chip, Identicon, Tick } from "@/components/yk/bits";
 import { PromiseRow } from "@/components/yk/promise-row";
 import { Named, peopleOf } from "@/components/yk/named";
 import { shortAddress } from "@/lib/address";
-import { duration, moment, money, moneyShort, relative, shortHash, usd, possessive } from "@/lib/format";
+import { counted, duration, moment, money, moneyShort, relative, shortHash, usd, possessive } from "@/lib/format";
 import { explorerAddress, explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { rulesOf } from "@/lib/rules";
 import { listPayments } from "@/lib/server/payments";
@@ -195,7 +195,7 @@ export default async function ProofPage({ params }: PageProps<"/[network]/[proje
          <div><small>ADA out</small><strong>{moneyShort("lovelace",outflow).text}</strong></div>
          <div><small>Payment destinations</small><strong>{destinations}</strong></div>
         </div>
-        <p className="text-xs text-ink-2">Net ADA movements in the {history.length} transactions shown, including fees paid by the account. Destinations include contracts.</p>
+        <p className="text-xs text-ink-2">Net ADA movements in the {counted(history.length, "transaction")} shown, including fees paid by the account. Destinations include contracts.</p>
         <BalanceChart series={balanceSeries(view.balances,history,opened)} opened={opened} adaUsd={price?.adaUsd??null} className="mt-4"/>
       </section>}
       {change && change.s !== "in-force" && change.s !== "lost" && (
