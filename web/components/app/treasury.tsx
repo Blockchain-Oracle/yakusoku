@@ -91,7 +91,7 @@ export function Queue({
                 {paying&&n.reason&&<small>{n.reason}</small>}
                 <small>
                   {n.projectName} · {n.step?.button ?? n.signed + " of " + n.needed + " signed"}
-                  {n.state==="review"||!n.validUntil ? "" : remaining > 0 ? " · " + duration(remaining) + " left" : " · Check expiry"}
+                  {n.state==="review"||n.state==="apply"||!n.validUntil ? "" : remaining > 0 ? " · " + duration(remaining) + " left" : " · Check expiry"}
                 </small>
                 {!!n.signedBy.length && <small>Signed by {n.signedBy.map((s) => s.label).join(", ")}</small>}
                 {n.caps.map((c) => (
