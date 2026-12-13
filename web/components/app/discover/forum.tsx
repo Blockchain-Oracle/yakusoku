@@ -119,7 +119,7 @@ export function Motions({ network, motions, missing }: { network: string; motion
 }
 export function Records({ network, accounts, items }: { network: string; accounts: Listing[]; items: RecordItem[] }) {
   const { query, search, scope, choose, matches, reset } = useBrowse();
-  const [limit, setLimit] = useState(12);
+  const [limit, setLimit] = useState(16);
   const names = new Map(accounts.map((a) => [a.slug, a.name]));
   const path = "/" + network + "/explore/proof?receipt=";
   const filters = ["All", "Accounts", "Wallets", "Rewards"];
@@ -136,7 +136,7 @@ export function Records({ network, accounts, items }: { network: string; account
   return (
     <section>
       <div className="browse-line">
-        <h2>Confirmed transactions</h2>
+        <h2>Confirmed transactions <span className="text-ink-2">· {rows.length}</span></h2>
         <Find query={query} change={search} label="Filter by account or ID" />
       </div>
       <Filters options={filters} value={scope} set={choose} />
@@ -175,7 +175,7 @@ export function Records({ network, accounts, items }: { network: string; account
         <Empty text={!items.length ? "No confirmed records here yet." : "No matching records."} reset={items.length ? reset : undefined} />
       )}
       {rows.length > limit && (
-        <button className="pill mt-4" onClick={() => setLimit((n) => n + 12)}>
+        <button className="pill mt-4" onClick={() => setLimit((n) => n + 16)}>
           Show more
         </button>
       )}

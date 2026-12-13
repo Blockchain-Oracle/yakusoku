@@ -10,9 +10,8 @@ import { fundsSchedule, legacyScheduleIdOfTx, scheduleEnd, scheduleIdOfTx, sched
 // Parse the original funding transactions locally. Looking up an agreement by
 // matching a recipient, amount and date can merge two separate releases.
 export async function scheduleList(row: ProjectRow) {
-  const asOf = Date.now();
-  const [{ found, loaded, skipped }, payments] = await Promise.all([
-    schedulesOf(row, asOf),
+  const [{ found, loaded, skipped, asOf }, payments] = await Promise.all([
+    schedulesOf(row),
     listPayments(row.network as Network, row.slug),
   ]);
   const live = found.map((f) => f.view).sort((a, b) => a.start - b.start);

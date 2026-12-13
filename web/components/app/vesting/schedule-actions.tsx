@@ -53,7 +53,7 @@ export function ScheduleActions({
   const claimable = BigInt(s.claimable);
   const waiting = !claimable && BigInt(s.vested) < BigInt(s.total);
   const remaining = BigInt(s.total) - BigInt(s.claimed);
-  const minimumHeld = s.kind === "vesting" && s.unit === "lovelace" && BigInt(s.vested) > BigInt(s.claimed) + claimable;
+  const minimumHeld = !s.waitingForBlock && s.kind === "vesting" && s.unit === "lovelace" && BigInt(s.vested) > BigInt(s.claimed) + claimable;
   const shown = money(s.unit, waiting ? remaining : claimable);
   const [to, setTo] = useState("");
   const [checkTo, setCheckTo] = useState("");
@@ -88,7 +88,7 @@ export function ScheduleActions({
     <div className="space-y-5">
       {who && <div className="t-label text-ink-2">{who}</div>}
       <div>
-        <div className="t-label">{waiting ? (minimumHeld ? "Left in the schedule" : "Still locked") : "Claimable now"}</div>
+        <div className="t-label">{s.waitingForBlock ? "Pending unlock" : waiting ? (minimumHeld ? "Left in the schedule" : "Still locked") : "Claimable now"}</div>
         <div className="mt-2 flex items-baseline gap-2" title={shown.text}>
           <strong className="release-amount">{shown.value}</strong>
           <span className="text-[15px] text-ink-2">{s.unit === "lovelace" ? "ADA" : moneyShort(s.unit, s.claimable).unit}</span>
@@ -132,7 +132,11 @@ export function ScheduleActions({
           {claimable > 0n && " You can claim the rest now."}
         </p>
       )}
-      {mine ? (
+      {s.waitingForBlock ? (
+        <p role="status" className="text-[13.5px] leading-5 text-ink-2">
+          Waiting for a Cardano block after the unlock time. This page will update automatically.
+        </p>
+      ) : mine ? (
         claimable > 0n ? (
           <>
             {claimButton(true)}

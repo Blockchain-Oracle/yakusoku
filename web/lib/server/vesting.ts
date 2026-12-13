@@ -16,7 +16,7 @@ import { addressProblem, decodeAddress, shortAddress } from "../address";
 import { money, possessive } from "../format";
 import type { Network } from "../networks";
 import { type AccountView, loadProject, projectRow, type ProjectRow } from "./accounts";
-import { buildFrom, getChain } from "./chain";
+import { buildFrom, chainNow, getChain } from "./chain";
 import { offchain, offchainServer } from "./offchain";
 import { payerFor, type PayerInput } from "./opening";
 import { draftPaymentItem, listPayments, type PaymentRow, type Refusal, storeItem } from "./payments";
@@ -38,6 +38,8 @@ export type ScheduleView = {
   vested: string;
   claimed: string;
   claimable: string;
+  /** The calendar has reached an unlock but the latest indexed block has not. */
+  waitingForBlock?: boolean;
   start: number;
   cliff: number | null;
   /** The amount that unlocks at the cliff. */
@@ -81,13 +83,16 @@ export async function schedulesOf(
   row: ProjectRow,
   at?: number,
   fresh = false,
-): Promise<{ loaded: Loaded; view: AccountView; found: Found[]; skipped: number }> {
+): Promise<{ loaded: Loaded; view: AccountView; found: Found[]; skipped: number; asOf: number }> {
   const network = row.network as Network;
   const { loaded, view } = await loadProject(row, { fresh });
   const chain = await getChain(network);
   const { loadVestings, loadStreams, vestedAt, earned, valueOf, unitOf, vestingClaimFloor } = await offchain();
   const [vs, ss] = await Promise.all([loadVestings(chain.provider, loaded), loadStreams(chain.provider, loaded)]);
-  const now = at ?? Date.now();
+  // buildFrom uses the last indexed block to open a claim's validity interval.
+  // Use the same clock for live balances. An explicit snapshot stays deterministic.
+  const now = at ?? (vs.length || ss.length ? await chainNow(network) : Date.now());
+  const wallClock = at ?? Date.now();
   const label = (key: string, address: string | null) =>
     view.payees.find((p) => p.key === key)?.label ??
     view.members.find((m) => m.key === key)?.label ??
@@ -167,6 +172,8 @@ export async function schedulesOf(
       : v.startTime;
     const cliff = lock?.endTime ?? (timed ? v.endTime : null);
     const end = v.endTime;
+    const pendingUnlock = [cliff ?? realStart + 1, end].find((t) => now < t && t <= wallClock);
+    const waitingForBlock = claimable === 0n && pendingUnlock !== undefined;
     const key = v.beneficiary.hash;
     const returnsHome=v.beneficiary.kind==="script"&&key===loaded.scripts.scripts.home.hash;
     const state: ScheduleView["state"] =
@@ -198,6 +205,7 @@ export async function schedulesOf(
         vested: vested.toString(),
         claimed: claimed.toString(),
         claimable: claimable.toString(),
+        waitingForBlock,
         // The schedule's own start: where its straight line begins (the cliff lock's accrual counts from it).
         start: realStart,
         cliff,
@@ -206,7 +214,7 @@ export async function schedulesOf(
         recovery: v.recoveryTime,
         state,
         refs: parts.map((p) => refOf(p.utxo)),
-        next: state === "scheduled" ? realStart : state === "cliff" ? cliff : state === "releasing" ? now + 60_000 : null,
+        next: waitingForBlock ? pendingUnlock! : state === "scheduled" ? realStart : state === "cliff" ? cliff : state === "releasing" ? now + 60_000 : null,
         reserve: null,
         stopNow: null,
       },
@@ -299,7 +307,7 @@ export async function schedulesOf(
     }
   }
   found.sort((x, y) => x.view.end - y.view.end);
-  return { loaded, view, found, skipped };
+  return { loaded, view, found, skipped, asOf: now };
 }
 
 /** What a vesting item locks, read from its outputs' own data (the bytes its signers sign), not from the draft. */
@@ -785,6 +793,10 @@ export async function buildScheduleTx(
   }
   if (action !== "claim") throw new Error("A vesting nobody can stop is claimed only by its recipient.");
   if (me !== f.view.recipient.key) throw new Error("Only its recipient claims this vesting.");
+  const unlock = f.view.cliff ?? f.view.start + 1;
+  if ((from < unlock && Date.now() >= unlock) || (f.view.waitingForBlock && f.view.next && from < f.view.next)) {
+    throw new Error("Waiting for a Cardano block after the unlock time. Try again shortly.");
+  }
   return withRelease(await buildVestingClaims(chain.builder, f.vestings, payer, from), f, action);
 }
 

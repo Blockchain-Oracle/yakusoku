@@ -5,6 +5,7 @@ import type { ProjectRow } from "./accounts";
 import { draftVesting, fundsSchedule, schedulesOf } from "./vesting";
 
 const mocks = vi.hoisted(() => ({
+  chainNow: vi.fn(),
   vestings: vi.fn(),
   streams: vi.fn(),
   origin: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("./opening", () => ({}));
 vi.mock("./accounts", () => ({ loadProject: mocks.project }));
 vi.mock("./payments", () => ({ draftPaymentItem: mocks.draft }));
 vi.mock("./chain", () => ({
+  chainNow: mocks.chainNow,
   getChain: async () => ({
     builder: { chain: async () => ({ params: { coinsPerUtxoSize: 4310 } }) },
     horizonMs: 240_000,
@@ -81,6 +83,34 @@ beforeEach(() => {
 });
 
 describe("ADA vesting balances", () => {
+  it("waits for a block at the real Mainnet lock's unlock time before making 2 ADA claimable", async () => {
+    // Public output b30860e1766f8e389bef12f5f2870be5739a02103fb9b5c35591ac76aa3ccafe#0.
+    // The successful claim's lower validity bound was 13:56:42 UTC, 42 seconds after unlock.
+    const mainnet = { ...project, network: "mainnet", slug: "yakusoku" } as ProjectRow;
+    const unlock = Date.parse("2026-12-13T13:56:00Z");
+    const lock = leg(2_000_000n, 2_000_000n, unlock - 1000, unlock);
+    lock.record.recoveryTime = 0x1a274d13f40;
+    display(lock);
+    const wall = vi.spyOn(Date, "now").mockReturnValue(unlock - 10_000);
+    try {
+      mocks.chainNow.mockResolvedValue(unlock - 20_000);
+      expect((await schedulesOf(mainnet)).found[0].view).toMatchObject({ waitingForBlock: false, claimable: "0" });
+      wall.mockReturnValue(unlock + 10_000);
+      const delayed = await schedulesOf(mainnet);
+      expect(delayed.asOf).toBe(unlock - 20_000);
+      expect(delayed.found[0].view).toMatchObject({ waitingForBlock: true, next: unlock, vested: "0", claimable: "0" });
+      for (const tip of [unlock, unlock + 42_000]) {
+        wall.mockReturnValue(tip + 10_000);
+        mocks.chainNow.mockResolvedValue(tip);
+        expect((await schedulesOf(mainnet)).found[0].view).toMatchObject({
+          waitingForBlock: false, state: "released", vested: "2000000", claimable: "2000000",
+        });
+      }
+    } finally {
+      wall.mockRestore();
+    }
+  });
+
   it("uses the actual start of a custom first unlock and checks the signed split", async () => {
     const cliff = start + 30_000;
     display(leg(9_000_000n, 9_000_000n, cliff, end), leg(3_000_000n, 3_000_000n, cliff - 1000, cliff, 1));

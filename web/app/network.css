@@ -32,10 +32,12 @@
 [data-network-picker=connect] svg { margin-left:auto; color:var(--accent) }
 [data-network-picker=connect] > a:hover { background:var(--sunken); border-color:var(--ink-3) }
 [data-network-picker=connect] > [aria-disabled] { opacity:.66 }
-@media(max-width:1390px) {
-  .product-nav .product-links { display:none }
-  .product-nav .menu-tool { display:grid }
-  .product-tools { margin-left:auto }
+@media(min-width:1231px) and (max-width:1390px) {
+  .product-nav { padding-inline:24px; gap:8px }
+  .product-nav .product-links { gap:14px; margin-inline:6px }
+  .product-nav .product-tools { gap:6px }
+  .product-nav .project-switch b { max-width:116px }
+  .product-nav .connect-wallet { max-width:160px }
 }
 @media(max-width:760px) {
   .network-notice { gap:2px 14px; font-size:12.5px; padding:6px 9px }

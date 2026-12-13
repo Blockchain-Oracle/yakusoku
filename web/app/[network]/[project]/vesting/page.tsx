@@ -190,7 +190,9 @@ export default async function VestingPage({ params }: PageProps<"/[network]/[pro
                       compact
                     />
                     <p suppressHydrationWarning>
-                      {s.state === "scheduled" && s.next ? (
+                      {s.waitingForBlock ? (
+                        "Waiting for the next Cardano block"
+                      ) : s.state === "scheduled" && s.next ? (
                         <Left to={s.next} prefix="Starts in " done="Starting…" />
                       ) : s.state === "cliff" && s.next ? (
                         <>

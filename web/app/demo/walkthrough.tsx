@@ -72,10 +72,14 @@ export function Walkthrough({ start }: { start: number | null }) {
               allowFullScreen
             />
           ) : (
-            <button className="tour-poster" type="button" aria-label="Play the Yakusoku walkthrough" onClick={() => setPlayer("youtube")}>
+            <a className="tour-poster" href="/demo?t=0" aria-label="Play the Yakusoku walkthrough" onClick={event => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              setPlayer("youtube");
+            }}>
               <img src="/demo/cover.jpg" width={1920} height={1080} alt="" fetchPriority="high" />
               <span><Play fill="currentColor" aria-hidden /></span>
-            </button>
+            </a>
           )}
         </div>
         <div className="tour-actions">

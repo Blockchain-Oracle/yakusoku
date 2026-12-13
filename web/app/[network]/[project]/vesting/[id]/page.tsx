@@ -121,8 +121,8 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
   const kind = lock ? "Timed lock" : s.stoppable ? "Continuous pay" : "Vesting";
   const next = lock ? s.end : Math.min(s.next ?? s.end, s.end);
   const canClaim = BigInt(s.claimable) > 0n;
-  const status =
-    s.state === "recoverable"
+  const status = s.waitingForBlock ? "Waiting for a block"
+    : s.state === "recoverable"
       ? "Recovery open"
       : BigInt(s.vested) === BigInt(s.total)
         ? "Fully unlocked"
@@ -210,7 +210,9 @@ export default async function SchedulePage({ params }: PageProps<"/[network]/[pr
                 <Left key={s.recovery} to={s.recovery} prefix="Recovery opens in " done="Checking recovery…" />
               </p>
             )}
-            {next > now && (
+            {s.waitingForBlock ? (
+              <p><Left to={next} done="Checking for the next block…" repeat /></p>
+            ) : next > now && (
               <p>
                 <Left
                   key={next}

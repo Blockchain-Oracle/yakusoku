@@ -18,7 +18,8 @@ import { NETWORK, explorerTx, type Network } from "@/lib/networks";
 import { parseReceiptReference, receiptInputLimit } from "@/lib/receipt-links";
 import { proofPath } from "@/lib/wallet-report";
 import { getConfig } from "@/lib/server/config";
-import { clean, exactMoment, quantity } from "@/lib/format";
+import { adaPrice } from "@/lib/server/prices";
+import { clean, exactMoment, quantity, usd } from "@/lib/format";
 import { CopyButton } from "../copy-text";
 import { Art } from "../art";
 import type { ClaimEffect } from "@/lib/server/campaigns";
@@ -174,12 +175,15 @@ export async function Receipt({ network, input }: { network: Network; input: str
   const claims = op?.kind === "campaign-claim" ? (op.effect as ClaimEffect) : null;
   const release = op?.kind === "schedule" ? op.effect as import("@/lib/server/vesting").ScheduleEffect | import("@/lib/server/vesting").ScheduleChange | null : null;
   const flow=await (async()=>{
-   if(!context?.payment||index!==null)return null;
+   if(deployment?.flow || !context?.payment || index !== null) return null;
    const lines=transferLines(context.payment.payouts);
    if(!lines.length)return null;
    const describe=await movementSummary(network,(await directory(network)).rows,lines.map(x=>x.unit));
    return describe(context.payment.slug,lines);
   })().catch(()=>null);
+  const deploymentUsd = deployment?.flow && index === null
+    ? usd("lovelace", deployment.flow.lovelace, (await adaPrice(network).catch(() => null))?.adaUsd ?? null)
+    : null;
   const outside = explorerTx(network, hash, index ?? undefined);
   const ada = (q: string) => quantity(q, 6) + " " + NETWORK[network].ada;
   return (
@@ -225,7 +229,7 @@ export async function Receipt({ network, input }: { network: Network; input: str
         {deployment && (index === null || deployment.outputs.includes(index)) && (
           <div className="receipt-summary">
             <small>Yakusoku · {exactMoment(deployment.at)}</small>
-            <strong>{deployment.title}</strong>
+            <strong>{deployment.title} {deploymentUsd && <span>{deploymentUsd} now</span>}</strong>
             {deployment.flow && <p>{deployment.flow.detail}</p>}
             {deployment.related && (
               <Link className="underline" href={proofPath(network, deployment.related)}>

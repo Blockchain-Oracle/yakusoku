@@ -14,7 +14,7 @@ export type RecordItem = {
   movement?: Movement;
 };
 
-// Public transactions from the operator deployment, outside the app journal.
+// Public operator and web app transactions. Approval links come only from the app journal.
 // The six opening steps follow deployments/mainnet.json. Only the relevant
 // output numbers are linked here. The receipt always reads the complete ledger.
 type Entry = {
@@ -25,6 +25,7 @@ type Entry = {
   title: string;
   outputs: number[];
   kind: RecordItem["kind"];
+  related?: string;
   flow?: { from: string; to: string; lovelace: number; detail: string };
 };
 const wallet = "Project wallet";
@@ -32,6 +33,8 @@ const treasury = "Yakusoku treasury";
 const vesting = "Vesting contract";
 const lockHash = "997318c882d7f4383ace681848180def775eec1edd29af25b3529e16c59b9301";
 const claimHash = "8f7d3ec531d46420868280fd5e4e5a8e96f9282fd9f04ba8350ba7fb85706b82";
+const webLockHash = "b30860e1766f8e389bef12f5f2870be5739a02103fb9b5c35591ac76aa3ccafe";
+const webClaimHash = "30e5979cae447804fcf6ec6aed55fc5b7809c9e7b4fc3cd97459889d6430124c";
 const activity: Entry[] = [
   {
     hash: "191ab6b270b959e521eb7ad259d00b82a3539a287f0a6b0324e52f2def20471e",
@@ -76,16 +79,40 @@ const activity: Entry[] = [
     flow: { from: treasury, to: wallet, lovelace: 1250000, detail: "The project paid ₳1.25 to its own wallet. Output #1 returned ₳5.928975 to the treasury." },
   },
   {
-    hash: lockHash,
+    hash: lockHash, related: claimHash,
     block: 14323708, utc: "13:25:57", fee: 839767, kind: "account", outputs: [0],
     title: "Vesting lock",
     flow: { from: treasury, to: vesting, lovelace: 2000000, detail: "The project locked ₳2 for its own wallet until 13:28:51 UTC." },
   },
   {
-    hash: claimHash,
+    hash: claimHash, related: lockHash,
     block: 14323717, utc: "13:29:39", fee: 264353, kind: "wallet", outputs: [0],
     title: "Vesting claim · after fee",
     flow: { from: vesting, to: wallet, lovelace: 1735647, detail: "The contract released ₳2. The wallet received ₳1.735647 after the network fee." },
+  },
+  {
+    hash: "dc0072ed3674f162a077f983c04157df84bf87b9a45f319e01670513bd666b54",
+    block: 14323776, utc: "13:48:06", fee: 396313, kind: "wallet", outputs: [0],
+    title: "Treasury deposit · Web app",
+    flow: { from: wallet, to: treasury, lovelace: 5000000, detail: "The ₳5 deposit raised the treasury from ₳3.089208 to ₳8.089208. Output #0 holds the new balance." },
+  },
+  {
+    hash: "d297433f0433ab3418dc6bddbdbbf0add200e4d0394db33872b068d5f225f107",
+    block: 14323782, utc: "13:49:51", fee: 823253, kind: "account", outputs: [0],
+    title: "Treasury payment · Web app",
+    flow: { from: treasury, to: wallet, lovelace: 1500000, detail: "The project paid ₳1.5 to its own wallet. Output #1 returned ₳5.765955 to the treasury." },
+  },
+  {
+    hash: webLockHash, related: webClaimHash,
+    block: 14323785, utc: "13:50:55", fee: 839767, kind: "account", outputs: [0],
+    title: "Vesting lock · Web app",
+    flow: { from: treasury, to: vesting, lovelace: 2000000, detail: "The project locked ₳2 for its own wallet. Output #1 returned ₳2.926188 to the treasury." },
+  },
+  {
+    hash: webClaimHash, related: webLockHash,
+    block: 14323806, utc: "13:58:19", fee: 264764, kind: "wallet", outputs: [0],
+    title: "Web app vesting claim · after fee",
+    flow: { from: vesting, to: wallet, lovelace: 1735236, detail: "The contract released ₳2. The wallet received ₳1.735236 after the network fee." },
   },
 ];
 
@@ -103,15 +130,16 @@ export function publicActivity(network: Network, journal: RecordItem[], adaUsd: 
     for (const entry of activity) {
       const { hash, title, outputs, kind, flow } = entry;
       const row = unique.get(hash);
+      // Generic schedule entries describe the gross release. The verified
+      // receipt uses the beneficiary's net output and the block timestamp.
       unique.set(hash, {
-        slug: "yakusoku", title, kind, hash, ...row,
-        outputs: [...new Set([...outputs, ...(row?.outputs ?? [])])],
-        at: at(entry),
-        movement: row?.movement ?? (flow && {
+        slug: "yakusoku", title, kind, hash, outputs: [...outputs], at: at(entry),
+        ...(row?.signId ? { signId: row.signId } : {}),
+        movement: flow && {
           from: flow.from, to: flow.to,
           amount: money("lovelace", flow.lovelace).text,
           usd: usd("lovelace", flow.lovelace, adaUsd),
-        }),
+        },
       });
     }
   }
@@ -125,12 +153,18 @@ export function deploymentContext(network: Network, receipt: ConfirmedActivity) 
   const entry = activity.find((e) => e.hash === tx.hash);
   if (!entry || entry.block !== tx.block_height || at(entry) !== Number(tx.block_time) * 1000 || entry.fee !== Number(tx.fees)) return null;
   if (!entry.outputs.every((index) => outputs.some((o) => o.output_index === index))) return null;
-  if (tx.hash === claimHash) {
-    const released = inputs[0];
-    const net = outputs[0]?.amount.find((a) => a.unit === "lovelace")?.quantity;
-    if (inputs.length !== 1 || released.tx_hash !== lockHash || released.output_index !== 0 || outputs.length !== 1 ||
-        !released.amount.some((a) => a.unit === "lovelace" && Number(a.quantity) === 2000000) ||
-        Number(net) !== entry.flow?.lovelace || Number(net) + entry.fee !== 2000000) return null;
+  if (entry.flow) {
+    const ada = (point: { amount: { unit: string; quantity: string }[] }) =>
+      Number(point.amount.find((a) => a.unit === "lovelace")?.quantity);
+    const target = outputs.find((o) => o.output_index === entry.outputs[0])!;
+    // A deposit recreates the treasury UTxO. Only the increase is new money.
+    const previous = entry.flow.to === treasury ? inputs.find((i) => i.address === target.address) : null;
+    if (ada(target) - (previous ? ada(previous) : 0) !== entry.flow.lovelace) return null;
+    if (entry.related && entry.kind === "wallet") {
+      const released = inputs[0];
+      if (inputs.length !== 1 || released.tx_hash !== entry.related || released.output_index !== 0 ||
+          outputs.length !== 1 || ada(released) !== 2000000 || ada(target) + entry.fee !== ada(released)) return null;
+    }
   }
-  return { ...entry, at: at(entry), related: tx.hash === claimHash ? lockHash : tx.hash === lockHash ? claimHash : null };
+  return { ...entry, at: at(entry) };
 }

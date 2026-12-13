@@ -38,7 +38,7 @@ Yakusoku is a financial management platform for Cardano teams, companies, DAOs a
 | **How you act** | A CIP-30 browser wallet, or the one-click Preprod guest wallet. AI agents act over MCP inside an allowance card. The [CLI](off-chain/src/cli.ts) supports account administration and payments. |
 | **Safety** | The chain refuses a payment over a period cap, to a payee off the allow-list, after the end date, while paused or without enough signers. The app refuses it first, in a plain sentence, before anyone signs. Rule changes are public and wait the account's notice period. |
 | **Proof** | [Mainnet receipts](#mainnet-transactions) show the project using its own funds. [Preprod examples](#transactions) cover payroll, trading and community votes with test wallets. |
-| **Tests** | 250 Aiken tests, 47 devnet end-to-end cases, 22 off-chain and 187 web tests ([details](#tests-and-ci)). |
+| **Tests** | 250 Aiken tests, 47 devnet end-to-end cases, 22 off-chain and 189 web tests ([details](#tests-and-ci)). |
 | **Size** | About 88,000 lines of Aiken and TypeScript. First commit 10 Dec 2026, 14:10 UTC, from cardano-init. |
 | **Try it** | [app.yakusoku.ink/preprod/try](https://app.yakusoku.ink/preprod/try): a server-hosted test wallet on Preprod, no extension. |
 | **Docs** | [docs.yakusoku.ink](https://docs.yakusoku.ink/docs), also as one text file: [llms-full.txt](https://docs.yakusoku.ink/llms-full.txt). |
@@ -524,7 +524,7 @@ The middle column links these features to [Preprod activity](#transactions). The
 |---|---|---|
 | Validators | `just test-on-chain` | 250 pass: 249 unit, 1 property; 169 expect a refusal |
 | Off-chain unit | `just test-off-chain` | 22 pass |
-| Web unit | `just test-web` | 187 pass in 41 files with a disposable Postgres database. The lock test skips without `TEST_DATABASE_URL`. |
+| Web unit | `just test-web` | 189 pass in 41 files with a disposable Postgres database. The lock test skips without `TEST_DATABASE_URL`. |
 | Devnet end to end | `just test-integration` | 47 pass on a fresh Yaci network in about 35 minutes |
 | Everything, as CI runs it | [ci/run.sh](ci/run.sh) in [ci/Dockerfile](ci/Dockerfile) | `just build`, then `CARDANO_INIT_REQUIRE_DEVNET=1 just test` (what `just ci` runs), then `just frontend` against Preprod. Passed in a clean Linux container (x86_64, Node 22) from a fresh clone of `81f0041` on 13 Dec, in 42 minutes: off-chain 69 of 70 with the devnet (the one skip is the stale-`INDEXER_URL` probe, which runs only when that devnet doesn't answer), web 154 of 155, then the app read Preprod block 5,523,716 |
 
