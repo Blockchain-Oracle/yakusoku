@@ -4,21 +4,26 @@ type Coins = { getUtxos(): Promise<UTxO[]>; getCollateral?(): Promise<UTxO[]> };
 const pureAda = (u: UTxO, min: bigint) =>
   u.output.amount.length === 1 && u.output.amount[0]!.unit === "lovelace" && !u.output.scriptRef && BigInt(u.output.amount[0]!.quantity) >= min;
 
+const adaIn = (u: UTxO) => BigInt(u.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0");
+
 /**
- * A pure-ada UTxO of the signer's, big enough to stand as collateral: the one
- * the wallet keeps aside for it when it says (Eternl, Lace), else its largest.
+ * A UTxO of the signer's, big enough to stand as collateral: the one the
+ * wallet keeps aside for it when it says (Eternl, Lace), else its largest
+ * pure-ada coin, else its largest coin that also holds tokens. A wallet whose
+ * change has gathered its tokens (a guest wallet holding tUSDM or LEAF) has
+ * no pure-ada coin left; the builder then states the total collateral and
+ * returns the rest of that coin, tokens included, as the ledger allows.
  */
 export async function pickCollateral(payer: TxWallet): Promise<UTxO> {
   const aside = (await (payer as unknown as Coins).getCollateral?.().catch(() => [])) ?? [];
   const kept = aside.find((u) => pureAda(u, 5_000_000n));
   if (kept) return kept;
   const utxos = (await (payer as unknown as Coins).getUtxos()) ?? [];
-  const pure = utxos
-    .filter((u) => u.output.amount.length === 1 && u.output.amount[0]!.unit === "lovelace" && !u.output.scriptRef)
-    .sort((a, b) => Number(BigInt(b.output.amount[0]!.quantity) - BigInt(a.output.amount[0]!.quantity)));
-  const pick = pure.find((u) => BigInt(u.output.amount[0]!.quantity) >= 5_000_000n);
-  if (!pick)
-    throw new Error("The signer needs a UTxO of at least 5 ada, holding only ada, for collateral");
+  const usable = utxos
+    .filter((u) => !u.output.scriptRef && adaIn(u) >= 5_000_000n)
+    .sort((a, b) => Number(adaIn(b) - adaIn(a)));
+  const pick = usable.find((u) => u.output.amount.length === 1) ?? usable[0];
+  if (!pick) throw new Error("The signer needs a UTxO of at least 5 ada for collateral");
   return pick;
 }
 
