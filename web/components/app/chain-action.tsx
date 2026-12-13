@@ -105,7 +105,14 @@ export function ChainActionButton({
   const router = useRouter();
   // Live amounts change every second. Follow the agreement across a reload,
   // even when another agreement had the exact same amount and recipient.
-  const pendingKey = typeof action !== "function" && action.kind === "schedule" ? "schedule/"+action.id : what;
+  // A sent transaction is remembered under the thing it acts on, not only its words: two cards for the same
+  // person both "Send the card's record", and the second must not show the first one's record as its own.
+  const pendingKey =
+    typeof action === "function"
+      ? what
+      : action.kind === "schedule"
+        ? "schedule/" + action.id
+        : [what, "card" in action ? action.card : "", "id" in action ? action.id : ""].filter(Boolean).join("/");
   const pending = usePending(network, slug, w.connected?.address, pendingKey);
   const [phase, setPhase] = useState<Phase>({ p: "idle" });
   const [trouble, setTrouble] = useState<Trouble | null>(null);
