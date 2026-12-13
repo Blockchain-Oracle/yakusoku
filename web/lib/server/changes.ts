@@ -280,17 +280,18 @@ async function stateOf(loaded: Loaded, item: PaymentRow, row: ProjectRow): Promi
       sortedJoin(loaded.wallet.datum.depositors.map((e) => e.scriptHash)) === sortedJoin(target.depositors)
     : true;
   if(running)return {s:"in-force",item};
-  // A full recipient-list replacement plus a new deposit list can exceed
-  // the ledger size limit. Publish the incoming deposit rule once, and
-  // resolve it by its approved hash before building the permissions update.
-  const changesBoth=loaded.wallet&&
-    sortedJoin(loaded.wallet.datum.spenders.map(e=>e.scriptHash))!==sortedJoin(target.rules)&&
-    sortedJoin(loaded.wallet.datum.depositors.map(e=>e.scriptHash))!==sortedJoin(target.depositors);
+  // The two new rules together exceed the network limit for larger
+  // recipient lists. Resolve both via their approved script hashes.
+  const wallet=loaded.wallet;
+  const changesBoth=wallet &&
+    sortedJoin(wallet.datum.spenders.map(e=>e.scriptHash))!==sortedJoin(target.rules)&&
+    sortedJoin(wallet.datum.depositors.map(e=>e.scriptHash))!==sortedJoin(target.depositors);
   let publish=false;
-  if(changesBoth&&!loaded.stored.depositList){
+  if(changesBoth){
    const {storedScripts}=await offchain();
    const stored=await storedScripts((await getChain(row.network as Network)).provider,loaded.scripts.addresses.store);
-   publish=target.depositors.some(hash=>!stored.has(hash));
+   const current=new Set([...wallet.datum.spenders,...wallet.datum.depositors].map(x=>x.scriptHash));
+   publish=[...target.depositors,...target.rules].some(hash=>!current.has(hash)&&!stored.has(hash));
   }
   return {s:"swap",item,publish};
 }
@@ -428,11 +429,16 @@ export async function buildSwapTx(network: Network, slug: string, payerInput: Pa
   const {buildRuleSwap,buildStoreScripts,storedScripts}=await offchain();
   const store=loaded.scripts.addresses.store;
   const refs=await storedScripts(chain.provider,store);
-  const deposit=next.scripts.scripts.depositList;
   if(publish!==st.publish)throw Error("Refresh the steps. The account’s stored rules changed.");
   if(publish){
-   if(!loaded.terms.record.depositors.includes(deposit.hash)||refs.has(deposit.hash))throw Error("Check the approved deposit rule before publishing.");
-   return buildStoreScripts(chain.builder,store,[deposit],await payerFor(network,payerInput));
+   const wallet=loaded.wallet;
+   if(!wallet)throw Error("The account is closed.");
+   const current=new Set([...wallet.datum.spenders,...wallet.datum.depositors].map(x=>x.scriptHash));
+   const approved=new Set([...loaded.terms.record.rules,...loaded.terms.record.depositors]);
+   const rules=[...next.scripts.depositors,...next.scripts.spenders]
+     .filter(s=>!current.has(s.hash)&&!refs.has(s.hash));
+   if(!rules.length||rules.some(s=>!approved.has(s.hash)))throw Error("Check the approved rules before publishing.");
+   return buildStoreScripts(chain.builder,store,rules,await payerFor(network,payerInput));
   }
   const tx=await buildRuleSwap(chain.builder, loaded, next.scripts, await payerFor(network, payerInput),refs);
   const change=reviewChange(loaded,row.name,String((st.item.detail as ChangeDetail).what??st.item.reason),"swap");

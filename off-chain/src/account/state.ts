@@ -19,6 +19,7 @@ import {
   WALLET_TOKEN,
   walletConfigOf,
 } from "./data.js";
+import { referenceOutputs } from "./refs.js";
 import { KEPT, type Kept } from "./create.js";
 import { type AccountScripts, deriveAccount, type OutRef } from "./scripts.js";
 import type { AccountRef } from "./create.js";
@@ -92,7 +93,7 @@ export async function loadAccount(fetcher: IFetcher, ref: AccountRef): Promise<L
     one(fetcher, addresses.signers, parts.signers + SETTINGS_TOKEN, "signers"),
     one(fetcher, addresses.terms, parts.terms + SETTINGS_TOKEN, "terms"),
     utxosAt(fetcher, addresses.wallet),
-    utxosAt(fetcher, addresses.store),
+    referenceOutputs(fetcher, addresses.store),
   ]);
 
   const s = settingsOf(signersUtxo.output.plutusData!);

@@ -77,9 +77,13 @@ export function Motions({ network, motions, missing }: { network: string; motion
                   No · {m.no} {m.token}
                 </span>
               </div>
-              {m.requiredYes && <p className="text-xs">Required yes · {m.requiredYes} {m.token} · {m.reached}% reached</p>}
+              {m.requiredYes && <p className="text-xs">Minimum yes · {m.requiredYes} {m.token}
+                {m.status==="Voting" && <strong className="mt-1 block text-ink">
+                  {m.support===null ? "No votes yet" : m.leading==="Tie" ? "Tied" : m.leading+" leads"}
+                  {m.support!==null && (m.reached===100 ? " · Minimum met" : " · "+m.reached+"% of minimum")}
+                </strong>}</p>}
               {m.support !== null && (
-                <div className="motion-bar">
+                <div className="motion-bar" aria-label={m.support+"% yes by voting weight"}>
                   <i style={{ width: m.support + "%" }} />
                 </div>
               )}

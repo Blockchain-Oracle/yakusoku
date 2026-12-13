@@ -92,8 +92,8 @@ export function ChangeSteps({
       detail:
         change.s === "swap" ? (
           <span className="block space-y-1.5">
-            {change.publish?<><span className="block">Publish the new deposit rule to keep the update within the transaction size limit. Your wallet supplies the ADA held with that script. Update the rules after it confirms.</span>
-             <ChainActionButton network={network} slug={slug} action={{kind:"change-swap",publish:true}} what={`Publish deposit rule for change ${change.number}`} sentLine="Deposit rule published. Update the rules to finish.">Publish deposit rule</ChainActionButton>
+            {change.publish?<><span className="block">Publish the approved rules to keep the update within the transaction size limit. Your wallet supplies the ADA held with the scripts. Update the rules after it confirms.</span>
+             <ChainActionButton network={network} slug={slug} action={{kind:"change-swap",publish:true}} what={`Publish approved rules for proposal ${change.number}`} sentLine="Rules published. Update the rules to finish.">Publish approved rules</ChainActionButton>
             </>:<><ChainActionButton network={network} slug={slug} action={{ kind: "change-swap" }} what={`Update rules for change ${change.number}`} sentLine="The new rules are in force.">
               Update rules
             </ChainActionButton>

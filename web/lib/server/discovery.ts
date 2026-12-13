@@ -37,6 +37,7 @@ export type Decision = {
   deadline: number | null;
   requiredYes?: string;
   reached?: number;
+  leading?: "Yes"|"No"|"Tie";
   yes: string | null;
   no: string | null;
   token: string | null;
@@ -159,6 +160,7 @@ function decision(project: Listing, p: ProposalView, token: { ticker: string; de
     status,
     deadline,
     at: p.ended?.at ?? p.bounds.start,
+    leading: yes===no?"Tie":yes>no?"Yes":"No",
     ...(show ? {requiredYes: quantity(p.thresholds.execute, token.decimals),
       reached: BigInt(p.thresholds.execute)>0n?Math.min(100,Number(yes*10000n/BigInt(p.thresholds.execute))/100):100} : {}),
     yes: show ? quantity(yes, token.decimals) : null,

@@ -90,8 +90,8 @@ body:has(.market-page){background:var(--paper);color:var(--ink)}
 .decision-state[data-state=Voting]{background:var(--accent-tint);color:var(--accent)}
 .decision-state:is([data-state=Passed],[data-state=Enacted],[data-state=Executed]){color:var(--kept-text);background:color-mix(in srgb,var(--kept-text) 10%,var(--sheet))}
 .motion-tally{margin-top:18px;padding-top:14px;border-top:1px solid var(--hairline);font-variant-numeric:tabular-nums}
-.motion-bar{margin-top:8px;overflow:hidden;display:flex;height:7px;background:#89b7ff;border-radius:12px}
-.motion-bar i{background:#2e946b}
+.motion-bar{margin-top:8px;overflow:hidden;display:flex;height:7px;background:#3b403e;border-radius:12px}
+.motion-bar i{background:#3668e8}
 .proof-search{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:38px 5%;margin-bottom:32px;border-radius:23px;border:1px solid var(--hairline);background:radial-gradient(ellipse at 82% 68%,#89b7ff38,transparent 55%),var(--sheet)}
 .proof-search .art{width:26%;max-height:210px;order:1;object-fit:contain;filter:drop-shadow(0 18px 16px #204d9c1c)}
 .proof-search div{width:min(100%,580px)}

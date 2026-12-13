@@ -4,16 +4,44 @@
 // helpers publish scripts at the account's store and rewrite built parts to
 // read a script from there whenever it sits there, matched by hash.
 
-import { type BuiltTx, output, type PartEntry, type Payer, type TxBuilder, type UTxO } from "@meshsdk/core";
+import { BlockfrostProvider, type BuiltTx, output, type PartEntry, type Payer, type TxBuilder, type UTxO } from "@meshsdk/core";
 
 import type { Script } from "./scripts.js";
+
+type StoreReader = {fetchAddressUTxOs(a: string): Promise<UTxO[]>};
+type StoreRow = {
+  tx_hash: string;
+  output_index: number;
+  amount: UTxO["output"]["amount"];
+  reference_script_hash?: string;
+};
+
+// A script reference needs just its hash and output pointer. Mesh's general
+// address lookup downloads every script body and returns an empty result on
+// any failed request, which can hide existing rules on a busy account.
+export async function referenceOutputs(fetcher: StoreReader, store: string): Promise<UTxO[]> {
+  if (!(fetcher instanceof BlockfrostProvider)) return fetcher.fetchAddressUTxOs(store);
+  const outputs: UTxO[] = [];
+  for (let page=1; ; page++) {
+    const rows = await fetcher.get("addresses/" + store + "/utxos?count=100&page=" + page) as StoreRow[];
+    if (!Array.isArray(rows)) throw new Error("Unable to read the script store.");
+    for (const row of rows) {
+      if (!row.reference_script_hash) continue;
+      outputs.push({
+        input: { txHash: row.tx_hash, outputIndex: row.output_index },
+        output: { address: store, amount: row.amount, scriptHash: row.reference_script_hash },
+      });
+    }
+    if (rows.length < 100) return outputs;
+  }
+}
 
 /** Store UTxOs that carry a reference script, by script hash. */
 export type StoredScripts = Map<string, UTxO>;
 
 export async function storedScripts(fetcher: { fetchAddressUTxOs(a: string): Promise<UTxO[]> }, store: string): Promise<StoredScripts> {
   const found: StoredScripts = new Map();
-  for (const u of await fetcher.fetchAddressUTxOs(store)) if (u.output.scriptHash) found.set(u.output.scriptHash, u);
+  for (const u of await referenceOutputs(fetcher, store)) if (u.output.scriptHash) found.set(u.output.scriptHash, u);
   return found;
 }
 
