@@ -1,0 +1,20 @@
+sequenceDiagram
+  autonumber
+  actor P as Proposer
+  participant Y as Yakusoku server
+  actor S as Signers
+  participant C as Cardano: account scripts
+  actor A as Anyone
+  P->>Y: Draft a payment: recipients, amounts, optional file fingerprint
+  Y->>Y: Build it against the live on-chain rules
+  Note over Y: Over a cap, past the end date or to someone<br/>off the list? Refused here, in a plain sentence,<br/>before anyone signs.
+  Y->>S: Signing link showing the real outputs and fee
+  S->>Y: Each signer signs in their own wallet until the threshold is met
+  Y->>C: Submit the signed transaction
+  Note over C: The library smart wallet runs the rules the terms name:<br/>enough signers for the amount, period caps, payee totals,<br/>allow-list, fee cap, not paused, before the end date
+  alt a rule fails
+    C-->>Y: The node refuses it. Nothing leaves the treasury.
+  else every rule holds
+    C-->>Y: Confirmed in a block
+    Y->>A: Public receipt: who approved, which rule allowed it, the transaction
+  end

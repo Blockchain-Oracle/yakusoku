@@ -1,0 +1,43 @@
+flowchart LR
+  subgraph who["People"]
+    team["Signers, members,<br/>payees, holders"]
+    visitor["Anyone checking<br/>a receipt, no wallet"]
+    agent["AI agent<br/>with an allowance card"]
+  end
+
+  subgraph browser["Browser"]
+    app["Yakusoku web app"]
+    wallet["CIP-30 wallet: an extension,<br/>or the Preprod guest wallet"]
+  end
+
+  subgraph server["Next.js server · web/"]
+    build["Transaction builders<br/>off-chain/src/account"]
+    mcp["/api/mcp: read · propose<br/>pay · status"]
+    follow["Chain follower, reconciler<br/>Postgres or PGlite"]
+  end
+
+  subgraph access["Chain access"]
+    demeter["Demeter<br/>Blockfrost-compatible API"]
+    koios["Koios<br/>public API"]
+  end
+
+  subgraph chain["Cardano Preprod"]
+    ours["Yakusoku validators<br/>on-chain/validators · Aiken"]
+    lib["Contracts Library scripts<br/>smart wallet · settings · vesting<br/>allow-list · fee cap · DAO · bond"]
+    minswap["Minswap V2<br/>pool and order contract"]
+  end
+
+  team --> app
+  visitor --> app
+  team -- "signs" --> wallet
+  agent -- "OAuth grant, 1 hour" --> mcp
+  app -- "build" --> build
+  wallet -- "signature" --> build
+  agent ~~~ follow
+  build -- "submit" --> demeter
+  mcp -- "pay from the card" --> demeter
+  follow -- "blocks" --> demeter
+  build -. "reads" .-> koios
+  demeter --> ours
+  demeter --> lib
+  koios -- "pool history,<br/>governance actions" --> minswap
