@@ -9,7 +9,7 @@ const TRY = [
   {
     href: "/preprod/new",
     title: "Start a project of your own",
-    body: "Pick a kind, name who signs and set the spending rules. Your wallet signs it; Cardano holds the rules. Payroll, cards, token launch and agents open up inside it.",
+    body: "Pick a kind, name who signs and set the spending rules. Your wallet signs it; Cardano holds the rules. Opening uses about ₳ 171 of the test ada, most of it returned if the project closes. Choose Token project to issue your own token in the same sitting.",
   },
   {
     href: "/preprod/lumen-works/launch#trade",
