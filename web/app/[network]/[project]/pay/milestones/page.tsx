@@ -260,7 +260,7 @@ export default async function Milestones({ params, searchParams }: PageProps<"/[
                 </a>
               </>
             ) : (
-              <p>All tranches have been released. The account recovered the reserve.</p>
+              <p>{plan.tranches.length === 1 ? "Its one tranche has been released." : `All ${plan.tranches.length} tranches have been released.`} The account recovered the reserve.</p>
             )
           ) : (
             <>
