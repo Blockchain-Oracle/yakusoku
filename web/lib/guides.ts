@@ -89,15 +89,17 @@ Choose **Use my own wallet** for an extension you control. Preprod balances and 
 
 ## Mainnet beta
 
-[Open Mainnet beta](/mainnet) to check whether this site has enabled it. Mainnet transactions spend real funds and incur fees in ADA. The contracts are unaudited. Use small amounts.
+[Open Mainnet beta](/mainnet) or [check confirmed transactions](/mainnet/explore/proof) without connecting. Mainnet transactions spend real funds and incur fees in ADA. The contracts are unaudited. Use small amounts.
 
 Set your own Cardano browser wallet to **Mainnet**, then choose **Connect wallet**. On a phone, use the browser inside your wallet app. Check the network, recipient, amount and fee in the wallet before signing. The free test wallet and practice signers work only on Preprod.
 
 ## Connect and sign in
 
-Check the network in the footer before you connect. Sign the sign-in challenge to see private information. A transaction opens a separate review with the network, outputs and fee. A request to sign in should never ask for recovery words.
+Choose **Mainnet** or **Preprod** in the top bar, the banner or **Connect wallet**. You can browse either network without a wallet. The homepage remembers a switch for 30 days in this browser. An explicit link always opens its own network. When you switch from a project, payment or receipt, Yakusoku opens the relevant directory so you can choose a record on that network.
 
-If the networks differ, choose the intended network in the footer, match it in your wallet and reconnect. An address beginning with **addr_test** alone cannot distinguish all Cardano test networks.
+Check the network before you connect. Sign the sign-in challenge to see private information. A transaction opens a separate review with the network, outputs and fee. A request to sign in should never ask for recovery words.
+
+Switching the site leaves your wallet settings alone. If the networks differ, follow the link to browse the wallet’s network or change the network in your wallet settings and retry. Some wallets report only “testnet”. Check for **Preprod** in your wallet before confirming. Preview is a different test network even though both use **addr_test** addresses.
 
 ## Find your next action
 
@@ -300,6 +302,8 @@ Signers and overseers can open **Manage this token** after issuance. Check the s
     "Inspect the actual destination, amount and voting thresholds before deciding.",
     `
 ## Pick the right vote
+
+[Mainnet → DAOs](/mainnet/explore/governance?view=daos) lists Liqwid, Minswap, Indigo, SundaeSwap and WingRiders. Search by token or policy ID. Each community runs its own discussions and votes. Listing a DAO does not give Yakusoku control over its treasury.
 
 [Governance → Projects](/preprod/explore/governance?view=projects) covers decisions inside a project. [Governance → Cardano](/preprod/explore/governance) lists actions for the selected network. A registered delegated representative (DRep) can vote on an open network action using a compatible CIP-95 browser wallet. Guest wallets cannot cast those votes. Use [GovTool](https://gov.tools/) to propose a Cardano network action.
 

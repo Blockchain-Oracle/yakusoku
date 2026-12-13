@@ -195,7 +195,7 @@ export default async function Agents({ params, searchParams }: PageProps<"/[netw
           <h2>{network === "mainnet" ? "Test networks only" : ctx.view.mode === "community" ? "For teams and companies" : "Signers set up agents"}</h2>
           <p>
             {network === "mainnet"
-              ? "Agents run on Preprod for now. Switch networks from the footer to set one up there."
+              ? "Agents run on Preprod for now. Choose Preprod in the top bar to set one up there."
               : ctx.view.mode === "community"
                 ? name + " moves money by holder vote, so it has no agents."
                 : "Ask a signer of " + name + " to add an agent. Its proposals will reach the signers for approval."}

@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { landingNetwork, networkPreference } from "@/lib/network-navigation";
 import { connection } from "next/server";
 import { NetworkFrame } from "@/components/app/network-frame";
 import { Landing } from "@/components/app/landing";
@@ -8,7 +10,7 @@ export default async function Root() {
   // "Preprod isn't open here yet" and serve it for a year.
   await connection();
   const available = openNetworks();
-  const network = available[0] ?? "preprod";
+  const network = landingNetwork((await cookies()).get(networkPreference)?.value, available);
   return (
     <NetworkFrame network={network}>
       <Landing network={network} mainnetOpen={available.includes("mainnet")} />

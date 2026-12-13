@@ -3,7 +3,7 @@
 // doesn't know); the network read with CIP-142's magic first and CIP-30's network id as the
 // fallback; addresses turned to bech32 here, so nothing of Mesh loads in the browser.
 
-import { hexToBech32 } from "../address";
+import { decodeAddress, hexToBech32 } from "../address";
 import { NETWORK, type Network } from "../networks";
 
 export type Cip30Api = {
@@ -40,8 +40,15 @@ export const KNOWN_WALLETS = [
   { id: "begin", name: "Begin", url: "https://begin.is" },
 ] as const;
 
-/** Every CIP-30 wallet the page can see, one per name (Eternl also answers as "ccvault"). */
-export function injectedWallets(): InjectedWallet[] {
+/** A stale guest injection or saved test-wallet ID must never open another network's wallet. */
+export function walletAllowed(id: string, network: Network) {
+  if (id === "yakusoku") return network === "preprod";
+  if (id.startsWith("devnet:")) return network === "devnet";
+  return true;
+}
+
+/** Every CIP-30 wallet for this page, one per name (Eternl also answers as "ccvault"). */
+export function injectedWallets(network: Network): InjectedWallet[] {
   if (typeof window === "undefined") return [];
   const c = (window as unknown as { cardano?: Record<string, Partial<InjectedWallet>> }).cardano;
   if (!c) return [];
@@ -54,6 +61,7 @@ export function injectedWallets(): InjectedWallet[] {
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
   });
   for (const id of keys) {
+    if (!walletAllowed(id, network) || id.startsWith("devnet:")) continue;
     const w = c[id];
     if (!w || typeof w !== "object" || typeof w.enable !== "function" || typeof w.name !== "string") continue;
     const name = w.name.replace(/[^\p{L}\p{N} .-]/gu, "").slice(0, 24) || id;
@@ -89,22 +97,63 @@ export function isRefusal(e: unknown): boolean {
 
 export type NetworkRead = { magic: number | null; networkId: number; label: string };
 
+/** Only report a destination when the wallet's signals agree. CIP-30 ID 0 alone
+ * identifies a test network, never which one. */
+export function walletNetwork({ magic, networkId }: Pick<NetworkRead, "magic" | "networkId">): Network | null {
+  if (magic === null) return networkId === 1 ? "mainnet" : null;
+  return Object.values(NETWORK).find((n) => n.magic === magic && n.networkId === networkId)?.name ?? null;
+}
+
+export function unidentifiedTestnet(read: NetworkRead) {
+  return read.networkId === 0 && read.magic === null;
+}
+
 export async function readNetwork(api: Cip30Api): Promise<NetworkRead> {
+  // A failed or malformed CIP-142 response is not permission to skip the check.
   let magic: number | null = null;
-  try {
-    if (api.cip142?.getNetworkMagic) magic = await api.cip142.getNetworkMagic();
-  } catch {}
+  if (api.cip142?.getNetworkMagic) {
+    magic = await api.cip142.getNetworkMagic();
+    if (!Number.isSafeInteger(magic) || magic < 0) throw new Error("The wallet reported an invalid network. Reconnect and try again.");
+  }
   const networkId = await api.getNetworkId();
-  const known = Object.values(NETWORK).find((n) => n.magic === magic);
-  const label = known ? (known.networkId === 1 ? "Mainnet" : known.label) : magic === 2 ? "Preview" : networkId === 1 ? "Mainnet" : "a test network";
+  const known = walletNetwork({ networkId, magic });
+  const label = known ? (known === "mainnet" ? "Mainnet" : NETWORK[known].label)
+    : networkId === 0 && magic === 2 ? "Preview"
+    : networkId === 0 && magic === null ? "an unidentified test network"
+    : "an unsupported network";
   return { magic, networkId, label };
 }
 
-/** Whether a wallet on `read` can sign for `network`. Without CIP-142, network id 0 is preprod or preview: trusted, said so. */
-export function fitsNetwork(read: NetworkRead, network: Network): boolean {
-  const want = NETWORK[network];
-  if (read.magic !== null) return read.magic === want.magic;
-  return read.networkId === want.networkId && network !== "devnet";
+/** Confirmation applies only to this connection, never overrides known magic or a changed address. */
+export function fitsNetwork(read: NetworkRead, network: Network, confirmedPreprod = false): boolean {
+  return walletNetwork(read) === network || (network === "preprod" && confirmedPreprod && unidentifiedTestnet(read));
+}
+
+export async function checkWallet(api: Cip30Api, network: Network, confirmedPreprod = false, expectedAddress?: string) {
+  const read = await readNetwork(api);
+  if (!fitsNetwork(read, network, confirmedPreprod)) return { ok: false as const, read };
+  const addr = await walletAddress(api);
+  const info = decodeAddress(addr.bech32);
+  if (!info?.keyPayment || info.networkId !== NETWORK[network].networkId) {
+    throw new Error("The wallet address doesn't match this network. Check your wallet settings and reconnect.");
+  }
+  if (expectedAddress && expectedAddress !== addr.bech32) {
+    throw new Error("Your wallet account changed. Reconnect to use the current account.");
+  }
+  return {
+    ok: true as const,
+    address: addr.bech32,
+    addressHex: addr.hex,
+    keyHash: info.paymentHash,
+    confirmedPreprod: confirmedPreprod && unidentifiedTestnet(read),
+  };
+}
+
+/** Connect links are one-shot. Preserve the view and anchor when removing the flag. */
+export function consumeConnectFlag(url: URL): string | null {
+  if (url.searchParams.get("connect") !== "1") return null;
+  url.searchParams.delete("connect");
+  return url.pathname + url.search + url.hash;
 }
 
 export async function walletAddress(api: Cip30Api): Promise<{ hex: string; bech32: string }> {

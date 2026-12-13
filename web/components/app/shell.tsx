@@ -2,19 +2,19 @@
 
 // Network activity, wallet, project switcher and product navigation.
 import * as Popover from "@radix-ui/react-popover";
-import * as MenuList from "@radix-ui/react-dropdown-menu";
+import { NetworkSelector, SwitchNetworkLink } from "./network-switch";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Areas } from "./workspace";
 import { available, isMember, roleWithArticle, sectionFor, type ProjectFeatures } from "@/lib/project-nav";
 import { ProjectSwitcher } from "./project-switcher";
 import { Art } from "./art";
-import { Bell, Check, ChevronDown, ArrowUpRight, Eye, FilePenLine, Globe2, Layers3, Menu, X, Settings, UserRoundCheck } from "lucide-react";
+import { Bell, ArrowUpRight, Eye, FilePenLine, Globe2, Layers3, Menu, X, Settings, UserRoundCheck } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { bellAction, markReadAction } from "@/lib/actions";
 import { NETWORK, type Network } from "@/lib/networks";
-import { relative, possessive } from "@/lib/format";
+import { relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { projectVars } from "@/lib/look/palette";
 import { setPageProject } from "@/lib/look/theme";
@@ -28,7 +28,7 @@ import { useOnline } from "@/lib/use-online";
 import { useWallet, WalletButton } from "./wallet";
 
 export type SwitcherProject = ProjectFeatures & { logo?: string | null; slug: string; name: string; color: string | null; role: string | null };
-export type NetworkChoice = { network: Network; open: boolean; reason: string | null };
+
 
 /** An account's pages in its own colour: the cover band, the tabs and the grain behind them. */
 export function ProjectColour({ color, slug, product, children }: { color: string | null; slug?: string; product?:Parameters<typeof setPageAccount>[1]; children: React.ReactNode }) {
@@ -77,11 +77,9 @@ export function AccountDirectory({ projects, children }: { projects: SwitcherPro
 
 export function TopBar({
   projects,
-  networks,
   closed = false,
 }: {
   projects: SwitcherProject[];
-  networks: NetworkChoice[];
   closed?: boolean;
 }) {
   const w = useWallet(),
@@ -115,7 +113,7 @@ export function TopBar({
         )}
         <div className="product-tools">
           {closed ? (
-            <NetworkPill networks={networks} />
+            <NetworkSelector />
           ) : (
             <>
               <Navigator projects={projects} current={current} />
@@ -128,6 +126,7 @@ export function TopBar({
               >
                 <FilePenLine size={17} />
               </Link>
+              <NetworkSelector />
               <WalletButton />
               <Popover.Root open={mobile} onOpenChange={setMobile}>
                 <Popover.Trigger className="tool-button menu-tool" aria-label="Open navigation">
@@ -162,7 +161,7 @@ export function TopBar({
   );
 }
 
-export function Footer({ networks }: { networks: NetworkChoice[] }) {
+export function Footer() {
   const { network } = useWallet(),
     base = "/" + network;
   return (
@@ -177,52 +176,13 @@ export function Footer({ networks }: { networks: NetworkChoice[] }) {
         <a href="/demo">Demo</a>
         <a href="/docs">Docs</a>
         <Link href="/status">Status</Link>
-        <NetworkPill networks={networks} />
+        <NetworkSelector variant="footer" />
         <ThemeToggle />
       </nav>
       <Link href={base + "/explore/proof"}>
         <Globe2 size={15} /> Explorer
       </Link>
     </footer>
-  );
-}
-
-function NetworkPill({ networks }: { networks: NetworkChoice[] }) {
-  const { network } = useWallet();
-  return (
-    <MenuList.Root>
-      <MenuList.Trigger className="inline-flex items-center gap-1" aria-label={"Change network · " + NETWORK[network].label}>
-        {NETWORK[network].label}
-        <ChevronDown size={13} />
-      </MenuList.Trigger>
-      <MenuList.Portal>
-        <MenuList.Content className="float-menu" collisionPadding={12} sideOffset={10}>
-          <MenuList.Label>Choose a network</MenuList.Label>
-          {networks.map((n) =>
-            n.open ? (
-              <MenuList.Item asChild key={n.network}>
-                <Link href={"/" + n.network + "/home"}>
-                  <span>
-                    {NETWORK[n.network].label}
-                    <small>
-                      {n.network === "devnet" ? "Local test assets" : NETWORK[n.network].test ? "Public test assets" : "Real funds"}
-                    </small>
-                  </span>
-                  {n.network === network && <Check size={16} />}
-                </Link>
-              </MenuList.Item>
-            ) : (
-              <MenuList.Item disabled key={n.network}>
-                <span>
-                  {NETWORK[n.network].label}
-                  <small>{n.reason}</small>
-                </span>
-              </MenuList.Item>
-            ),
-          )}
-        </MenuList.Content>
-      </MenuList.Portal>
-    </MenuList.Root>
   );
 }
 
@@ -554,11 +514,15 @@ export function LiveRefresh({ network }: { network: Network }) {
     return (
       <Banner tone="waiting">
         <span className="min-w-0 flex-1">
-          {w.status.name} is on {w.status.on}. Switch it to {NETWORK[network].label} in {possessive(w.status.name)} settings; this page
-          reconnects when you do.
+          {w.status.unidentifiedTestnet && network === "preprod" ?
+            "Check that your wallet is set to Preprod, then confirm in Wallet options." :
+            <>{w.status.name} is on {w.status.on}. Change your wallet to {network === "mainnet" ? "Mainnet" : NETWORK[network].label} and retry.</>}{" "}
+          <SwitchNetworkLink to={w.status.target} className="underline underline-offset-2">
+            Browse {w.status.on}
+          </SwitchNetworkLink>
         </span>
         <button onClick={() => w.openConnect()} className="shrink-0 whitespace-nowrap text-[13px] text-blue hover:underline">
-          Use another wallet
+          Wallet options
         </button>
       </Banner>
     );

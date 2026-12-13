@@ -16,6 +16,7 @@ import "./w-controls.css";
 import "./w-nav.css";
 import "./w-create.css";
 import "./w-agents.css";
+import "./network.css";
 import { ThemeSync } from "@/components/theme-sync";
 export async function generateMetadata(): Promise<Metadata> {
   return {

@@ -406,7 +406,7 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
                             Change<span className="sr-only"> {STEP_TITLE[s].toLowerCase()}</span>
                           </button>
                           <small>
-                            {sentences(draft, adaUsd)
+                            {sentences(draft, network, adaUsd)
                               .filter((x) => x.step === s)
                               .map((x) => x.text)
                               .join(" ")}
@@ -1110,7 +1110,7 @@ function RestStep({ draft, update, p, network, adaUsd, you }: StepProps & { netw
 // ---- 7 review -------------------------------------------------------------------------------------
 
 /** The account in words (ACC-03): what a stranger reads before anything is signed. */
-export function sentences(d: Draft, adaUsd: number | null = null): { text: string; step: Step }[] {
+export function sentences(d: Draft, network: Network, adaUsd: number | null = null): { text: string; step: Step }[] {
   const out: { text: string; step: Step }[] = [];
   const amt = (unit: string, q: bigint) => {
     const u = unit === "lovelace" ? usd(unit, q, adaUsd) : null;
@@ -1172,7 +1172,7 @@ export function sentences(d: Draft, adaUsd: number | null = null): { text: strin
     });
   } else out.push({ text: `No end date. When it closes, what's left goes to ${home(d.returnAddress)}.`, step: "rest" });
   out.push({
-    text: d.stable ? "Takes ada and tUSDM. Any other token is refused." : "Takes ada only. Any other token is refused.",
+    text: d.stable && NETWORK[network].stable ? `Takes ada and ${NETWORK[network].stable?.ticker}. Any other token is refused.` : "Takes ada only. Any other token is refused.",
     step: "rest",
   });
   return out;
@@ -1245,7 +1245,7 @@ function ReviewStep({
     }
     setBusy(false);
   };
-  const review = sentences(draft, adaUsd);
+  const review = sentences(draft, network, adaUsd);
   const low = error && /insufficient|not enough|balance|no utxo|holds nothing|UTxO Balance/i.test(error);
 
   return (
@@ -1553,7 +1553,7 @@ function Opening({
             </div>
 
             <ol className="mt-8 divide-y divide-hairline rounded-[16px] bg-raised">
-              {sentences(d, adaUsd).map((x, i) => (
+              {sentences(d, network, adaUsd).map((x, i) => (
                 <li key={i} className="flex items-start gap-3 px-5 py-3.5">
                   <Tick className="mt-[3px] size-4 shrink-0" />
                   <span className="min-w-0 flex-1 text-[14.5px] leading-[21px] text-ink">{x.text}</span>

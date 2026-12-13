@@ -1,0 +1,69 @@
+.network-choice,.network-notice,.network-notice>span,.network-notice>a {
+  display:flex; align-items:center; justify-content:center; gap:8px;
+}
+.network-choice {
+  min-height:38px; background:var(--sheet); border:1px solid var(--hairline); border-radius:99px;
+  padding-inline:13px 10px; font-size:13px; font-weight:550; white-space:nowrap; flex:none;
+}
+.network-choice:hover,.network-choice[data-state=open] { background:var(--sunken); border-color:var(--ink-3) }
+.network-choice[data-network-picker=footer] { background:none; border:none; font-size:inherit; padding:0; font-weight:inherit }
+.net-light { flex:none; width:7px; height:7px; color:var(--brand); background:currentColor; border-radius:50%; box-shadow:0 0 0 3px color-mix(in srgb,currentColor 14%,transparent) }
+.net-light[data-chain=mainnet] { color:var(--kept-text) }
+.network-menu { width:min(276px,calc(100vw - 20px)) }
+.network-menu > div:first-child,.network-menu > p { font-size:12px; color:var(--ink-2); padding:8px 12px }
+.network-menu > p { border-top:1px solid var(--hairline); margin:5px 5px 0; padding:12px 6px 6px }
+.network-menu [aria-current] span:last-of-type { flex:1 }
+.network-menu [aria-current] svg { color:var(--accent) }
+.network-notice {
+  flex-wrap:wrap; background:color-mix(in srgb,var(--brand) 7%,var(--paper)); color:var(--waiting-text);
+  min-height:40px; padding:7px 12px; gap:3px 18px; font-size:13px; text-align:center; line-height:1.55;
+  border-bottom:1px dashed color-mix(in srgb,currentColor 22%,transparent);
+}
+.network-notice[data-chain=mainnet] { color:var(--ink); background:color-mix(in srgb,var(--kept-text) 6%,var(--paper)) }
+.network-notice[data-chain=mainnet]>span:first-child { color:var(--kept-text) }
+.network-notice strong { font-weight:570 }
+.network-notice a { text-decoration:underline; text-underline-offset:3px; font-weight:540; gap:5px }
+.network-notice a:hover { text-decoration:none }
+[data-network-picker=connect] { display:flex; gap:6px; flex-wrap:wrap; margin:16px 0 }
+[data-network-picker=connect] > * { display:flex; flex:1 1 120px; align-items:center; gap:9px; line-height:1.4;
+  border:1px solid var(--hairline); border-radius:14px; padding:10px 13px; font-size:14px; font-weight:550; color:var(--ink) }
+[data-network-picker=connect] small { display:block; font-size:12px; font-weight:400; color:var(--ink-2) }
+[data-network-picker=connect] > [aria-current] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 6%,var(--sheet)) }
+[data-network-picker=connect] svg { margin-left:auto; color:var(--accent) }
+[data-network-picker=connect] > a:hover { background:var(--sunken); border-color:var(--ink-3) }
+[data-network-picker=connect] > [aria-disabled] { opacity:.66 }
+@media(max-width:1390px) {
+  .product-nav .product-links { display:none }
+  .product-nav .menu-tool { display:grid }
+  .product-tools { margin-left:auto }
+}
+@media(max-width:760px) {
+  .network-notice { gap:2px 14px; font-size:12.5px; padding:6px 9px }
+  .network-notice .net-caution { display:block; order:1; width:100%; font-size:12px }
+  .network-choice[data-network-picker=header] { font-size:12.5px; gap:6px; padding:0 8px 0 11px }
+}
+@media(max-width:540px) {
+  .product-nav .project-switch { flex-shrink:1; min-width:27px }
+  .product-nav .project-switch b { min-width:0 }
+  .product-nav .project-switch>svg:first-child { display:none }
+  .product-tools,.product-nav { gap:5px }
+  .product-nav .connect-wallet { max-width:95px; padding-inline:10px }
+}
+@media(max-width:445px) {
+  .product-nav .project-switch b { display:none }
+  .product-nav .project-switch>svg:first-child,.product-nav .project-switch .project-mark { display:block }
+  .product-nav .project-switch { flex:none; padding-left:0; border:0; gap:2px; min-height:38px }
+  .product-nav .project-switch .project-mark { width:22px!important; height:22px!important }
+}
+@media(max-width:405px) {
+  .product-nav .connect-wallet:not(.signed-wallet) span { display:none }
+  .product-nav .connect-wallet { width:38px }
+  .product-nav .connect-wallet:not(.signed-wallet)>svg { display:block }
+  .product-nav .product-tools {gap:4px}
+}
+@media(max-width:365px) {
+  .product-nav { padding-inline:8px }
+  .network-notice { gap:3px 10px; font-size:12px }
+  .network-notice>span,.network-notice>a { gap:4px }
+  .network-notice>a svg { display:none }
+}

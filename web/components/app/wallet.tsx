@@ -14,7 +14,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Check, ChevronRight, Copy, ExternalLink, LogOut, Loader2, ShieldCheck, Wallet, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { decodeAddress, shortAddress } from "@/lib/address";
+import { shortAddress } from "@/lib/address";
 import { devnetSignDataAction, devnetSignTxAction, devnetWalletsAction } from "@/lib/actions";
 import { moneyShort, possessive } from "@/lib/format";
 import { NETWORK, type Network } from "@/lib/networks";
@@ -23,30 +23,34 @@ import { cn } from "@/lib/utils";
 import {
   type Cip30Api,
   enableWallet,
-  fitsNetwork,
+  checkWallet,
+  consumeConnectFlag,
   injectedWallets,
   isRefusal,
   KNOWN_WALLETS,
-  readNetwork,
+  type NetworkRead,
+  unidentifiedTestnet,
   utf8ToHex,
-  walletAddress,
+  walletAllowed,
+  walletNetwork,
   type InjectedWallet,
 } from "@/lib/wallet/cip30";
 import { Identicon } from "@/components/yk/bits";
 import { CopyButton } from "@/components/app/copy-text";
 import { Btn } from "./form";
+import { NetworkSelector, SwitchNetworkLink } from "./network-switch";
 
 export type Session = { keyHash: string; address: string; name: string; wallet: string | null } | null;
 
 type Connected =
-  | { kind: "cip30"; id: string; name: string; icon: string; api: Cip30Api; address: string; addressHex: string; keyHash: string }
+  | { kind: "cip30"; id: string; name: string; icon: string; api: Cip30Api; confirmedPreprod: boolean; address: string; addressHex: string; keyHash: string }
   | { kind: "devnet"; id: string; name: string; icon: ""; address: string; addressHex: string; keyHash: string; lovelace: string };
 
 type Status =
   | { s: "idle" }
   | { s: "enabling"; name: string }
   | { s: "refused"; name: string }
-  | { s: "wrong-network"; name: string; on: string }
+  | { s: "wrong-network"; id: string; name: string; on: string; target: Network | null; unidentifiedTestnet: boolean }
   | { s: "error"; message: string };
 
 export type PayerInput = { kind: "browser"; address: string; utxos: string[]; collateral?: string[] } | { kind: "devnet"; name: string };
@@ -63,6 +67,7 @@ type Ctx = {
   closeConnect(): void;
   reason: string | null;
   connect(id: string): Promise<boolean>;
+  confirmPreprod(): Promise<boolean>;
   disconnect(): void;
   signIn(): Promise<{ ok: boolean; error?: string }>;
   signOut(): Promise<void>;
@@ -83,37 +88,75 @@ export function useWallet(): Ctx {
 
 const STORE = (n: Network) => `yk.wallet.${n}`;
 
-export function WalletProvider({
-  network,
-  session,
-  devnet,
-  children,
-}: {
+function wrongNetwork(wallet: { id: string; name: string }, read: NetworkRead): Status {
+  return {
+    s: "wrong-network", id: wallet.id, name: wallet.name, on: read.label,
+    target: walletNetwork(read), unidentifiedTestnet: unidentifiedTestnet(read),
+  };
+}
+
+type ProviderProps = {
   network: Network;
   session: Session;
   devnet: boolean;
   children: React.ReactNode;
-}) {
+};
+
+export function WalletProvider(props: ProviderProps) {
+  // A route change drops the API, pending prompts and any manual testnet confirmation together.
+  return <WalletState key={props.network} {...props} />;
+}
+
+function WalletState({ network, session, devnet, children }: ProviderProps) {
   const router = useRouter();
   const [connected, setConnected] = useState<Connected | null>(null);
   const [status, setStatus] = useState<Status>({ s: "idle" });
   const [connectOpen, setConnectOpen] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
-  const tried = useRef<string | null>(null);
+  const explicitConnect = useRef(false);
+  const generation = useRef(0);
+  const current = useRef<Connected | null>(null);
+  const refreshedApi = useRef<Cip30Api | null>(null);
+  const active = useCallback((wallet: Connected) => {
+    if (current.current !== wallet) throw new Error("Your wallet connection changed. Reconnect and try again.");
+  }, []);
+  const reset = useCallback((next: Status) => {
+    generation.current++;
+    current.current = null;
+    setConnected(null);
+    setStatus(next);
+  }, []);
+  useEffect(() => () => {
+    generation.current++;
+    current.current = null;
+  }, []);
 
   const connect = useCallback(
-    /** `quiet`: no prompt and no error shown. `restoring`: a quiet reconnect after a reload, shown as "Connecting…". */
-    async (id: string, quiet = false, restoring = false): Promise<boolean> => {
+    async (id: string, quiet = false, confirmedPreprod = false): Promise<boolean> => {
+      if (!walletAllowed(id, network) || (id.startsWith("devnet:") && !devnet)) return false;
+      const request = ++generation.current;
+      refreshedApi.current = null;
+      const stale = () => generation.current !== request;
+      const save = (wallet: Connected) => {
+        current.current = wallet;
+        setConnected(wallet);
+        setStatus({ s: "idle" });
+        localStorage.setItem(STORE(network), id);
+        return true;
+      };
+      current.current = null;
+      setConnected(null);
       if (id.startsWith("devnet:")) {
         const name = id.slice(7);
         setStatus({ s: "enabling", name: `${name} (test wallet)` });
         const r = await devnetWalletsAction(name).catch(()=>({ok:false as const,error:"Couldn’t load this test wallet. Reconnect to try again."}));
+        if (stale()) return false;
         const w = r.ok ? r.value.find((x) => x.name === name) : undefined;
         if (!w) {
           setStatus({ s: "error", message: r.ok ? "No such test wallet." : r.error });
           return false;
         }
-        setConnected({
+        return save({
           kind: "devnet",
           id,
           name: w.name,
@@ -123,113 +166,108 @@ export function WalletProvider({
           keyHash: w.keyHash,
           lovelace: w.lovelace,
         });
-        localStorage.setItem(STORE(network), id);
-        setStatus({ s: "idle" });
-        return true;
       }
-      const w = injectedWallets().find((x) => x.id === id);
+      const w = injectedWallets(network).find((x) => x.id === id);
       if (!w) {
         setStatus({ s: "error", message: "That wallet isn't in this browser any more." });
         return false;
       }
-      if (!quiet || restoring) setStatus({ s: "enabling", name: w.name });
+      setStatus({ s: "enabling", name: w.name });
       try {
         const api = await enableWallet(w);
-        const read = await readNetwork(api);
-        if (!fitsNetwork(read, network)) {
-          setConnected(null);
-          setStatus({ s: "wrong-network", name: w.name, on: read.label });
+        if (stale()) return false;
+        const checked = await checkWallet(api, network, confirmedPreprod);
+        if (stale()) return false;
+        if (!checked.ok) {
+          setStatus(wrongNetwork(w, checked.read));
           return false;
         }
-        const addr = await walletAddress(api);
-        const info = decodeAddress(addr.bech32);
-        if (!info?.keyPayment) {
-          setStatus({ s: "error", message: `${w.name} answered with an address that isn't a wallet key's.` });
-          return false;
-        }
-        setConnected({
-          kind: "cip30",
-          id: w.id,
-          name: w.name,
-          icon: w.icon,
-          api,
-          address: addr.bech32,
-          addressHex: addr.hex,
-          keyHash: info.paymentHash,
+        return save({
+          kind: "cip30", id: w.id, name: w.name, icon: w.icon, api,
+          address: checked.address, addressHex: checked.addressHex, keyHash: checked.keyHash,
+          confirmedPreprod: checked.confirmedPreprod,
         });
-        localStorage.setItem(STORE(network), w.id);
-        setStatus({ s: "idle" });
-        return true;
       } catch (e) {
-        if (quiet) {
-          if (restoring) setStatus((s) => (s.s === "enabling" ? { s: "idle" } : s));
-          return false;
-        }
-        setStatus(isRefusal(e) ? { s: "refused", name: w.name } : { s: "error", message: e instanceof Error ? e.message : String(e) });
+        if (stale()) return false;
+        if (quiet) setStatus({ s: "idle" });
+        else setStatus(isRefusal(e) ? { s: "refused", name: w.name } : { s: "error", message: e instanceof Error ? e.message : String(e) });
         return false;
       }
     },
-    [network],
+    [devnet, network],
   );
-  const connectedRef = useRef<Connected | null>(null);
-  useEffect(() => {
-    connectedRef.current = connected;
-  }, [connected]);
 
-  // Reconnect the last wallet after a reload or a move between pages (W10), silently when the wallet
-  // still allows this site: isEnabled() says yes, so enable() answers without a prompt. Wallets inject
-  // a moment after load, sometimes seconds after, so wait for it rather than give up after one look.
+  // Explicit selection means "show the wallet picker", including on a browser that
+  // remembers a different account for the destination network. Consume it once.
   useEffect(() => {
-    const last = localStorage.getItem(STORE(network));
-    if (tried.current === network + last) return;
-    if (!last) return;
-    if (last.startsWith("devnet:")) {
-      if (devnet) {tried.current = network + last; void connect(last, true);}
-      return;
+    const clean = consumeConnectFlag(new URL(window.location.href));
+    if (clean !== null) {
+      explicitConnect.current = true;
+      window.history.replaceState(window.history.state, "", clean);
+      setConnectOpen(true);
     }
+    if (explicitConnect.current) return;
+    const last = localStorage.getItem(STORE(network));
+    if (!last || !walletAllowed(last, network)) return;
     let live = true;
+    const initial = generation.current;
+    const cancelled = () => !live || generation.current !== initial || !!current.current;
     let t: ReturnType<typeof setTimeout> | undefined;
     const started = Date.now();
     const attempt = async () => {
-      if (!live || connectedRef.current) return;
-      const w = injectedWallets().find((x) => x.id === last);
-      if (!w) {
-        if (Date.now() - started < 6_000) t = setTimeout(attempt, 250);
-        else tried.current = network + last;
+      if (cancelled()) return;
+      if (last.startsWith("devnet:")) {
+        if (devnet) void connect(last, true);
         return;
       }
-      tried.current = network + last;
+      const w = injectedWallets(network).find((x) => x.id === last);
+      if (!w) {
+        if (Date.now() - started < 6_000) t = setTimeout(attempt, 250);
+        return;
+      }
       const allowed = await Promise.race([
         w.isEnabled().catch(() => false),
         new Promise<boolean>((r) => setTimeout(() => r(false), 4_000)),
       ]);
-      if (!allowed || connectedRef.current) return;
-      // A locked wallet can hold enable() open: never leave the buttons saying "Connecting…" for long.
-      const giveUp = setTimeout(() => setStatus((s) => (s.s === "enabling" && s.name === w.name ? { s: "idle" } : s)), 12_000);
-      void connect(last, true, true).finally(() => clearTimeout(giveUp));
+      if (!allowed || cancelled()) return;
+      const restoring = connect(last, true);
+      const request = generation.current;
+      const giveUp = setTimeout(() => {
+        if (request === generation.current) reset({ s: "idle" });
+      }, 12_000);
+      void restoring.finally(() => clearTimeout(giveUp));
     };
     t = setTimeout(attempt, 120);
     return () => {
       live = false;
       if (t) clearTimeout(t);
     };
-  }, [connect, devnet, network]);
+  }, [connect, devnet, network, reset]);
 
-  // A wallet may switch accounts or networks while the tab is open: read both again on focus.
+  // Re-check the network and account on return, before collecting inputs, and
+  // on both sides of wallet prompts. Old requests must never replace a newer connection.
+  const verifyWallet = useCallback(async (wallet: Extract<Connected, { kind: "cip30" }>, api = refreshedApi.current ?? wallet.api) => {
+    active(wallet);
+    try {
+      const checked = await checkWallet(api, network, wallet.confirmedPreprod, wallet.address);
+      active(wallet);
+      if (!checked.ok) {
+        reset(wrongNetwork(wallet, checked.read));
+        throw new Error(`${wallet.name} is on ${checked.read.label}. Check your network and reconnect.`);
+      }
+      return api;
+    } catch (e) {
+      if (current.current === wallet) {
+        reset({ s: "error", message: e instanceof Error ? e.message : "The wallet changed. Reconnect and try again." });
+      }
+      throw e;
+    }
+  }, [active, network, reset]);
+
   useEffect(() => {
     if (connected?.kind !== "cip30") return;
-    const onFocus = async () => {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const read = await readNetwork(connected.api);
-        if (!fitsNetwork(read, network)) {
-          setConnected(null);
-          setStatus({ s: "wrong-network", name: connected.name, on: read.label });
-          return;
-        }
-        const addr = await walletAddress(connected.api);
-        if (addr.bech32 !== connected.address) void connect(connected.id, true);
-      } catch {}
+    const onFocus = () => {
+      if (document.visibilityState === "visible") void verifyWallet(connected).catch(() => {});
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
@@ -237,33 +275,19 @@ export function WalletProvider({
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [connected, connect, network]);
-
-  // Switched to the wrong network: try again each time the page comes back, so switching back is enough.
-  useEffect(() => {
-    if (status.s !== "wrong-network") return;
-    const last = localStorage.getItem(STORE(network));
-    if (!last || last.startsWith("devnet:")) return;
-    const retry = () => {
-      if (document.visibilityState === "visible") void connect(last, true);
-    };
-    window.addEventListener("focus", retry);
-    document.addEventListener("visibilitychange", retry);
-    return () => {
-      window.removeEventListener("focus", retry);
-      document.removeEventListener("visibilitychange", retry);
-    };
-  }, [status.s, connect, network]);
+  }, [connected, verifyWallet]);
 
   const disconnect = useCallback(() => {
+    // A caller may be handling an old payer() failure after a mismatch or a new connection.
+    if (connected !== current.current) return;
     localStorage.removeItem(STORE(network));
-    setConnected(null);
-    setStatus({ s: "idle" });
-  }, [network]);
+    reset({ s: "idle" });
+  }, [connected, network, reset]);
 
   const signIn = useCallback(async () => {
     if (!connected) return { ok: false, error: "Connect a wallet first." };
     try {
+      active(connected);
       const nonceRes = await fetch("/api/auth/cardano/nonce", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -275,12 +299,16 @@ export function WalletProvider({
       const payload = utf8ToHex(nonce.message);
       let signed: { key: string; signature: string };
       if (connected.kind === "devnet") {
+        active(connected);
         const r = await devnetSignDataAction(connected.name, payload);
         if (!r.ok) return { ok: false, error: r.error };
         signed = r.value;
       } else {
-        signed = await connected.api.signData(connected.addressHex || connected.address, payload);
+        const api = await verifyWallet(connected);
+        signed = await api.signData(connected.addressHex || connected.address, payload);
+        await verifyWallet(connected, api);
       }
+      active(connected);
       const verify = await fetch("/api/auth/cardano/verify", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -303,7 +331,7 @@ export function WalletProvider({
         error: isRefusal(e) ? `You declined in ${connected.name}. Nothing was signed.` : e instanceof Error ? e.message : String(e),
       };
     }
-  }, [connected, network, router]);
+  }, [active, connected, network, router, verifyWallet]);
 
   const signOut = useCallback(async () => {
     await fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => null);
@@ -315,32 +343,32 @@ export function WalletProvider({
   const signTx = useCallback(
     async (tx: string, what?: string) => {
       if (!connected) throw new Error("Connect a wallet first.");
+      active(connected);
       if (connected.kind === "devnet") {
         if (localStorage.getItem(DEVNET_ASK) === "1") {
           const ok = await new Promise<boolean>((answer) => setAsking({ name: connected.name, what, answer }));
           setAsking(null);
           if (!ok) throw Object.assign(new Error(`${connected.name} declined in the test wallet.`), { code: 2 });
         }
+        active(connected);
         const r = await devnetSignTxAction(connected.name, tx);
+        active(connected);
         if (!r.ok) throw new Error(r.error);
         return r.value;
       }
-      // Checked again right before signing: a wallet switched to another network would sign for that one.
-      const read = await readNetwork(connected.api);
-      if (!fitsNetwork(read, network)) {
-        setConnected(null);
-        setStatus({ s: "wrong-network", name: connected.name, on: read.label });
-        throw new Error(`${connected.name} is on ${read.label} now. Switch it to ${NETWORK[network].label}, then sign again.`);
-      }
-      return connected.api.signTx(tx, true);
+      const api = await verifyWallet(connected);
+      const signature = await api.signTx(tx, true);
+      await verifyWallet(connected, api);
+      return signature;
     },
-    [connected, network],
+    [active, connected, verifyWallet],
   );
 
   const payer = useCallback(async (): Promise<PayerInput> => {
     if (!connected) throw new Error("Connect a wallet first.");
+    active(connected);
     if (connected.kind === "devnet") return { kind: "devnet", name: connected.name };
-    let api = connected.api;
+    let api = await verifyWallet(connected);
     let utxos: string[] = [];
     let failure: unknown = null;
     try {
@@ -351,17 +379,23 @@ export function WalletProvider({
     // No coins, or no answer: the wallet's API may have gone stale (the extension restarted or relocked
     // since this page connected). Ask the wallet again once, silently, before saying it holds nothing.
     if (!utxos.length) {
-      const w = injectedWallets().find((x) => x.id === connected.id);
+      active(connected);
+      const w = injectedWallets(network).find((x) => x.id === connected.id);
       const allowed = w ? await Promise.race([w.isEnabled().catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), 3_000))]) : false;
       if (w && allowed) {
+        active(connected);
         try {
           const fresh = await Promise.race([enableWallet(w), new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 6_000))]);
+          await verifyWallet(connected, fresh);
           const again = (await fresh.getUtxos()) ?? [];
+          active(connected);
           api = fresh;
           utxos = again;
           failure = null;
-          setConnected((c) => (c && c.kind === "cip30" && c.id === w.id ? { ...c, api: fresh } : c));
-        } catch {}
+          refreshedApi.current = fresh;
+        } catch (e) {
+          if (current.current !== connected) throw e;
+        }
       }
     }
     if (failure) throw failure;
@@ -370,8 +404,9 @@ export function WalletProvider({
       api.experimental?.getCollateral?.().catch(() => null) ?? Promise.resolve(null),
       new Promise<null>((r) => setTimeout(() => r(null), 1500)),
     ]);
+    await verifyWallet(connected, api);
     return { kind: "browser", address: connected.address, utxos, ...(collateral?.length ? { collateral } : {}) };
-  }, [connected]);
+  }, [active, connected, network, verifyWallet]);
 
   const value = useMemo<Ctx>(
     () => ({
@@ -379,7 +414,7 @@ export function WalletProvider({
       session,
       connected,
       status,
-      signedIn: !!session && !!connected && session.keyHash === connected.keyHash,
+      signedIn: !!session && !!connected && session.keyHash === connected.keyHash && session.address === connected.address,
       connectOpen,
       openConnect: (r?: string) => {
         setReason(r ?? null);
@@ -388,6 +423,9 @@ export function WalletProvider({
       closeConnect: () => setConnectOpen(false),
       reason,
       connect: (id: string) => connect(id),
+      confirmPreprod: () => network === "preprod" && status.s === "wrong-network" && status.unidentifiedTestnet
+        ? connect(status.id, false, true)
+        : Promise.resolve(false),
       disconnect,
       signIn,
       signOut,
@@ -474,10 +512,10 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
   useEffect(() => {
     if (!w.connectOpen) return;
     setError(null);
-    const t = setTimeout(() => setFound(injectedWallets()), 150);
+    const t = setTimeout(() => setFound(injectedWallets(w.network)), 150);
     if (devnet) void devnetWalletsAction().then((r) => setTests(r.ok ? r.value : []));
     return () => clearTimeout(t);
-  }, [w.connectOpen, devnet]);
+  }, [w.connectOpen, devnet, w.network]);
 
   const needsSignIn = !!w.connected && !w.signedIn;
   const signIn = async () => {
@@ -503,8 +541,8 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
                   ? "Sign a short message to show this wallet is yours. It costs nothing and moves no money."
                   : (w.reason ??
                     (devnet
-                      ? "On Devnet. A browser wallet signs for itself; the test wallets below sign on this machine."
-                      : `On ${NETWORK[w.network].label}. Yakusoku never holds your keys; your wallet signs every transaction.`))}
+                      ? "On Devnet, the test wallets below sign on this machine."
+                      : "Choose a network, then connect a wallet set to the same network."))}
               </p>
             </div>
             <Dialog.Close
@@ -514,6 +552,8 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
               <X className="size-4" />
             </Dialog.Close>
           </div>
+
+          <NetworkSelector variant="connect" />
 
           {w.connected && (
             <div className="mt-5 flex items-center gap-3 rounded-lg bg-raised p-3">
@@ -530,7 +570,7 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
 
           {needsSignIn ? (
             <div className="mt-5">
-              {w.session && w.session.keyHash !== w.connected!.keyHash && (
+              {w.session && (
                 <p className="mb-3 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5 text-ink-2">
                   You're signed in with another wallet ({shortAddress(w.session.address)}). Signing in switches to this one.
                 </p>
@@ -547,7 +587,7 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
             </div>
           ) : !w.connected ? (
             <div className="mt-5 space-y-2">
-              <StatusLine status={w.status} network={w.network} />
+              <StatusLine />
               {found === null ? (
                 <div className="flex items-center gap-2 py-4 text-[13.5px] text-ink-3">
                   <Loader2 className="size-4 animate-spin" /> Looking for wallets…
@@ -561,7 +601,7 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
                     name={x.name}
                     icon={x.icon}
                     busy={w.status.s === "enabling" && w.status.name === x.name}
-                    onClick={() => void w.connect(x.id).then((ok) => ok && undefined)}
+                    onClick={() => void w.connect(x.id)}
                   />
                 ))
               )}
@@ -592,29 +632,53 @@ function ConnectSheet({ devnet }: { devnet: boolean }) {
               <Check className="size-4" /> Signed in
             </div>
           )}
-          {error && <p className="mt-3 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5 text-refused-text">{error}</p>}
+          {error && w.connected && <p role="alert" className="mt-3 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5 text-refused-text">{error}</p>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-function StatusLine({ status, network }: { status: Status; network: Network }) {
+function StatusLine() {
+  const { status, network, connect, confirmPreprod } = useWallet();
   if (status.s === "idle" || status.s === "enabling") return null;
-  const text =
-    status.s === "refused"
-      ? `${status.name} said no. Nothing was shared. Try again when you're ready.`
-      : status.s === "wrong-network"
-        ? `${status.name} is on ${status.on}. Switch it to ${NETWORK[network].label} in ${possessive(status.name)} settings, then connect again.`
-        : status.message;
+  if (status.s === "wrong-network") {
+    const expected = network === "mainnet" ? "Mainnet" : NETWORK[network].label;
+    const confirm = network === "preprod" && status.unidentifiedTestnet;
+    return (
+      <div className="rounded-xl border border-hairline bg-sunken p-3.5 text-[13px] leading-5">
+        <div role="alert">
+          <strong className="font-semibold text-ink">
+            {confirm ? "Check your test network" : `${status.name} is on ${status.on}`}
+          </strong>
+          <p className="mt-1 text-ink-2">
+            {confirm
+              ? `${status.name} reports only “testnet”. Open its network settings and check that Preprod is selected. Preview won’t work here.`
+              : `This page is on ${expected}. Open ${possessive(status.name)} network settings, select ${expected}, then retry.`}
+          </p>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {status.target && (
+            <SwitchNetworkLink to={status.target} connect className="inline-flex min-h-10 items-center rounded-lg bg-ink px-3 font-medium text-on-primary">
+              Browse {status.on} <ChevronRight size={15} aria-hidden />
+            </SwitchNetworkLink>
+          )}
+          {confirm ? (
+            <button className="min-h-10 rounded-lg bg-ink px-3 font-medium text-on-primary" onClick={() => void confirmPreprod()}>
+              I checked Preprod
+            </button>
+          ) : (
+            <button className="min-h-10 rounded-lg border border-hairline bg-sheet px-3 font-medium text-ink" onClick={() => void connect(status.id)}>
+              Retry {status.name}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
-    <p
-      className={cn(
-        "mb-2 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5",
-        status.s === "wrong-network" ? "text-waiting-text" : "text-refused-text",
-      )}
-    >
-      {text}
+    <p role="alert" className="mb-2 rounded-md bg-sunken px-3 py-2 text-[13px] leading-5 text-refused-text">
+      {status.s === "refused" ? `You declined in ${status.name}. Try again when you’re ready.` : status.message}
     </p>
   );
 }
@@ -687,23 +751,23 @@ function NoWallets({ network }: { network: Network }) {
       <p className="text-[13.5px] leading-5 text-ink-2">
         No Cardano wallet in this browser. Add one and set it to {network === "mainnet" ? "Mainnet" : NETWORK[network].label}, then connect again.
       </p>
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-1 gap-2 min-[430px]:grid-cols-3">
         {KNOWN_WALLETS.slice(0, 3).map((k) => (
           <a
             key={k.id}
             href={k.url}
             target="_blank"
             rel="noreferrer"
-            className="flex flex-col items-center gap-1.5 rounded-md border border-hairline bg-sheet px-2 py-3 text-[13px] text-ink hover:bg-paper"
+            className="flex items-center gap-3 rounded-md border border-hairline bg-sheet px-3 py-2 text-[13px] text-ink hover:bg-paper min-[430px]:flex-col min-[430px]:gap-1.5 min-[430px]:px-2 min-[430px]:py-3"
           >
             <img src={`/wallets/${k.id}.png`} alt="" width={28} height={28} className="rounded-[7px]" />
-            <span className="flex items-center gap-1">
-              {k.name} <ExternalLink className="size-3 text-ink-3" />
+            <span className="flex flex-1 items-center justify-between gap-1 whitespace-nowrap">
+              {k.name} <ExternalLink className="size-3 shrink-0 text-ink-3" aria-hidden />
             </span>
           </a>
         ))}
       </div>
-      <div className="mt-3 flex items-center justify-between gap-3">
+      <div className="mt-3 flex flex-col items-start gap-2 min-[430px]:flex-row min-[430px]:items-center min-[430px]:justify-between min-[430px]:gap-3">
         <p className="text-[12px] leading-[17px] text-ink-3">On a phone, open this page in your wallet app&apos;s browser.</p>
         <CopyButton text={typeof window === "undefined" ? "" : window.location.href} what="this page's link" label="Copy link" />
       </div>
@@ -726,7 +790,7 @@ export function WalletButton() {
         onClick={() => w.openConnect()}
         disabled={!online}
         title={online ? undefined : "You're offline. Connect when you're back."}
-        aria-label={wrong ? `${wrong.name} is on the wrong network` : w.session ? "Wallet · "+w.session.name : undefined}
+        aria-label={wrong ? `${wrong.name} is on the wrong network` : w.session ? "Wallet · " + w.session.name : "Connect wallet"}
         className={cn(
           "connect-wallet relative disabled:cursor-not-allowed disabled:opacity-50",
           // A phone has room for one square here, as a connected wallet's mark takes: the words go, a waiting dot says something needs you.
@@ -763,9 +827,9 @@ export function WalletButton() {
   const label = (w.signedIn ? chosen : null) ?? (c.kind === "devnet" ? c.name : null);
   if (!w.signedIn)
     return (
-      <button className="connect-wallet" onClick={() => w.openConnect()}>
-        <Wallet size={16} />
-        Sign in
+      <button className="connect-wallet" aria-label="Sign in" onClick={() => w.openConnect()}>
+        <Wallet size={16} aria-hidden />
+        <span>Sign in</span>
       </button>
     );
   const base = "/" + w.network;
