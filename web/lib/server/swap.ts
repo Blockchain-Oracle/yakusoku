@@ -35,7 +35,7 @@ export async function buildSwap(network: Network, slug: string, a: SwapInput, in
   const { view } = await loadProject(row);
   if (!view.tokens.some((t) => t.unit === a.unit)) throw new Error("This token doesn't belong to this project.");
   const dex = await dexConfig(network);
-  const pool = dex ? await reserveQuote(network, a.unit, 0) : null;
+  const pool = dex ? await reserveQuote(network, a.unit, 0, { fresh: true }) : null;
   if (!dex || !pool) throw new Error("This token has no Minswap pool yet, so it can't be traded.");
   const lib = await offchain();
   const amountIn = BigInt(a.amount),

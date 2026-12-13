@@ -55,7 +55,50 @@ export async function marketTerms(view: AccountView, unit: string) {
 import { offchain } from "./offchain";
 import { getChain } from "./chain";
 
-export async function reserveQuote(n: Network, unit: string, decimals: number) {
+type Quote = Awaited<ReturnType<typeof readReserves>>;
+const rq = globalThis as unknown as { __ykReserves?: Map<string, { at: number; value: Promise<Quote>; refreshing?: boolean }> };
+
+/**
+ * The pool's reserves and price, read at most every 15 s: every page that shows a token's value
+ * asks, and a chain read costs 300–600 ms. Up to two minutes old, the last read is served while a
+ * new one runs behind it. `fresh` reads now (a trade's last check). "No pool" is never kept, so a
+ * pool shows the moment it opens.
+ */
+export async function reserveQuote(n: Network, unit: string, decimals: number, opts: { fresh?: boolean } = {}): Promise<Quote> {
+  const cache = (rq.__ykReserves ??= new Map());
+  const key = n + "/" + unit + "/" + decimals;
+  const hit = cache.get(key);
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (hit && !opts.fresh && age < 120_000) {
+    if (age >= 15_000 && !hit.refreshing) {
+      hit.refreshing = true;
+      const next = readReserves(n, unit, decimals);
+      void next.then(
+        (v) => {
+          if (cache.get(key) === hit) v ? cache.set(key, { at: Date.now(), value: next }) : cache.delete(key);
+        },
+        () => {
+          hit.refreshing = false;
+        },
+      );
+    }
+    return hit.value;
+  }
+  const value = readReserves(n, unit, decimals);
+  const entry = { at: Date.now(), value };
+  cache.set(key, entry);
+  void value.then(
+    (v) => {
+      if (!v && cache.get(key) === entry) cache.delete(key);
+    },
+    () => {
+      if (cache.get(key) === entry) cache.delete(key);
+    },
+  );
+  return value;
+}
+
+async function readReserves(n: Network, unit: string, decimals: number) {
   const config = await dexConfig(n);
   if (!config) return null;
   const { utxosAt, poolReserves } = await offchain();

@@ -63,7 +63,7 @@ export type AccountView = {
   ref: AccountRef;
 };
 
-type Entry = { pending:boolean; height: number; at: number; promise: Promise<{ loaded: Loaded; view: AccountView }> };
+type Entry = { pending:boolean; height: number; at: number; promise: Promise<{ loaded: Loaded; view: AccountView }>; refreshing?: boolean };
 const g = globalThis as unknown as { __ykAccounts?: Map<string, Entry>; __ykHeights?: Map<string, number>; __ykHeightSub?: boolean };
 
 function heights(): Map<string, number> {
@@ -102,14 +102,33 @@ export async function loadProject(row: ProjectRow, opts: { fresh?: boolean } = {
   const key = projectKey(network, row.slug);
   const height = heights().get(network) ?? 0;
   const hit = g.__ykAccounts.get(key);
-  // A block every ~20 s on preprod; on the devnet every second, so keep a floor of a few seconds.
-  if (hit && !opts.fresh && (hit.pending || hit.height >= height || Date.now() - hit.at < 4_000) && Date.now() - hit.at < 120_000) return hit.promise;
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (hit && !opts.fresh && age < 120_000) {
+    // A block every ~20 s on preprod; on the devnet every second, so keep a floor of a few seconds.
+    if (hit.pending || hit.height >= height || age < 4_000) return hit.promise;
+    // A newer block: pages get the last read at once (a 2–4 s chain read otherwise holds every
+    // page on its skeleton) while one read behind it brings the next request up to date. Anything
+    // that builds a transaction asks for `fresh`, and our own transactions drop the entry.
+    if (!hit.refreshing) {
+      hit.refreshing = true;
+      const next = read(row);
+      void next.then(
+        () => {
+          if (g.__ykAccounts?.get(key) === hit) g.__ykAccounts.set(key, { pending: false, height, at: Date.now(), promise: next });
+        },
+        () => {
+          hit.refreshing = false;
+        },
+      );
+    }
+    return hit.promise;
+  }
   const promise = read(row).catch((e) => {
     if (g.__ykAccounts?.get(key)?.promise === promise) g.__ykAccounts.delete(key);
     throw e;
   });
-  const entry={pending:true,height,at:Date.now(),promise};
-  g.__ykAccounts.set(key,entry);
+  const entry: Entry = { pending: true, height, at: Date.now(), promise };
+  g.__ykAccounts.set(key, entry);
   void promise.then(()=>{entry.pending=false;},()=>{entry.pending=false;});
   return promise;
 }
