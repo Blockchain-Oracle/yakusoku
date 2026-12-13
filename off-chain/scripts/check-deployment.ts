@@ -78,4 +78,5 @@ for (const name of names) {
 }
 
 if (bad) fail([`✗ ${bad} of ${names.length} scripts on ${network} don't match this checkout.`]);
-console.log(`✓ ${network}: all ${names.length} scripts match this checkout's code and the chain.`);
+const stored = names.filter((n) => deployment.scripts[n].referenceScript).length;
+console.log(`✓ ${network}: all ${names.length} recorded hashes match this checkout's code; the account's records and its ${stored} reference scripts are on chain.`);

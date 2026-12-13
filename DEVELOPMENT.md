@@ -45,7 +45,12 @@ just build    # Build all components (on-chain / protocol first, so the blueprin
 just ci       # Build and run all checks with the devnet required
 just test     # Build the blueprint, then run each component's tests in role order
 just clean    # Remove build artifacts (and blueprint/plutus.json)
+just test-plan                    # What `just test` will run here, and what it would skip and why
+just test-deployment preprod      # Read-only: the recorded scripts against this code and the chain (DEMETER_API_KEY)
+just frontend                     # The Preprod app on http://localhost:3000 (DEMETER_API_KEY in .env.local)
 ```
+
+`just test` never hides a skip: without Yaci DevKit it ends with a yellow "devnet end-to-end suite was SKIPPED" banner, and `CARDANO_INIT_REQUIRE_DEVNET=1` (set by `just ci`) turns that into a failure. A mainnet deploy (`just -f off-chain/Justfile deploy mainnet`) signs only with `MNEMONIC_MAINNET` and `DEMETER_API_KEY_MAINNET`; it never uses the Preprod wallet or key.
 `build`, `test`, and `clean` are the only **aggregated** targets — they terminate and compose. Long-running or interactive modes live per component and are **not** aggregated. Discover and run them directly:
 
 ```bash
