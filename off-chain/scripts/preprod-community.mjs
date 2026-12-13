@@ -287,21 +287,21 @@ function receipts() {
       const prefix = id + "-proposal-" + i;
       if (!signed(prefix)) continue;
       const action = read(prefix);
-      const votes = members.flatMap((h) => {
-        const r = signed(prefix + "-vote-" + h.name);
-        if (!r) return [];
-        const { option, stake } = read(prefix + "-" + h.name);
-        return [{ signer: h.name, choice: option === 0 ? "Yes" : "No", stake, hash: r.hash }];
+      const votes = transactions.flatMap((r) => {
+        if (r.id !== prefix + "-vote-" + r.signer) return [];
+        const { option, stake } = read(prefix + "-" + r.signer);
+        return [{ signer: r.signer, choice: option === 0 ? "Yes" : "No", stake, hash: r.hash }];
       });
       const slug = id === "canopy" ? "canopy-commons" : "lumen-works";
       proposals.push({ title: action.title, link: "https://app.yakusoku.ink/preprod/" + slug + "/govern/" + action.id, votes });
     }
   }
   assert(transactions.every((t) => /^[a-f0-9]{64}$/.test(t.hash)));
+  assert.equal(new Set(transactions.map((t) => t.hash)).size, transactions.length);
   const report = {
     network: "preprod",
     description: "Scripted demonstration using dedicated test wallets. Counts are test activity.",
-    wallets: names,
+    wallets: [...new Set([...names, ...transactions.filter((r) => r.id.includes("-vote-")).map((r) => r.signer)])],
     transactions: transactions.sort((a, b) => a.confirmed.localeCompare(b.confirmed)),
     proposals,
   };
