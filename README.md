@@ -38,7 +38,7 @@ Yakusoku is a financial management platform for Cardano teams, companies, DAOs a
 | **How you act** | A CIP-30 browser wallet, or the one-click Preprod guest wallet. AI agents act over MCP inside an allowance card. The [CLI](off-chain/src/cli.ts) supports account administration and payments. |
 | **Safety** | The chain refuses a payment over a period cap, to a payee off the allow-list, after the end date, while paused or without enough signers. The app refuses it first, in a plain sentence, before anyone signs. Rule changes are public and wait the account's notice period. |
 | **Proof** | [Mainnet receipts](#mainnet-transactions) show the project using its own funds. [Preprod examples](#transactions) cover payroll, trading and community votes with test wallets. |
-| **Tests** | 250 Aiken tests, 47 devnet end-to-end cases, 22 off-chain and 186 web unit tests ([details](#tests-and-ci)). |
+| **Tests** | 250 Aiken tests, 47 devnet end-to-end cases, 22 off-chain and 187 web tests ([details](#tests-and-ci)). |
 | **Size** | About 88,000 lines of Aiken and TypeScript. First commit 10 Dec 2026, 14:10 UTC, from cardano-init. |
 | **Try it** | [app.yakusoku.ink/preprod/try](https://app.yakusoku.ink/preprod/try): a server-hosted test wallet on Preprod, no extension. |
 | **Docs** | [docs.yakusoku.ink](https://docs.yakusoku.ink/docs), also as one text file: [llms-full.txt](https://docs.yakusoku.ink/llms-full.txt). |
@@ -443,6 +443,20 @@ The treasury retained **₳3.089208** after the payment, lock and their two fees
 
 <!-- mainnet-receipts:end -->
 
+#### Signed through the web app
+
+On 13 December 2026 we connected the deployment wallet to the [live app](https://app.yakusoku.ink/mainnet/yakusoku) through a local Mesh wallet adapter. We signed in, deposited ADA, created a payment and approved a timed release. The deployment wallet was the sole signer and recipient. The app submitted each signed transaction. Anyone can [check the public records](https://app.yakusoku.ink/mainnet/explore/proof) without signing in.
+
+| UTC | Action | Block | Fee (ADA) | Transaction |
+|---|---|---:|---:|---|
+| 13:48:06 | Deposited ₳5, bringing the treasury to ₳8.089208 | 14323776 | 0.396313 | [`dc0072ed3674…`](https://cardanoscan.io/transaction/dc0072ed3674f162a077f983c04157df84bf87b9a45f319e01670513bd666b54) · [Receipt](https://app.yakusoku.ink/mainnet/explore/proof?receipt=dc0072ed3674f162a077f983c04157df84bf87b9a45f319e01670513bd666b54) |
+| 13:49:51 | [Approved ₳1.50 back to the project wallet](https://app.yakusoku.ink/mainnet/sign/64708576776a) | 14323782 | 0.823253 | [`d297433f0433…`](https://cardanoscan.io/transaction/d297433f0433ab3418dc6bddbdbbf0add200e4d0394db33872b068d5f225f107) · [Receipt](https://app.yakusoku.ink/mainnet/explore/proof?receipt=d297433f0433ab3418dc6bddbdbbf0add200e4d0394db33872b068d5f225f107) |
+| 13:50:55 | [Locked ₳2 until 13:56 UTC](https://app.yakusoku.ink/mainnet/sign/20e92eb8901e) | 14323785 | 0.839767 | [`b30860e1766f…`](https://cardanoscan.io/transaction/b30860e1766f8e389bef12f5f2870be5739a02103fb9b5c35591ac76aa3ccafe) · [Receipt](https://app.yakusoku.ink/mainnet/explore/proof?receipt=b30860e1766f8e389bef12f5f2870be5739a02103fb9b5c35591ac76aa3ccafe) |
+| 13:58:19 | Claimed ₳2. The wallet received ₳1.735236 after the fee. | 14323806 | 0.264764 | [`30e5979cae44…`](https://cardanoscan.io/transaction/30e5979cae447804fcf6ec6aed55fc5b7809c9e7b4fc3cd97459889d6430124c) · [Receipt](https://app.yakusoku.ink/mainnet/explore/proof?receipt=30e5979cae447804fcf6ec6aed55fc5b7809c9e7b4fc3cd97459889d6430124c) |
+
+The [release history](https://app.yakusoku.ink/mainnet/yakusoku/vesting/b30860e1766f8e389bef12f5f2870be5739a02103fb9b5c35591ac76aa3ccafe-0) shows the original lock, the unlock time and the final payout. The four web transactions cost **₳2.324097** in fees and left **₳2.926188** in the treasury. All fourteen mainnet transactions together cost **₳8.324278** in network fees. The mainnet project is a team treasury. The [community voting example](https://app.yakusoku.ink/preprod/canopy-commons/govern) runs on Preprod.
+
+
 ### Transactions
 
 These are demonstration projects run on Preprod with dedicated test wallets, plus one-click guest wallets driven through the live app, so the counts are test activity. Times are UTC, read back from the chain through Koios and Demeter on 13 Dec 2026. Any hash also opens as a receipt at `app.yakusoku.ink/preprod/explore/proof?receipt=<hash>`.
@@ -510,7 +524,7 @@ The middle column links these features to [Preprod activity](#transactions). The
 |---|---|---|
 | Validators | `just test-on-chain` | 250 pass: 249 unit, 1 property; 169 expect a refusal |
 | Off-chain unit | `just test-off-chain` | 22 pass |
-| Web unit | `just test-web` | 186 pass in 40 files; 1 skipped without `TEST_DATABASE_URL`, and the run says so |
+| Web unit | `just test-web` | 187 pass in 41 files with a disposable Postgres database. The lock test skips without `TEST_DATABASE_URL`. |
 | Devnet end to end | `just test-integration` | 47 pass on a fresh Yaci network in about 35 minutes |
 | Everything, as CI runs it | [ci/run.sh](ci/run.sh) in [ci/Dockerfile](ci/Dockerfile) | `just build`, then `CARDANO_INIT_REQUIRE_DEVNET=1 just test` (what `just ci` runs), then `just frontend` against Preprod. Passed in a clean Linux container (x86_64, Node 22) from a fresh clone of `81f0041` on 13 Dec, in 42 minutes: off-chain 69 of 70 with the devnet (the one skip is the stale-`INDEXER_URL` probe, which runs only when that devnet doesn't answer), web 154 of 155, then the app read Preprod block 5,523,716 |
 

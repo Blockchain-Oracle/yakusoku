@@ -46,6 +46,14 @@ ${positioning} When a team agrees on a budget, two questions follow. Can the nex
 - **Preprod** is the starting point for these guides. [Try a free test wallet](/preprod/try) to follow Keta Studio, Lumen Works and Canopy Commons with test funds.
 - [Mainnet beta](/mainnet) uses real ADA. Check availability and [connect your own Cardano wallet](/docs/wallet#mainnet-beta) to sign. Yakusoku’s contracts are unaudited. Use small amounts.
 
+## Verify a mainnet payout
+
+[Watch the demo](/demo) or open [Explorer](/mainnet/explore/proof) without a wallet. The project used its own wallet for the following transactions.
+
+1. A [5 ADA deposit](/mainnet/explore/proof?receipt=dc0072ed3674f162a077f983c04157df84bf87b9a45f319e01670513bd666b54) brought the treasury to 8.089208 ADA.
+2. Open the [1.50 ADA payment](/mainnet/sign/64708576776a). Match the recipient and the fee to the [Cardano transaction](/mainnet/explore/proof?receipt=d297433f0433ab3418dc6bddbdbbf0add200e4d0394db33872b068d5f225f107).
+3. Compare the [2 ADA timed lock](/mainnet/sign/20e92eb8901e) with its [release history](/mainnet/yakusoku/vesting/b30860e1766f8e389bef12f5f2870be5739a02103fb9b5c35591ac76aa3ccafe-0). The recipient claimed it after the unlock time. The [claim output](/mainnet/explore/proof?receipt=30e5979cae447804fcf6ec6aed55fc5b7809c9e7b4fc3cd97459889d6430124c) paid 1.735236 ADA after a 0.264764 ADA network fee.
+
 ## Follow an invoice
 
 Open [Keta Studio](${examples.studio}) on Cardano Preprod. You can check these test transactions without signing in.
