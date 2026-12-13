@@ -70,9 +70,14 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
   const checking = new Map<string, { account: string; slug: string }>();
   const totals = new Map<string, bigint>();
   // Bound concurrent provider work. A failed project must not produce a zero balance.
-  for (let i = 0; i < active.length; i += 2) {
+  const workP = scope === "wallet" && signedIn ? import("./work-inbox").then((m) => m.myWork(network, key)) : Promise.resolve([]);
+  // Projects and memberships read side by side; each project's reads run four at a time.
+  const projectWork = (async () => {
+  for (let i = 0; i < active.length; i += 4) {
     await Promise.all(
-      active.slice(i, i + 2).map(async (row) => {
+      active.slice(i, i + 4).map(async (row) => {
+        // Governance, campaigns and schedules are separate reads: run them side by side.
+        await Promise.all([(async () => {
         if (scope === "wallet" && signedIn && governOf(row).dao) {
           try {
             const [{ loaded, view }, items] = await Promise.all([loadProject(row), listPayments(network, row.slug)]);
@@ -113,6 +118,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
             missing.push(row.name);
           }
         }
+        })(), (async () => {
         if (settled.some((p) => p.slug === row.slug && p.kind === "campaign")) {
           try {
             const { campaigns } = await campaignView(network, row.slug, address, signedIn);
@@ -157,6 +163,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
             missing.push(row.name);
           }
         }
+        })(), (async () => {
         try {
           const { found, skipped } = await schedulesOf(row);
           if (skipped) missing.push(row.name);
@@ -189,19 +196,22 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
         } catch {
           missing.push(row.name);
         }
+        })()]);
       }),
     );
   }
+  })();
   const memberships: Entry[] = [];
   // Personal vouchers are distinct from paid receipts. Only count a payout once
   // the current vault can actually cover the selected vouchers in one action.
+  const memberWork = (async () => {
   if (signedIn && settled.some((p) => p.kind === "membership")) {
     const seasons = await mySeasons(network, address).catch(() => {
       missing.push("Memberships");
       return [];
     });
-    for (const { slug, id, name } of seasons) {
-      if (!names.has(slug)) continue;
+    await Promise.all(seasons.map(async ({ slug, id, name }) => {
+      if (!names.has(slug)) return;
       try {
         const pass = await membershipView(network, slug, id, address);
         const base = { href: "/" + network + "/" + slug + "/membership?season=" + id, art: "medal" };
@@ -255,8 +265,10 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
       } catch {
         missing.push(name);
       }
-    }
+    }));
   }
+  })();
+  await Promise.all([projectWork, memberWork]);
   for (const r of releases) {
     const e = r.effect as import("./vesting").ScheduleEffect;
     if (e?.area !== "schedule" || e.recipient !== key) continue;
@@ -293,12 +305,13 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
       });
   }
   return {
-    work: scope === "wallet" && signedIn ? await (await import("./work-inbox")).myWork(network,key) : [],
-    memberships,
-    stakes,
-    positions,
+    work: await workP,
+    // Reads finish in any order: sort so the page reads the same on every load.
+    memberships: memberships.sort(byPlace),
+    stakes: stakes.sort(byPlace),
+    positions: positions.sort(byPlace),
     votes: votes.sort((a, b) => a.at! - b.at!),
-    ready,
+    ready: ready.sort(byPlace),
     upcoming: upcoming.sort((a, b) => a.at! - b.at!),
     checking: Array.from(checking, ([hash, item]) => ({ hash, ...item })),
     receipts: receipts.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
@@ -323,3 +336,6 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
       })),
   };
 }
+
+const byPlace = (a: { line?: string; title: string }, b: { line?: string; title: string }) =>
+  (a.line ?? "").localeCompare(b.line ?? "") || a.title.localeCompare(b.title);

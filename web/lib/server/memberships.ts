@@ -89,7 +89,8 @@ export async function mySeasons(network: Network, address: string) {
           eq(operations.network, network),
           eq(operations.kind, "member"),
           eq(operations.state, "confirmed"),
-
+          // This wallet's own joins only: without it every visitor read every season's vault.
+          sql`${operations.effect}->>'address' = ${address}`,
         ),
       ),
   ]);
