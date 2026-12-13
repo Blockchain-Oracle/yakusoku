@@ -101,12 +101,12 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
         ? { href: card.issueAgainHref, cta: "Issue the card again", line: "Issue the card again with the same terms; the signers sign the new card's wallet." }
         : { href: card.href, cta: `Open card ${card.number}`, line: `Card ${card.number} shows where its issuing stands.` }
       : card && p.kind === "card-fund"
-        ? { href: card.href, cta: `Fund card ${card.number} again`, line: `Fund card ${card.number} again from its page; everyone signs the new one.` }
+        ? { href: card.href, back: `Card ${card.number}`, cta: `Fund card ${card.number} again`, line: `Fund card ${card.number} again from its page; everyone signs the new one.` }
         : p.kind==="stop"&&Array.isArray(p.detail.stops)?{href:base+"/vesting",cta:"Review streams",line:"Check which streams are still active before drafting a new stop."}
         : scheduleHref
           ? { href: scheduleHref, cta: "Release schedule", line: "Open the agreement to check its current balance and history." }
           : p.kind === "execute" && typeof p.detail.proposal === "string"
-            ? { href: `${base}/govern/${p.detail.proposal}`, cta: "Carry it out again", line: "Carry it out again from the proposal; it still pays only what the holders voted for." }
+            ? { href: `${base}/govern/${p.detail.proposal}`, back: "The proposal", cta: "Carry it out again", line: "Carry it out again from the proposal; it still pays only what the holders voted for." }
             : p.kind === "change" && purpose?.kind === "card" && purpose.card
               ? { href: `${base}/cards/${purpose.card}`, cta: "Open the card", line: "Propose it again from the card's page; everyone signs the new one." }
               : null;
@@ -128,7 +128,7 @@ export default async function SignPage({ params }: PageProps<"/[network]/sign/[p
       <main className={"product-page signing-page flex-1"+(launch?" market-page":"")}>
       {!launch&&!reward&&<>
         <div className="reward-line trail mb-6">
-          <Link href={origin?.href??base+(place==="vesting"?"/vesting":"/pay")}><ArrowLeft size={16}/>{origin?.cta??(place==="vesting"?"Vesting & locks":"Payments")}</Link>
+          <Link href={origin?.href??base+(place==="vesting"?"/vesting":"/pay")}><ArrowLeft size={16}/>{(origin && "back" in origin ? origin.back : origin?.cta)??(place==="vesting"?"Vesting & locks":"Payments")}</Link>
           <Link href={base}>{view.name}</Link>
         </div>
       </>}

@@ -237,7 +237,10 @@ function HolderPay({ network, slug, c, payees, youLabel }: Ctx) {
       <div className="space-y-4">
         <div className="t-label">Limit used · {periodWord(c.periodLabel)}</div>
         <p className="text-pretty text-[14px] leading-5 text-ink">
-          Your card has used {periodWord(c.periodLabel)}&apos;s {moneyShort("lovelace", c.cap).text}. It can pay again on{" "}
+          {left > 0n
+            ? `Your card has used ${moneyShort("lovelace", BigInt(c.cap) - left).text} of ${periodWord(c.periodLabel)}'s ${moneyShort("lovelace", c.cap).text}; what is left is too little for a payment and its fee.`
+            : `Your card has used ${periodWord(c.periodLabel)}'s ${moneyShort("lovelace", c.cap).text}.`}{" "}
+          It can pay again on{" "}
           <span suppressHydrationWarning className="whitespace-nowrap">
             {moment(c.resetsAt)}
           </span>
@@ -245,7 +248,7 @@ function HolderPay({ network, slug, c, payees, youLabel }: Ctx) {
         </p>
         <Countdown to={new Date(c.resetsAt).toISOString()} label="It can pay again in" size={3} />
         <p className="text-pretty text-[12.5px] leading-[18px] text-ink-3">
-          The {moneyShort("lovelace", c.left).text} left is less than a payment and its fee. A top-up adds money to the card, not limit; the limit resets on its own.
+          {left > 0n ? `It can still spend ${moneyShort("lovelace", spendable).text}; a payment needs at least ₳ 1 plus its fee. ` : ""}A top-up adds money to the card, not limit; the limit resets on its own.
         </p>
       </div>
     );
