@@ -94,7 +94,7 @@ export async function dripState(network: Network, keyHash: string): Promise<Drip
 }
 
 /** Sends the day's test funds to the signed-in wallet. The row is written first, so two clicks send once. */
-export async function sendDrip(network: Network, who: { keyHash: string; address: string }): Promise<{ txHash: string }> {
+export async function sendDrip(network: Network, who: { keyHash: string; address: string }, cap?: bigint): Promise<{ txHash: string }> {
   if (network !== "preprod" || !who.address.startsWith("addr_test1")) throw new Error("Connect your Preprod wallet.");
   const state = await dripState(network, who.keyHash);
   if (state.kind === "off") throw new Error("Test funds are only on Preprod.");
@@ -115,7 +115,9 @@ export async function sendDrip(network: Network, who: { keyHash: string; address
   }
   try {
     const { sendFrom } = await offchainServer();
-    const value: Record<string, bigint> = { lovelace: BigInt(state.ada) };
+    // A guest wallet (judge access) takes a smaller share, so one stash serves more visitors.
+    const ada = cap !== undefined && cap < BigInt(state.ada) ? cap : BigInt(state.ada);
+    const value: Record<string, bigint> = { lovelace: ada };
     if (state.stable) value[NETWORK.preprod.stable!.unit] = BigInt(state.stable);
     if (state.leaf) value[PREPROD_LEAF] = BigInt(state.leaf);
     const txHash = await sendFrom(await getChain("preprod"), await dripWallet(), who.address, value);

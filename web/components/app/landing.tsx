@@ -109,6 +109,9 @@ export function Landing({network}: {network: Network}) {
                 {pick === 5 ? 'See proposals' : 'Explore proof'}
               </a>
             </div>
+            <a className="tryLine" href="/preprod/try">
+              No wallet? Try it on Preprod with a free test wallet, in one click <ArrowUpRight />
+            </a>
           </div>
           <div
             className="stage"

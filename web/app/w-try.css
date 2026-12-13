@@ -1,0 +1,18 @@
+/* Try Yakusoku (judge access): the one-click test wallet and the "what to try" list. */
+.try-start{display:flex;gap:16px;align-items:flex-start}
+.try-start>div{min-width:0;flex:1}
+.try-start p{color:var(--ink-2);margin-top:8px;max-width:62ch}
+.try-start p.mono{font:500 13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);word-break:break-all;margin-top:10px}
+.try-icon,.try-done{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--sunken);color:var(--ink)}
+.try-done{background:var(--kept);color:#fff}
+.try-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.try-error{color:var(--destructive,#b42318)!important}
+.try-list h2{font:615 22px/1.25 DM,Inter,sans-serif;letter-spacing:-.04em;margin-bottom:14px}
+.try-list ol{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;counter-reset:try;list-style:none;padding:0;margin:0}
+.try-list li{counter-increment:try}
+.try-list a{display:flex;flex-direction:column;gap:6px;height:100%;padding:18px 20px;border:1px solid var(--hairline);border-radius:18px;background:var(--sheet);transition:border-color .2s,transform .2s}
+.try-list a:hover{border-color:var(--ink-2);transform:translateY(-1px)}
+.try-list strong{font:600 16px/1.3 DM,Inter,sans-serif;letter-spacing:-.02em;color:var(--ink)}
+.try-list strong::before{content:counter(try,decimal-leading-zero) "  ";color:var(--ink-2);font-weight:500}
+.try-list span{color:var(--ink-2);font-size:14px;line-height:1.5}
+@media (max-width:560px){.try-start{flex-direction:column}}

@@ -60,3 +60,14 @@ export async function guestCallAction(method: string, args: unknown[]): Promise<
     return fail(e);
   }
 }
+
+/** The guest wallet's address and its funding transaction, once the drip has sent it. */
+export async function guestFundingAction(): Promise<{ address: string; tx: string | null } | null> {
+  try {
+    const g = await import("./server/guest-wallets");
+    const row = await g.guestRow((await cookies()).get(g.GUEST_COOKIE)?.value);
+    return row ? { address: row.address, tx: row.fundedTx ?? null } : null;
+  } catch {
+    return null;
+  }
+}

@@ -63,7 +63,7 @@ export const NETWORK: Record<Network, NetworkMeta> = {
 export const isNetwork = (x: unknown): x is Network => typeof x === "string" && (NETWORKS as readonly string[]).includes(x);
 
 /** Words that can never be a project's slug, because they are routes of their own. */
-export const RESERVED = new Set(["home", "new", "me", "explore", "settings", "dev", "api", "a", "sign", "join", "deposit", "status", "pricing", "docs", "proof", "pay", "people", "activity", "claim", "wallet", "projects"]);
+export const RESERVED = new Set(["home", "new", "me", "explore", "settings", "dev", "api", "a", "sign", "join", "deposit", "status", "pricing", "docs", "proof", "pay", "people", "activity", "claim", "wallet", "projects", "try"]);
 
 export const devnetExplorer = "/devnet/explore/transaction/";
 export function explorerTx(network: Network, hash: string, output?: number) {

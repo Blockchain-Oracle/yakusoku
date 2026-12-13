@@ -10,6 +10,7 @@ import "./project.css";
 import "./payroll.css";
 import "./w-trade.css";
 import "./w-rewards.css";
+import "./w-try.css";
 import "./w-controls.css";
 import "./w-nav.css";
 import "./w-create.css";

@@ -16,7 +16,9 @@ import { protect, reveal } from "./work-requests";
 export const GUEST_COOKIE = "yk_guest";
 /** A judging room shares one address: room for a whole panel, still a ceiling on a script. */
 const PER_IP_HOUR = 30;
-const PER_DAY = 150;
+const PER_DAY = 60;
+/** Enough to open a project, pay from it and trade on Minswap; the rest of the drip (tUSDM, LEAF) as for anyone. */
+const GUEST_ADA = 100_000_000n;
 
 const g = globalThis as unknown as { __ykGuests?: Map<string, Promise<MeshWallet>> };
 const seal = (id: string) => "guest/preprod/" + id;
@@ -73,7 +75,7 @@ export async function createGuest(ip: string): Promise<{ id: string; address: st
 async function fund(id: string, who: { keyHash: string; address: string }) {
   try {
     const { sendDrip } = await import("./drip");
-    const { txHash } = await sendDrip("preprod", who);
+    const { txHash } = await sendDrip("preprod", who, GUEST_ADA);
     const { db } = await getDb();
     await db.update(guestWallets).set({ fundedTx: txHash }).where(eq(guestWallets.id, id));
   } catch (e) {
@@ -115,10 +117,4 @@ export async function guestCall(id: string, method: string, args: unknown[]): Pr
     default:
       throw new Error("This wallet doesn't do " + method + ".");
   }
-}
-
-export async function guestFunding(id: string): Promise<{ address: string; funded: boolean }> {
-  const row = await guestRow(id);
-  if (!row) throw new Error("This guest wallet is gone.");
-  return { address: row.address, funded: !!row.fundedTx };
 }

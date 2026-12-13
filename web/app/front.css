@@ -801,3 +801,6 @@
     margin-top: 12px;
   }
 }
+.front .tryLine{display:inline-flex;align-items:center;gap:6px;margin-top:18px;font-size:14px;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hairline)}
+.front .tryLine:hover{color:var(--ink);text-decoration-color:currentColor}
+.front .tryLine svg{width:15px;height:15px}
