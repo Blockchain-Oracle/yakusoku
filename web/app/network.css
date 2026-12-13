@@ -37,12 +37,14 @@
   .product-nav .product-links { gap:14px; margin-inline:6px }
   .product-nav .product-tools { gap:6px }
   .product-nav .project-switch b { max-width:116px }
-  .product-nav .connect-wallet { max-width:160px }
 }
 @media(max-width:760px) {
   .network-notice { gap:2px 14px; font-size:12.5px; padding:6px 9px }
   .network-notice .net-caution { display:block; order:1; width:100%; font-size:12px }
   .network-choice[data-network-picker=header] { font-size:12.5px; gap:6px; padding:0 8px 0 11px }
+}
+@media(min-width:640px) and (max-width:660px) {
+  .product-nav .connect-wallet:not(.signed-wallet) { max-width:180px; padding-inline:14px }
 }
 @media(max-width:540px) {
   .product-nav .project-switch { flex-shrink:1; min-width:27px }
