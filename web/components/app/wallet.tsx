@@ -817,13 +817,13 @@ export function WalletButton() {
           <MenuList.Item asChild>
             <Link href={base + "/home"}>
               <Layers3 size={17} />
-              Your accounts
+              Your projects
             </Link>
           </MenuList.Item>
           <MenuList.Item asChild>
             <Link href={base + "/new"}>
               <Plus size={17} />
-              New account
+              New project
             </Link>
           </MenuList.Item>
           <MenuList.Separator />
