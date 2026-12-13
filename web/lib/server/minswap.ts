@@ -1,4 +1,5 @@
 import "server-only";
+import preprod from "./preprod-minswap.json";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -13,21 +14,6 @@ export type Dex = {
   factoryAddress: string;
   hashes: { authen: string; pool: string; poolBatching: string; factory: string };
   refs: { factory: Ref; authen: Ref };
-};
-const preprod: Dex = {
-  network: "preprod",
-  poolStakeKey: "83ec96719dc0591034b78e472d6f477446261fec4bc517fa4d047f02",
-  factoryAddress: "addr_test1zphz8lsh9dd4pc4dtxk7m8hg6jy0wnrlg6r0jxcrygs2mtvrajt8r8wqtygrfduwgukk73m5gcnplmztc5tl5ngy0upqjgg24z",
-  hashes: {
-    authen: "d6aae2059baee188f74917493cf7637e679cd219bdfbbf4dcbeb1d0b",
-    factory: "6e23fe172b5b50e2ad59aded9ee8d488f74c7f4686f91b032220adad",
-    pool: "d6ba9b7509eac866288ff5072d2a18205ac56f744bc82dcd808cb8fe",
-    poolBatching: "fb39ea6bb975ea6de4a2c51572234dc584c89beccc09a49934389e51",
-  },
-  refs: {
-    factory: { txHash: "9741d59656e9ad54f197b0763482eede9a6fa1616c4547797eee6617f92a1396", outputIndex: 0 },
-    authen: { txHash: "c429b8ee27e5761ba8714e26e3a5899886cd28d136d43e969d4bc1acf0f72d4a", outputIndex: 0 },
-  },
 };
 const sha3 = (hex: string) => createHash("sha3-256").update(Buffer.from(hex, "hex")).digest("hex");
 export const lpName = (unit: string) => sha3(sha3("") + sha3(unit));

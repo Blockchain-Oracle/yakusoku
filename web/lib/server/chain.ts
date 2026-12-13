@@ -62,17 +62,31 @@ export function getChain(network: Network): Promise<Chain> {
  */
 export function forgetChain(network: Network): void {
   g.__ykChains?.delete(network);
+  pendingTimes.delete(network);
 }
 
-/** The chain's time now (the latest block's), which is what validity windows are measured against. */
-export async function chainNow(network: Network): Promise<number> {
+// Share concurrent reads only. A new signing review always gets a new tip
+// once the previous request has finished.
+const pendingTimes = new Map<Network, Promise<number>>();
+export function chainNow(network: Network): Promise<number> {
+  const pending = pendingTimes.get(network);
+  if (pending) return pending;
+  const request = readChainTime(network).finally(() => {
+    if (pendingTimes.get(network) === request) pendingTimes.delete(network);
+  });
+  pendingTimes.set(network, request);
+  return request;
+}
+async function readChainTime(network: Network): Promise<number> {
   const { chainTime } = await offchain();
   const chain = await getChain(network);
   // One busy moment at the indexer shouldn't fail a signature: try again twice. (A failed request
   // surfaces from the provider as "XMLHttpRequest is not defined", its browser-only error parser.)
   for (let i = 0; ; i++) {
     try {
-      return await chainTime(chain.provider);
+      const time = await chainTime(chain.provider);
+      if (!Number.isSafeInteger(time) || time <= 0) throw new Error("Invalid block timestamp");
+      return time;
     } catch (e) {
       if (i >= 2) throw new Error(`Couldn't read the chain's time from ${NETWORK[network].label}. Try again in a moment.`, { cause: e });
       await new Promise((r) => setTimeout(r, 400 * (i + 1)));

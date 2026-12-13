@@ -273,7 +273,7 @@ function endedView(v: ProposalView, note: ProposalNote, e: NonNullable<ProposalN
   };
 }
 
-export async function governView(network: Network, row: ProjectRow, loaded: Loaded, view: AccountView, items: PaymentRow[]): Promise<GovernView> {
+export async function governView(network: Network, row: ProjectRow, loaded: Loaded, view: AccountView, items: PaymentRow[], options: {tokenOnly?: boolean} = {}): Promise<GovernView> {
   const g = governOf(row);
   const tk = await tokenFor(loaded, g);
   const units = tk?.units ?? null;
@@ -283,7 +283,7 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
   const deposits = view.ref.settings.deposits as [string, string[]][];
   const allowed = tk ? deposits.some(([p]) => p === tk.token.policy.hash) : false;
   const mintItem = items.filter((p) => p.kind === "launch").at(0) ?? null;
-  const minted = BigInt(inWallet) > 0n || (mintItem?.state === "confirmed");
+  const minted = BigInt(inWallet) > 0n || mintItem?.state === "confirmed" || !!(units && g.token?.unit === units.fungible && g.token.issuance?.hash);
   const handoutItem = g.handout ? await getPayment(network, g.handout) : null;
 
   const open = await openChange(network, row.slug, loaded);
@@ -293,7 +293,9 @@ export async function governView(network: Network, row: ProjectRow, loaded: Load
 
   const tokenStep: GovernView["tokenStep"] = !g.token ? "form" : !g.token.seed ? "seed" : !allowed ? "allow" : !minted ? "mint" : "done";
   const handedOut = handoutItem?.state === "confirmed" || (minted && (g.token?.holders.length===0||!!g.token?.issuance?.distribution));
-  const d = await daoFor(network, loaded, g);
+  // The token page needs issuance and distribution only. Reading every stake
+  // and proposal here also made balances depend on a second block clock read.
+  const d = options.tokenOnly ? null : await daoFor(network, loaded, g);
   const voteReady = d !== null && d.state.settings !== null && d.stored >= d.toStore;
   // An applied switch already reads "community" in the terms record, but the wallet runs the holders'
   // rules only once they are swapped in: until then the switch is still doing, and its last step is the swap.

@@ -52,7 +52,7 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
   const { view, row, viewer, role } = ctx;
   await freshPayments(network, slug);
   const [items, { loaded }] = await Promise.all([listPayments(network, slug), loadProject(row)]);
-  const g = await governView(network, row, loaded, view, items);
+  const g = await governView(network, row, loaded, view, items, { tokenOnly: true });
   const signer = role === "signer",
     token = g.token;
   const published = g.tokenStep === "done";

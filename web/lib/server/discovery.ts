@@ -13,7 +13,7 @@ import { governOf, governView, type ProposalView } from "./govern";
 import { listPayments } from "./payments";
 import type { ClaimEffect } from "./campaigns";
 
-export type Listing = { logo?:string|null; name: string; slug: string; color: string | null; signer: boolean; dao: boolean };
+export type Listing = { demonstration?:boolean; logo?:string|null; name: string; slug: string; color: string | null; signer: boolean; dao: boolean };
 export type Issue = {
   logo?:string;
   project: Listing;
@@ -52,6 +52,7 @@ export async function directory(network: Network, key?: string) {
     name: row.name,
     color: row.color,
     logo:row.logo,
+    demonstration: network==="preprod" && ((row.setup as {purpose?:string})?.purpose??"").startsWith("Preprod demonstration"),
     dao: row.template === "community" && !!governOf(row).dao,
     signer: !!key && (row.people as Record<string, { role: string }>)?.[key]?.role === "signer",
   }));

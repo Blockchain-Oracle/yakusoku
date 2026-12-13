@@ -193,6 +193,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
           </p>
           <small>
             Proposed by {p.by} · {moment(p.times.proposed)}
+            {network==="preprod" && ((ctx.row.setup as {purpose?:string})?.purpose??"").startsWith("Preprod demonstration") && <span className="block mt-1">Demo proposal with test wallets</span>}
           </small>
         </div>
         <Art name="vote" />

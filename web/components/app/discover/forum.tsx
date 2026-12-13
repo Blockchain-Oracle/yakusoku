@@ -61,7 +61,7 @@ export function Motions({ network, motions, missing }: { network: string; motion
           <div className="browse-line">
             <span className="motion-id">
               <ProjectMark {...m.project} size={22} />
-              {m.project.name} · {shortHash(m.id)}
+              {m.project.name} · {m.project.demonstration ? "Test wallets" : shortHash(m.id)}
             </span>
             <span>
               {m.detail} <ChevronRight size={14} />
