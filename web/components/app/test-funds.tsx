@@ -4,7 +4,7 @@ import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Btn } from "@/components/app/form";
 import { dripAction, dripStateAction, txOnChainAction } from "@/lib/actions";
-import { duration, money } from "@/lib/format";
+import { clock, duration, money } from "@/lib/format";
 import { explorerTx, FAUCETS, NETWORK, type Network } from "@/lib/networks";
 import type { DripState } from "@/lib/server/drip";
 import { cn } from "@/lib/utils";
@@ -130,8 +130,8 @@ export function TestFunds({
     line = (
       <>
         This wallet had its test funds today. More in {duration(Math.max(0, next.getTime() - Date.now()))}, at{" "}
-        {next.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-        {next.getDate() !== new Date().getDate() ? " tomorrow" : ""}.
+        {clock(next)}
+        {next.getUTCDate() !== new Date().getUTCDate() ? " tomorrow" : ""}.
       </>
     );
   } else if (state.kind === "empty") line = <>Our test funds are unavailable right now. Try the public faucets below.</>;

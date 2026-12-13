@@ -11,7 +11,7 @@ import { trail } from "@/lib/server/milestones";
 import { records, canRead } from "@/lib/server/work-requests";
 import { chainNow } from "@/lib/server/chain";
 import { type Delivery } from "@/lib/business";
-import { money, exactMoment } from "@/lib/format";
+import { money, exactMoment, tokenOf } from "@/lib/format";
 import { explorerTx, type Network } from "@/lib/networks";
 import { shortAddress } from "@/lib/address";
 import { readTx } from "@/lib/tx-read";
@@ -151,7 +151,7 @@ export default async function Milestones({ params, searchParams }: PageProps<"/[
                 ["Reviewers", plan.needed + " of " + plan.reviewers.length + " · " + plan.reviewers.map(name).join(", ")],
                 ["Arbiter", plan.arbiter ? name(plan.arbiter) : "None"],
                 ["Funded by", approved(origin)],
-                ["Asset", plan.unit],
+                ["Asset", tokenOf(plan.unit).ticker],
               ].map(([k, v]) => (
                 <div key={k}>
                   <dt>{k}</dt>

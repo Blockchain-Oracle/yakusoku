@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { discardPaymentAction, draftPaymentAction, sendPaymentAction, signPaymentAction } from "@/lib/actions";
 import { decodeAddress } from "@/lib/address";
-import { duration, listWords, moment, money, shortHash, possessive } from "@/lib/format";
+import { duration, listWords, moment, money, shortHash, possessive, counted } from "@/lib/format";
 import { condition } from "@/lib/graph/conditions";
 import { explorerTx, type Network } from "@/lib/networks";
 import type { AccountView } from "@/lib/server/accounts";
@@ -89,7 +89,7 @@ export function SignPanel({
       ? `for ${possessive(p.detail.label)} ${isLock(p.detail) ? "lock" : "vesting"}`
       : p.payouts.length === 1
         ? `${verb.to} ${p.payouts[0]!.label}`
-        : `${verb.to} ${new Set(p.payouts.map((x) => x.address)).size} payees`;
+        : `${verb.to} ${counted(new Set(p.payouts.map((x) => x.address)).size, "payee")}`;
   const headAmount = [...sums].map(([u, q]) => money(u, q).text).join(" + ");
   // A part's label runs on after its amount: a phrase reads in lower case ("vesting for Kojo"), a name never does.
   const run = (l: string) => (/^(Vesting|Its|The|A|An|Lock|Card)\b/.test(l) ? `${l.charAt(0).toLowerCase()}${l.slice(1)}` : `to ${l}`);

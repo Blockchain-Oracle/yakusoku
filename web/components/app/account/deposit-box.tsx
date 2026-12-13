@@ -16,7 +16,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { buildDepositAction, submitDepositAction, txOnChainAction } from "@/lib/actions";
 import { shortAddress } from "@/lib/address";
-import { listWords, money, moneyShort, parseAmount, shortHash, tokenOf, usd } from "@/lib/format";
+import { clock, listWords, money, moneyShort, parseAmount, shortHash, tokenOf, usd } from "@/lib/format";
 import { explorerTx, FAUCETS, NETWORK, type Network } from "@/lib/networks";
 import { cn } from "@/lib/utils";
 import { isRefusal } from "@/lib/wallet/cip30";
@@ -35,7 +35,6 @@ type Sent = {
 };
 type Phase = Review | { p: "idle" } | { p: "building" } | { p: "signing" } | { p: "sending" } | ({ p: "sent" } & Sent);
 
-const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 export function DepositBox({
   network,

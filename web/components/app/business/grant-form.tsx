@@ -7,7 +7,7 @@ import { fundGrantAction, releaseGrantAction } from "@/lib/actions";
 import { SignerSet, WorkForm } from "./actions";
 import { Select } from "../select";
 import { declineAction, evidenceAction } from "@/app/[network]/[project]/pay/milestones/actions";
-import { money, exactMoment } from "@/lib/format";
+import { counted, money, exactMoment } from "@/lib/format";
 import { shortAddress } from "@/lib/address";
 
 export function GrantForm({ view, you }: { view: AccountView; you: string }) {
@@ -203,7 +203,7 @@ export function GrantForm({ view, you }: { view: AccountView; you: string }) {
         {plan && (
           <div className="work-total">
             <small>
-              {plan.label} · {plan.tranches.length} tranches
+              {plan.label} · {counted(plan.tranches.length, "tranche")}
             </small>
             <strong>
               {

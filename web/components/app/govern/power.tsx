@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { GovernView, ProposalView } from "@/lib/server/govern";
 import type { AccountView } from "@/lib/server/accounts";
-import { tokenAmount } from "@/lib/format";
+import { counted, tokenAmount } from "@/lib/format";
 import { votingPower } from "@/lib/governance-power";
 import { pricedBalances, adaPrice } from "@/lib/server/prices";
 import { holdings } from "@/lib/server/token-distribution";
@@ -87,7 +87,7 @@ export async function CommunitySummary({ view, g, base }: { view: AccountView; g
         <small>Voting now</small>
         <strong>{voting}</strong>
         <Link className="back-link" href="#proposals">
-          {g.proposals.length + g.ended.length} proposals
+          {counted(g.proposals.length + g.ended.length, "proposal")}
         </Link>
       </div>
       <div>
