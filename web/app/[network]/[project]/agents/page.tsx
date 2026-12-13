@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { projectContext } from "@/lib/server/project";
 import { agentDirectory, agentCards } from "@/lib/server/agents";
+import { switcherProjects } from "@/lib/server/home";
 import { agentOrigin } from "@/lib/server/agent-oauth";
 import { Art } from "@/components/app/art";
 import { CopyText } from "@/components/app/copy-text";
@@ -50,27 +51,96 @@ export default async function Agents({ params, searchParams }: PageProps<"/[netw
     </div>
   );
 
-  // Visitors: agents work for the team; nothing to set up or copy here.
+  // Visitors: agents work for the team, so nothing here to set up or copy. Explain how an agent pays and what stops
+  // it, then send them to a project of their own, where they're a signer and can connect one.
   const team = ctx.role === "signer" || ctx.role === "overseer" || ctx.role === "payee";
-  if (!team)
+  if (!team) {
+    const own = ctx.viewer
+      ? ((await switcherProjects(network, ctx.viewer.keyHash).catch(() => [])) ?? []).find(
+          (p) => p.role === "signer" && p.state === "open" && !p.dao,
+        )
+      : undefined;
+    const possessive = name.endsWith("s") ? name + "’" : name + "’s";
     return (
       <main className="product-page benefits">
         <section className="reward-stage agents-stage">
           <div>
             {label}
-            <h1>Agents work for {name.endsWith("s") ? name + "’" : name + "’s"} team</h1>
-            <p>Its signers can connect an AI assistant that reads the project and proposes payments for them to approve.</p>
-            {!ctx.viewer && <p className="agents-aside">On the team? Connect your wallet to see its agents.</p>}
+            <h1>Agents work for {possessive} team</h1>
+            <p>
+              An agent is an AI assistant, such as Claude, that a signer connects to the project over MCP. It reads who the project
+              pays and proposes payments for the signers to approve. It can’t sign for the treasury: it pays on its own only from
+              an allowance card the signers fund, and Cardano checks that card’s rules on every payment.
+            </p>
             <div className="reward-tools">
-              <Link className="pill primary" href={base}>
+              {own ? (
+                <Link className="pill primary" href={"/" + network + "/" + own.slug + "/agents"}>
+                  Set one up in {own.name}
+                </Link>
+              ) : network === "preprod" ? (
+                <Link className="pill primary" href={ctx.viewer ? "/preprod/new" : "/preprod/try"}>
+                  {ctx.viewer ? "Start a project to try one" : "Try it with a test wallet"}
+                </Link>
+              ) : null}
+              <a className="pill" href="https://docs.yakusoku.ink/docs/agents">
+                Read the agents guide
+              </a>
+              <Link className="pill" href={base}>
                 Back to {name}
               </Link>
             </div>
           </div>
           <Art name="agent" />
         </section>
+        <section className="ledger-box">
+          <h2>How an agent pays</h2>
+          <ol className="agent-steps">
+            <li>
+              <span className="agent-step-n">1</span>
+              <div>
+                <h3>A signer adds it</h3>
+                <p>
+                  The agent gets a wallet of its own. It can read the project and propose payments straight away; each proposal
+                  waits for the signers like any other payment.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span className="agent-step-n">2</span>
+              <div>
+                <h3>The signers fund an allowance card</h3>
+                <p>
+                  The card names who the agent may pay, a limit per day, week or 30 days, and an end date. It is its own smart
+                  wallet on Cardano, filled from the treasury.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span className="agent-step-n">3</span>
+              <div>
+                <h3>The agent pays inside the card</h3>
+                <p>
+                  Asked to pay, it signs from the card. A payment over the limit, to anyone not on the card or after the end date is
+                  refused, by the app first and then by the chain.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </section>
+        <section className="ledger-box">
+          <h2>What stops an agent</h2>
+          <ul className="agent-limits">
+            <li>The card’s limit per period, its named recipients and its end date, checked on chain on every payment.</li>
+            <li>Pausing the project stops every card at once.</li>
+            <li>Any one signer can revoke a card; whatever it holds goes back to the treasury.</li>
+            <li>A connection lasts one hour, approved by a signer in the browser, and can be ended at any time.</li>
+            <li>Agents run on test networks only.</li>
+          </ul>
+          {!ctx.viewer && <p className="agents-aside">On {possessive} team? Connect your wallet to see its agents.</p>}
+        </section>
       </main>
     );
+  }
 
   const canManage = ctx.role === "signer" && !!ctx.viewer && network !== "mainnet" && ctx.view.mode !== "community";
   const act = editAgent.bind(null, network, project);

@@ -173,3 +173,33 @@
     padding: 48px 14px 14px;
   }
 }
+
+/* Visitors: what stops an agent */
+.agent-limits {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+.agent-limits > li {
+  position: relative;
+  padding: 12px 0 12px 26px;
+  border-top: 1px solid var(--hairline);
+  max-width: 72ch;
+}
+.agent-limits > li:first-child {
+  border-top: 0;
+}
+.agent-limits > li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 19px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+}
+.ledger-box .agents-aside {
+  margin-top: 14px;
+  font-size: 14px;
+}
