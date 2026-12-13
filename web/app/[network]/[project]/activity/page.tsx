@@ -20,6 +20,7 @@ export default async function ActivityPage({ params }: PageProps<"/[network]/[pr
       <TabHead
         ctx={ctx}
         title="Activity."
+        shellTitled
         line="Follow the money in and out of this account. Open a statement to reconcile a period."
         action={
           <div className="flex flex-wrap gap-2">

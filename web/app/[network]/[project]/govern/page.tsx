@@ -83,6 +83,7 @@ export default async function GovernPage({ params, searchParams }: PageProps<"/[
       <TabHead
         ctx={ctx}
         title="Governance"
+        shellTitled
         line={community ? "The holders vote; the stewards carry out exactly what passed." : "Hand this account to its token holders' vote."}
         action={
           community && viewer && tok ? (

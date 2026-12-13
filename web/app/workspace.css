@@ -1235,6 +1235,13 @@ a.panel.work-row {
   font-size: 32px;
   margin: 0;
 }
+.tool-heading.tool-heading-bare {
+  margin-top: 12px;
+  align-items: center;
+}
+.tool-heading.tool-heading-bare p {
+  margin-top: 0;
+}
 .tool-heading p {
   font-size: 14px;
   color: var(--ink-2);
