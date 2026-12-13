@@ -6,6 +6,7 @@ import { agentClients } from "@/lib/db/schema";
 import { consent } from "@/lib/server/agent-oauth";
 import { digest } from "@/lib/server/agents";
 import { moneyShort, moment } from "@/lib/format";
+import { Select } from "@/components/app/select";
 
 export const metadata = { title: "Connect an assistant", referrer: "no-referrer" };
 export default async function Connect({ params, searchParams }: PageProps<"/[network]/[project]/agents/connect">) {
@@ -17,7 +18,7 @@ export default async function Connect({ params, searchParams }: PageProps<"/[net
     return (
       <main className="desk stack">
         <h2>Check this request</h2>
-        <p>Connect a signer on this project and reopen the link from the local launcher. Only active test agents can connect.</p>
+        <p>Connect the wallet of a signer of this project, then reload this page within two minutes. Only active test agents can connect.</p>
         <Link href={back}>Back to agents</Link>
       </main>
     );
@@ -63,30 +64,31 @@ export default async function Connect({ params, searchParams }: PageProps<"/[net
           {account} · {n} · 1 hour
         </p>
         <p>
-          Only approve a connection you started on this computer. This lets the local assistant read approved recipients and allowance
-          information.
+          Only approve a connection you started on this computer. The assistant can read who the project pays and its allowance.
         </p>
-        {req.scope.includes("propose") && <p>It can propose payments for your signers to review.</p>}
+        {req.scope.includes("propose") && <p>It can propose payments. Each one waits for your signers.</p>}
         <form action={authorize} className="campaign-form mt-5">
           {pay && (
             <>
-              <p>It can pay without another signature, within one card’s limits. Fees count against the allowance.</p>
+              <p>It can pay named recipients from one allowance card, with no other signature. Fees count against the card’s limit.</p>
               {agent.sealed && cards.length ? (
                 <label>
-                  Spending card
-                  <select required name="card" defaultValue="">
-                    <option value="" disabled>
-                      Choose one
-                    </option>
-                    {cards.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        Card {c.number} · {moneyShort("lovelace", c.spendable).text} available · ends {moment(c.until!)}
-                      </option>
-                    ))}
-                  </select>
+                  Allowance card
+                  <Select
+                    required
+                    name="card"
+                    variant="field"
+                    label="Allowance card"
+                    defaultValue={cards[0].id}
+                    options={cards.map((c) => ({
+                      value: c.id,
+                      label: "Card " + c.number + " · " + moneyShort("lovelace", c.spendable).text + " available",
+                      hint: "Ends " + moment(c.until!),
+                    }))}
+                  />
                 </label>
               ) : (
-                <p>Payment access requires a funded, time-limited card with named payees on a hosted test wallet.</p>
+                <p>Paying needs an active allowance card with named recipients and an end date, on a test wallet kept by Yakusoku.</p>
               )}
               {cards.map((c) => (
                 <p key={c.id}>

@@ -431,46 +431,11 @@
 .front .rail button:hover .art {
   transform: translateY(-4px) rotate(-8deg) scale(1.12);
 }
-.front .explain {
-  padding: clamp(100px, 12vw, 220px) 2.6vw 50px;
-}
 .front .eyebrow i {
   width: 7px;
   height: 7px;
   background: var(--accent);
   border-radius: 50%;
-}
-.front .explain h2 {
-  font-size: clamp(38px, 4.4vw, 78px);
-  margin: 25px 0 49px;
-}
-.front .explainGrid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4vw;
-  margin-bottom: 44px;
-}
-.front .explainGrid a {
-  border-top: 1px solid #bfc0bd;
-  padding-top: 20px;
-  display: flex;
-  flex-direction: column;
-}
-.front .explainGrid h3 {
-  font-size: 24px;
-  margin: 31px 0 10px;
-}
-.front .explainGrid p {
-  flex: 1;
-}
-.front .explainGrid footer {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin-top: 29px;
-}
-.front .explainGrid a:hover footer {
-  color: #3668e8;
 }
 .front .hero h1 {
   letter-spacing: -0.024em;
@@ -549,13 +514,6 @@
     flex-direction: column;
     padding: 10px 0 15px;
     gap: 4px;
-  }
-  .front .explain {
-    padding-left: 0;
-    padding-right: 0;
-  }
-  .front .explainGrid h3 {
-    font-size: 22px;
   }
 }
 @media (max-width: 900px) {
@@ -658,20 +616,6 @@
   .front .rail .art {
     width: 49px;
   }
-  .front .explain {
-    padding-top: 80px;
-  }
-  .front .explain h2 {
-    margin-bottom: 32px;
-  }
-  .front .explainGrid {
-    grid-template-columns: 1fr;
-    gap: 35px;
-  }
-  .front .explainGrid h3,
-  .front .explainGrid footer {
-    margin-top: 16px;
-  }
 }
 @media (max-width: 450px) {
   .front .heroText {
@@ -748,38 +692,112 @@
   }
 }
 
-.front .entryDoors a {
+
+/* How the money moves (walk W16): three steps under the product rail */
+.front .moves {
+  padding: clamp(80px, 9vw, 150px) 2.6vw 0;
+}
+.front .moves h2 {
+  font-size: clamp(36px, 3.8vw, 64px);
+  margin: 0 0 clamp(34px, 4vw, 58px);
+}
+.front .moveSteps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4vw;
+}
+.front .moveSteps li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid #bfc0bd;
+  padding-top: 24px;
+}
+.front .moveSteps .art {
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 6px #25252116);
+}
+.front .moveSteps .kicker {
+  position: absolute;
+  top: 24px;
+  right: 0;
+  color: var(--muted);
+}
+.front .moveSteps h3 {
+  font-size: 24px;
+  margin: 22px 0 10px;
+}
+.front .moveSteps p {
+  flex: 1;
+}
+.front .moveSteps a {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  font-weight: 550;
+  gap: 10px;
+  width: max-content;
+  margin-top: 22px;
   font-size: 14px;
-  margin: 15px 0 20px;
+  font-weight: 600;
 }
-.front .entryDoors {
-  margin: 0 0 60px;
+.front .moveSteps a:hover {
+  color: var(--accent);
 }
-.front .entryDoors a {
-  border-bottom: 1px solid var(--line);
-  padding: 16px 0;
-  justify-content: space-between;
-  flex: 1;
-  font-size: 17px;
+/* Credits (walk W16): one plain line in the footer, on the landing only.
+   The footer itself is shared (components/app/shell.tsx), so the line is added here. */
+.front + .site-foot::after {
+  content: 'Built on Cardano with Mesh and Demeter';
+  order: 99;
+  flex-basis: 100%;
+  color: var(--ink-3);
+  font-size: 12.5px;
 }
-.front .entryDoors a:hover {
-  color: #3668e8;
-}
-@media (max-width: 790px) {
-  .front .entryDoors {
-    align-items: stretch;
-    flex-direction: column;
+@media (max-width: 1050px) {
+  .front .moves {
+    padding-left: 0;
+    padding-right: 0;
   }
-  .front .entryDoors a {
-    margin: 0;
+  .front .moveSteps h3 {
+    font-size: 21px;
   }
 }
-@media (max-width: 425px) {
-  .front .entryDoors {
-    margin-bottom: 24px;
+@media (max-width: 740px) {
+  .front .moves {
+    padding-top: 72px;
+  }
+  .front .moveSteps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px;
+  }
+  .front .moveSteps li {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    column-gap: 16px;
+    align-items: start;
+    padding-top: 20px;
+  }
+  .front .moveSteps .art {
+    width: 64px;
+    height: 64px;
+    grid-row: 1 / span 3;
+  }
+  .front .moveSteps .kicker {
+    top: 20px;
+  }
+  .front .moveSteps h3,
+  .front .moveSteps p,
+  .front .moveSteps a {
+    grid-column: 2;
+  }
+  .front .moveSteps h3 {
+    font-size: 20px;
+    margin: 4px 36px 6px 0;
+  }
+  .front .moveSteps a {
+    margin-top: 12px;
   }
 }

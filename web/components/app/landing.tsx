@@ -44,6 +44,29 @@ const hero = [
     'View public proof',
   ],
 ]
+const steps = [
+  {
+    art: 'safe',
+    title: 'A team sets the rules',
+    body: 'It opens a project and sets its treasury rules: who signs, how much can leave and who can be paid.',
+    link: 'Start a project',
+    href: (n: string) => '/' + n + '/new',
+  },
+  {
+    art: 'coin1',
+    title: 'Money leaves only within the rules',
+    body: 'Payroll, token launches, rewards, votes and AI agents on an allowance all pay from the treasury, and Cardano checks the rules on every payment.',
+    link: 'See treasuries',
+    href: (n: string) => placePath(n, 'treasury'),
+  },
+  {
+    art: 'proof',
+    title: 'Anyone can check every payment',
+    body: 'Each payment has a public receipt that traces it from its approvals to the transaction on Cardano.',
+    link: 'Explore proof',
+    href: (n: string) => placePath(n, 'proof'),
+  },
+]
 export function Landing({network}: {network: Network}) {
   const [pick, select] = useState(0)
   const path = (key: string) => placePath(network,key)
@@ -151,58 +174,25 @@ export function Landing({network}: {network: Network}) {
             </button>
           ))}
         </div>
-        <section className="explain">
-          <div className="eyebrow">
-            <i /> Inside Yakusoku
-          </div>
-          <div className="row between wrap entryDoors">
-            <a href={path("treasury")}>
-              I run a project <ArrowRight size={18} />
-            </a>
-            <a href={path("wallet")}>
-              I get paid <ArrowRight size={18} />
-            </a>
-            <a href={path("proof")}>
-              I’m checking a project <ArrowRight size={18} />
-            </a>
-          </div>
-          <h2>Where does the money go?</h2>
-          <div className="explainGrid">
-            <a href={path("governance")}>
-              <span className="kicker">01 / Decisions</span>
-              <h3>What’s up for a vote?</h3>
-              <p>Read the proposal and see how much voting power backed the decision.</p>
-              <footer>
-                <b>Read proposals</b>
-                <ArrowRight />
-              </footer>
-            </a>
-            <a href={path("treasury")}>
-              <span className="kicker">02 / Treasury</span>
-              <h3>What’s in the account?</h3>
-              <p>Check a project’s balances, spending limits and approved payments.</p>
-              <footer>
-                <b>Inspect the balance</b>
-                <ArrowRight />
-              </footer>
-            </a>
-            <a href={path("launch")}>
-              <span className="kicker">03 / Distribution</span>
-              <h3>Who gets a share?</h3>
-              <p>
-                Inspect a token’s supply and trace the release schedule for each allocation.
-              </p>
-              <footer>
-                <b>Plan a launch</b>
-                <ArrowRight />
-              </footer>
-            </a>
-          </div>
+        <section className="moves" aria-labelledby="moves-title">
+          <h2 id="moves-title">
+            How the money moves<em>.</em>
+          </h2>
+          <ol className="moveSteps">
+            {steps.map((step, i) => (
+              <li key={step.art}>
+                <Art name={step.art} />
+                <span className="kicker">0{i + 1}</span>
+                <h3>{step.title}</h3>
+                <p>{step.body}</p>
+                <a href={step.href(network)}>
+                  {step.link}
+                  <ArrowRight size={17} />
+                </a>
+              </li>
+            ))}
+          </ol>
         </section>
-        <div className="flex flex-wrap items-center justify-center gap-4 px-5 pb-10 text-sm text-ink-2">
-          <a href="/docs" className="underline underline-offset-4">Read the guides</a>
-          <span>Built with Mesh and Demeter on Cardano</span>
-        </div>
       </main>
     </div>
   )

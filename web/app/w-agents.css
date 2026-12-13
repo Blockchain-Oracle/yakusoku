@@ -1,0 +1,175 @@
+/* Walk 13 Dec: agents */
+.agents-stage p {
+  max-width: 52ch;
+}
+.agents-stage .agents-aside {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.agent-sub {
+  margin-top: 22px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ledger-box code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+}
+
+/* The numbered setup (empty state) */
+.agent-steps {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.agent-steps > li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 16px;
+  padding: 22px 0;
+  border-top: 1px solid var(--hairline);
+}
+.agent-steps > li:first-child {
+  border-top: 0;
+}
+.agent-steps > li:last-child {
+  padding-bottom: 0;
+}
+.agent-steps > li > div {
+  min-width: 0;
+}
+.agent-steps h3 {
+  font-size: 18px;
+  font-weight: 580;
+  letter-spacing: -0.03em;
+  line-height: 30px;
+}
+.agent-steps p {
+  margin-top: 4px;
+}
+.agent-step-n {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 14px;
+}
+.agent-form {
+  margin-top: 16px;
+  max-width: 460px;
+}
+
+/* Connect: permission level, config and command */
+.agent-connect {
+  margin-top: 22px;
+}
+.agent-connect > summary {
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.agent-config {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  min-width: 0;
+}
+.agent-levels {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--sunken);
+  width: max-content;
+  max-width: 100%;
+}
+.agent-levels button {
+  padding: 6px 15px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+}
+.agent-levels button[aria-pressed='true'] {
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 1px 2px #1111111a;
+}
+.agent-levels button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.agent-level-line {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.agent-code {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--raised);
+}
+.agent-code pre {
+  margin: 0;
+  padding: 14px 92px 14px 16px;
+  overflow-x: auto;
+  font: 12.5px/1.6 var(--font-mono);
+  color: var(--ink);
+  white-space: pre;
+}
+.agent-cli pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-code > button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+/* Example prompts */
+.agent-prompts {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  list-style: none;
+  padding: 0;
+}
+.agent-prompts li {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+@media (max-width: 600px) {
+  .agent-steps > li {
+    display: block;
+  }
+  .agent-step-n {
+    float: left;
+    width: 26px;
+    height: 26px;
+    margin-right: 10px;
+    font-size: 13px;
+  }
+  .agent-steps h3 {
+    line-height: 26px;
+  }
+  .agent-code pre {
+    padding: 48px 14px 14px;
+  }
+}

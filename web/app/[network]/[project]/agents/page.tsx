@@ -1,40 +1,117 @@
 import Link from "next/link";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { projectContext } from "@/lib/server/project";
 import { agentDirectory, agentCards } from "@/lib/server/agents";
+import { agentOrigin } from "@/lib/server/agent-oauth";
 import { Art } from "@/components/app/art";
 import { CopyText } from "@/components/app/copy-text";
+import { ConnectConfig } from "@/components/app/agents/connect-config";
+import { NewAgentForm } from "@/components/app/agents/new-agent-form";
 import { moment, moneyShort } from "@/lib/format";
 import { shortAddress } from "@/lib/address";
 import { isNetwork, NETWORK } from "@/lib/networks";
 import { editAgent } from "./actions";
 export const metadata = { title: "Agents" };
 const ada = (q: string) => moneyShort("lovelace", q).text;
+
+/** The app origin the MCP launcher must be given: the same one the server checks the grant against. */
+async function launcherTarget() {
+  const origin = await agentOrigin()
+    .then((o) => o.replace(/^http:\/\/localhost:/, "http://127.0.0.1:"))
+    .catch(() => null);
+  // On a local app the launcher sits in this checkout; elsewhere it's in your copy of the repository.
+  const local = join(process.cwd(), "..", "mcp", "launch.mjs");
+  const launcher = origin?.startsWith("http://127.0.0.1:") && existsSync(local) ? local : "/path/to/yakusoku/mcp/launch.mjs";
+  return { origin: origin ?? "https://your-yakusoku-address", launcher };
+}
+
 export default async function Agents({ params, searchParams }: PageProps<"/[network]/[project]/agents">) {
   const { network, project } = await params;
   const ctx = await projectContext(network, project);
-  if (!isNetwork(network) || ctx.kind !== "open") return <main className="desk">Open this account to review spending controls.</main>;
+  const base = "/" + network + "/" + project;
+  if (!isNetwork(network) || ctx.kind !== "open")
+    return (
+      <main className="product-page benefits">
+        <section className="ledger-box">
+          <h2>Agents</h2>
+          <p>
+            {ctx.kind === "opening"
+              ? "Agents are ready once " + ctx.row.name + " opens."
+              : "This project couldn’t be read just now. Try again in a moment."}
+          </p>
+        </section>
+      </main>
+    );
+  const name = ctx.view.name;
+  const label = (
+    <div className="reward-label">
+      {NETWORK[network].label} · {name}
+    </div>
+  );
+
+  // Visitors: agents work for the team; nothing to set up or copy here.
+  const team = ctx.role === "signer" || ctx.role === "overseer" || ctx.role === "payee";
+  if (!team)
+    return (
+      <main className="product-page benefits">
+        <section className="reward-stage agents-stage">
+          <div>
+            {label}
+            <h1>Agents work for {name.endsWith("s") ? name + "’" : name + "’s"} team</h1>
+            <p>Its signers can connect an AI assistant that reads the project and proposes payments for them to approve.</p>
+            {!ctx.viewer && <p className="agents-aside">On the team? Connect your wallet to see its agents.</p>}
+            <div className="reward-tools">
+              <Link className="pill primary" href={base}>
+                Back to {name}
+              </Link>
+            </div>
+          </div>
+          <Art name="agent" />
+        </section>
+      </main>
+    );
+
   const canManage = ctx.role === "signer" && !!ctx.viewer && network !== "mainnet" && ctx.view.mode !== "community";
-  const base = "/" + network + "/" + project,
-    act = editAgent.bind(null, network, project);
+  const act = editAgent.bind(null, network, project);
   const { error } = await searchParams;
   const list = canManage ? await agentDirectory(network, project) : [];
   const cards = list.length ? (await agentCards(network, project)).cards : [];
+  const active = list.filter((a) => !a.revoked);
+  const target = canManage ? await launcherTarget() : null;
+  const payee = ctx.view.payees.find((p) => p.label !== "Payee" && !list.some((a) => a.key === p.key))?.label;
+  const prompts = [
+    "Using Yakusoku, who can " + name + " pay, and how much allowance do you have left?",
+    "Propose 5 ADA to " + (payee ?? "one of our recipients") + " for transport.",
+  ];
+  const tryIt = (
+    <>
+      <ul className="agent-prompts">
+        {prompts.map((p) => (
+          <li key={p}>“{p}”</li>
+        ))}
+      </ul>
+      <p>Each proposal waits in Needs you for your signers. Every request the agent makes is listed under it here.</p>
+    </>
+  );
+
   return (
     <main className="product-page benefits">
-      <section className="reward-stage">
+      <section className="reward-stage agents-stage">
         <div>
-          <div className="reward-label">
-            {NETWORK[network].label} · {ctx.view.name}
-          </div>
+          {label}
           <h1>Agents</h1>
-          <p>Give an assistant a spending card, decide who it can pay and review every request.</p>
-          {canManage && (
+          <p>
+            Connect an AI assistant, such as Claude, to {name} over MCP. It reads who the project pays and proposes payments for
+            your signers to approve. It can’t sign for the treasury: it pays on its own only from an allowance card you fund.
+          </p>
+          {active.length > 0 && (
             <div className="reward-tools">
               <a className="pill primary" href="#new-agent">
                 Add agent
               </a>
               <Link className="pill" href={base + "/cards"}>
-                Spending cards
+                Allowance cards
               </Link>
             </div>
           )}
@@ -42,99 +119,112 @@ export default async function Agents({ params, searchParams }: PageProps<"/[netw
         <Art name="agent" />
       </section>
       {typeof error === "string" && <p role="alert">{error.slice(0, 130)}</p>}
+
       {!canManage ? (
         <section className="ledger-box">
-          <h2>Signer access</h2>
-          <p>Signers on a team or company can connect agents on a test network.</p>
+          <h2>{network === "mainnet" ? "Test networks only" : ctx.view.mode === "community" ? "For teams and companies" : "Signers set up agents"}</h2>
+          <p>
+            {network === "mainnet"
+              ? "Agents run on Preprod for now. Switch networks from the footer to set one up there."
+              : ctx.view.mode === "community"
+                ? name + " moves money by holder vote, so it has no agents."
+                : "Ask a signer of " + name + " to add an agent. Its proposals will reach the signers for approval."}
+          </p>
         </section>
       ) : (
         <>
           {list.map((a) => {
             const owned = cards.filter((c) => c.holder.key === a.key && c.state !== "revoked" && c.state !== "abandoned");
+            const live = a.grants.filter((g) => !g.revoked && g.expires.getTime() > Date.now());
+            const payNote = !a.hosted
+              ? "Pay needs a test wallet kept by Yakusoku; this agent uses its own."
+              : owned.some((c) => c.state === "active")
+                ? null
+                : "Pay needs an active allowance card.";
             return (
               <section className="ledger-box scroll-mt-28" id={a.id} key={a.id}>
                 <div className="reward-line flex-wrap">
                   <h2>{a.name}</h2>
-                  <span>{a.revoked ? "Disconnected" : a.hosted ? "Hosted test wallet" : "Self-managed wallet"}</span>
+                  <span>{a.revoked ? "Stopped" : a.hosted ? "Test wallet kept by Yakusoku" : "Its own wallet"}</span>
                 </div>
                 <CopyText text={a.address} label={shortAddress(a.address)} />
-                {!a.revoked && !owned.length && (
-                  <p>This agent has no allowance. Choose the recipients, spending limit and end date before funding a card.</p>
-                )}
-                {owned.map((c) => (
-                  <Link className="money-line" key={c.id} href={base + "/cards/" + c.id}>
-                    <span className="flex-1">
-                      <strong>
-                        Card {c.number} ·{" "}
-                        {c.state === "granting" ? "Awaiting recipient approval" : c.state === "planned" ? "Being issued" : c.state}
-                      </strong>
-                      <small>
-                        {ada(c.spent)} used of {ada(c.cap)} {c.interval === 2592000000 ? "every 30 days" : c.periodLabel} ·{" "}
-                        {c.payees?.map((t) => t.label).join(", ") ?? "Any recipient"} ·{" "}
-                        {c.until ? "Until " + moment(c.until) : "No end date"}
-                      </small>
-                    </span>
-                    <strong>{ada(c.spendable)} available</strong>
-                  </Link>
-                ))}
                 {!a.revoked && (
                   <>
-                    <div className="reward-tools flex-wrap">
-                      {!owned.length && (
-                        <Link className="pill primary" href={base + "/cards/new?agent=" + a.id}>
+                    <h3 className="agent-sub">Allowance</h3>
+                    {!owned.length && (
+                      <p>
+                        {a.hosted
+                          ? "None yet: it can read and propose. To let it pay on its own, issue it a card with who it can pay, a limit and an end date. Its wallet also needs a few test ADA of its own to sign."
+                          : "It uses its own wallet, so it can read and propose. Paying needs a test wallet kept by Yakusoku."}
+                      </p>
+                    )}
+                    {owned.map((c) => (
+                      <Link className="money-line" key={c.id} href={base + "/cards/" + c.id}>
+                        <span className="flex-1">
+                          <strong>
+                            Card {c.number} ·{" "}
+                            {c.state === "granting" ? "Awaiting recipient approval" : c.state === "planned" ? "Being issued" : c.state}
+                          </strong>
+                          <small>
+                            {ada(c.spent)} used of {ada(c.cap)} {c.interval === 2592000000 ? "every 30 days" : c.periodLabel} ·{" "}
+                            {c.payees?.map((t) => t.label).join(", ") ?? "Any recipient"} ·{" "}
+                            {c.until ? "Until " + moment(c.until) : "No end date"}
+                          </small>
+                        </span>
+                        <strong>{ada(c.spendable)} available</strong>
+                      </Link>
+                    ))}
+                    {!owned.length && a.hosted && (
+                      <div className="reward-tools">
+                        <Link className="pill" href={base + "/cards/new?agent=" + a.id}>
                           Issue allowance card
                         </Link>
-                      )}
-                      <details>
-                        <summary className="cursor-pointer underline">Connect with MCP</summary>
-                        <p>
-                          In the local MCP launcher, choose this agent ID. Review the requested permissions in your browser. Payment
-                          access requires a hosted test wallet, a funded card with named payees and an expiry, and separate ADA for
-                          collateral.
-                        </p>
-                        <p>
-                          From the repository, run the launcher with the app origin, agent ID and <code>read</code>,{" "}
-                          <code>propose</code> or <code>pay</code>. The browser asks a signer for permission.
-                        </p>
-                        <CopyText text={a.id} label="Copy agent ID" />
-                      </details>
-                    </div>
-                    <h3 className="mt-5 font-semibold">Connected clients</h3>
-                    {!a.grants.some((g) => !g.revoked && g.expires.getTime() > Date.now()) && <p>No current connections.</p>}
-                    {a.grants
-                      .filter((g) => !g.revoked && g.expires.getTime() > Date.now())
-                      .map((g) => (
-                        <form action={act} className="money-line" key={g.id}>
-                          <input type="hidden" name="id" value={a.id} />
-                          <input type="hidden" name="client" value={g.id} />
-                          <span className="flex-1">
-                            {g.label} · {g.scope}
-                            <small>
-                              {g.last ? "Last used " + moment(g.last) : "Unused"} · expires {moment(g.expires)}
-                            </small>
-                          </span>
-                          <button className="pill" name="action" value="revoke">
-                            Disconnect
-                          </button>
-                        </form>
-                      ))}
-                    <details className="mt-4">
-                      <summary className="cursor-pointer">Stop agent access</summary>
+                      </div>
+                    )}
+                    <details className="agent-connect" open={!live.length && !a.log.length}>
+                      <summary>Connect your assistant</summary>
                       <p>
-                        This disconnects all clients. Revoke the spending card separately to return its remaining funds. Payments
-                        already submitted can still settle.
+                        Add this to your MCP client, such as Claude Desktop’s <code>claude_desktop_config.json</code>. It needs Node 22
+                        or newer. When the assistant starts, your browser opens and a signer approves it for one hour.
+                      </p>
+                      <ConnectConfig launcher={target!.launcher} origin={target!.origin} agent={a.id} payNote={payNote} />
+                      <h3 className="agent-sub">Try a first prompt</h3>
+                      {tryIt}
+                    </details>
+                    <h3 className="agent-sub">Connected assistants</h3>
+                    {!live.length && <p>None right now.</p>}
+                    {live.map((g) => (
+                      <form action={act} className="money-line" key={g.id}>
+                        <input type="hidden" name="id" value={a.id} />
+                        <input type="hidden" name="client" value={g.id} />
+                        <span className="flex-1">
+                          {g.label} · {g.scope}
+                          <small>
+                            {g.last ? "Last used " + moment(g.last) : "Unused"} · expires {moment(g.expires)}
+                          </small>
+                        </span>
+                        <button className="pill" name="action" value="revoke">
+                          Disconnect
+                        </button>
+                      </form>
+                    ))}
+                    <details className="mt-4">
+                      <summary className="cursor-pointer">Stop this agent</summary>
+                      <p>
+                        This disconnects every assistant. Revoke its allowance card separately to return the card’s funds. Payments
+                        already sent can still settle.
                       </p>
                       <form action={act}>
                         <input type="hidden" name="id" value={a.id} />
                         <button className="pill mt-3" name="action" value="remove">
-                          Disconnect all clients and stop agent
+                          Stop agent
                         </button>
                       </form>
                     </details>
                   </>
                 )}
-                <h3 className="mt-5 font-semibold">Recent activity</h3>
-                {!a.log.length && <p>No requests recorded yet.</p>}
+                <h3 className="agent-sub">Recent requests</h3>
+                {!a.log.length && <p>None yet.</p>}
                 {a.log.map((e) => (
                   <div key={e.id} className="money-line">
                     <span className="flex-1">
@@ -158,33 +248,55 @@ export default async function Agents({ params, searchParams }: PageProps<"/[netw
               </section>
             );
           })}
-          <section className="ledger-box scroll-mt-28" id="new-agent">
-            <h2>Add an agent</h2>
-            <form action={act} className="campaign-form mt-5">
-              <label>
-                Agent name
-                <input required maxLength={45} name="name" placeholder="Operations assistant" />
-              </label>
-              <label>
-                Wallet
-                <select name="mode">
-                  <option value="hosted">New hosted test wallet</option>
-                  <option value="own">Existing separate wallet for proposals and reads</option>
-                </select>
-              </label>
-              <label>
-                Existing agent address, if using one
-                <input name="address" placeholder="addr_test…" />
-              </label>
-              <p>
-                Hosted keys are encrypted on the server. Use a dedicated wallet and test funds only. Creating an agent grants no
-                spending rights.
-              </p>
-              <button className="pill primary" name="action" value="create">
-                Create agent
-              </button>
-            </form>
-          </section>
+
+          {active.length ? (
+            <section className="ledger-box scroll-mt-28" id="new-agent">
+              <h2>Add another agent</h2>
+              <p>Give it a name and a wallet of its own. Use test funds only.</p>
+              <NewAgentForm action={act} />
+            </section>
+          ) : (
+            <section className="ledger-box scroll-mt-28" id="new-agent">
+              <h2>Set up an agent</h2>
+              <ol className="agent-steps">
+                <li>
+                  <span className="agent-step-n">1</span>
+                  <div>
+                    <h3>Create the agent</h3>
+                    <p>
+                      Give it a name and a wallet of its own. It can read and propose right away. To let it pay, issue it an allowance
+                      card next: who it can pay, a limit and an end date. Test funds only.
+                    </p>
+                    <NewAgentForm action={act} />
+                  </div>
+                </li>
+                <li>
+                  <span className="agent-step-n">2</span>
+                  <div>
+                    <h3>Connect your assistant</h3>
+                    <p>
+                      Add this to your MCP client, such as Claude Desktop’s <code>claude_desktop_config.json</code>. The agent’s ID
+                      fills in once you create it. It needs Node 22 or newer. When the assistant starts, your browser opens and a
+                      signer approves it for one hour.
+                    </p>
+                    <ConnectConfig
+                      launcher={target!.launcher}
+                      origin={target!.origin}
+                      agent={null}
+                      payNote="Pay needs an active allowance card."
+                    />
+                  </div>
+                </li>
+                <li>
+                  <span className="agent-step-n">3</span>
+                  <div>
+                    <h3>Try a first prompt</h3>
+                    {tryIt}
+                  </div>
+                </li>
+              </ol>
+            </section>
+          )}
         </>
       )}
     </main>
