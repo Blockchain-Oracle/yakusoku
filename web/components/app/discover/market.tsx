@@ -9,6 +9,7 @@ import { tokenImage } from "@/lib/token-image";
 import { ProjectMark } from "../shell";
 import { CopyButton } from "../copy-text";
 import { Find, Filters, Empty, Refresh } from "./tools";
+import { Select } from "../select";
 const norm = (s: string) => s.trim().toLowerCase();
 
 export function Issues({ network, issued }: { network: string; issued: Issue[] }) {
@@ -25,16 +26,26 @@ export function Issues({ network, issued }: { network: string; issued: Issue[] }
     <>
       <div className="browse-line">
         <h2>Issued tokens · {rows.length}</h2>
-        <select aria-label="Distribution" value={state} className="pill" onChange={(e) => filter(e.target.value)}>
-          <option value="all">All launches</option>
-          <option value="pool">Pool found</option>
-          <option value="distributed">Distributed</option>
-          <option value="treasury">No distribution recorded</option>
-        </select>
-        <select aria-label="Order tokens" value={order} className="pill" onChange={(e) => sort(e.target.value)}>
-          <option>Newest</option>
-          <option>Most holders</option>
-        </select>
+        <Select
+          label="Show"
+          value={state}
+          onChange={filter}
+          options={[
+            { value: "all", label: "All launches" },
+            { value: "pool", label: "Tradable on Minswap" },
+            { value: "distributed", label: "Distributed" },
+            { value: "treasury", label: "No distribution recorded" },
+          ]}
+        />
+        <Select
+          label="Order tokens"
+          value={order}
+          onChange={sort}
+          options={[
+            { value: "Newest", label: "Newest" },
+            { value: "Most holders", label: "Most holders" },
+          ]}
+        />
         <Find label="Find token or policy" query={query} change={search} />
       </div>
       {issued.length > 10 && <p>Live pool and holder checks cover the ten newest issues. Open an older issue for current balances.</p>}
@@ -57,7 +68,12 @@ export function Issues({ network, issued }: { network: string; issued: Issue[] }
                       {i.ticker} · {i.project.name}
                     </small>
                     {i.adaPerToken !== null && (
-                      <small>{i.adaPerToken.toLocaleString("en-US", { maximumSignificantDigits: 5 })} ADA · Minswap V2</small>
+                      <small className="issue-price">
+                        ₳ {i.adaPerToken.toLocaleString("en-US", { maximumSignificantDigits: 5 })} per {i.ticker}
+                        <Link className="issue-trade" href={"/" + network + "/" + i.project.slug + "/launch#trade"}>
+                          Trade
+                        </Link>
+                      </small>
                     )}
                   </div>
                 </div>
@@ -221,11 +237,12 @@ export function Pools({ pairs, unavailable }: Awaited<ReturnType<typeof marketPo
         <Filters options={["All pools", "Watchlist"]} value={scope} set={choose} />
         <div className="pool-tools">
           <Find label="Find a token" query={query} change={search} />
-          <select aria-label="Sort pools by" value={sort} onChange={(e) => order(e.target.value)}>
-            <option>Liquidity</option>
-            <option>Volume</option>
-            <option>24h change</option>
-          </select>
+          <Select
+            label="Sort pools by"
+            value={sort}
+            onChange={order}
+            options={["Liquidity", "Volume", "24h change"].map((v) => ({ value: v, label: v }))}
+          />
         </div>
       </div>
       {issue && <p role="status">Watchlist changes are available until you close this page.</p>}
