@@ -11,7 +11,7 @@ import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { CardRef, CardTerms, Loaded, LoadedCard } from "yakusoku-off-chain";
 import { addressProblem, decodeAddress, shortAddress } from "../address";
 import { getDb } from "../db";
-import { cards, payments, projects } from "../db/schema";
+import { cards, operations, payments, projects } from "../db/schema";
 import { NETWORK, type Network } from "../networks";
 import { type AccountView, invalidate, loadProject, projectRow, type ProjectRow } from "./accounts";
 import { publishApp } from "./app-events";
@@ -366,6 +366,22 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
   const changeItem = items.find((p) => p.kind === "change" && (p.detail as { purpose?: { card?: string } }).purpose?.card === c.id && p.state === "confirmed");
   const funded = funding.find((p) => p.state === "confirmed");
   const issued = c.state !== "planned" && c.state !== "abandoned";
+  // The card is listed once the account's wallet runs the new rules: that is the rules update after the
+  // change, the last one confirmed before the next change confirmed. Changes run one at a time.
+  const listedBy = await (async () => {
+    const t0 = confirmed(changeItem)?.at;
+    if (t0 == null || payeeStep !== "done") return null;
+    const next = items.flatMap((p) => (p.kind === "change" && p.state === "confirmed" && p !== changeItem ? [confirmed(p)?.at ?? 0] : [])).filter((t) => t > t0);
+    const t1 = next.length ? Math.min(...next) : Infinity;
+    const ops = await (await getDb()).db
+      .select({ hash: operations.hash, at: operations.confirmedAt })
+      .from(operations)
+      .where(and(eq(operations.network, network), eq(operations.project, row.slug), eq(operations.kind, "change-swap"), eq(operations.state, "confirmed")));
+    const swap = ops
+      .flatMap((o) => (o.at && o.at.getTime() > t0 && o.at.getTime() < t1 ? [{ at: o.at.getTime(), tx: o.hash }] : []))
+      .sort((a, b) => b.at - a.at)[0];
+    return swap ?? null;
+  })();
   const raw: { key: string; text: string; done: boolean; at: number | null; tx: string | null; note: string | null }[] = [
     ...(["seeds", "records"] as const).map((n) => {
       const x = stepOf(n);
@@ -389,8 +405,8 @@ export async function cardView(network: Network, row: ProjectRow, c0: CardRow, l
             key: "payee",
             text: "Listed as one of the account's payees",
             done: payeeStep === "done" || (c.state === "revoked" && !!confirmed(changeItem)),
-            at: confirmed(changeItem)?.at ?? null,
-            tx: confirmed(changeItem)?.tx ?? null,
+            at: listedBy?.at ?? confirmed(changeItem)?.at ?? null,
+            tx: listedBy?.tx ?? confirmed(changeItem)?.tx ?? null,
             note:
               c.state === "revoked" && confirmed(changeItem)
                 ? listed.includes(scripts.address)
