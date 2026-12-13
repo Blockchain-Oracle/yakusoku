@@ -2,10 +2,287 @@
   "$schema": "./deployment.schema.json",
   "network": "mainnet",
   "networkMagic": 764824073,
-  "updatedAt": null,
-  "commit": null,
-  "referenceScriptAddress": null,
-  "scripts": {},
+  "updatedAt": "2026-12-13T13:23:51.291Z",
+  "commit": "ec871858b6fffd81f7ac76a8740fa29535f81d20",
+  "referenceScriptAddress": "addr1w8y33ugsgz6q8hlyjl4kk956phnkjedl60ck9wm3yx8jv4gkw9jvu",
+  "scripts": {
+    "account": {
+      "hash": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63",
+      "plutusVersion": "V3",
+      "address": "addr1w852qsh7ta4k4v5w5g30lcm50x60rdfrd79473xasq6jkcchhvrkc",
+      "policyId": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63",
+      "parameters": {
+        "seed": "191ab6b270b959e521eb7ad259d00b82a3539a287f0a6b0324e52f2def20471e#0"
+      },
+      "referenceScript": {
+        "txHash": "8f2205dab6a2fc0bd0ef0a2bb9580f0f8a927edf23e3d80ae5c585fc06739a9f",
+        "index": 1
+      },
+      "sizeBytes": 7026
+    },
+    "teamAuth": {
+      "hash": "49802885ad5a4fd387a4392e04b03c952d931048f1e052b32889fc62",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 4008
+    },
+    "applyNoClose": {
+      "hash": "2ecdcf1b846c9bf98560e2bae4d7d5cdadeafae676b3d609cbdd5e6b",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 1948
+    },
+    "accountAdmin": {
+      "hash": "1cd663ed0598d38c2f5db13b2105397eb7f0c245724e2c66a21ab324",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 6280
+    },
+    "stakeGuard": {
+      "hash": "38fe9ac4e50a1a846924205ad641e1591d78df3c548cb465c4a9b420",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 5899
+    },
+    "store": {
+      "hash": "c918f11040b403dfe497eb6b169a0de76965bfd3f162bb71218f2655",
+      "plutusVersion": "V3",
+      "address": "addr1w8y33ugsgz6q8hlyjl4kk956phnkjedl60ck9wm3yx8jv4gkw9jvu",
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 5721
+    },
+    "stream": {
+      "hash": "a85268a7bb80727d72f8d1ff5d162cc0d8aeb9fd84e7151c6b65578f",
+      "plutusVersion": "V3",
+      "address": "addr1xx59y698hwq8yltjlrgl7hgk9nqd3t4elkzww9guddj40recl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqmml4ql",
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 7802
+    },
+    "milestone": {
+      "hash": "186d3a40567ff1865e12ee8c08973d748546e5a2651107896c957b78",
+      "plutusVersion": "V3",
+      "address": "addr1xyvx6wjq2ellrpj7zthgczyh846g23h95fj3zpufdj2hk7pcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqyzprfu",
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 5865
+    },
+    "airdrop": {
+      "hash": "f9f3785899d89297031c9eaa14dbde76a643e64c3833f09cb3338189",
+      "plutusVersion": "V3",
+      "address": "addr1x8ulx7zcn8vf99crrj0259xmmem2vslxfsur8uyukvecrzfcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqx7cye9",
+      "policyId": "f9f3785899d89297031c9eaa14dbde76a643e64c3833f09cb3338189",
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 11007
+    },
+    "points": {
+      "hash": "581cc178962ab07d97ba73b5d3b7d7f8e751f848c7e68046e4e99b2c",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": "581cc178962ab07d97ba73b5d3b7d7f8e751f848c7e68046e4e99b2c",
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 3462
+    },
+    "home": {
+      "hash": "a7cc18858051a89931184bcc36ed3834d065a80383a4f82ae8a61618",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 4782
+    },
+    "homebound": {
+      "hash": "762854b29a65ca949210baa957bf8203f764c2b499e5283a42b99568",
+      "plutusVersion": "V3",
+      "address": "addr1x9mzs49jnfju49yjzza2j4alsgplwexzkjv722p6g2ue26pcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssq4w4gjd",
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 4139
+    },
+    "claims": {
+      "hash": "5cae37a1c61d6f17f91acac0465b3868e664e829043e4b4d462d8d06",
+      "plutusVersion": "V3",
+      "address": "addr1x9w2udapccwk79lert9vq3jm8p5wve8g9yzruj6dgckc6p3cl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssq4ex4e9",
+      "policyId": "5cae37a1c61d6f17f91acac0465b3868e664e829043e4b4d462d8d06",
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 13514
+    },
+    "revenueIn": {
+      "hash": "7c730c31a8e7afcc89dc6adbe6d0569627435adc178de8525dc3ecfa",
+      "plutusVersion": "V3",
+      "address": "addr1x978xrp34rn6lnyfm34dheks26tzws66mstcm6zjthp7e73cl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqvkg48k",
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 4806
+    },
+    "allowanceAdmin": {
+      "hash": "74d70d8551269dcfd17f9b01225ede9b290aaf5fae660a78dc28c704",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 3196
+    },
+    "bondAdmin": {
+      "hash": "f6773cb4f65bb472fa3aa6b5407f3b1b701f8bccd66ec7bf5bd1cc6f",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": "f6773cb4f65bb472fa3aa6b5407f3b1b701f8bccd66ec7bf5bd1cc6f",
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 6634
+    },
+    "signers": {
+      "hash": "69c0106eb64965200aea690d43a9a58a5ec509e2f6e55a555d04a366",
+      "plutusVersion": "V3",
+      "address": "addr1w95uqyrwkeyk2gq2af5s6saf5k99a3gfutmw2kj4t5z2xesuzp8rw",
+      "policyId": "69c0106eb64965200aea690d43a9a58a5ec509e2f6e55a555d04a366",
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 2641
+    },
+    "terms": {
+      "hash": "9bb951de96a07c63fa0e535777b01d2ac33d5d513ed97dc5fefd2601",
+      "plutusVersion": "V3",
+      "address": "addr1wxdmj5w7j6s8ccl6pef4waasr54vx02a2yldjlw9lm7jvqgtr858f",
+      "policyId": "9bb951de96a07c63fa0e535777b01d2ac33d5d513ed97dc5fefd2601",
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 2641
+    },
+    "wallet": {
+      "hash": "41db96c3284b1fd1cac3c0dd723f23c3bf250c12f8142f66d7ed5803",
+      "plutusVersion": "V3",
+      "address": "addr1x9qah9kr9p93l5w2c0qd6u3ly0pm7fgvztupgtmx6lk4sqecl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqde4n4d",
+      "policyId": "41db96c3284b1fd1cac3c0dd723f23c3bf250c12f8142f66d7ed5803",
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": {
+        "txHash": "8f2205dab6a2fc0bd0ef0a2bb9580f0f8a927edf23e3d80ae5c585fc06739a9f",
+        "index": 0
+      },
+      "sizeBytes": 5926
+    },
+    "vesting": {
+      "hash": "22de5b9b3db7c2e9f7cef943d5c8a6e667193114328c9676276a8bb1",
+      "plutusVersion": "V3",
+      "address": "addr1xy3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvfcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssq48g28z",
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 1889
+    },
+    "accountRules": {
+      "hash": "088836d4677542c729eb01878a0ede679fa7dcf16dd40791cc7ee4e3",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": {
+        "txHash": "e240bc30a9c49eb6e8336751bcb20b31251d97918e14426aba1682ee08aa8b7a",
+        "index": 0
+      },
+      "sizeBytes": 11204
+    },
+    "allowList": {
+      "hash": "a5c635b16acd11ea3c15ba50f4066f989313c880ef220c31570bd4a4",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 2534
+    },
+    "feeCap": {
+      "hash": "153fa72e76753d2a9262664e2dbcffc3283b8acf3185bd8727ab2614",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": null,
+      "sizeBytes": 1721
+    },
+    "depositList": {
+      "hash": "a467f3a91c781759ddfb75da2a82566e4556317bca8d036d8c12a0c5",
+      "plutusVersion": "V3",
+      "address": null,
+      "policyId": null,
+      "parameters": {
+        "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63"
+      },
+      "referenceScript": {
+        "txHash": "e240bc30a9c49eb6e8336751bcb20b31251d97918e14426aba1682ee08aa8b7a",
+        "index": 1
+      },
+      "sizeBytes": 2588
+    }
+  },
   "external": {
     "cip113": {
       "what": "The Cardano Foundation's CIP-113 programmable-token core, where a bond's policy registers. Not deployed by Yakusoku: applied and checked in off-chain/src/account/core.ts.",
@@ -17,6 +294,744 @@
       "programmableLogicBase": "d91d08e381f8ef95ffbb3f8048f020d7361ded8f3abfdf66c25fa838",
       "programmableLogicGlobal": "46b61f0584f21481b22ea18f945e48ac4148f50fc3ade494a7762440",
       "protocolParams": "3a511ec25af655c1aef31d0d9c0c6154eae7321045b1fa46fac55ecd"
+    }
+  },
+  "accounts": {
+    "yakusoku": {
+      "a": "e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63",
+      "seeds": {
+        "control": {
+          "txHash": "191ab6b270b959e521eb7ad259d00b82a3539a287f0a6b0324e52f2def20471e",
+          "outputIndex": 0
+        },
+        "signers": {
+          "txHash": "191ab6b270b959e521eb7ad259d00b82a3539a287f0a6b0324e52f2def20471e",
+          "outputIndex": 1
+        },
+        "terms": {
+          "txHash": "191ab6b270b959e521eb7ad259d00b82a3539a287f0a6b0324e52f2def20471e",
+          "outputIndex": 2
+        },
+        "wallet": {
+          "txHash": "191ab6b270b959e521eb7ad259d00b82a3539a287f0a6b0324e52f2def20471e",
+          "outputIndex": 3
+        }
+      },
+      "settings": {
+        "noticeMs": 86400000,
+        "payees": [
+          "addr1qywlc985eezyw20fjmrkkjwyhnp2v5xkl323flpfpwzj6fxhz4lgnzvfczc3n6j9xp9sh6pwklhkqrvvf0z94ur2mfpsyphxuz"
+        ],
+        "maxFee": 3000000,
+        "deposits": [],
+        "networkId": 1
+      },
+      "opened": [
+        "191ab6b270b959e521eb7ad259d00b82a3539a287f0a6b0324e52f2def20471e",
+        "8f2205dab6a2fc0bd0ef0a2bb9580f0f8a927edf23e3d80ae5c585fc06739a9f",
+        "59bd486bfa292269f18ca25689b8953f377deafa6fa3079ba3e17d7ce7062682",
+        "b442c52ec008e4a7ed1a4d0a6c77071e10f3f8fb27259308d7f11dd2d3c4b96a",
+        "e240bc30a9c49eb6e8336751bcb20b31251d97918e14426aba1682ee08aa8b7a",
+        "f606721b3130f4136062ee5b5694103b3d4a95c346f399148c873f2677d0eb40"
+      ]
+    }
+  },
+  "measurements": {
+    "fund two grants": {
+      "bytes": 5830,
+      "fee": "932762",
+      "mem": "3122398",
+      "cpu": "1068296736"
+    },
+    "release at once (2 reviewers)": {
+      "bytes": 6842,
+      "fee": "506002",
+      "mem": "434579",
+      "cpu": "151804829"
+    },
+    "release vested (arbiter, last)": {
+      "bytes": 7039,
+      "fee": "737065",
+      "mem": "1646984",
+      "cpu": "555590106"
+    },
+    "return a lapsed grant": {
+      "bytes": 6783,
+      "fee": "702103",
+      "mem": "1418313",
+      "cpu": "471549447"
+    },
+    "launch seed": {
+      "bytes": 156,
+      "fee": "166909",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "propose deposits + token": {
+      "bytes": 7796,
+      "fee": "579169",
+      "mem": "875248",
+      "cpu": "293399920"
+    },
+    "apply deposits + token": {
+      "bytes": 5368,
+      "fee": "419644",
+      "mem": "280391",
+      "cpu": "100252246"
+    },
+    "swap for deposits + token": {
+      "bytes": 9799,
+      "fee": "840618",
+      "mem": "1505264",
+      "cpu": "482556545"
+    },
+    "launch 1,000,000 KUMO": {
+      "bytes": 15598,
+      "fee": "1179964",
+      "mem": "2966328",
+      "cpu": "958188409"
+    },
+    "pay 300 KUMO to two holders": {
+      "bytes": 5515,
+      "fee": "853310",
+      "mem": "2275680",
+      "cpu": "774538821"
+    },
+    "open the DAO": {
+      "bytes": 5309,
+      "fee": "417844",
+      "mem": "295984",
+      "cpu": "98816164"
+    },
+    "dao store: dao.dao_execute, dao proposal": {
+      "bytes": 12847,
+      "fee": "725313",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "dao store: dao stake, dao.proposal_payload": {
+      "bytes": 11360,
+      "fee": "659885",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "dao store: dao vote": {
+      "bytes": 4388,
+      "fee": "353117",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "propose Community mode": {
+      "bytes": 7797,
+      "fee": "577464",
+      "mem": "855011",
+      "cpu": "285330299"
+    },
+    "apply Community mode": {
+      "bytes": 5369,
+      "fee": "419688",
+      "mem": "280391",
+      "cpu": "100252246"
+    },
+    "swap for Community mode": {
+      "bytes": 9705,
+      "fee": "773975",
+      "mem": "1212565",
+      "cpu": "388687621"
+    },
+    "stake 300 (frank)": {
+      "bytes": 707,
+      "fee": "292233",
+      "mem": "180148",
+      "cpu": "65260885"
+    },
+    "stake 300 (heidi)": {
+      "bytes": 707,
+      "fee": "291823",
+      "mem": "176254",
+      "cpu": "62683408"
+    },
+    "propose: pay heidi 5": {
+      "bytes": 1600,
+      "fee": "599919",
+      "mem": "1283232",
+      "cpu": "431983609"
+    },
+    "accept the draft": {
+      "bytes": 586,
+      "fee": "290467",
+      "mem": "177519",
+      "cpu": "66564882"
+    },
+    "vote yes (heidi, 300)": {
+      "bytes": 1079,
+      "fee": "423459",
+      "mem": "806503",
+      "cpu": "278258617"
+    },
+    "end voting": {
+      "bytes": 591,
+      "fee": "292851",
+      "mem": "204943",
+      "cpu": "74636927"
+    },
+    "tally": {
+      "bytes": 918,
+      "fee": "415936",
+      "mem": "747174",
+      "cpu": "269511921"
+    },
+    "execute: end vote + pay": {
+      "bytes": 3309,
+      "fee": "1164676",
+      "mem": "3489741",
+      "cpu": "1188411902"
+    },
+    "core: register": {
+      "bytes": 328,
+      "fee": "174477",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "core: origin node": {
+      "bytes": 3120,
+      "fee": "307093",
+      "mem": "117382",
+      "cpu": "41531021"
+    },
+    "core: template": {
+      "bytes": 2066,
+      "fee": "256650",
+      "mem": "66435",
+      "cpu": "25899164"
+    },
+    "core: upgrade config": {
+      "bytes": 3310,
+      "fee": "313170",
+      "mem": "89379",
+      "cpu": "32274833"
+    },
+    "core: protocol params": {
+      "bytes": 5646,
+      "fee": "426203",
+      "mem": "214001",
+      "cpu": "74700120"
+    },
+    "bond: open the record": {
+      "bytes": 7586,
+      "fee": "550246",
+      "mem": "646267",
+      "cpu": "203639338"
+    },
+    "propose payees + vault, member": {
+      "bytes": 7796,
+      "fee": "577399",
+      "mem": "854839",
+      "cpu": "285174529"
+    },
+    "apply payees + vault, member": {
+      "bytes": 5368,
+      "fee": "419644",
+      "mem": "280391",
+      "cpu": "100252246"
+    },
+    "swap for payees + vault, member": {
+      "bytes": 12334,
+      "fee": "910700",
+      "mem": "1475993",
+      "cpu": "469810564"
+    },
+    "spike: vault from wallet": {
+      "bytes": 12341,
+      "fee": "1232134",
+      "mem": "3177609",
+      "cpu": "1053436986"
+    },
+    "bond: register (issuer)": {
+      "bytes": 10603,
+      "fee": "818795",
+      "mem": "1564152",
+      "cpu": "520412430"
+    },
+    "spike 1: join from wallet": {
+      "bytes": 8261,
+      "fee": "1244184",
+      "mem": "4078596",
+      "cpu": "1433023142"
+    },
+    "open:seeds": {
+      "bytes": 383,
+      "fee": "176897",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "open:control": {
+      "bytes": 1066,
+      "fee": "327225",
+      "mem": "181932",
+      "cpu": "60440190"
+    },
+    "open:records": {
+      "bytes": 8356,
+      "fee": "569553",
+      "mem": "508757",
+      "cpu": "173209365"
+    },
+    "open:store": {
+      "bytes": 14009,
+      "fee": "776441",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "open:wallet": {
+      "bytes": 11747,
+      "fee": "1103080",
+      "mem": "1614196",
+      "cpu": "515498302"
+    },
+    "deposit 50 by carol": {
+      "bytes": 704,
+      "fee": "395158",
+      "mem": "944946",
+      "cpu": "302951069"
+    },
+    "pay 10 (2 of 3)": {
+      "bytes": 5315,
+      "fee": "834347",
+      "mem": "2171719",
+      "cpu": "716768574"
+    },
+    "pause by bob": {
+      "bytes": 886,
+      "fee": "336469",
+      "mem": "387777",
+      "cpu": "133773620"
+    },
+    "resume (2 of 3)": {
+      "bytes": 916,
+      "fee": "340688",
+      "mem": "368605",
+      "cpu": "127687354"
+    },
+    "stream 6 to dave": {
+      "bytes": 5491,
+      "fee": "852682",
+      "mem": "2297408",
+      "cpu": "763082579"
+    },
+    "stream claim (dave)": {
+      "bytes": 8492,
+      "fee": "558021",
+      "mem": "290850",
+      "cpu": "104649877"
+    },
+    "stream stop (2 of 3)": {
+      "bytes": 8886,
+      "fee": "876026",
+      "mem": "2371828",
+      "cpu": "775698749"
+    },
+    "vesting 5 to dave": {
+      "bytes": 5436,
+      "fee": "850536",
+      "mem": "2299377",
+      "cpu": "765309180"
+    },
+    "vesting claim (dave)": {
+      "bytes": 2406,
+      "fee": "281975",
+      "mem": "183844",
+      "cpu": "75693750"
+    },
+    "card:seeds": {
+      "bytes": 3496,
+      "fee": "313869",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "card:records": {
+      "bytes": 11166,
+      "fee": "678049",
+      "mem": "327644",
+      "cpu": "108102009"
+    },
+    "card:wallet": {
+      "bytes": 10796,
+      "fee": "881676",
+      "mem": "1306228",
+      "cpu": "414746480"
+    },
+    "propose payees + card": {
+      "bytes": 7826,
+      "fee": "585157",
+      "mem": "935006",
+      "cpu": "310309925"
+    },
+    "propose 3 of 3": {
+      "bytes": 7485,
+      "fee": "558603",
+      "mem": "800084",
+      "cpu": "258101687"
+    },
+    "apply (anyone)": {
+      "bytes": 5212,
+      "fee": "411238",
+      "mem": "263616",
+      "cpu": "92286411"
+    },
+    "apply terms": {
+      "bytes": 5383,
+      "fee": "423120",
+      "mem": "314263",
+      "cpu": "112203002"
+    },
+    "swap rules (anyone)": {
+      "bytes": 12479,
+      "fee": "920865",
+      "mem": "1518463",
+      "cpu": "488326717"
+    },
+    "card top-up 5 (3 of 3)": {
+      "bytes": 8340,
+      "fee": "1149827",
+      "mem": "3255754",
+      "cpu": "1083857392"
+    },
+    "card pays 1 (erin)": {
+      "bytes": 7868,
+      "fee": "719617",
+      "mem": "1503841",
+      "cpu": "494971672"
+    },
+    "freeze card (bob)": {
+      "bytes": 948,
+      "fee": "344055",
+      "mem": "448600",
+      "cpu": "152470948"
+    },
+    "unfreeze (3 of 3)": {
+      "bytes": 977,
+      "fee": "352448",
+      "mem": "426975",
+      "cpu": "145209716"
+    },
+    "revoke card (carol)": {
+      "bytes": 10941,
+      "fee": "1114407",
+      "mem": "2571434",
+      "cpu": "831146637"
+    },
+    "vesting recover (anyone)": {
+      "bytes": 7547,
+      "fee": "751154",
+      "mem": "1596178",
+      "cpu": "543290348"
+    },
+    "pay 15 (3 of 3, tier)": {
+      "bytes": 5425,
+      "fee": "864165",
+      "mem": "2422884",
+      "cpu": "800574962"
+    },
+    "close (3 of 3)": {
+      "bytes": 12224,
+      "fee": "1310107",
+      "mem": "2428120",
+      "cpu": "811075070"
+    },
+    "store sweep (5 scripts)": {
+      "bytes": 6538,
+      "fee": "1502589",
+      "mem": "6537320",
+      "cpu": "2182252280"
+    },
+    "airdrop store": {
+      "bytes": 11173,
+      "fee": "651657",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "airdrop: open 12 in 2 shards": {
+      "bytes": 5714,
+      "fee": "1065954",
+      "mem": "2698040",
+      "cpu": "929835519"
+    },
+    "airdrop claim x1 (12)": {
+      "bytes": 985,
+      "fee": "421010",
+      "mem": "641330",
+      "cpu": "214772183"
+    },
+    "airdrop claim x3 (12)": {
+      "bytes": 1537,
+      "fee": "488856",
+      "mem": "1181258",
+      "cpu": "386805130"
+    },
+    "airdrop return (2 shards)": {
+      "bytes": 1068,
+      "fee": "726532",
+      "mem": "2779719",
+      "cpu": "918163668"
+    },
+    "airdrop: open 1000": {
+      "bytes": 5452,
+      "fee": "1036340",
+      "mem": "2494871",
+      "cpu": "841584784"
+    },
+    "airdrop: open 10000": {
+      "bytes": 5450,
+      "fee": "1036252",
+      "mem": "2494871",
+      "cpu": "841584784"
+    },
+    "airdrop: open 100000": {
+      "bytes": 5450,
+      "fee": "1036252",
+      "mem": "2494871",
+      "cpu": "841584784"
+    },
+    "bond store: issuance, vault, coupons, certificates, vault NFT": {
+      "bytes": 11585,
+      "fee": "669785",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "every rule: pay 45": {
+      "bytes": 5314,
+      "fee": "861808",
+      "mem": "2444222",
+      "cpu": "818544904"
+    },
+    "season store: claims.claims": {
+      "bytes": 13680,
+      "fee": "761965",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "season store: claims.revenue_in": {
+      "bytes": 4972,
+      "fee": "378813",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "season: open a campaign": {
+      "bytes": 5462,
+      "fee": "1129146",
+      "mem": "3089629",
+      "cpu": "1020819007"
+    },
+    "season claim (first, empty claimed tree)": {
+      "bytes": 929,
+      "fee": "457164",
+      "mem": "655754",
+      "cpu": "217275485"
+    },
+    "season post": {
+      "bytes": 797,
+      "fee": "456709",
+      "mem": "724755",
+      "cpu": "236292505"
+    },
+    "season claim (update)": {
+      "bytes": 933,
+      "fee": "458420",
+      "mem": "666792",
+      "cpu": "223418217"
+    },
+    "season claim (insert)": {
+      "bytes": 1003,
+      "fee": "467216",
+      "mem": "740192",
+      "cpu": "243959481"
+    },
+    "season: open the revenue pot": {
+      "bytes": 5462,
+      "fee": "1131375",
+      "mem": "3115799",
+      "cpu": "1030784827"
+    },
+    "propose revenue share": {
+      "bytes": 7804,
+      "fee": "571133",
+      "mem": "826711",
+      "cpu": "277534506"
+    },
+    "apply revenue share": {
+      "bytes": 5406,
+      "fee": "424130",
+      "mem": "314263",
+      "cpu": "112175723"
+    },
+    "revenue in": {
+      "bytes": 260,
+      "fee": "171485",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "revenue sweep (2 in)": {
+      "bytes": 1280,
+      "fee": "893735",
+      "mem": "3291740",
+      "cpu": "1124544060"
+    },
+    "purchase 25, 250 points": {
+      "bytes": 4410,
+      "fee": "602974",
+      "mem": "1493297",
+      "cpu": "484820977"
+    },
+    "burn 40 points": {
+      "bytes": 3872,
+      "fee": "332994",
+      "mem": "32928",
+      "cpu": "9445244"
+    },
+    "open:refs": {
+      "bytes": 13169,
+      "fee": "739481",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "season close": {
+      "bytes": 979,
+      "fee": "661105",
+      "mem": "1569090",
+      "cpu": "512304981"
+    },
+    "10 streams in one payment": {
+      "bytes": 7659,
+      "fee": "1212448",
+      "mem": "5324856",
+      "cpu": "1945409777"
+    },
+    "9 streams in one payment": {
+      "bytes": 7418,
+      "fee": "1176482",
+      "mem": "5030859",
+      "cpu": "1828934258"
+    },
+    "dao store: dao.proposal_payload, dao stake": {
+      "bytes": 11855,
+      "fee": "681665",
+      "mem": "0",
+      "cpu": "0"
+    },
+    "season: first shared claim": {
+      "bytes": 5462,
+      "fee": "1131375",
+      "mem": "3115799",
+      "cpu": "1030784827"
+    },
+    "season: second shared claim": {
+      "bytes": 5462,
+      "fee": "1131375",
+      "mem": "3115799",
+      "cpu": "1030784827"
+    },
+    "season claim (two campaigns)": {
+      "bytes": 1356,
+      "fee": "545613",
+      "mem": "1504912",
+      "cpu": "503890466"
+    },
+    "member: join": {
+      "bytes": 3255,
+      "fee": "530929",
+      "mem": "1308059",
+      "cpu": "466617664"
+    },
+    "member: advance": {
+      "bytes": 8377,
+      "fee": "805337",
+      "mem": "1949003",
+      "cpu": "681495859"
+    },
+    "member: redeem": {
+      "bytes": 760,
+      "fee": "346761",
+      "mem": "765847",
+      "cpu": "252026784"
+    },
+    "member: retire": {
+      "bytes": 8226,
+      "fee": "789893",
+      "mem": "1859221",
+      "cpu": "631297033"
+    },
+    "store sweep (6 scripts)": {
+      "bytes": 6594,
+      "fee": "1688970",
+      "mem": "8068350",
+      "cpu": "2709462051"
+    },
+    "airdrop: open 40 shards": {
+      "bytes": 15748,
+      "fee": "2513697",
+      "mem": "14374934",
+      "cpu": "5541362737"
+    },
+    "airdrop claim x1 (1000)": {
+      "bytes": 1130,
+      "fee": "438460",
+      "mem": "782512",
+      "cpu": "255319212"
+    },
+    "airdrop claim x3 (1000)": {
+      "bytes": 2311,
+      "fee": "563255",
+      "mem": "1695568",
+      "cpu": "534757328"
+    },
+    "airdrop claim x28 (1000)": {
+      "bytes": 15978,
+      "fee": "2018611",
+      "mem": "12374660",
+      "cpu": "3833298634"
+    },
+    "airdrop claim x1 (10000)": {
+      "bytes": 1271,
+      "fee": "450351",
+      "mem": "855366",
+      "cpu": "275899627"
+    },
+    "airdrop claim x3 (10000)": {
+      "bytes": 2655,
+      "fee": "588704",
+      "mem": "1829956",
+      "cpu": "570251968"
+    },
+    "airdrop claim x23 (10000)": {
+      "bytes": 16134,
+      "fee": "1981938",
+      "mem": "11863529",
+      "cpu": "3638499855"
+    },
+    "airdrop claim x1 (100000)": {
+      "bytes": 1476,
+      "fee": "464212",
+      "mem": "919722",
+      "cpu": "291538244"
+    },
+    "airdrop claim x3 (100000)": {
+      "bytes": 3138,
+      "fee": "626455",
+      "mem": "2043636",
+      "cpu": "628079285"
+    },
+    "airdrop claim x20 (100000)": {
+      "bytes": 15847,
+      "fee": "1912351",
+      "mem": "11173048",
+      "cpu": "3401080551"
+    },
+    "stream stop ×19": {
+      "bytes": 11942,
+      "fee": "2003401",
+      "mem": "13646813",
+      "cpu": "5523887067"
     }
   }
 }

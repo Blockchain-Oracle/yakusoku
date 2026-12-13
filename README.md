@@ -12,7 +12,7 @@
 
 <p align="center"><b>Run your project on Cardano.</b><br>Pay your team, launch a token or let holders vote on treasury spending. Contributors and holders can check the rules and receipts.</p>
 
-<p align="center"><b><a href="https://yakusoku.ink/demo">Watch the demo</a> · <a href="https://app.yakusoku.ink/preprod/try">Try Preprod</a> · <a href="https://app.yakusoku.ink/preprod/home">Open the app</a> · <a href="https://docs.yakusoku.ink/docs">Docs</a> · <a href="#contracts-on-preprod">Contracts</a> · <a href="#transactions">Transactions</a> · <a href="#run-it-locally">Run it locally</a></b></p>
+<p align="center"><b><a href="https://yakusoku.ink/demo">Watch the demo</a> · <a href="https://app.yakusoku.ink/preprod/try">Try Preprod</a> · <a href="https://app.yakusoku.ink/mainnet">Mainnet beta</a> · <a href="https://docs.yakusoku.ink/docs">Docs</a> · <a href="#proof">Contracts</a> · <a href="#mainnet-transactions">Mainnet transactions</a> · <a href="#run-it-locally">Run it locally</a></b></p>
 
 Yakusoku is a financial management platform for Cardano teams, companies, DAOs and token projects. The team sets spending limits and approval rules on a shared [Contracts Library](https://github.com/input-output-hk/contracts-library) wallet. Cardano checks those rules when the treasury pays an invoice, funds a reward campaign or carries out a vote.
 
@@ -29,10 +29,10 @@ Yakusoku is a financial management platform for Cardano teams, companies, DAOs a
 | **What it is** | [Project finances](https://docs.yakusoku.ink/docs) on Cardano, with [spending rules](on-chain/validators/rules.ak) and [public receipts](https://docs.yakusoku.ink/docs/proof). |
 | **Who it's for** | Teams, companies, community DAOs and token projects; their payees and holders; anyone who wants to check where a project's money went. |
 | **On chain** | 22 Aiken validators in [10 files](on-chain/validators), composed with Contracts Library v0.2.0 (smart wallet, two Settings records, vesting, allow-list, fee cap, DAO, bond). 24 scripts applied on Preprod, listed [below](#contracts-on-preprod). |
-| **Networks** | Preprod, live at [app.yakusoku.ink](https://app.yakusoku.ink/preprod/home). Mainnet runs the same code: one command deploys it and writes its addresses [into this README](#mainnet). A throwaway Yaci devnet runs the end-to-end tests. |
+| **Networks** | [Cardano mainnet](https://app.yakusoku.ink/mainnet) is live in beta with real ADA. It is unaudited. Use small amounts. [Preprod](https://app.yakusoku.ink/preprod/try) provides free test funds. Local Yaci devnet runs the end-to-end tests. |
 | **How you act** | A CIP-30 browser wallet, or the one-click Preprod guest wallet. AI agents act over MCP inside an allowance card. The [CLI](off-chain/src/cli.ts) supports account administration and payments. |
 | **Safety** | The chain refuses a payment over a period cap, to a payee off the allow-list, after the end date, while paused or without enough signers. The app refuses it first, in a plain sentence, before anyone signs. Rule changes are public and wait the account's notice period. |
-| **Proof** | [Real Preprod transactions](#proof) for three demonstration projects, each with a public receipt in the app's Explorer. |
+| **Proof** | [Mainnet receipts](#mainnet-transactions) show the project using its own funds. [Preprod examples](#transactions) cover payroll, trading and community votes with test wallets. |
 | **Tests** | 250 Aiken tests, 47 devnet end-to-end cases, 22 off-chain and 154 web unit tests ([details](#tests-and-ci)). |
 | **Size** | About 88,000 lines of Aiken and TypeScript. First commit 10 Dec 2026, 14:10 UTC, from cardano-init. |
 | **Try it** | [app.yakusoku.ink/preprod/try](https://app.yakusoku.ink/preprod/try): a server-hosted test wallet on Preprod, no extension. |
@@ -89,7 +89,7 @@ Open [Keta Studio](https://app.yakusoku.ink/preprod/keta-studio), a demonstratio
 
 <p align="center"><a href="https://yakusoku.ink/demo"><img src=".github/assets/demo-cover.png" width="760" alt="Watch Yakusoku · From the project treasury to a public receipt"></a></p>
 
-[Watch the captioned walkthrough](https://yakusoku.ink/demo) or follow the same records in the app. The three demonstration projects use test wallets on Cardano Preprod. The payroll and AI allowance screens come from a local Devnet.
+[Watch the demo](https://yakusoku.ink/demo) and [check the mainnet transactions](#mainnet-transactions). Keta Studio, Lumen Works and Canopy Commons use Preprod test wallets. The payroll and AI allowance scenes use local Devnet.
 
 1. **Run a team.** Compare [Keta’s spending limit](https://app.yakusoku.ink/preprod/keta-studio) with [Kojo’s approvals](https://app.yakusoku.ink/preprod/keta-studio/proof). The [payroll guide](https://docs.yakusoku.ink/docs/payroll) shows what a signer sees in a private pay run on local devnet.
 2. **Check a launch.** Open [Lumen’s lock](https://app.yakusoku.ink/preprod/lumen-works/vesting). The lock covers the tokens representing the project’s share of the pool. Holders can still [buy and sell SPRK](https://app.yakusoku.ink/preprod/lumen-works/launch#trade). Check the funded list for [volunteer rewards](https://app.yakusoku.ink/preprod/lumen-works/campaigns).
@@ -300,7 +300,7 @@ The brief: “Ship a DeFi dApp or protocol that holds up on mainnet.” Among it
 |---|---|---|
 | “Technical execution: Architecture, code quality, engineering.” | 22 validators composed with the library; one set of builders behind the app, the CLI and MCP; reconciliation by hash; 116 transactions measured against protocol limits. | [on-chain](on-chain/validators), [off-chain/src/account](off-chain/src/account), [measurements.json](deployments/measurements.json) |
 | “Innovation and real world applicability.” | Teams set budgets for payroll, fund limited cards and distribute tokens. Contributors and holders can verify the results. | [The problem](#the-problem), [the Keta journey](#the-idea) |
-| “Completion: Is the project complete?” | Live on Preprod with three demonstration projects, trading and a one-click wallet. | [Proof](#proof), [app.yakusoku.ink/preprod/try](https://app.yakusoku.ink/preprod/try) |
+| “Completion: Is the project complete?” | Live on [mainnet](#mainnet) and Preprod. Three Preprod demonstrations, trading and a one-click test wallet are available. | [Proof](#proof), [app.yakusoku.ink/preprod/try](https://app.yakusoku.ink/preprod/try) |
 | “Security: Is the protocol secure?” | 250 Aiken tests, 169 of them refusals; pause; notice periods; refusals before signing; no server keys on mainnet. | [Under the hood](#under-the-hood), [Tests](#tests-and-ci) |
 | “Tools: Does the protocol use the designated tools correctly?” · event page: “Does the protocol use cardano-init and ContractsLibrary correctly?” | Generated by cardano-init; the account is a library smart wallet with library Settings, vesting, allow-list, fee cap, DAO and bond. | [first commit](https://github.com/Blockchain-Oracle/yakusoku/commit/54752d8), [scripts.ts](off-chain/src/account/scripts.ts) |
 | “Have as the first commit of the repository a project generated by https://github.com/input-output-hk/cardano-init, and use https://github.com/input-output-hk/contracts-library to create the project.” | First commit `54752d8`, 10 Dec 2026 14:10 UTC. Library pinned at v0.2.0 in Aiken and MeshJS. | [aiken.toml](on-chain/aiken.toml), [off-chain/package.json](off-chain/package.json) |
@@ -312,7 +312,7 @@ The brief: “Ship a DeFi dApp or protocol that holds up on mainnet.” Among it
 
 ## Proof
 
-Everything here is on Preprod, network magic **1**, and can be re-checked from a clone: `just test-deployment preprod` compares every recorded script with this checkout's code and with the chain ([check-deployment.ts](off-chain/scripts/check-deployment.ts)).
+Both deployments are public. Mainnet uses network magic **764824073** and Preprod uses **1**. Run `just test-deployment mainnet` or `just test-deployment preprod` with the appropriate read key. The [checker](off-chain/scripts/check-deployment.ts) derives every script hash from this checkout and verifies the account records and reference scripts against that network.
 
 ### Contracts on Preprod
 
@@ -374,10 +374,69 @@ Applied to the `yakusoku` account (control policy `55c1b15ffce63299d37422159a05b
 
 ### Mainnet
 
-Mainnet runs the same validators. `just -f off-chain/Justfile deploy mainnet` opens the deployment account there, writes [deployments/mainnet.json](deployments/mainnet.json) and fills the table below; `just test-deployment mainnet` then checks it the same way ([how to deploy](#deploy-to-preprod-or-mainnet)). The app shows mainnet as soon as the record and a mainnet key are present ([chain.ts](web/lib/server/chain.ts)).
+**[Live on Cardano mainnet](https://app.yakusoku.ink/mainnet) · Beta, unaudited.** This [project treasury](https://app.yakusoku.ink/mainnet/yakusoku) uses real ADA. Start with [free Preprod funds](https://app.yakusoku.ink/preprod/try) to experiment. The [mainnet deployment](deployments/mainnet.json) records 24 script hashes and four on-chain reference scripts. The [opening transactions](#mainnet-transactions) and account activity are linked below.
 
 <!-- deployments:mainnet:start -->
+Applied to the `yakusoku` account (control policy `e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63`), written by `just -f off-chain/Justfile deploy mainnet` at commit `ec87185`. Check it against your checkout with `just test-deployment mainnet`.
+
+| Script | What it does | Hash | Hash is policy ID | Address | Reference script | Bytes |
+|---|---|---|---|---|---|---|
+| `account` | Control policy: mints the account's one control NFT from a seed. Every other script is applied to it. | `e8a042fe5f6b6ab28ea222ffe37479b4f1b5236f8b5f44dd80352b63` | Yes | [addr1w852qsh7ta4k4v5w5g30lcm50x60rdfrd79473xasq6jkcchhvrkc](https://cardanoscan.io/address/addr1w852qsh7ta4k4v5w5g30lcm50x60rdfrd79473xasq6jkcchhvrkc) | [8f2205dab6…#1](https://cardanoscan.io/transaction/8f2205dab6a2fc0bd0ef0a2bb9580f0f8a927edf23e3d80ae5c585fc06739a9f) | 7026 |
+| `teamAuth` | Lets the signers propose a change to the signers or terms record. | `49802885ad5a4fd387a4392e04b03c952d931048f1e052b32889fc62` | – | – | – | 4008 |
+| `applyNoClose` | Applies a proposed change once the notice period is over; can't close a record early. | `2ecdcf1b846c9bf98560e2bae4d7d5cdadeafae676b3d609cbdd5e6b` | – | – | – | 1948 |
+| `accountAdmin` | Wallet admin: swaps the rules only to the exact new terms, closes only to the return address. | `1cd663ed0598d38c2f5db13b2105397eb7f0c245724e2c66a21ab324` | – | – | – | 6280 |
+| `stakeGuard` | Stake credential of every account address: delegation needs the signers' threshold, rewards only go home. | `38fe9ac4e50a1a846924205ad641e1591d78df3c548cb465c4a9b420` | – | – | – | 5899 |
+| `store` | Holds the account's reference scripts; one leaves only by sending its ada home. | `c918f11040b403dfe497eb6b169a0de76965bfd3f162bb71218f2655` | – | [addr1w8y33ugsgz6q8hlyjl4kk956phnkjedl60ck9wm3yx8jv4gkw9jvu](https://cardanoscan.io/address/addr1w8y33ugsgz6q8hlyjl4kk956phnkjedl60ck9wm3yx8jv4gkw9jvu) | – | 5721 |
+| `stream` | Holds vesting streams and token locks, paying out on their schedule. | `a85268a7bb80727d72f8d1ff5d162cc0d8aeb9fd84e7151c6b65578f` | – | [addr1xx59y698hwq8yltjlrgl7hgk9nqd3t4elkzww9guddj40recl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqmml4ql](https://cardanoscan.io/address/addr1xx59y698hwq8yltjlrgl7hgk9nqd3t4elkzww9guddj40recl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqmml4ql) | – | 7802 |
+| `milestone` | Holds grant tranches; releases one when enough reviewers or the arbiter sign, with the evidence's fingerprint. | `186d3a40567ff1865e12ee8c08973d748546e5a2651107896c957b78` | – | [addr1xyvx6wjq2ellrpj7zthgczyh846g23h95fj3zpufdj2hk7pcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqyzprfu](https://cardanoscan.io/address/addr1xyvx6wjq2ellrpj7zthgczyh846g23h95fj3zpufdj2hk7pcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqyzprfu) | – | 5865 |
+| `airdrop` | Airdrop shards: pays each listed claimant once; after the end, the rest goes home. | `f9f3785899d89297031c9eaa14dbde76a643e64c3833f09cb3338189` | Yes | [addr1x8ulx7zcn8vf99crrj0259xmmem2vslxfsur8uyukvecrzfcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqx7cye9](https://cardanoscan.io/address/addr1x8ulx7zcn8vf99crrj0259xmmem2vslxfsur8uyukvecrzfcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqx7cye9) | – | 11007 |
+| `points` | Mints the points a payment into the wallet earns, and burns them. | `581cc178962ab07d97ba73b5d3b7d7f8e751f848c7e68046e4e99b2c` | Yes | – | – | 3462 |
+| `home` | Locker of every vesting the account makes: what leaves arrives home. | `a7cc18858051a89931184bcc36ed3834d065a80383a4f82ae8a61618` | – | – | – | 4782 |
+| `homebound` | Where accepted points or coupons are sent; the only way out is a deposit into the account. | `762854b29a65ca949210baa957bf8203f764c2b499e5283a42b99568` | – | [addr1x9mzs49jnfju49yjzza2j4alsgplwexzkjv722p6g2ue26pcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssq4w4gjd](https://cardanoscan.io/address/addr1x9mzs49jnfju49yjzza2j4alsgplwexzkjv722p6g2ue26pcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssq4w4gjd) | – | 4139 |
+| `claims` | Claim seasons: a cumulative root, a dispute window, then each claim paid once. | `5cae37a1c61d6f17f91acac0465b3868e664e829043e4b4d462d8d06` | Yes | [addr1x9w2udapccwk79lert9vq3jm8p5wve8g9yzruj6dgckc6p3cl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssq4ex4e9](https://cardanoscan.io/address/addr1x9w2udapccwk79lert9vq3jm8p5wve8g9yzruj6dgckc6p3cl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssq4ex4e9) | – | 13514 |
+| `revenueIn` | Receives revenue for a revenue-share season. | `7c730c31a8e7afcc89dc6adbe6d0569627435adc178de8525dc3ecfa` | – | [addr1x978xrp34rn6lnyfm34dheks26tzws66mstcm6zjthp7e73cl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqvkg48k](https://cardanoscan.io/address/addr1x978xrp34rn6lnyfm34dheks26tzws66mstcm6zjthp7e73cl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqvkg48k) | – | 4806 |
+| `allowanceAdmin` | Card admin: any one signer can revoke a card, and everything on it goes home. | `74d70d8551269dcfd17f9b01225ede9b290aaf5fae660a78dc28c704` | – | – | – | 3196 |
+| `bondAdmin` | The account as a membership bond's issuer, limited to what each bond's record allows. | `f6773cb4f65bb472fa3aa6b5407f3b1b701f8bccd66ec7bf5bd1cc6f` | Yes | – | – | 6634 |
+| `signers` | Contracts Library Settings record: who signs and how many must. | `69c0106eb64965200aea690d43a9a58a5ec509e2f6e55a555d04a366` | Yes | [addr1w95uqyrwkeyk2gq2af5s6saf5k99a3gfutmw2kj4t5z2xesuzp8rw](https://cardanoscan.io/address/addr1w95uqyrwkeyk2gq2af5s6saf5k99a3gfutmw2kj4t5z2xesuzp8rw) | – | 2641 |
+| `terms` | Contracts Library Settings record: payees, caps per period, end date, return address, accepted assets. | `9bb951de96a07c63fa0e535777b01d2ac33d5d513ed97dc5fefd2601` | Yes | [addr1wxdmj5w7j6s8ccl6pef4waasr54vx02a2yldjlw9lm7jvqgtr858f](https://cardanoscan.io/address/addr1wxdmj5w7j6s8ccl6pef4waasr54vx02a2yldjlw9lm7jvqgtr858f) | – | 2641 |
+| `wallet` | Contracts Library smart wallet: holds the balance and runs the rules the terms name. | `41db96c3284b1fd1cac3c0dd723f23c3bf250c12f8142f66d7ed5803` | Yes | [addr1x9qah9kr9p93l5w2c0qd6u3ly0pm7fgvztupgtmx6lk4sqecl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqde4n4d](https://cardanoscan.io/address/addr1x9qah9kr9p93l5w2c0qd6u3ly0pm7fgvztupgtmx6lk4sqecl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqde4n4d) | [8f2205dab6…#0](https://cardanoscan.io/transaction/8f2205dab6a2fc0bd0ef0a2bb9580f0f8a927edf23e3d80ae5c585fc06739a9f) | 5926 |
+| `vesting` | Contracts Library vesting: allocations that unlock on a schedule. | `22de5b9b3db7c2e9f7cef943d5c8a6e667193114328c9676276a8bb1` | – | [addr1xy3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvfcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssq48g28z](https://cardanoscan.io/address/addr1xy3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvfcl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssq48g28z) | – | 1889 |
+| `accountRules` | The account's main rule: current rules, not paused, before the end date, within caps, voted when required. | `088836d4677542c729eb01878a0ede679fa7dcf16dd40791cc7ee4e3` | – | – | [e240bc30a9…#0](https://cardanoscan.io/transaction/e240bc30a9c49eb6e8336751bcb20b31251d97918e14426aba1682ee08aa8b7a) | 11204 |
+| `allowList` | Contracts Library allow-list: pays only listed payees. | `a5c635b16acd11ea3c15ba50f4066f989313c880ef220c31570bd4a4` | – | – | – | 2534 |
+| `feeCap` | Contracts Library fee cap: a payment's network fee stays under the cap. | `153fa72e76753d2a9262664e2dbcffc3283b8acf3185bd8727ab2614` | – | – | – | 1721 |
+| `depositList` | Contracts Library deposit list: which assets the treasury accepts. | `a467f3a91c781759ddfb75da2a82566e4556317bca8d036d8c12a0c5` | – | – | [e240bc30a9…#1](https://cardanoscan.io/transaction/e240bc30a9c49eb6e8336751bcb20b31251d97918e14426aba1682ee08aa8b7a) | 2588 |
 <!-- deployments:mainnet:end -->
+
+<!-- mainnet-receipts:start -->
+#### Mainnet transactions
+
+The [deployment record](deployments/mainnet.json) lists these six transactions in the order they opened the [Yakusoku smart wallet](https://cardanoscan.io/address/addr1x9qah9kr9p93l5w2c0qd6u3ly0pm7fgvztupgtmx6lk4sqecl6dvfeg2r2zxjfpqtttyrc2er4ud70z53j6xt39fkssqde4n4d). Run `just test-deployment mainnet` to compare the scripts and account records with the chain.
+
+| Step | What happened | Transaction |
+|---|---|---|
+| 1 | Create the four seed outputs | [`191ab6b270b9…`](https://cardanoscan.io/transaction/191ab6b270b959e521eb7ad259d00b82a3539a287f0a6b0324e52f2def20471e) |
+| 2 | Store the control policy and smart wallet scripts | [`8f2205dab6a2…`](https://cardanoscan.io/transaction/8f2205dab6a2fc0bd0ef0a2bb9580f0f8a927edf23e3d80ae5c585fc06739a9f) |
+| 3 | Mint the control NFT and register the authorisers | [`59bd486bfa29…`](https://cardanoscan.io/transaction/59bd486bfa292269f18ca25689b8953f377deafa6fa3079ba3e17d7ce7062682) |
+| 4 | Create the signer and spending terms records | [`b442c52ec008…`](https://cardanoscan.io/transaction/b442c52ec008e4a7ed1a4d0a6c77071e10f3f8fb27259308d7f11dd2d3c4b96a) |
+| 5 | Store the spending rules and deposit list scripts | [`e240bc30a9c4…`](https://cardanoscan.io/transaction/e240bc30a9c49eb6e8336751bcb20b31251d97918e14426aba1682ee08aa8b7a) |
+| 6 | Open the smart wallet and publish the rules | [`f606721b3130…`](https://cardanoscan.io/transaction/f606721b3130f4136062ee5b5694103b3d4a95c346f399148c873f2677d0eb40) |
+
+The six opening transactions on 13 December 2026 paid **₳3.679878** in network fees. The treasury opened with **₳5**. The remaining setup funds cover reference scripts, records and deposits.
+
+#### Mainnet treasury activity
+
+The project used its own deployment wallet for both the payment and the lock beneficiary. The account has one signer. These records demonstrate a real transfer and a time restriction on the team’s own funds. The two-signature invoice shown in the film is a separate Preprod payment.
+
+| UTC · 13 Dec 2026 | Confirmed action | Block | Fee (ADA) | On-chain record |
+|---|---|---:|---:|---|
+| 13:24:31 | Deposited ₳3, raising the treasury from ₳5 to ₳8 | 14323702 | 0.395158 | [`e3d602e96216…`](https://cardanoscan.io/transaction/e3d602e96216bd08b6bd0e5066fd9c60d41de669c85bfb35c12580e1a4b1e53a) · [Receipt](https://app.yakusoku.ink/mainnet/explore/proof?receipt=e3d602e96216bd08b6bd0e5066fd9c60d41de669c85bfb35c12580e1a4b1e53a) |
+| 13:25:20 | Paid ₳1.25 to the project wallet | 14323704 | 0.821025 | [`bb90992c04e7…`](https://cardanoscan.io/transaction/bb90992c04e71708588ee5439fffdca2f5fe4916b09b46fc139e2836b3713d74) · [Receipt](https://app.yakusoku.ink/mainnet/explore/proof?receipt=bb90992c04e71708588ee5439fffdca2f5fe4916b09b46fc139e2836b3713d74) |
+| 13:25:57 | Locked ₳2 until 13:28:51 UTC for the project wallet | 14323708 | 0.839767 | [`997318c882d7…`](https://cardanoscan.io/transaction/997318c882d7f4383ace681848180def775eec1edd29af25b3529e16c59b9301) · [Receipt](https://app.yakusoku.ink/mainnet/explore/proof?receipt=997318c882d7f4383ace681848180def775eec1edd29af25b3529e16c59b9301) |
+| 13:29:39 | Claimed the vested ₳2 after the unlock time | 14323717 | 0.264353 | [`8f7d3ec531d4…`](https://cardanoscan.io/transaction/8f7d3ec531d46420868280fd5e4e5a8e96f9282fd9f04ba8350ba7fb85706b82) · [Receipt](https://app.yakusoku.ink/mainnet/explore/proof?receipt=8f7d3ec531d46420868280fd5e4e5a8e96f9282fd9f04ba8350ba7fb85706b82) |
+
+The treasury retained **₳3.089208** after the payment, lock and their two fees. The project wallet paid the deposit and claim fees separately. To verify the claim, match the lock output to the input spent by the final transaction.
+
+<!-- mainnet-receipts:end -->
 
 ### Transactions
 
@@ -559,7 +618,7 @@ The deploy opens the deployment account in six transactions, showing each fee be
 
 ## Limits
 
-- This is unaudited test software. Use test ada only. Contracts Library is pre-release; its behaviour and script hashes may change between v0.x versions.
+- Mainnet beta is unaudited and moves real funds. Use small amounts and check the network, recipient, amount and fee in your own wallet. Contracts Library is pre-release and its behaviour and script hashes may change between v0.x versions.
 - The 116 [transaction measurements](deployments/measurements.json) against protocol limits came from devnet, not Preprod.
 - Guest wallets are Preprod-only, and their keys live on the server by design.
 - Automatic stream payouts run only on local devnet. Revenue sweeps, points, bonds, closing an account and freezing a card are command-line only.
