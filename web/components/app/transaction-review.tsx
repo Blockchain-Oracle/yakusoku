@@ -122,6 +122,9 @@ export function TransactionReview({
                               ? "Money added to this account follows its spending rules."
                               : "Check the details before you approve this transaction."}
             </Dialog.Description>
+            {built.payouts?.map((x, i) => (
+              <div key={x.address + i} className="tx-item"><span>To {shortAddress(x.address)}</span><strong>{money("lovelace", x.lovelace).text}</strong></div>
+            ))}
             {built.incoming&&<>
               <div className="tx-item"><span>To</span><strong>{built.incoming.name}</strong></div>
               <div className="tx-item"><span>Amount</span><strong>{money("lovelace",built.incoming.amount).text}</strong></div>

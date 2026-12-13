@@ -43,7 +43,7 @@ export type ChainAction =
   | { kind: "swap"; unit: string; side: "buy" | "sell"; amount: string; min: string }
   | { kind: "swap-cancel"; order: string };
 
-export type Built = { incoming?:{source:string;name:string;amount:string}; stakeReserve?:string; release?:import("./vesting").ScheduleEffect; scheduleChange?:import("./vesting").ScheduleChange; tx: string; txHash: string; fee: string; ruleChange?:import("./changes").RuleReview; scriptDeposit?:string;seedDeposit?:string; member?:{title:string;kind:import("yakusoku-off-chain").MembershipAction["kind"];amount:string;certificate?:string}; rewards?: {name:string; title:string; unit:string; paid:string}[] };
+export type Built = { incoming?:{source:string;name:string;amount:string}; payouts?:{address:string;lovelace:string}[]; stakeReserve?:string; release?:import("./vesting").ScheduleEffect; scheduleChange?:import("./vesting").ScheduleChange; tx: string; txHash: string; fee: string; ruleChange?:import("./changes").RuleReview; scriptDeposit?:string;seedDeposit?:string; member?:{title:string;kind:import("yakusoku-off-chain").MembershipAction["kind"];amount:string;certificate?:string}; rewards?: {name:string; title:string; unit:string; paid:string}[] };
 
 
 const g = globalThis as unknown as { __ykLastFee?: Map<string, string> };
@@ -101,7 +101,8 @@ export async function buildChainAction(
     keepFee(network, a, BigInt(tx.fee));
     return { ok: true, built: { incoming:tx.incoming,stakeReserve:tx.stakeReserve,tx: tx.tx, txHash: tx.txHash, fee: String(tx.fee),
       release:tx.effect?.area==="schedule"?tx.effect:undefined,
-      scheduleChange:tx.effect?.area==="schedule-change"?tx.effect:undefined, ruleChange:tx.ruleChange,rewards: tx.rewards,member:tx.member,scriptDeposit,seedDeposit } };
+      scheduleChange:tx.effect?.area==="schedule-change"?tx.effect:undefined, ruleChange:tx.ruleChange,rewards: tx.rewards,member:tx.member,scriptDeposit,seedDeposit,
+      payouts:tx.effect?.area==="card"&&tx.effect.type==="history"&&tx.effect.entry.kind==="pay"?tx.effect.entry.payouts:undefined } };
   } catch (e) {
     const { view } = await loadProject(row);
     const r = refusal(e, view);
