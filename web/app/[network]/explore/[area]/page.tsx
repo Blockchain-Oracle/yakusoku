@@ -39,7 +39,7 @@ export default async function Explore({ params, searchParams }: Props) {
     const address = watch ? raw.trim() : (me?.address ?? "");
     const problem = watch ? addressProblem(address, network, { key: true }) : null;
     const key = problem ? null : decodeAddress(address)?.paymentHash;
-    const data = key ? await portfolio(network, key, !watch && me?.keyHash === key, address) : null;
+    const data = key ? await portfolio(network, key, !watch && me?.keyHash === key, address, area) : null;
     if (area === "wallet")
       return (
         <InboxPage
@@ -64,6 +64,7 @@ export default async function Explore({ params, searchParams }: Props) {
       .filter((p) => p.state === "open")
       .map((row) => ({
         name: row.name,
+        logo: row.logo,
         slug: row.slug,
         color: row.color,
         count: funding.get(row.slug) ?? 0,
@@ -74,7 +75,7 @@ export default async function Explore({ params, searchParams }: Props) {
       const account = projects.find((p) => p.slug === slug);
       return account ? [{ slug, id, name, account: account.name }] : [];
     });
-    const offers=await earn(network,accounts,funding,seasons,watch&&!problem?address:"");
+    const offers=await earn(network,accounts,funding,seasons,watch&&!problem?address:"",key&&!watch?address:"");
     return <RewardDirectory offers={offers} seasons={seasons} key={address} signedIn={!!me} {...{ network, address, watch, problem, data, projects }} />;
   }
   return <Places network={network} area={area} viewer={me?.keyHash} params={await searchParams} />;

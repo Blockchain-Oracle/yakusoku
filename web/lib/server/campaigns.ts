@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 
 import { and, eq, inArray } from "drizzle-orm";
 import type { Loaded, Season, SeasonReceipt } from "yakusoku-off-chain";
@@ -31,10 +32,10 @@ export type ClaimEffect = {
 function compatible(loaded:Loaded) {
   return loaded.control.record.parts.claims === loaded.scripts.scripts.claims.hash;
 }
-async function account(network:Network,slug:string) {
+async function account(network:Network,slug:string,fresh=true) {
   const row=await projectRow(network,slug);
   if(!row||row.state!=="open") throw new Error("Choose an open account.");
-  const current=await loadProject(row,{fresh:true});
+  const current=await loadProject(row,{fresh});
   if(!compatible(current.loaded))throw new Error("This account uses an earlier campaign contract. Its terms cannot be changed by this form.");
   return current;
 }
@@ -130,9 +131,13 @@ async function books(network:Network,slug:string,loaded:Loaded) {
   return {campaigns,stored,chain,ready,off};
 }
 
+// One verified distribution per rendered request. Claims build from fresh records below.
+const campaignSnapshot = cache(async (network:Network,slug:string) => {
+  const {loaded}=await account(network,slug,false);
+  return Promise.all([books(network,slug,loaded),chainNow(network)]);
+});
 export async function campaignView(network:Network,slug:string,address:string,signedIn=false) {
-  const {loaded}=await account(network,slug);
-  const [{campaigns,ready,off},now]=await Promise.all([books(network,slug,loaded),chainNow(network)]);
+  const [{campaigns,ready,off},now]=await campaignSnapshot(network,slug);
   return {ready,campaigns:campaigns.map(({id,c,season,book,verified,records,pending})=>{
     const checking=signedIn?pending.find(p=>p.address===address)?.hash:undefined;
     const owed=address&&verified?off.dueTo(book,address):null;

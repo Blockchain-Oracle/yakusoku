@@ -25,6 +25,7 @@ export async function earn(
   funding: Map<string, number>,
   seasons: { slug: string; id: string; name: string }[],
   watch: string,
+  memberAddress = "",
 ) {
   const open = accounts.filter((r) => r.state === "open");
   const listings: Listing[] = [];
@@ -58,7 +59,7 @@ export async function earn(
       });
     for (const season of seasons.filter((s) => s.slug === slug))
       tasks.push(async () => {
-        const pass = await membershipView(network, slug, season.id, "");
+        const pass = await membershipView(network, slug, season.id, memberAddress);
         if (pass.stage !== "live") return;
         const { terms, metrics } = pass;
         listings.push({

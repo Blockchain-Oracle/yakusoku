@@ -27,7 +27,7 @@ export type Entry = {
 
 /** A moved schedule may still pay a key that has disappeared from the project's people list.
  * Scan all open accounts until the follower has a historical index of beneficiaries. */
-export async function portfolio(network: Network, key: string, signedIn: boolean, address: string) {
+export async function portfolio(network: Network, key: string, signedIn: boolean, address: string, scope: "wallet" | "rewards" = "wallet") {
   const { db } = await getDb();
   const [projects, held, actions, settled, releases] = await Promise.all([
     allProjects(network),
@@ -35,7 +35,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
       .select({ id: cards.id, label: cards.label, slug: cards.project, state: cards.state })
       .from(cards)
       .where(and(eq(cards.network, network), eq(cards.holderKey, key), eq(cards.state, "issued"))),
-    signedIn ? needsYou(network, key) : Promise.resolve([]),
+    signedIn && scope === "wallet" ? needsYou(network, key) : Promise.resolve([]),
     db
       .select({
         id: payments.id,
@@ -73,7 +73,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
   for (let i = 0; i < active.length; i += 2) {
     await Promise.all(
       active.slice(i, i + 2).map(async (row) => {
-        if (signedIn && governOf(row).dao) {
+        if (scope === "wallet" && signedIn && governOf(row).dao) {
           try {
             const [{ loaded, view }, items] = await Promise.all([loadProject(row), listPayments(network, row.slug)]);
             const gov = await governView(network, row, loaded, view, items);
@@ -207,8 +207,8 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
         const base = { href: "/" + network + "/" + slug + "/membership?season=" + id, art: "medal" };
         const org = names.get(slug)!;
         for (const c of pass.certificates) {
-          const step = "Step " + c.step + " of " + pass.terms.amounts.length;
-          const next = c.mature ? "Request deposit" : c.ready ? "Collect reward voucher" : "Next reward " + moment(c.due);
+          const step = c.step + " of " + pass.terms.amounts.length + " rewards collected";
+          const next = c.mature ? "Request deposit" : c.ready ? "Collect reward" : "Next reward " + moment(c.due);
           memberships.push({
             ...base,
             title: name,
@@ -232,7 +232,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
           const entry = {
             ...base,
             title: name,
-            line: org + (covered ? " · Redeem vouchers" : " · Awaiting vault funding"),
+            line: org + (covered ? " · Redeem rewards" : " · Awaiting reward funds"),
             value: money("lovelace", vouchers).text,
           };
           memberships.push(entry);
@@ -293,7 +293,7 @@ export async function portfolio(network: Network, key: string, signedIn: boolean
       });
   }
   return {
-    work: signedIn ? await (await import("./work-inbox")).myWork(network,key) : [],
+    work: scope === "wallet" && signedIn ? await (await import("./work-inbox")).myWork(network,key) : [],
     memberships,
     stakes,
     positions,

@@ -88,7 +88,7 @@ export function AddressLookup({
   );
 }
 
-type Project = { name: string; color: string | null; slug: string; signer: boolean; count: number };
+type Project = { logo?:string|null; name: string; color: string | null; slug: string; signer: boolean; count: number };
 export function RewardDirectory({
   offers,
   network,
@@ -164,14 +164,14 @@ export function RewardDirectory({
             ))}
           </div>
         </div>
-        {offers.failed.length > 0 && <p role="status">Couldn’t verify all rewards from {offers.failed.join(", ")}.</p>}
+        {offers.failed.length > 0 && <p role="status">Couldn’t verify all rewards from {offers.failed.join(", ")}. <button className="underline" onClick={()=>window.location.reload()}>Retry</button></p>}
         <div className="earn-list">
           {listings.map((l) => {
             const project = projects.find((p) => p.slug === l.slug)!;
             return (
               <Link key={l.href} href={l.href} className="earn-item">
                 <div className="reward-line">
-                  <ProjectMark slug={l.slug} name={project.name} color={project.color} size={32} />
+                  <ProjectMark slug={l.slug} name={project.name} logo={project.logo} color={project.color} size={32} />
                   <span className="flex-1">{project.name}</span>
                   <ArrowUpRight size={17} />
                 </div>
@@ -199,7 +199,7 @@ export function RewardDirectory({
             );
           })}
         </div>
-        {!listings.length && (
+        {!listings.length && !offers.failed.length && (
           <p>
             No verified {kind === "All" ? "rewards" : kind.toLowerCase() + "s"} open on {NETWORK[network].label} right now.
           </p>

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import {membershipMetrics} from "../membership-metrics";
 import {shortAddress} from "../address";
 import { readFile } from "node:fs/promises";
@@ -118,7 +119,8 @@ export async function membershipIndex(network: Network, slug: string) {
   });
 }
 
-export async function membershipView(network: Network, slug: string, id: string, address: string) {
+export const membershipView = cache(readMembershipView);
+async function readMembershipView(network: Network, slug: string, id: string, address: string) {
   const { terms, bond, off, view, chain, deployment } = await season(network, slug, id);
   const { db } = await getDb();
   const [state, now, { params }, ops] = await Promise.all([

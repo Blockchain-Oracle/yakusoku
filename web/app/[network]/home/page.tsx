@@ -21,7 +21,7 @@ export const metadata = { title: "Your accounts" };
 const template: Record<string, string> = { team: "Team", company: "Company", community: "Community", blank: "Custom" };
 
 async function InboxSummary({ network, id, address }: { network: Network; id: string; address: string }) {
-  const data = await portfolio(network, id, true, address).catch(() => null);
+  const data = await portfolio(network, id, true, address, "rewards").catch(() => null);
   if (!data)
     return (
       <>
@@ -32,8 +32,8 @@ async function InboxSummary({ network, id, address }: { network: Network; id: st
     <>
       {data.ready.length ? data.ready.length + " claim" + (data.ready.length === 1 ? "" : "s") + " ready" : "Open my wallet"}
       <small>
-        {data.amounts.join(" + ") || "Claims, releases and receipts"}
-        {data.missing.length ? " · Partial data" : ""}
+        {data.amounts.map(a=>a.value+" "+a.ticker).join(" + ") || "Claims, releases and receipts"}
+        {data.missing.length ? " · Some balances unavailable" : ""}
       </small>
     </>
   );
