@@ -284,7 +284,7 @@ The brief: “Ship a DeFi dApp or protocol that holds up on mainnet.” Among it
 
 ## Proof
 
-These are demonstration projects run on Preprod with dedicated test wallets, so the counts are test activity. Times are UTC, read back from Koios on 13 Dec 2026. Any hash also opens as a receipt at `app.yakusoku.ink/preprod/explore/proof?receipt=<hash>`.
+These are demonstration projects run on Preprod with dedicated test wallets, so the counts are test activity. Times are UTC, read back from the chain through Koios and Demeter on 13 Dec 2026. Any hash also opens as a receipt at `app.yakusoku.ink/preprod/explore/proof?receipt=<hash>`.
 
 | Time | What happened | Transaction |
 |---|---|---|
@@ -299,6 +299,7 @@ These are demonstration projects run on Preprod with dedicated test wallets, so 
 | 13 Dec 00:05–00:10 | Kofi stakes LEAF; Abena proposes "Fund 24 shade trees for the east footpath"; Noor votes Yes (19 votes on three proposals in all) | [`723d15f5…`](https://preprod.cardanoscan.io/transaction/723d15f56546fee742e47a851371a155a10f1224d18a4771cb6477d14d66ea50), [`a87358c6…`](https://preprod.cardanoscan.io/transaction/a87358c64f0c00abdd3c5d70e843e9e04001c39db131dcb96022e03ecf24fe4d), [`68926a21…`](https://preprod.cardanoscan.io/transaction/68926a21658fea580ca1ccbafd17a18a9ccb5bd7747830e061385f273e01eda4) |
 | 13 Dec 00:29 | Canopy's field budget account closes: its ada goes to the return address and the wallet token is burned | [`0004de81…`](https://preprod.cardanoscan.io/transaction/0004de81923a7de2b92e4f0378f6a435c7fab07b14f513d15e90ca8c2d4f32c4) |
 | 13 Dec 02:27–02:29 | A one-click guest wallet places a ₳10 SPRK buy at Minswap's order contract, then cancels it; the ₳12 order comes back less the fee | [`75174078…`](https://preprod.cardanoscan.io/transaction/751740781370e6132cc2c12f08f12f45b1a4a04b40a8c0bc5c9af9bca4be30eb), [`c54add3b…`](https://preprod.cardanoscan.io/transaction/c54add3b095cc011713365dcff5f2113da4e7103364daa2e4ce463098330f4b2) |
+| 13 Dec 03:04–03:34 | A one-click guest wallet, with no extension, opens Pier Coin Club in six transactions, reserves its PIER token, waits out the 10-minute notice to accept it, then issues 1,000,000 PIER | [`93c81852…`](https://preprod.cardanoscan.io/transaction/93c8185210742ac0e18cb3b3c627d7911874a4c84605a93fd8c692f0e45a9340) to [`908c3c0c…`](https://preprod.cardanoscan.io/transaction/908c3c0c199e97a64b10df653042655154a544882635c345e33480be0761d492), [`0420b611…`](https://preprod.cardanoscan.io/transaction/0420b611571419ce643aa3ba9a0eba859c3505d857bdbe27a21123c5360fdbd0), [`7e2d9840…`](https://preprod.cardanoscan.io/transaction/7e2d98407d58dbc87e22a1cb7b9cdc18bc79dc2457e5c7d883b191a1468480c9), [`3ca64856…`](https://preprod.cardanoscan.io/transaction/3ca6485661a453b831a5899a60fa6b5295ddc0116453fb3cc578986eb426cdd6) |
 
 The SPRK pool's current output sits at [`ca4a5a2c…#0`](https://preprod.cardanoscan.io/transaction/ca4a5a2c30efdee789e34eb26c42ea4fdca7c3d2c5b74ac74817c6b10c759acd), after Minswap's own pool-fee update transaction.
 
