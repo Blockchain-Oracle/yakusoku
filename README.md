@@ -61,7 +61,24 @@ The signers' job becomes reviewing real transactions instead of trusting each ot
 4. One signer [paused](https://preprod.cardanoscan.io/transaction/cc6438a8efafcfa36efaaede7fe00bb4b304e0e460a2805310fa354d8ee80ad3) every payment and the account [resumed](https://preprod.cardanoscan.io/transaction/226822b7431a67b8acca11e7c5f6f155ec044d2020e176cea3696103c058ae48).
 5. Anyone can open the [public receipt](https://app.yakusoku.ink/preprod/explore/proof?receipt=85d3fe0de2c737850c50447e68d9329fa2e251c1a0c4539ace7145a034613b34) for the invoice payment.
 
-<p align="center"><a href="https://app.yakusoku.ink/preprod/explore/proof?receipt=85d3fe0de2c737850c50447e68d9329fa2e251c1a0c4539ace7145a034613b34"><img src=".github/assets/captures/receipt.png" width="760" alt="Public receipt for Keta Studio's ₳2.40 invoice payment, confirmed on Preprod in block 5522092"></a></p>
+<table>
+  <tr>
+    <td width="50%"><a href="https://app.yakusoku.ink/preprod/keta-studio"><img src=".github/assets/screen-treasury.jpg" alt="Keta Studio's treasury: 2 of 3 signers approve each payment; ₳20.10 of its ₳100 limit spent this period"></a><br><sub><b>Treasury:</b> who can move money, and how much is left this period</sub></td>
+    <td width="50%"><a href="https://app.yakusoku.ink/preprod/keta-studio/proof"><img src=".github/assets/screen-proof.jpg" alt="Keta Studio's proof page: 11 promises, all kept; every payment matched every rule; verify all 24 scripts in your browser"></a><br><sub><b>Proof:</b> every payment checked against the rules, re-checkable in your browser</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="https://app.yakusoku.ink/preprod/explore/proof?receipt=85d3fe0de2c737850c50447e68d9329fa2e251c1a0c4539ace7145a034613b34"><img src=".github/assets/screen-receipt.jpg" alt="Public receipt for Keta Studio's ₳2.40 invoice payment, confirmed on Preprod in block 5,522,092"></a><br><sub><b>Public receipt</b> for Kojo Mensah's ₳2.40 invoice, open to anyone</sub></td>
+    <td width="50%"><a href="https://app.yakusoku.ink/preprod/try"><img src=".github/assets/screen-try.jpg" alt="Try Yakusoku: make a funded Preprod test wallet in one click, no extension or seed words"></a><br><sub><b>Try it in one click:</b> a funded Preprod wallet, no extension and no seed words</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="https://app.yakusoku.ink/preprod/lumen-works/launch#trade"><img src=".github/assets/screen-trade.jpg" alt="Lumen Works' token page: SPRK price since the pool opened, the latest trade, and Buy and Sell through Minswap V2 with every fee shown"></a><br><sub><b>Buy and Sell</b> through Minswap V2's order contract, every fee shown first</sub></td>
+    <td width="50%"><a href="https://app.yakusoku.ink/preprod/canopy-commons/govern"><img src=".github/assets/screen-governance.jpg" alt="Canopy Commons governance: three proposals in their voting window, 10 stakers, LEAF holders vote on payments"></a><br><sub><b>Governance:</b> LEAF holders vote; the stewards pay only what passed</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="https://app.yakusoku.ink/preprod/lumen-works/vesting"><img src=".github/assets/screen-lock.jpg" alt="Lumen Works' locked liquidity: 1,699,402 LP tokens unlock on 27 Jan 2027; nobody can stop it"></a><br><sub><b>Locked liquidity:</b> the pool's LP tokens unlock on 27 Jan 2027, and nobody can stop it</sub></td>
+    <td width="50%"><a href="https://app.yakusoku.ink/preprod/sign/08042c68ba06"><img src=".github/assets/screen-change-receipt.jpg" alt="Receipt for Kiln Walk Test's token approval: Accept KILN deposits, signed by Walk Tester, confirmed on Preprod"></a><br><sub><b>Rule changes</b> wait a public notice; this one let Kiln accept its own token</sub></td>
+  </tr>
+</table>
 
 ## Demo video
 
@@ -163,7 +180,7 @@ The app has six places: **Treasury, Governance, Launchpad, My wallet, Rewards** 
 | Buy and Sell with live quotes, price impact, the ₳2 Minswap order fee, the ₳2 deposit that comes back with the result, and a 1, 2 or 5% price limit; **Cancel** under "Your open orders". Preprod only. | [trade.tsx](web/components/app/discover/trade.tsx), [swap.ts](web/lib/server/swap.ts), [minswap-order.ts](off-chain/src/account/minswap-order.ts) |
 | Signers **Manage this token** from its page: what holders check (supply issued once, first distribution, schedules, a Minswap pool, locked LP, the rule-change notice, name and artwork), each with its proof or next move; the project's share of the pool; and Send, Vest or stream, Airdrop to a list, Run a reward campaign and Lock LP tokens. | [token-console.tsx](web/components/app/discover/token-console.tsx) |
 
-<p align="center"><img src=".github/assets/captures/token-trade.png" width="720" alt="Lumen Works token page on Preprod: Trade SPRK with Buy and Sell, a fixed supply of 1,000,000 SPRK and 11 holder wallets"></p>
+<p align="center"><img src=".github/assets/screen-trade.jpg" width="720" alt="Lumen Works token page on Preprod: the SPRK price since the pool opened, the latest trade, and Buy and Sell through Minswap V2 with every fee shown"></p>
 
 </details>
 
@@ -187,7 +204,7 @@ The app has six places: **Treasury, Governance, Launchpad, My wallet, Rewards** 
 | In a community account every payment needs `dao_execute`, which pays exactly what the winning proposal said. | [rules.ak](on-chain/validators/rules.ak), [dao.ak](on-chain/validators/dao.ak) |
 | Read Cardano governance actions in Explorer. | [cardano-actions.ts](web/lib/server/cardano-actions.ts) |
 
-<p align="center"><img src=".github/assets/captures/governance.png" width="720" alt="Canopy Commons governance on Preprod: three proposals in voting, 15 holder wallets, 9 stakers"></p>
+<p align="center"><img src=".github/assets/screen-governance.jpg" width="720" alt="Canopy Commons governance on Preprod: three proposals in voting, 15 holder wallets, 10 stakers"></p>
 
 </details>
 
@@ -371,7 +388,7 @@ These are demonstration projects run on Preprod with dedicated test wallets, plu
 | 13 Dec 07:31–07:34 | That guest opens Kiln Walk Test from the app in six transactions, ₳170.53 in all | [`5db5d897…`](https://preprod.cardanoscan.io/transaction/5db5d897206e6bb9c52b5be5eecb9af23029d4ac96b9b106ef210c1ea2e11ecc), [`4fdf1814…`](https://preprod.cardanoscan.io/transaction/4fdf1814e82e751ef83c5df2834ad8cad040da9922c49e450d5762ecb8e16822), [`6260332a…`](https://preprod.cardanoscan.io/transaction/6260332abaa9051d8b4e86d322a44062fa6fe9700eec3be24ac33358ca40ee21), [`f023fa77…`](https://preprod.cardanoscan.io/transaction/f023fa775d47ed3d09e4240185f56b15bba6f31d3b761492642f4a898660da9e), [`5700eac9…`](https://preprod.cardanoscan.io/transaction/5700eac95400dcc763e76e4c2c73fca78f6afd44f620bd9b60bc917fd8ee43cc), [`a4009b1b…`](https://preprod.cardanoscan.io/transaction/a4009b1b4c31b3ba9aac9fdca4d916727924a97b44ae38668c6b36751c3fdda9) |
 | 13 Dec 07:37–07:38 | Kiln reserves its KILN token (policy `765e2395…`) and proposes accepting it, which starts the public notice | [`1b63351a…`](https://preprod.cardanoscan.io/transaction/1b63351a77eed44a4e52302f3f978bd2b8269be4ca93b1bf8d701701ffaa024c), [`04c32f4e…`](https://preprod.cardanoscan.io/transaction/04c32f4eb38c95847fa8995830b28e7607f143adce230ceaa726f8510da13434) |
 | 13 Dec 07:39–07:40 | The same guest stakes 100 LEAF in Canopy Commons and votes Yes on "Rent a generator for the seed swap" | [`4d189fd5…`](https://preprod.cardanoscan.io/transaction/4d189fd562820e70ee99e7206d1098d0820cbb2129c802d428aa8c2b5405fe16), [`8f6be969…`](https://preprod.cardanoscan.io/transaction/8f6be969f09b3c147cf55d9ead6277a3bf6386e5873b2d926b0212f96df94633) |
-<!-- transactions:walk -->
+| 13 Dec 08:01–08:04 | After the notice, Kiln applies the change, updates the account rules and issues 1,000,000 KILN into its treasury | [`30afcf06…`](https://preprod.cardanoscan.io/transaction/30afcf06639829fdfcb39842cd55d6615e7db351fd48d2c4ece313814891e890), [`e68a9e7d…`](https://preprod.cardanoscan.io/transaction/e68a9e7dcf2538db7e1bb18b952223ab96127cb0e6bdd27edf70fa96d9a325fe), [`9fc1000e…`](https://preprod.cardanoscan.io/transaction/9fc1000ecb99effd976daef73c444d5ca6cba04d32fefeff902292fdf007c3d3) |
 
 After that fill the SPRK pool held 35,661 SPRK ([`3dfa2a88…#1`](https://preprod.cardanoscan.io/transaction/3dfa2a88e3189c98d02b08ae17a26978638944e37d7b4e1bb75fb4d76c61ff4e)); the panel reads the pool's current output on every block.
 
@@ -398,7 +415,7 @@ off-chain/           MeshJS SDK and command line (cardano-init component)
   src/cli/, cli.ts     the `yk` command line
   src/provider/        rate-limited Demeter client
   devnet-minswap/      checks the pinned Minswap V2 scripts; publishes them on a local devnet
-  scripts/             preprod demonstration script and deployment schema writer
+  scripts/             deploy, check-deployment, README script table, Preprod demonstrations
 web/                 Next.js app, server, in-app docs and the MCP endpoint
   app/                 routes: [network]/try, home, projects, new, [project]/…, explore, sign, docs, api
   components/app/      screens: create, pay, payroll, cards, agents, discover (launch, trade), govern…
@@ -407,9 +424,9 @@ web/                 Next.js app, server, in-app docs and the MCP endpoint
   public/art, fonts    product art and typefaces (with their licences)
 mcp/                 local MCP launcher for AI assistants
 devnet/              Yaci DevKit setup and the end-to-end test script (cardano-init component)
-deployments/         preprod.json, mainnet.json (empty), schema, measurements.json
+deployments/         preprod.json, mainnet.json (written by the mainnet deploy), schema, measurements.json
 spec/                the account specification
-scripts/frontend.sh  `just frontend`
+scripts/             frontend.sh (`just frontend`), test-check.sh (what `just test` runs and skips)
 ci/                  clean Linux container and the CI script
 blueprint/           build output of `just build` (kept empty in Git)
 .github/             CI workflow, README art and diagram sources
@@ -487,7 +504,7 @@ The deploy opens the deployment account in six transactions, showing each fee be
 | `RESEND_API_KEY`, `EMAIL_FROM`, `PUBLIC_URL` | optional, all three | Email for invites, pay offers and notices. Without them each is still a link to copy and a bell notification ([email.ts](web/lib/server/email.ts)) |
 | `ROOT_DOMAIN` | a hosted deployment | Serves the app on `app.` and the docs on `docs.` of that domain |
 | `TEST_DATABASE_URL` | `just test-web` | The Postgres lock test (a throwaway database) |
-| `INDEXER_URL`, `YACI_ADMIN_URL` | written to `.env` by the devnet | Points the command line and the tests at a local devnet |
+| `INDEXER_URL`, `YACI_ADMIN_URL` | written to `.env` by `just -f devnet/Justfile dev` | Points the command line and the tests at a devnet that stays up. `just test` starts its own and needs neither |
 | `ACCESS_PASSPHRASE`, `NOINDEX` | optional | A passphrase page and a no-index header for a private preview. The hosted app uses neither |
 | `FOLLOW_POLL_MS`, `PORT` | optional | Chain follower poll interval (default 10 s); port for `just frontend` (default 3000) |
 
