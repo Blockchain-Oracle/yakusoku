@@ -323,6 +323,8 @@ export function Ballot(b: BallotProps) {
   const minimum = BigInt(p.phase === "draft" ? p.thresholds.cosign : p.thresholds.vote);
   const eligible = b.mine.find(s=>!s.locks.some(l=>l.proposal===p.id) && BigInt(s.amount)>=minimum);
   const weight = BigInt(eligible?.amount ?? "0");
+  const committed = b.mine.some(s => s.locks.some(l => l.proposal === p.id));
+  const recorded = p.voters.filter(v => v.owner === you);
   const staked = b.mine.reduce((s, x) => s + BigInt(x.amount), 0n);
   const head = (label: string, to: number, right?: React.ReactNode) => (
     <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
@@ -406,6 +408,13 @@ export function Ballot(b: BallotProps) {
         {head("Voting ends in", p.bounds.votingEnd, counts(weight, "Your stake counts"))}
         {!you ? (
           <Visitor what="Holders with staked" token={token} />
+        ) : weight === 0n && committed ? (
+          <div className="space-y-2">
+            <strong>{recorded.length ? "Your vote is recorded" : "Your stake is backing this proposal"}</strong>
+            {recorded.map((v,i) => <p key={i}>{v.option === 0 ? "Yes" : "No"} · {t(v.stake)}</p>)}
+            <p className="text-sm text-ink-2">This stake is committed until voting ends. Each position can only be used once per proposal.</p>
+            <a href="#votes" className="back-link">See all votes ↓</a>
+          </div>
         ) : weight === 0n ? (
           <NoStake t={t} need={BigInt(p.thresholds.vote)} token={token} href={b.governHref} doing="vote" />
         ) : (

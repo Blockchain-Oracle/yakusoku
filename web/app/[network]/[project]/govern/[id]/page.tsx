@@ -134,8 +134,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
   const yes = votesFor(0, p.counted.yes);
   const no = votesFor(1, p.counted.no);
   const threshold = BigInt(p.thresholds.execute);
-  const supply = BigInt(g.token?.supply ?? 0);
-  const scale = [yes + no, threshold, supply, 1n].reduce((a, b) => (a > b ? a : b));
+  const scale = [yes + no, threshold, 1n].reduce((a, b) => (a > b ? a : b));
   const percent = (x: bigint) => Number((x * 1000000n) / scale) / 10000;
   // Voters: yes first, then no, one square each; yours in blue.
   const voters = [...p.voters].sort((a, b) => a.option - b.option || Number(BigInt(b.stake) - BigInt(a.stake)));
@@ -243,7 +242,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
                 <div
                   style={{
                     background:
-                      "linear-gradient(to right,#ff622e " +
+                      "linear-gradient(to right,#3668e8 " +
                       percent(yes) +
                       "%, #3b403e " +
                       percent(yes) +
@@ -262,7 +261,7 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
                 <span>Required yes · {tokenAmount(tok, threshold)}</span>
               </div>
               <p>
-                Yes must reach {tokenAmount(tok, threshold)} and outweigh No.{scale === supply && " The bar represents the full supply."}
+                Yes must reach {tokenAmount(tok, threshold)} and outweigh No.{" "}{threshold > yes + no ? "The bar shows progress toward the required weight." : "The bar shows the split by voting weight."}
                 {counting && p.uncounted.length > 0 && " Uncounted votes are excluded."}
               </p>
             </section>
@@ -347,7 +346,8 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
                           {v.owner === you && " (you)"}
                         </span>
                         <span className="block font-mono text-[11px] text-ink-3">
-                          {v.counted ? "counted" : p.phase === "counting" ? "waiting to be counted" : "cast"}
+                          {v.counted ? "counted" : p.phase === "counting" ? "awaiting count" : "cast"}
+                          {v.ref && <Link href={explorerTx(network,v.ref.split("#")[0]!) ?? proofHref} className="ml-2 text-blue" aria-label={"Vote receipt for " + v.label}>Receipt ↗</Link>}
                         </span>
                       </span>
                       <span className={v.option === 0 ? "w-8 text-ink" : "w-8 text-ink-3"}>{v.option === 0 ? "Yes" : "No"}</span>
@@ -361,8 +361,9 @@ export default async function ProposalPage({ params }: PageProps<"/[network]/[pr
 
           <details className="ledger-box">
             <summary className="cursor-pointer font-medium">Proposal data and votes</summary>
+            {p.record && <Link href={explorerTx(network,p.record.reference.split("#")[0]!) ?? proofHref} className="back-link mt-3">Verify proposal on chain ↗</Link>}
             <pre className="mt-4 max-h-[520px] overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify({
-              id:p.id,title:p.title,body:p.body,proposer:p.by,discussion:p.link,phase:p.phase,dates:p.times,
+              id:p.id,chainRecord:p.record,title:p.title,body:p.body,proposer:p.by,discussion:p.link,phase:p.phase,dates:p.times,
               deadlines:p.bounds,payments:p.pays,thresholds:p.thresholds,votes:p.voters,counted:p.counted,
               outcome:p.ended||p.phase==="decided"?p.outcome:null,execution:p.ended
             },null,2)}</pre>

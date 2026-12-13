@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { NETWORK } from "@/lib/networks";
+import { NETWORK, explorerTx } from "@/lib/networks";
 import { shortAddress, decodeAddress } from "@/lib/address";
 import { quantity, moment, moneyShort } from "@/lib/format";
 import { shareOf } from "@/lib/token-distribution";
@@ -55,7 +55,7 @@ export async function TokenSnapshot({
     const dao=sdk.deriveDao(sdk.deriveAccount(ref.seeds,ref.settings),daoRefOf(gov.dao));
     names.set(dao.addresses.stake,"Voting stake");
   }
-  const explorer="/"+n+"/explore/transaction/";
+  const receipt = (hash: string) => explorerTx(n, hash) ?? base + "/proof";
   const bucket = holders?.filter((h) => h.address !== view.addresses.wallet && decodeAddress(h.address)?.keyPayment);
   const addresses = new Set(bucket?.map((h) => decodeAddress(h.address)?.paymentHash));
   return (
@@ -130,8 +130,8 @@ export async function TokenSnapshot({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-sm"><b>Supply held outside the treasury</b><span>{shareOf(total-BigInt(token.inWallet),total)}</span></div>
         <div className="h-2 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-blue" style={{width:Number((total-BigInt(token.inWallet))*10000n/total)/100+"%"}}/></div>
         <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-sm">
-          {proof&&<Link className="back-link" href={explorer+proof.hash}>Issuance receipt ↗</Link>}
-          {proof?.distribution&&<Link className="back-link" href={explorer+proof.distribution}>First distribution ↗</Link>}
+          {proof&&<Link className="back-link" href={receipt(proof.hash)}>Issuance receipt ↗</Link>}
+          {proof?.distribution&&<Link className="back-link" href={receipt(proof.distribution)}>First distribution ↗</Link>}
           {gov.dao&&view.mode==="community"&&<Link className="back-link" href={base+"/govern"}>Stake and vote ↗</Link>}
           <Link className="back-link" href={base+"/proof"}>Project rules ↗</Link>
         </div>
@@ -139,7 +139,7 @@ export async function TokenSnapshot({
       {trades.length>0&&<section className="border-t border-hairline pt-5">
         <h2>Peer trades</h2>
         <small>Direct exchanges between Preprod test wallets. Each buyer and seller signed the same transaction.</small>
-        {trades.map(t=><Link key={t.hash} href={explorer+t.hash} className="mt-3 flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2 rounded-xl bg-sunken p-4 text-sm">
+        {trades.map(t=><Link key={t.hash} href={receipt(t.hash)} className="mt-3 flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2 rounded-xl bg-sunken p-4 text-sm">
           <span><strong>{t.buyer} bought {exact(t.quantity)}</strong><small>From {t.seller} · {moment(t.at)}</small></span>
           <span>{quantity(t.price,6)} test ADA <span className="text-blue">↗</span><small>View transaction</small></span>
         </Link>)}

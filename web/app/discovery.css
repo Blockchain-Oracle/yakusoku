@@ -252,11 +252,11 @@ body:has(.market-page){background:var(--paper);color:var(--ink)}
 @media(max-width:880px){
  .proposal-layout{grid-template-columns:minmax(0,1fr);gap:18px}
  .proposal-steps,.proposal-content{display:contents}
- .proposal-action{order:1}
+ .proposal-action{order:-2}
  .proposal-steps .ledger-box{order:3}
  .proposal-steps .voting-power{order:0}
  .proposal-content>*{order:2}
- .proposal-content:has(.proposal-meter)>:first-child{order:0}
+ .proposal-content>.ledger-box:has(.proposal-meter){order:-1}
 }
 @media(max-width:620px){
  .decision-hero{padding:24px 20px;gap:8px}

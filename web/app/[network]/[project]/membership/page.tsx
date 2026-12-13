@@ -134,7 +134,7 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
               <section className="ledger-box">
                 <h2>
                   {change.purpose?.kind === "membership" && change.purpose.season === id
-                    ? "Approve this vault"
+                    ? "Approve this reward fund"
                     : "Another rule change is pending"}
                 </h2>
                 <p className="mb-5">{change.what}</p>
@@ -222,9 +222,9 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
                 <Art name="safe" />
                 <h2>Before members join</h2>
                 <p>
-                  Account signers approve the terms. Publish the rules, register the policy and fund the vault.{" "}
+                  Account signers approve the terms. Publish the rules, register the policy and add reward funds.{" "}
                   {view.ref.settings.payees
-                    ? "This account also needs to approve the vault as a payee." +
+                    ? "This account also needs to approve the reward fund as a payee." +
                       (view.noticeMs
                         ? " Allow " + memberInterval(view.noticeMs / 60000) + " for notice after the signing window closes."
                         : "")

@@ -31,7 +31,7 @@ export function Power({ g, you, base, proposal: p }: Props) {
                 : "Stake at least " + amount(v.need) + " in one position to " + action + "."
               : !v.next
                 ? v.held
-                  ? "Your other positions are too small or already committed to this proposal."
+                  ? v.total === v.held ? "All of your voting power is committed to this proposal." : "No other position meets the voting minimum."
                   : "You need at least " + amount(v.need) + " in a single position to " + action + "."
                 : p
                   ? "Your next " + (v.backing ? "endorsement" : "vote") + " uses " + amount(v.next) + " from one eligible position."

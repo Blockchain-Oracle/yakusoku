@@ -142,6 +142,7 @@ function tokenFor(loaded: Loaded, g: GovernSetup) {
 type StepState = "todo" | "doing" | "done";
 
 export type ProposalView = {
+  record?: { reference: string; datumCbor?: string };
   body?:string;
   id: string;
   title: string;
@@ -163,7 +164,7 @@ export type ProposalView = {
   deposit: string;
   refundLabel: string;
   /** Every vote: still waiting to be counted, or counted (kept from the count). */
-  voters: { owner: string; label: string; option: number; stake: string; counted: boolean }[];
+  voters: { owner: string; label: string; option: number; stake: string; ref?: string; counted: boolean }[];
   times: { proposed: number; backed: number | null; accepted: number | null; votingEnded: number | null; counted: number | null };
   /** Set once it has ended: how, the transaction, when, and the stewards who signed an execution. */
   ended: { how: "executed" | "closed"; txHash: string; at: number; by: string[] } | null;
@@ -226,6 +227,7 @@ function proposalViewOf(off: Off, p: DaoStateOf["proposals"][number], now: numbe
   const t = note?.times ?? {};
   return {
     id: p.id,
+    record: { reference: p.utxo.input.txHash + "#" + p.utxo.input.outputIndex, datumCbor: p.utxo.output.plutusData },
     title: note?.title ?? "A proposal",
     body: note?.body,
     link: note?.link ?? null,
@@ -249,8 +251,8 @@ function proposalViewOf(off: Off, p: DaoStateOf["proposals"][number], now: numbe
     refundLabel: refundKey ? n.keyLabel(refundKey) : shortAddress(p.payload.refund),
     voters: [
       // A count just sent is in the note while its votes are still on chain for a block: list each once.
-      ...(note?.votes ?? []).filter((v) => !v.ref || !uncounted.some((u) => u.ref === v.ref)).map((v) => ({ owner: v.owner, label: n.keyLabel(v.owner), option: v.option, stake: v.stake, counted: true })),
-      ...uncounted.map((v) => ({ owner: v.owner, label: n.keyLabel(v.owner), option: v.option, stake: v.stake, counted: false })),
+      ...(note?.votes ?? []).filter((v) => !v.ref || !uncounted.some((u) => u.ref === v.ref)).map((v) => ({ owner: v.owner, label: n.keyLabel(v.owner), option: v.option, stake: v.stake, ref: v.ref, counted: true })),
+      ...uncounted.map((v) => ({ owner: v.owner, label: n.keyLabel(v.owner), option: v.option, stake: v.stake, ref: v.ref, counted: false })),
     ],
     times: { proposed: note?.at ?? p.datum.startTime, backed: t.backed ?? null, accepted: t.accepted ?? null, votingEnded: t.votingEnded ?? null, counted: t.counted ?? null },
     ended: null,
