@@ -523,10 +523,10 @@ The middle column links these features to [Preprod activity](#transactions). The
 | Suite | Command | Result |
 |---|---|---|
 | Validators | `just test-on-chain` | 250 pass: 249 unit, 1 property; 169 expect a refusal |
-| Off-chain unit | `just test-off-chain` | 22 pass |
+| Off-chain unit | `just test-off-chain` | 25 pass |
 | Web unit | `just test-web` | 189 pass in 41 files with a disposable Postgres database. The lock test skips without `TEST_DATABASE_URL`. |
 | Devnet end to end | `just test-integration` | 47 pass on a fresh Yaci network in about 35 minutes |
-| Everything, as CI runs it | [ci/run.sh](ci/run.sh) in [ci/Dockerfile](ci/Dockerfile) | `just build`, then `CARDANO_INIT_REQUIRE_DEVNET=1 just test` (what `just ci` runs), then `just frontend` against Preprod. Passed in a clean Linux container (x86_64, Node 22) from a fresh clone of `81f0041` on 13 Dec, in 42 minutes: off-chain 69 of 70 with the devnet (the one skip is the stale-`INDEXER_URL` probe, which runs only when that devnet doesn't answer), web 154 of 155, then the app read Preprod block 5,523,716 |
+| Everything, as CI runs it | [ci/run.sh](ci/run.sh) in [ci/Dockerfile](ci/Dockerfile) | `just build`, then `CARDANO_INIT_REQUIRE_DEVNET=1 just test` (what `just ci` runs), then `just frontend` against Preprod. Passed in a clean Linux container (x86_64, Node 22) from a fresh clone of `0f0adf0` on 13 Dec, in 42 minutes: off-chain 72 of 73 with the devnet (the one skip is the stale-`INDEXER_URL` probe, which runs only when that devnet doesn't answer), web 188 of 189, then the app read Preprod block 5,524,721 |
 
 [CI](.github/workflows/ci.yml) builds [ci/Dockerfile](ci/Dockerfile) (Node 22, just 1.58.0, Aiken 1.1.24, Yaci DevKit 0.12.0) and runs [ci/run.sh](ci/run.sh) in a fresh clone: `just build`, then `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, then `just frontend` against Preprod when a key is given.
 
