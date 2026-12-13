@@ -7,8 +7,8 @@
 
 import { Art } from "../art";
 import { PeopleImport } from "./people-import";
-import { Start, newDraft, selected, type StartChoice } from "./start";
-import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink, Plus, Trash2 } from "lucide-react";
+import { Start, kindOf, newDraft, sameAsPreset, selected, type StartChoice } from "./start";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Copy, ExternalLink, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { practiceSignerAction } from "@/lib/actions";
@@ -27,7 +27,7 @@ import {
 } from "@/lib/actions";
 import { CopyButton } from "@/components/app/copy-text";
 import { decodeAddress, shortAddress } from "@/lib/address";
-import { draftProblems, hasProblems, OPENING_ESTIMATE, PERIOD_WORD, slugify, STEPS, type Draft, type Period, type Step } from "@/lib/draft";
+import { draftProblems, hasProblems, OPENING_ESTIMATE, PERIOD_WORD, slugify, STEP_TITLE, STEPS, type Draft, type Period, type Step } from "@/lib/draft";
 import { day, duration, money, parseAmount, usd, possessive } from "@/lib/format";
 import { explorerTx, NETWORK, type Network } from "@/lib/networks";
 import { TestFunds } from "@/components/app/test-funds";
@@ -40,16 +40,7 @@ import { useWallet } from "../wallet";
 import { useOrigin } from "@/lib/use-origin";
 import { ProjectMark } from "@/components/app/shell";
 import { ACCOUNT_COLOURS } from "@/lib/look/palette";
-
-const STEP_TITLE: Record<Step, string> = {
-  start: "Start",
-  name: "Account details",
-  people: "Approvals",
-  payees: "Recipients",
-  limits: "Limits",
-  rest: "Funding",
-  review: "Review",
-};
+import { Select } from "@/components/app/select";
 
 const OPENING_STEP: Record<string, { title: string; line: string }> = {
   seeds: { title: "Prepare", line: "Sets aside four small amounts in your wallet. They make this account's code its own." },
@@ -122,6 +113,8 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
   const [draft, setDraft] = useState<Draft>(initial?.draft ?? fresh());
   const [step, setStep] = useState<Step>(initial ? resumeAt(initial.draft, network) : "start");
   const [shown, setShown] = useState<Set<Step>>(new Set());
+  // Steps opened on purpose (Change, or the progress bar): Continue no longer skips them.
+  const [opened, setOpened] = useState<Set<Step>>(new Set());
   const [saved, setSaved] = useState<"saved" | "saving" | "error" | null>(initial ? "saved" : null);
   const [opening, setOpening] = useState<OpeningView | null>(initial && initial.state !== "draft" ? initial : null);
   const dirty = useRef(false);
@@ -136,6 +129,7 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
     if (asked === draftId.current) return;
     generation.current++;
     setShown(new Set());
+    setOpened(new Set());
     draftId.current = asked;
     if (!asked) {
       setId(null);
@@ -190,6 +184,15 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
   const show = shown.has(step) || step === "review";
   const p = (k: string) => (show || (k === "slug" && takenSlug === draft.slug) ? (problems[k] ?? null) : null);
 
+  // Each kind decides only what it needs up front (W04): its other steps keep the preset, are skipped
+  // by Continue and read "Using the default" until changed. Review still shows every setting.
+  const choice = selected(draft);
+  const kind = kindOf(choice);
+  const preset = useMemo(() => newDraft(choice, network, { address: lead.address, label: lead.label }), [choice, network, lead.address, lead.label]);
+  const usingDefault = (s: Step) =>
+    kind.defaults.includes(s) && sameAsPreset(draft, preset, s) && !hasProblems(draftProblems(draft, network, s));
+  const skipped = (s: Step) => usingDefault(s) && !opened.has(s);
+
   // Only one write per draft at a time. A late response must never move the
   // editor back a step or mark a newer edit as saved.
   const update = useCallback((f: (d: Draft) => Draft) => {
@@ -235,7 +238,18 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
   );
 
   const index = STEPS.indexOf(step);
+  const ahead = (from: number) => {
+    let j = from + 1;
+    while (j < STEPS.length - 1 && skipped(STEPS[j]!)) j++;
+    return j;
+  };
+  const behind = (from: number) => {
+    let j = from - 1;
+    while (j > 0 && skipped(STEPS[j]!)) j--;
+    return j;
+  };
   const go = (s: Step) => {
+    if (kind.defaults.includes(s)) setOpened((x) => (x.has(s) ? x : new Set(x).add(s)));
     setStep(s);
     window.scrollTo({ top: 0, behavior: "instant" });
     requestAnimationFrame(() => document.getElementById("step-title")?.focus({ preventScroll: true }));
@@ -250,8 +264,15 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
       });
       return;
     }
-    go(STEPS[index + 1]!);
+    go(STEPS[ahead(index)]!);
   };
+  // The steps Continue will pass over from here, each shown with its default and a way to change it.
+  const passing = step === "start" || step === "review" ? [] : STEPS.slice(index + 1, ahead(index));
+
+  // Reaching Review is a decision to open: a draft nobody edited (a proposal's name) is saved then.
+  useEffect(() => {
+    if (step === "review" && !draftId.current && !dirty.current && !opening) update((d) => ({ ...d }));
+  }, [step, opening, update]);
 
   // The form sits on solid paper: the grain keeps to a band under the header while drafting.
 
@@ -260,7 +281,6 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
   }
 
   const current = step === "start";
-  const choice = selected(draft);
   function choose(key: StartChoice) {
     if (choice === key) return;
     const base = newDraft(key, network, lead);
@@ -273,7 +293,7 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
       <div className="desk-row">
         <Link href={"/" + network + "/home"} className="back-link">
           <ArrowLeft size={16} />
-          All accounts
+          Your projects
         </Link>
         <div className="flex items-center gap-3 text-xs text-ink-2" aria-live="polite">
           {saved === "error" ? (
@@ -293,7 +313,7 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
           <h2>{proposal?.title??"View proposal"}</h2></div>
           <Link className="back-link" href={"/"+network+"/explore/governance/"+draft.proposal}>Open proposal ↗</Link>
         </div>
-        <small>This link gives context. Creating an account does not move or redirect treasury funds.</small>
+        <small>This link gives context. Starting a project does not move or redirect Cardano treasury funds.</small>
         {!opening && <button className="back-link" type="button" onClick={()=>update(d=>({...d,proposal:undefined}))}>Remove link</button>}
       </div>}
       {current ? (
@@ -302,20 +322,27 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
           value={choice}
           choose={choose}
           existing={!!draft.name}
-          onContinue={() => {
-            if (!id) update((d) => ({ ...d }));
-            next();
-          }}
+          onContinue={next}
         />
       ) : (
         <>
-          <nav className="create-progress" aria-label="Account setup">
+          <nav className="create-progress" aria-label="Project setup">
             {STEPS.map((key, i) => {
-              const ready = i < index && !hasProblems(draftProblems(draft, network, key));
+              const byDefault = key !== step && usingDefault(key);
+              const ready = (i < index || byDefault) && !hasProblems(draftProblems(draft, network, key));
               return (
-                <button key={key} aria-label={STEP_TITLE[key]} aria-current={key === step ? "step" : undefined} onClick={() => go(key)}>
+                <button
+                  key={key}
+                  aria-label={STEP_TITLE[key] + (byDefault ? ", using the default" : "")}
+                  aria-current={key === step ? "step" : undefined}
+                  data-default={byDefault || undefined}
+                  onClick={() => go(key)}
+                >
                   <i>{ready ? <Check size={14} /> : i + 1}</i>
-                  <span>{STEP_TITLE[key]}</span>
+                  <span>
+                    {STEP_TITLE[key]}
+                    {byDefault && <small>Default</small>}
+                  </span>
                 </button>
               );
             })}
@@ -324,7 +351,7 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
             <div className="open-hero">
               <div>
                 <span className="network-tag">
-                  Step {index + 1} of {STEPS.length} · {draft.name || "New account"}
+                  Step {index + 1} of {STEPS.length} · {draft.name || "New project"}
                 </span>
                 <h1 id="step-title" tabIndex={-1}>
                   {STEP_TITLE[step]}
@@ -340,6 +367,7 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
                   p={p}
                   network={network}
                   free={takenSlug === draft.slug && freeSlug?.for === draft.slug ? freeSlug.slug : null}
+                  you={kind.defaults.includes("people") && !opened.has("people") ? lead.address : null}
                 />
               )}
               {step === "people" && <PeopleStep network={network} contacts={contacts} draft={draft} update={update} p={p} lead={lead} />}
@@ -358,13 +386,42 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
                   adaUsd={adaUsd}
                   onBuilt={(o) => setOpening(o)}
                   saving={saved === "error" || saved === "saving" || dirty.current}
+                  usingDefault={usingDefault}
                 />
+              )}
+
+              {passing.length > 0 && (
+                <div className="kind-defaults" role="group" aria-label="Steps using the default">
+                  <p>
+                    {passing.length === 1 ? "The next step uses" : "The next steps use"} the {kind.label} default. Continue skips{" "}
+                    {passing.length === 1 ? "it" : "them"}; Review still shows every setting.
+                  </p>
+                  <ul>
+                    {passing.map((s) => (
+                      <li key={s}>
+                        <Check size={15} aria-hidden />
+                        <span>
+                          <b>{STEP_TITLE[s]}</b> · Using the default ·{" "}
+                          <button type="button" onClick={() => go(s)}>
+                            Change<span className="sr-only"> {STEP_TITLE[s].toLowerCase()}</span>
+                          </button>
+                          <small>
+                            {sentences(draft, adaUsd)
+                              .filter((x) => x.step === s)
+                              .map((x) => x.text)
+                              .join(" ")}
+                          </small>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
 
               {step !== "review" && (
                 <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-5">
                   {index > 0 ? (
-                    <Btn variant="quiet" onClick={() => go(STEPS[index - 1]!)}>
+                    <Btn variant="quiet" onClick={() => go(STEPS[behind(index)]!)}>
                       Back
                     </Btn>
                   ) : (
@@ -377,7 +434,7 @@ export function CreateWizard({ network, lead, contacts, initial, adaUsd, proposa
                       </span>
                     )}
                     <Btn onClick={next}>
-                      {index === STEPS.length - 2 ? "Review account" : "Continue"} <ChevronRight size={16} />
+                      {STEPS[ahead(index)] === "review" ? "Review" : "Continue"} <ChevronRight size={16} />
                     </Btn>
                   </div>
                 </div>
@@ -401,8 +458,11 @@ function StepHead({ line }: { title: string; line: string }) {
 
 type StepProps = { draft: Draft; update: (f: (d: Draft) => Draft) => void; p: (k: string) => string | null };
 
-function NameStep({ draft, update, p, network, free }: StepProps & { network: Network; free: string | null }) {
+function NameStep({ draft, update, p, network, free, you }: StepProps & { network: Network; free: string | null; you: string | null }) {
   const origin = useOrigin();
+  // A kind that skips Approvals asks your signer name here, once, if you haven't one yet.
+  const mine = you ? draft.signers.findIndex((x) => x.address === you) : -1;
+  const [askName] = useState(() => mine >= 0 && !draft.signers[mine]!.label.trim());
   const host = origin.replace(/^https?:\/\//, "");
   const [slugTouched, setSlugTouched] = useState(draft.slug !== slugify(draft.name));
   const end = draft.endDate ? Date.parse(`${draft.endDate}T00:00:00Z`) : null;
@@ -415,10 +475,10 @@ function NameStep({ draft, update, p, network, free }: StepProps & { network: Ne
     });
   return (
     <>
-      <StepHead title="Name it." line="Choose the name, public link and appearance of your account." />
+      <StepHead title="Name it." line="Choose the name, public link and look of your project." />
       <div className="space-y-6">
         <TextField
-          label="Account name"
+          label="Project name"
           value={draft.name}
           autoFocus
           maxLength={60}
@@ -443,7 +503,7 @@ function NameStep({ draft, update, p, network, free }: StepProps & { network: Ne
               <span className="font-mono text-[12px] text-ink-2 [overflow-wrap:anywhere]">
                 {host}/{network}/{draft.slug || "your-link"}
               </span>
-              . Lowercase letters, digits and dashes; it can&apos;t change once the account opens.
+              . Lowercase letters, digits and dashes; it can&apos;t change once the project opens.
             </>
           }
         />
@@ -466,6 +526,16 @@ function NameStep({ draft, update, p, network, free }: StepProps & { network: Ne
           placeholder="Pays the core team's monthly contributors for the 2027 roadmap."
           onChange={(v) => update((d) => ({ ...d, purpose: v.slice(0, 200) }))}
         />
+        {askName && mine >= 0 && (
+          <TextField
+            label="Your name, as the signer"
+            value={draft.signers[mine]?.label ?? ""}
+            maxLength={40}
+            placeholder="Ama"
+            onChange={(v) => update((d) => ({ ...d, signers: d.signers.map((x, j) => (j === mine ? { ...x, label: v } : x)) }))}
+            hint="Shown beside your wallet wherever the project lists who signs."
+          />
+        )}
         <div>
           <div id="colour-label" className="mb-1.5 text-[13px] text-ink-2">
             Colour
@@ -492,7 +562,7 @@ function NameStep({ draft, update, p, network, free }: StepProps & { network: Ne
               );
             })}
             <span className="ml-1 text-[12.5px] text-ink-3">
-              {ACCOUNT_COLOURS.find((c) => c.id === (draft.color ?? "cobalt"))?.name}: account mark.
+              {ACCOUNT_COLOURS.find((c) => c.id === (draft.color ?? "cobalt"))?.name}: project mark.
             </span>
           </div>
         </div>
@@ -861,12 +931,16 @@ function LimitsStep({ draft, update, p, network, adaUsd }: StepProps & { network
                   hint={"Total spent per "+PERIOD_WORD[l.period]+(l.unit==="lovelace"?", including fees.":".")}
                   onChange={(v)=>set(i,{membersOver:v,requiredMembers:l.requiredMembers&&l.requiredMembers>draft.threshold&&l.requiredMembers<=draft.signers.length?l.requiredMembers:draft.threshold+1})}
                   error={p(`limits.${i}.membersOver`)}/>
-                 <label className="text-[13px] text-ink-2">Required above this amount
-                  <select className="mt-1.5 block w-full rounded-xl border border-hairline bg-transparent px-3 py-3 text-base text-ink" value={l.requiredMembers??draft.threshold+1}
-                   onChange={e=>set(i,{requiredMembers:Number(e.target.value)})}>
-                    {draft.signers.map((_,idx)=>idx+1).filter(n=>n>draft.threshold).map(n=><option key={n} value={n}>{n} of {draft.signers.length} signers</option>)}
-                  </select>
-                 </label>
+                 <div className="text-[13px] text-ink-2">
+                  <div className="mb-1.5">Required above this amount</div>
+                  <Select
+                   variant="field"
+                   label="Required above this amount"
+                   value={String(l.requiredMembers??draft.threshold+1)}
+                   onChange={v=>set(i,{requiredMembers:Number(v)})}
+                   options={draft.signers.map((_,idx)=>idx+1).filter(n=>n>draft.threshold).map(n=>({value:String(n),label:`${n} of ${draft.signers.length} signers`}))}
+                  />
+                 </div>
                 </div>
               )}
               {draft.template==="company"&&draft.signers.length===draft.threshold&&!l.membersOver&&
@@ -1113,6 +1187,7 @@ function ReviewStep({
   adaUsd,
   onBuilt,
   saving,
+  usingDefault,
 }: {
   draft: Draft;
   network: Network;
@@ -1122,6 +1197,7 @@ function ReviewStep({
   adaUsd: number | null;
   onBuilt: (o: OpeningView) => void;
   saving: boolean;
+  usingDefault: (s: Step) => boolean;
 }) {
   const w = useWallet();
   const [busy, setBusy] = useState(false);
@@ -1174,7 +1250,7 @@ function ReviewStep({
 
   return (
     <>
-      <StepHead title={draft.name || "Your account"} line="Review the rules below. You’ll see exact costs before signing." />
+      <StepHead title={draft.name || "Your project"} line="Review the treasury's rules below. You’ll see exact costs before signing." />
       <div className="review-groups">
         {STEPS.slice(1, -1).map((step) => {
           const facts = review.filter((row) => row.step === step);
@@ -1182,8 +1258,13 @@ function ReviewStep({
           return (
             <section key={step}>
               <div className="desk-row">
-                <h2>{STEP_TITLE[step]}</h2>
-                <button onClick={() => go(step)}>Edit {STEP_TITLE[step].toLowerCase()}</button>
+                <h2>
+                  {STEP_TITLE[step]}
+                  {usingDefault(step) && <small className="review-default">Using the default</small>}
+                </h2>
+                <button onClick={() => go(step)}>
+                  {usingDefault(step) ? "Change" : "Edit"} {STEP_TITLE[step].toLowerCase()}
+                </button>
               </div>
               {facts.map((fact, i) => (
                 <p key={i}>{fact.text}</p>
@@ -1448,6 +1529,10 @@ function Opening({
       })
       .map((x) => x.label || shortAddress(x.address));
     const opened = parseAmount(d.openingAda, 6) ?? 0n;
+    // Where this kind of project goes first (W04): payroll, the token launch, the vote, or its page.
+    const kind = kindOf(selected(d));
+    const home = `/${network}/${opening.slug}`;
+    const nextHref = kind.nextPath ? `${home}/${kind.nextPath}` : home;
     return (
       <main className="desk desk-start">
         <Link href={`/${network}/home`} className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink">
@@ -1459,6 +1544,14 @@ function Opening({
               {d.name} is open. <span className="text-ink-2">Every rule below is now kept by the chain.</span>
             </h1>
 
+            <div className="kind-after kind-after-done">
+              <small>Next, for a {kind.label.toLowerCase()}</small>
+              <strong>{kind.next}</strong>
+              <Link className="pill primary" href={nextHref}>
+                {kind.cta} <ArrowRight size={16} />
+              </Link>
+            </div>
+
             <ol className="mt-8 divide-y divide-hairline rounded-[16px] bg-raised">
               {sentences(d, adaUsd).map((x, i) => (
                 <li key={i} className="flex items-start gap-3 px-5 py-3.5">
@@ -1469,7 +1562,7 @@ function Opening({
             </ol>
             <div className="mt-3 text-[13px] leading-5 text-ink-2">
               {opened > 0n
-                ? `${money("lovelace", opened).text}${usd("lovelace", opened, adaUsd) ? ` (${usd("lovelace", opened, adaUsd)})` : ""} is in the account. `
+                ? `${money("lovelace", opened).text}${usd("lovelace", opened, adaUsd) ? ` (${usd("lovelace", opened, adaUsd)})` : ""} is in the treasury. `
                 : ""}
               <Link href={`/${network}/${opening.slug}/proof`} className="text-blue hover:underline">
                 Check each rule on chain
@@ -1513,11 +1606,11 @@ function Opening({
                     {toTell.length === 1
                       ? `${toTell[0]} signs with you. Send the invite from People`
                       : "They sign with you. Send each their invite from People"}
-                    : it opens the account and asks them to sign in with the wallet it names.
+                    : it opens the project and asks them to sign in with the wallet it names.
                   </p>
                   <Link
                     href={`/${network}/${opening.slug}/people`}
-                    className="mt-4 inline-flex h-10 items-center rounded-[10px] bg-ink px-4 text-[14px] text-on-primary hover:opacity-85"
+                    className="mt-4 inline-flex h-10 items-center rounded-[10px] border border-hairline bg-raised px-4 text-[14px] text-ink hover:bg-sheet"
                   >
                     Invite them
                   </Link>
@@ -1542,16 +1635,14 @@ function Opening({
                 </button>
               </div>
               <div className="mt-5 flex flex-wrap gap-2">
-                {d.tokenProject&&<Link className="pill primary" href={`/${network}/${opening.slug}/launch`}>Create token</Link>}
-                <Link
-                  href={`/${network}/${opening.slug}`}
-                  className={cn(
-                    "inline-flex h-10 items-center rounded-[10px] px-4 text-[14px]",
-                    toTell.length ? "border border-hairline bg-raised text-ink hover:bg-sheet" : "bg-ink text-on-primary hover:opacity-85",
-                  )}
-                >
-                  Go to the account
-                </Link>
+                {kind.nextPath && (
+                  <Link
+                    href={home}
+                    className="inline-flex h-10 items-center rounded-[10px] border border-hairline bg-raised px-4 text-[14px] text-ink hover:bg-sheet"
+                  >
+                    Go to the project
+                  </Link>
+                )}
                 <Link
                   href={`/${network}/${opening.slug}/deposit`}
                   className="inline-flex h-10 items-center rounded-[10px] border border-hairline bg-raised px-4 text-[14px] text-ink hover:bg-sheet"

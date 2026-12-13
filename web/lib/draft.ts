@@ -57,6 +57,17 @@ export type Draft = {
 export const STEPS = ["start", "name", "people", "payees", "limits", "rest", "review"] as const;
 export type Step = (typeof STEPS)[number];
 
+/** Each wizard step's title: the progress bar, the step heading and the Review's groups. */
+export const STEP_TITLE: Record<Step, string> = {
+  start: "Start",
+  name: "Project details",
+  people: "Approvals",
+  payees: "Recipients",
+  limits: "Limits",
+  rest: "Funding",
+  review: "Review",
+};
+
 const blankPerson = (): DraftPerson => ({ address: "", label: "" });
 
 /**
@@ -138,7 +149,7 @@ export function draftProblems(d: Draft, network: Network, step?: Step): Problems
   const p: Problems = {};
   const want = (s: Step) => !step || step === s;
   if (want("name")) {
-    if (!clean(d.name)) p.name = "Give the account a name.";
+    if (!clean(d.name)) p.name = "Give the project a name.";
     if (!/^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/.test(d.slug)) p.slug = "3 to 32 letters, digits or dashes.";
     else if (RESERVED.has(d.slug)) p.slug = `"${d.slug}" is a word the app uses. Pick another.`;
     if (d.endDate) {

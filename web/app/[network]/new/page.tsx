@@ -9,9 +9,9 @@ import { Art } from "@/components/app/art";
 import { getOpening, openingContacts } from "@/lib/server/opening";
 import { adaPrice } from "@/lib/server/prices";
 
-export const metadata = { title: "New account" };
+export const metadata = { title: "New project" };
 
-export default async function NewAccount({ params, searchParams }: PageProps<"/[network]/new">) {
+export default async function NewProject({ params, searchParams }: PageProps<"/[network]/new">) {
   const network = (await params).network as Network;
   const { d, proposal } = await searchParams;
   const v = await viewer();
@@ -20,17 +20,21 @@ export default async function NewAccount({ params, searchParams }: PageProps<"/[
       <main className="desk desk-start stack authoring">
         <Link href={"/" + network + "/home"} className="back-link">
           <ArrowLeft size={16} />
-          All accounts
+          Your projects
         </Link>
         <section className="panel editor-card">
           <div className="open-hero">
-            <h1>Start an account</h1>
+            <h1>Start a project</h1>
             <Art name="safe" />
           </div>
           <div className="editor-content">
             <p className="editor-note">
-              Connect the wallet that will open the account. Sign a message to save drafts and resume them across devices. No funds
-              move during sign-in.
+              A project is your team on Yakusoku. Its treasury is the shared account your rules protect: payroll, the token, votes and
+              rewards all pay from it.
+            </p>
+            <p className="editor-note">
+              Connect the wallet that will open the project. Sign a message to save drafts and resume them on any device. No funds move
+              during sign-in.
             </p>
             <SignInButton label="Connect and sign in" />
           </div>
@@ -50,7 +54,7 @@ export default async function NewAccount({ params, searchParams }: PageProps<"/[
     return (
       <main className="desk desk-start stack">
         <h1>Draft unavailable</h1>
-        <p>Check the wallet and network that started this account.</p>
+        <p>Check the wallet and network that started this project.</p>
         <Link href={"/" + network + "/home#drafts"}>View your drafts →</Link>
       </main>
     );
@@ -63,7 +67,7 @@ export default async function NewAccount({ params, searchParams }: PageProps<"/[
     return (
       <main className="desk desk-start stack">
         <h1>Proposal unavailable</h1>
-        <p>Check the proposal and network before creating an account.</p>
+        <p>Check the proposal and network before starting a project.</p>
         <Link className="pill" href={"/" + network + "/explore/governance"}>
           Find a proposal
         </Link>

@@ -1,0 +1,169 @@
+/* Walk 13 Dec: create */
+
+/* W03: one line under "Start a project" says what a project and its treasury are */
+.start-title .desk-row {
+  align-items: baseline;
+}
+.start-lede {
+  margin-top: 10px;
+  max-width: 62ch;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+/* W04: what happens right after it opens, on the Start page and the opened screen */
+.kind-after {
+  display: grid;
+  gap: 4px;
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.kind-after small {
+  font-size: 12px;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.kind-after strong {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.kind-after-done {
+  margin-top: 26px;
+  padding: 18px 20px;
+}
+.kind-after-done strong {
+  font-size: 19px;
+}
+.kind-after-done .pill {
+  justify-self: start;
+  margin-top: 12px;
+}
+
+/* The Start page's facts: a sentence sits on the right, its note under it */
+.start-preview dd {
+  max-width: 70%;
+  text-align: right;
+  line-height: 1.45;
+  font-weight: 520;
+}
+.start-preview dd small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.kind-on {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.kind-on li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px dashed var(--hairline);
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--ink-3);
+}
+.kind-on li[data-on] {
+  border-style: solid;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 560;
+}
+
+/* The wizard: steps a kind skips read "Default" in the progress bar */
+.create-progress button > span {
+  display: grid;
+  text-align: left;
+  line-height: 1.2;
+}
+.create-progress span small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.create-progress [data-default] i {
+  background: var(--sunken);
+  color: var(--ink-2);
+}
+
+/* "Using the default · Change", above Continue when it will skip steps */
+.kind-defaults {
+  margin-top: 36px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--sunken);
+}
+.kind-defaults > p {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.kind-defaults ul {
+  margin-top: 10px;
+  display: grid;
+  gap: 10px;
+}
+.kind-defaults li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.kind-defaults li > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--ink);
+}
+.kind-defaults li b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.kind-defaults li button {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.kind-defaults li small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+/* Review: a section the kind left at its default says so */
+.review-default {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+@media (max-width: 900px) {
+  .create-progress button > span {
+    text-align: center;
+  }
+  .create-progress button:not([aria-current]) span small {
+    display: none;
+  }
+  .start-preview dd {
+    max-width: 62%;
+  }
+}

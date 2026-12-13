@@ -254,7 +254,6 @@ export const PRODUCT_LOOK: Tuner = { ...DEFAULT_TUNER, project: "cobalt" };
 
 /** The colours a creator picks from, Cardano blue first (the default). */
 export const ACCOUNT_COLOURS = [
-  {id:"ember",name:"Ember"},
   { id: "cobalt", name: "Cardano blue" },
   { id: "glacier", name: "Glacier teal" },
   { id: "plum", name: "Plum" },
