@@ -13,7 +13,7 @@
 <p align="center"><i>No single key. No broken promises.</i></p>
 <p align="center"><b>One treasury. Your rules.</b><br>Pay your team, lock a token allocation or put a grant to a vote. Cardano enforces the rules and anyone can check the receipt.</p>
 
-<p align="center"><b><a href="https://app.yakusoku.ink/preprod/try">Try it in one click</a> · <a href="https://app.yakusoku.ink/preprod/home">Open the app</a> · <a href="https://docs.yakusoku.ink/docs">Docs</a> · <a href="deployments/preprod.json">Preprod deployment record</a></b></p>
+<p align="center"><b><a href="https://app.yakusoku.ink/preprod/try">Try it in one click</a> · <a href="https://app.yakusoku.ink/preprod/home">Open the app</a> · <a href="#demo-video">Demo</a> · <a href="https://docs.yakusoku.ink/docs">Docs</a> · <a href="#contracts-on-preprod">Contracts</a> · <a href="#transactions">Transactions</a> · <a href="#run-it-locally">Run it locally</a></b></p>
 
 Yakusoku is one shared account for a Cardano team, DAO or token project, where every way money leaves it runs under rules the signers set and cannot break, with public proof for everyone else. A project opens one treasury on Cardano and pays from it: payroll and pay runs, payments with signer review, allowance cards for people and AI agents, a token launch with allocations, vesting and a locked Minswap V2 pool, Buy and Sell from the token page, rewards campaigns, memberships and holder-voted proposals. Every payment is checked by the project's own Aiken validators and the [Contracts Library](https://github.com/input-output-hk/contracts-library) smart wallet it is built on, then gets a public receipt.
 
@@ -27,8 +27,8 @@ Built for the **Cardano DevX Hackathon** (one brief: a DeFi dApp or protocol) ·
 |---|---|
 | **What it is** | A shared Cardano treasury whose payments, cards, vesting, token supply, rewards and votes all run under on-chain rules the signers set. |
 | **Who it's for** | Teams, companies, community DAOs and token projects; their payees and holders; anyone who wants to check where a project's money went. |
-| **On chain** | 22 Aiken validators in [10 files](on-chain/validators), composed with Contracts Library v0.2.0 (smart wallet, two Settings records, vesting, allow-list, fee cap, DAO, bond). 24 scripts applied on Preprod, listed [below](#deployment-on-preprod). |
-| **Networks** | Preprod, live at [app.yakusoku.ink](https://app.yakusoku.ink/preprod/home). A local Yaci devnet for the end-to-end tests. Mainnet is off until it is deployed. |
+| **On chain** | 22 Aiken validators in [10 files](on-chain/validators), composed with Contracts Library v0.2.0 (smart wallet, two Settings records, vesting, allow-list, fee cap, DAO, bond). 24 scripts applied on Preprod, listed [below](#contracts-on-preprod). |
+| **Networks** | Preprod, live at [app.yakusoku.ink](https://app.yakusoku.ink/preprod/home). Mainnet runs the same code: one command deploys it and writes its addresses [into this README](#mainnet). A throwaway Yaci devnet runs the end-to-end tests. |
 | **How you act** | A CIP-30 browser wallet, or the one-click Preprod guest wallet. AI agents act over MCP inside an allowance card. A [command line](off-chain/src/cli.ts) covers every account operation. |
 | **Safety** | The chain refuses a payment over a period cap, to a payee off the allow-list, after the end date, while paused or without enough signers. The app refuses it first, in a plain sentence, before anyone signs. Rule changes wait a notice period. |
 | **Proof** | [Real Preprod transactions](#proof) for three demonstration projects, each with a public receipt in the app's Explorer. |
@@ -36,6 +36,8 @@ Built for the **Cardano DevX Hackathon** (one brief: a DeFi dApp or protocol) ·
 | **Size** | About 88,000 lines of Aiken and TypeScript. First commit 10 Dec 2026, 14:10 UTC, from cardano-init. |
 | **Try it** | [app.yakusoku.ink/preprod/try](https://app.yakusoku.ink/preprod/try): a funded Preprod wallet in one click, no extension. |
 | **Docs** | [docs.yakusoku.ink](https://docs.yakusoku.ink/docs), also as one text file: [llms-full.txt](https://docs.yakusoku.ink/llms-full.txt). |
+
+**Reviewing with an AI assistant?** Give it this README and [llms-full.txt](https://docs.yakusoku.ink/llms-full.txt), the whole documentation site as one text file ([llms.txt](https://docs.yakusoku.ink/llms.txt) is the index). Every claim below links to the code that does it; [Everything Yakusoku does](#everything-yakusoku-does) and [Under the hood](#under-the-hood) are the full reference, [Proof](#proof) lists every contract and transaction, and the [code map](#code-map) says where each piece lives.
 
 ## The problem
 
@@ -82,6 +84,8 @@ The browser asks the server for a transaction. The [builders](off-chain/src/acco
 
 <p align="center"><a href="https://docs.yakusoku.ink/docs/architecture"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/payment-dark.png"><img src=".github/assets/payment-light.png" width="100%" alt="One payment: built against the live rules, refused early if it breaks one, signed, checked on chain, then given a public receipt"></picture></a></p>
 <p align="center"><a href="https://docs.yakusoku.ink/docs/architecture">Open the detailed map</a> · <a href=".github/diagrams/readme-payment.mmd">Edit the Mermaid source</a></p>
+
+### Built on
 
 | Built on | What it does here | Where |
 |---|---|---|
@@ -277,50 +281,21 @@ The brief: “Ship a DeFi dApp or protocol that holds up on mainnet.” Among it
 | “Tools: Does the protocol use the designated tools correctly?” · event page: “Does the protocol use cardano-init and ContractsLibrary correctly?” | Generated by cardano-init; the account is a library smart wallet with library Settings, vesting, allow-list, fee cap, DAO and bond. | [first commit](https://github.com/Blockchain-Oracle/yakusoku/commit/54752d8), [scripts.ts](off-chain/src/account/scripts.ts) |
 | “Have as the first commit of the repository a project generated by https://github.com/input-output-hk/cardano-init, and use https://github.com/input-output-hk/contracts-library to create the project.” | First commit `54752d8`, 10 Dec 2026 14:10 UTC. Library pinned at v0.2.0 in Aiken and MeshJS. | [aiken.toml](on-chain/aiken.toml), [off-chain/package.json](off-chain/package.json) |
 | “Pass ‘just build’ and ‘just test’, including the devnet end-to-end tests, and include tests written by the team for its own validators.” | `just test` runs Aiken, off-chain, web and the devnet suite on a throwaway Yaci network. | [Justfile](Justfile), [devnet-test.sh](devnet/scripts/devnet-test.sh) |
-| “Have its validators deployed to the Cardano preprod network, with the deployed script addresses and policy IDs listed in the README.” | All 24 scripts with hashes, policy IDs, addresses and reference scripts. | [Deployment on Preprod](#deployment-on-preprod) |
+| “Have its validators deployed to the Cardano preprod network, with the deployed script addresses and policy IDs listed in the README.” | All 24 scripts with hashes, policy IDs, addresses and reference scripts. | [Deployment on Preprod](#contracts-on-preprod) |
 | “Include a frontend that runs against preprod with a single command documented in the README (e.g. ‘just frontend’), with a ‘.env.example’ file, and that accepts an externally provided preprod provider key (e.g. Blockfrost or Koios).” | `just frontend`, with `DEMETER_API_KEY` (a Blockfrost-compatible Demeter key) in `.env.local`. | [Run against Preprod](#run-against-preprod), [.env.example](.env.example) |
 | “Be developed in a public GitHub repository created after the start of the Hackathon Period, December 10th 12 pm, UTC-0, and kept public from its creation.” | Public repository created 10 Dec 2026, 14:10 UTC. | [Repository](https://github.com/Blockchain-Oracle/yakusoku) |
-| “Include the team members and a project overview, in addition to deployment details.” | Team and overview at the top; deployment below. | [At a glance](#at-a-glance), [Deployment](#deployment-on-preprod) |
+| “Include the team members and a project overview, in addition to deployment details.” | Team and overview at the top; deployment below. | [At a glance](#at-a-glance), [Deployment](#contracts-on-preprod) |
 
 ## Proof
 
-These are demonstration projects run on Preprod with dedicated test wallets, so the counts are test activity. Times are UTC, read back from the chain through Koios and Demeter on 13 Dec 2026. Any hash also opens as a receipt at `app.yakusoku.ink/preprod/explore/proof?receipt=<hash>`.
+Everything here is on Preprod, network magic **1**, and can be re-checked from a clone: `just test-deployment preprod` compares every recorded script with this checkout's code and with the chain ([check-deployment.ts](off-chain/scripts/check-deployment.ts)).
 
-| Time | What happened | Transaction |
-|---|---|---|
-| 12 Dec 20:27–20:29 | The deployment account `yakusoku` opens: seeds, reference scripts, control NFT, signers and terms records, rule scripts, smart wallet | [1](https://preprod.cardanoscan.io/transaction/99b4a25f8248b6dd6758c4531eb5878d33919ea54d30408989e7060caf4863e0) · [2](https://preprod.cardanoscan.io/transaction/0b7fa0446a40d1a3e1857fce5d8676308cf53b77bc6eb5d25ad027591e0885c1) · [3](https://preprod.cardanoscan.io/transaction/13fbcbcd9ff80a9a35f3083b1a51cdc994fbdad028aadae37166fffb367463a7) · [4](https://preprod.cardanoscan.io/transaction/e7ab304e063eb169809ed988fc93ce0600b6baf7c04b0c55ccd927023b0e21ba) · [5](https://preprod.cardanoscan.io/transaction/8e7c6c030bd953fce9d18dab573679ce008f1605608a13f58bdcf1666cedbc15) · [6](https://preprod.cardanoscan.io/transaction/c2f40620eac1435a176ace1044e6babfbd83703ecf624c165387640f1e4e7128) |
-| 12 Dec 22:43–23:28 | Keta Studio pays an invoice with two signatures and a ₳16 workshop fee with three, changes its signers and limit after notice, pauses and resumes | [the journey above](#the-idea), [₳16 payment](https://preprod.cardanoscan.io/transaction/94b621456fc2db11102fc4c3b136e27acace536cffded9bd663dbcadf867064c) |
-| 13 Dec 00:00 | Lumen Works issues 1,000,000 SPRK | [`4e5d1103…`](https://preprod.cardanoscan.io/transaction/4e5d11031872931616da1ed067758f68c313b5ed69e4d5fcd64a16aa1858ba1b) |
-| 13 Dec 00:02 | One payment sends 245,350 SPRK to 11 founding wallets | [`c5cee8c4…`](https://preprod.cardanoscan.io/transaction/c5cee8c4c90a96811901d50053c5fabd791fd94b0ffca9e8fb8087db8aa06b77) |
-| 13 Dec 00:06 | Lumen opens its Screening club membership; Noor joins at 00:20 | [`6082a7d1…`](https://preprod.cardanoscan.io/transaction/6082a7d1b9d9bbf2e16c5c61b2a653b86f2ad8d28204d74c4cd8e36b42596316), [`dde06977…`](https://preprod.cardanoscan.io/transaction/dde069770d4469501ef9068b1b34013539515fb616c579207643ea02bb98930e) |
-| 13 Dec 00:20 | Minswap V2 pool opened with ₳76 and 38,000 SPRK; 1,699,402 LP tokens locked until 27 Jan 2027 | [`27ad256a…`](https://preprod.cardanoscan.io/transaction/27ad256a85d083a514640ec5955720fa76f76a4382be0f4e88283e72cfefdc64) |
-| 13 Dec 00:22–00:27 | Lumen funds its Screening volunteers campaign; Dayo and Nia claim | [`69e0db2b…`](https://preprod.cardanoscan.io/transaction/69e0db2b6b56788f5f9c753efea13c235ae341e6aaac0d3902dc11f46521b724), [`ac25f9ac…`](https://preprod.cardanoscan.io/transaction/ac25f9ace5de30b56344b95155f66a6879ecd1ec5697fa1217a53b6b4c287646), [`175d735c…`](https://preprod.cardanoscan.io/transaction/175d735c35d8bcc1b86631faed1734c308fd8d8c7020b31fb6ab15d9a192e595) |
-| 13 Dec 00:00–00:01 | Canopy Commons issues 1,000,000 LEAF and sends it to founding wallets in one payment | [`08457637…`](https://preprod.cardanoscan.io/transaction/0845763712bb5307adde53f568ab82605bd17e275d1a6abb031109e1b580c45a), [`7d3f8885…`](https://preprod.cardanoscan.io/transaction/7d3f88857c05dc398beac2151db1129068e50fcaa0ae59dbd98ec58d93145351) |
-| 13 Dec 00:05–00:10 | Kofi stakes LEAF; Abena proposes "Fund 24 shade trees for the east footpath"; Noor votes Yes (19 votes on three proposals in all) | [`723d15f5…`](https://preprod.cardanoscan.io/transaction/723d15f56546fee742e47a851371a155a10f1224d18a4771cb6477d14d66ea50), [`a87358c6…`](https://preprod.cardanoscan.io/transaction/a87358c64f0c00abdd3c5d70e843e9e04001c39db131dcb96022e03ecf24fe4d), [`68926a21…`](https://preprod.cardanoscan.io/transaction/68926a21658fea580ca1ccbafd17a18a9ccb5bd7747830e061385f273e01eda4) |
-| 13 Dec 00:29 | Canopy's field budget account closes: its ada goes to the return address and the wallet token is burned | [`0004de81…`](https://preprod.cardanoscan.io/transaction/0004de81923a7de2b92e4f0378f6a435c7fab07b14f513d15e90ca8c2d4f32c4) |
-| 13 Dec 02:27–02:29 | A one-click guest wallet places a ₳10 SPRK buy at Minswap's order contract, then cancels it; the ₳12 order comes back less the fee | [`75174078…`](https://preprod.cardanoscan.io/transaction/751740781370e6132cc2c12f08f12f45b1a4a04b40a8c0bc5c9af9bca4be30eb), [`c54add3b…`](https://preprod.cardanoscan.io/transaction/c54add3b095cc011713365dcff5f2113da4e7103364daa2e4ce463098330f4b2) |
-| 13 Dec 03:04–03:34 | A one-click guest wallet, with no extension, opens Pier Coin Club in six transactions, reserves its PIER token, waits out the 10-minute notice to accept it, then issues 1,000,000 PIER | [`93c81852…`](https://preprod.cardanoscan.io/transaction/93c8185210742ac0e18cb3b3c627d7911874a4c84605a93fd8c692f0e45a9340) to [`908c3c0c…`](https://preprod.cardanoscan.io/transaction/908c3c0c199e97a64b10df653042655154a544882635c345e33480be0761d492), [`0420b611…`](https://preprod.cardanoscan.io/transaction/0420b611571419ce643aa3ba9a0eba859c3505d857bdbe27a21123c5360fdbd0), [`7e2d9840…`](https://preprod.cardanoscan.io/transaction/7e2d98407d58dbc87e22a1cb7b9cdc18bc79dc2457e5c7d883b191a1468480c9), [`3ca64856…`](https://preprod.cardanoscan.io/transaction/3ca6485661a453b831a5899a60fa6b5295ddc0116453fb3cc578986eb426cdd6) |
-| 13 Dec 05:37 | A one-click guest wallet buys SPRK for ₳5 on the token page; Minswap's batcher fills the order 31 seconds later, paying the 2,339 SPRK the panel quoted and the ₳2 deposit back | [`36b9998d…`](https://preprod.cardanoscan.io/transaction/36b9998d78b1774419d514ae17daec1d33f17db3edfb29b4a44bfa4664eafe97), [`3dfa2a88…`](https://preprod.cardanoscan.io/transaction/3dfa2a88e3189c98d02b08ae17a26978638944e37d7b4e1bb75fb4d76c61ff4e) |
+### Contracts on Preprod
 
-After that fill the SPRK pool held 35,661 SPRK ([`3dfa2a88…#1`](https://preprod.cardanoscan.io/transaction/3dfa2a88e3189c98d02b08ae17a26978638944e37d7b4e1bb75fb4d76c61ff4e)); the panel reads the pool's current output on every block.
-
-### Tests and CI
-
-| Suite | Result | Run |
-|---|---|---|
-| Aiken (`cd on-chain && aiken check`) | 250 tests pass: 249 unit, 1 property; 169 expect a refusal | 13 Dec 2026 |
-| Off-chain unit (vitest) | 22 pass | 13 Dec 2026 |
-| Web unit (vitest) | 154 pass, 1 skipped, in 36 files | 13 Dec 2026 |
-| Full `just build`, `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, then `just frontend` | Every stage passes: the three suites above, then 69 off-chain cases (22 unit, 47 end to end) in 8 files on a fresh Yaci network (35 minutes), then the built app's `/api/health` and a live Preprod block (5,522,974) | 13 Dec 2026, commit `2eef611`, clean Linux container (x86_64, Node 22.24.0) |
-
-[CI](.github/workflows/ci.yml) builds [ci/Dockerfile](ci/Dockerfile) (Node 22, just 1.58.0, Aiken 1.1.24, Yaci DevKit 0.12.0) and runs [ci/run.sh](ci/run.sh): `just build`, then `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, then `just frontend` against Preprod when a key is given.
-
-## Deployment on Preprod
-
-Network magic **1**. The [deployment record](deployments/preprod.json) describes the account derived at commit `2fe7788`; its six opening transactions are the first row under [Proof](#proof). Four reference scripts are stored on chain. Every project opened in the app derives its own scripts the same way.
+The [deployment record](deployments/preprod.json) describes the account derived at commit `2fe7788`; its six opening transactions are the first row under [Transactions](#transactions). Four reference scripts are stored on chain. Every project opened in the app derives its own copy of these scripts the same way, applied to its own control policy.
 
 <details open>
-<summary>All 24 applied script hashes, policy IDs, addresses and references</summary>
+<summary>All 24 applied scripts: what each does, hash, policy ID, address and reference</summary>
 
 <!-- deployments:preprod:start -->
 Applied to the `yakusoku` account (control policy `55c1b15ffce63299d37422159a05be30af1e193d1d4190e4b1f9cacf`), written by `just -f off-chain/Justfile deploy preprod` at commit `2fe7788`. Check it against your checkout with `just test-deployment preprod`.
@@ -355,6 +330,63 @@ Applied to the `yakusoku` account (control policy `55c1b15ffce63299d37422159a05b
 
 </details>
 
+**Outside scripts Yakusoku uses but did not deploy.**
+
+| Script | Who runs it | What Yakusoku does with it | Where |
+|---|---|---|---|
+| Minswap V2 order | Minswap; reference script at [`8c98f053…#0`](https://preprod.cardanoscan.io/transaction/8c98f0530cba144d264fbd2731488af25257d7ce6a0cd1586fc7209363724f03) | Buy and Sell from the token page; Cancel returns an unfilled order. Hash `da9525463841173ad1230b1d5a1b5d0a3116bbdeb4412327148a1b7a`. | [minswap-order.ts](off-chain/src/account/minswap-order.ts) |
+| Minswap V2 pool, factory and LP policy | Minswap | Opens the token's pool from the project account and locks its LP tokens. Pool `d6ba9b7509eac866288ff5072d2a18205ac56f744bc82dcd808cb8fe`, LP policy `d6aae2059baee188f74917493cf7637e679cd219bdfbbf4dcbeb1d0b`. | [pool.ts](off-chain/src/account/pool.ts), [preprod-minswap.json](web/lib/server/preprod-minswap.json) |
+| CIP-113 programmable-token core | Cardano Foundation, v0.0.1, bootstrapped in [`f4118e53…`](https://preprod.cardanoscan.io/transaction/f4118e53fc0fac1dddf96c6dcc3b4670265f25558d9943feb4ee564488f5c896) | Where a membership bond's policy registers. Registry `3083d387537f9318b6ff5aeab7de5f5629d26495319b8fafd409222a`. | [core.ts](off-chain/src/account/core.ts) |
+| Contracts Library v0.2.0 | Applied per account, so they appear in the table above as `signers`, `terms`, `wallet`, `vesting`, `allowList`, `feeCap` and `depositList` | The smart wallet and its rules. | [scripts.ts](off-chain/src/account/scripts.ts) |
+
+### Mainnet
+
+Mainnet runs the same validators. `just -f off-chain/Justfile deploy mainnet` opens the deployment account there, writes [deployments/mainnet.json](deployments/mainnet.json) and fills the table below; `just test-deployment mainnet` then checks it the same way ([how to deploy](#deploy-to-preprod-or-mainnet)). The app shows mainnet as soon as the record and a mainnet key are present ([chain.ts](web/lib/server/chain.ts)).
+
+<!-- deployments:mainnet:start -->
+<!-- deployments:mainnet:end -->
+
+### Transactions
+
+These are demonstration projects run on Preprod with dedicated test wallets, plus one-click guest wallets driven through the live app, so the counts are test activity. Times are UTC, read back from the chain through Koios and Demeter on 13 Dec 2026. Any hash also opens as a receipt at `app.yakusoku.ink/preprod/explore/proof?receipt=<hash>`.
+
+| Time | What happened | Transaction |
+|---|---|---|
+| 12 Dec 20:27–20:29 | The deployment account `yakusoku` opens: seeds, reference scripts, control NFT, signers and terms records, rule scripts, smart wallet | [1](https://preprod.cardanoscan.io/transaction/99b4a25f8248b6dd6758c4531eb5878d33919ea54d30408989e7060caf4863e0) · [2](https://preprod.cardanoscan.io/transaction/0b7fa0446a40d1a3e1857fce5d8676308cf53b77bc6eb5d25ad027591e0885c1) · [3](https://preprod.cardanoscan.io/transaction/13fbcbcd9ff80a9a35f3083b1a51cdc994fbdad028aadae37166fffb367463a7) · [4](https://preprod.cardanoscan.io/transaction/e7ab304e063eb169809ed988fc93ce0600b6baf7c04b0c55ccd927023b0e21ba) · [5](https://preprod.cardanoscan.io/transaction/8e7c6c030bd953fce9d18dab573679ce008f1605608a13f58bdcf1666cedbc15) · [6](https://preprod.cardanoscan.io/transaction/c2f40620eac1435a176ace1044e6babfbd83703ecf624c165387640f1e4e7128) |
+| 12 Dec 22:43–23:28 | Keta Studio pays an invoice with two signatures and a ₳16 workshop fee with three, changes its signers and limit after notice, pauses and resumes | [the journey above](#the-idea), [₳16 payment](https://preprod.cardanoscan.io/transaction/94b621456fc2db11102fc4c3b136e27acace536cffded9bd663dbcadf867064c) |
+| 13 Dec 00:00 | Lumen Works issues 1,000,000 SPRK | [`4e5d1103…`](https://preprod.cardanoscan.io/transaction/4e5d11031872931616da1ed067758f68c313b5ed69e4d5fcd64a16aa1858ba1b) |
+| 13 Dec 00:02 | One payment sends 245,350 SPRK to 11 founding wallets | [`c5cee8c4…`](https://preprod.cardanoscan.io/transaction/c5cee8c4c90a96811901d50053c5fabd791fd94b0ffca9e8fb8087db8aa06b77) |
+| 13 Dec 00:06 | Lumen opens its Screening club membership; Noor joins at 00:20 | [`6082a7d1…`](https://preprod.cardanoscan.io/transaction/6082a7d1b9d9bbf2e16c5c61b2a653b86f2ad8d28204d74c4cd8e36b42596316), [`dde06977…`](https://preprod.cardanoscan.io/transaction/dde069770d4469501ef9068b1b34013539515fb616c579207643ea02bb98930e) |
+| 13 Dec 00:20 | Minswap V2 pool opened with ₳76 and 38,000 SPRK; 1,699,402 LP tokens locked until 27 Jan 2027 | [`27ad256a…`](https://preprod.cardanoscan.io/transaction/27ad256a85d083a514640ec5955720fa76f76a4382be0f4e88283e72cfefdc64) |
+| 13 Dec 00:22–00:27 | Lumen funds its Screening volunteers campaign; Dayo and Nia claim | [`69e0db2b…`](https://preprod.cardanoscan.io/transaction/69e0db2b6b56788f5f9c753efea13c235ae341e6aaac0d3902dc11f46521b724), [`ac25f9ac…`](https://preprod.cardanoscan.io/transaction/ac25f9ace5de30b56344b95155f66a6879ecd1ec5697fa1217a53b6b4c287646), [`175d735c…`](https://preprod.cardanoscan.io/transaction/175d735c35d8bcc1b86631faed1734c308fd8d8c7020b31fb6ab15d9a192e595) |
+| 13 Dec 00:00–00:01 | Canopy Commons issues 1,000,000 LEAF and sends it to founding wallets in one payment | [`08457637…`](https://preprod.cardanoscan.io/transaction/0845763712bb5307adde53f568ab82605bd17e275d1a6abb031109e1b580c45a), [`7d3f8885…`](https://preprod.cardanoscan.io/transaction/7d3f88857c05dc398beac2151db1129068e50fcaa0ae59dbd98ec58d93145351) |
+| 13 Dec 00:05–00:10 | Kofi stakes LEAF; Abena proposes "Fund 24 shade trees for the east footpath"; Noor votes Yes (19 votes on three proposals that night) | [`723d15f5…`](https://preprod.cardanoscan.io/transaction/723d15f56546fee742e47a851371a155a10f1224d18a4771cb6477d14d66ea50), [`a87358c6…`](https://preprod.cardanoscan.io/transaction/a87358c64f0c00abdd3c5d70e843e9e04001c39db131dcb96022e03ecf24fe4d), [`68926a21…`](https://preprod.cardanoscan.io/transaction/68926a21658fea580ca1ccbafd17a18a9ccb5bd7747830e061385f273e01eda4) |
+| 13 Dec 00:29 | Canopy's field budget account closes: its ada goes to the return address and the wallet token is burned | [`0004de81…`](https://preprod.cardanoscan.io/transaction/0004de81923a7de2b92e4f0378f6a435c7fab07b14f513d15e90ca8c2d4f32c4) |
+| 13 Dec 02:27–02:29 | A one-click guest wallet places a ₳10 SPRK buy at Minswap's order contract, then cancels it; the ₳12 order comes back less the fee | [`75174078…`](https://preprod.cardanoscan.io/transaction/751740781370e6132cc2c12f08f12f45b1a4a04b40a8c0bc5c9af9bca4be30eb), [`c54add3b…`](https://preprod.cardanoscan.io/transaction/c54add3b095cc011713365dcff5f2113da4e7103364daa2e4ce463098330f4b2) |
+| 13 Dec 03:04–03:34 | A one-click guest wallet, with no extension, opens Pier Coin Club in six transactions, reserves its PIER token, waits out the 10-minute notice to accept it, then issues 1,000,000 PIER | [`93c81852…`](https://preprod.cardanoscan.io/transaction/93c8185210742ac0e18cb3b3c627d7911874a4c84605a93fd8c692f0e45a9340) to [`908c3c0c…`](https://preprod.cardanoscan.io/transaction/908c3c0c199e97a64b10df653042655154a544882635c345e33480be0761d492), [`0420b611…`](https://preprod.cardanoscan.io/transaction/0420b611571419ce643aa3ba9a0eba859c3505d857bdbe27a21123c5360fdbd0), [`7e2d9840…`](https://preprod.cardanoscan.io/transaction/7e2d98407d58dbc87e22a1cb7b9cdc18bc79dc2457e5c7d883b191a1468480c9), [`3ca64856…`](https://preprod.cardanoscan.io/transaction/3ca6485661a453b831a5899a60fa6b5295ddc0116453fb3cc578986eb426cdd6) |
+| 13 Dec 05:37 | An older guest order for SPRK that Minswap's batcher had not filled is cancelled, and everything in it comes back | [`d55a9ec1…`](https://preprod.cardanoscan.io/transaction/d55a9ec1c73f80861d3190aca27df49d909d6ac102861a366c1b1d18b55f246e) |
+| 13 Dec 05:37 | A one-click guest wallet buys SPRK for ₳5 on the token page; Minswap's batcher fills the order 31 seconds later, paying the 2,339 SPRK the panel quoted and the ₳2 deposit back | [`36b9998d…`](https://preprod.cardanoscan.io/transaction/36b9998d78b1774419d514ae17daec1d33f17db3edfb29b4a44bfa4664eafe97), [`3dfa2a88…`](https://preprod.cardanoscan.io/transaction/3dfa2a88e3189c98d02b08ae17a26978638944e37d7b4e1bb75fb4d76c61ff4e) |
+| 13 Dec 07:26 | The guest-wallet drip is topped up from two test wallets: 1,000 tADA, 200 tUSDM and 5,000 LEAF | [`dbad86b1…`](https://preprod.cardanoscan.io/transaction/dbad86b1a8f0102a8aa3692401f32c229f1c91ab20a13c0ed9f707b87196123f) |
+| 13 Dec 07:30 | The test wallet sends a one-click guest wallet 200 tADA more, enough to open a project | [`744d1481…`](https://preprod.cardanoscan.io/transaction/744d14813be90b2febb05918379bcdb859d8efaa9acc9d5cd833e59e71ea7719) |
+| 13 Dec 07:31–07:34 | That guest opens Kiln Walk Test from the app in six transactions, ₳170.53 in all | [`5db5d897…`](https://preprod.cardanoscan.io/transaction/5db5d897206e6bb9c52b5be5eecb9af23029d4ac96b9b106ef210c1ea2e11ecc), [`4fdf1814…`](https://preprod.cardanoscan.io/transaction/4fdf1814e82e751ef83c5df2834ad8cad040da9922c49e450d5762ecb8e16822), [`6260332a…`](https://preprod.cardanoscan.io/transaction/6260332abaa9051d8b4e86d322a44062fa6fe9700eec3be24ac33358ca40ee21), [`f023fa77…`](https://preprod.cardanoscan.io/transaction/f023fa775d47ed3d09e4240185f56b15bba6f31d3b761492642f4a898660da9e), [`5700eac9…`](https://preprod.cardanoscan.io/transaction/5700eac95400dcc763e76e4c2c73fca78f6afd44f620bd9b60bc917fd8ee43cc), [`a4009b1b…`](https://preprod.cardanoscan.io/transaction/a4009b1b4c31b3ba9aac9fdca4d916727924a97b44ae38668c6b36751c3fdda9) |
+| 13 Dec 07:37–07:38 | Kiln reserves its KILN token (policy `765e2395…`) and proposes accepting it, which starts the public notice | [`1b63351a…`](https://preprod.cardanoscan.io/transaction/1b63351a77eed44a4e52302f3f978bd2b8269be4ca93b1bf8d701701ffaa024c), [`04c32f4e…`](https://preprod.cardanoscan.io/transaction/04c32f4eb38c95847fa8995830b28e7607f143adce230ceaa726f8510da13434) |
+| 13 Dec 07:39–07:40 | The same guest stakes 100 LEAF in Canopy Commons and votes Yes on "Rent a generator for the seed swap" | [`4d189fd5…`](https://preprod.cardanoscan.io/transaction/4d189fd562820e70ee99e7206d1098d0820cbb2129c802d428aa8c2b5405fe16), [`8f6be969…`](https://preprod.cardanoscan.io/transaction/8f6be969f09b3c147cf55d9ead6277a3bf6386e5873b2d926b0212f96df94633) |
+<!-- transactions:walk -->
+
+After that fill the SPRK pool held 35,661 SPRK ([`3dfa2a88…#1`](https://preprod.cardanoscan.io/transaction/3dfa2a88e3189c98d02b08ae17a26978638944e37d7b4e1bb75fb4d76c61ff4e)); the panel reads the pool's current output on every block.
+
+### Tests and CI
+
+| Suite | Command | Result |
+|---|---|---|
+| Validators | `just test-on-chain` | 250 pass: 249 unit, 1 property; 169 expect a refusal |
+| Off-chain unit | `just test-off-chain` | 22 pass |
+| Web unit | `just test-web` | 154 pass in 36 files; 1 skipped without `TEST_DATABASE_URL`, and the run says so |
+| Devnet end to end | `just test-integration` | 47 pass on a fresh Yaci network in about 35 minutes |
+| Everything, as CI runs it | `just ci` | <!-- ci:result --> |
+
+[CI](.github/workflows/ci.yml) builds [ci/Dockerfile](ci/Dockerfile) (Node 22, just 1.58.0, Aiken 1.1.24, Yaci DevKit 0.12.0) and runs [ci/run.sh](ci/run.sh) in a fresh clone: `just build`, then `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, then `just frontend` against Preprod when a key is given.
+
 ## Code map
 
 ```text
@@ -387,50 +419,81 @@ Read first: [rules.ak](on-chain/validators/rules.ak), [account.ak](on-chain/vali
 
 ## Run it locally
 
-What runs in a fresh clone with no outside account: the validator tests and the unit tests. Use Node 22 (see [.nvmrc](.nvmrc)), npm, [just](https://github.com/casey/just) and Aiken 1.1.24.
+You need Node 22 ([.nvmrc](.nvmrc)) with npm, [just](https://github.com/casey/just) and [Aiken 1.1.24](https://aiken-lang.org/installation-instructions). The devnet suite also needs Yaci DevKit 0.12.0 (`npm install -g @bloxbean/yaci-devkit@0.12.0`); its first run downloads about 650 MB.
 
 ```sh
-cd on-chain && aiken check          # 250 validator tests
-just test-off-chain                 # off-chain unit tests; devnet cases skip without a devnet
-just test-web                       # web unit tests
-```
-
-The full build and the devnet end-to-end suite also need Yaci DevKit 0.12.0 (the [CI image](ci/Dockerfile) pins every tool). The suite starts its own disposable network and can replace local devnet state.
-
-```sh
+git clone https://github.com/Blockchain-Oracle/yakusoku && cd yakusoku
+just test-plan    # what `just test` will run on this machine, and what it would skip and why
 just build
-CARDANO_INIT_REQUIRE_DEVNET=1 just test
+just test         # needs no keys and no accounts
 ```
+
+`just test` runs the validators, the off-chain and web unit tests, then the devnet end-to-end suite on a throwaway network. It never hides a skip ([test-check.sh](scripts/test-check.sh)):
+
+| When | What you see |
+|---|---|
+| Everything ran | `✓  All tests passed, including the devnet end to end` |
+| Yaci DevKit is not installed | `!  Tests passed, but the devnet end-to-end suite was SKIPPED`, with the install command. `CARDANO_INIT_REQUIRE_DEVNET=1 just test` (what `just ci` and CI run) fails instead. |
+| `INDEXER_URL` in `.env` names a devnet that doesn't answer | One failing test, "the devnet named in INDEXER_URL answers", with the fix, instead of 47 quiet skips |
+| No `TEST_DATABASE_URL` | The web suite prints `skipped: the Postgres lock test needs TEST_DATABASE_URL` and counts it as skipped |
+| A missing provider key | `just test-deployment` stops with `✗ Not checked:`, names the setting and where to get it, and exits 1 |
+
+**Linux, or any machine with Docker, in two commands.** The [CI image](ci/Dockerfile) pins every tool, clones the checkout and runs [ci/run.sh](ci/run.sh):
+
+```sh
+docker build --platform linux/amd64 -t yakusoku-ci ci
+docker run --platform linux/amd64 --rm -v "$PWD":/src:ro yakusoku-ci
+```
+
+Add `-e DEMETER_API_KEY` to the run to also start `just frontend` and check a live Preprod block; without the key it prints that it skipped that step.
 
 ### Run against Preprod
 
 This needs one outside account: a free [Demeter](https://demeter.run) project with a **Cardano Blockfrost** port on preprod.
 
 1. Copy [`.env.example`](.env.example) to `.env.local` at the repository root and set `DEMETER_API_KEY` to the port's key (not the project key). The tracked `.env` belongs to the devnet tooling.
-2. Start the app with one command:
+2. Start the app, and check the live deployment against your checkout:
 
 ```sh
-just frontend
+just frontend                     # http://localhost:3000
+just test-deployment preprod      # ✓ preprod: all 24 scripts match this checkout's code and the chain.
 ```
 
 The [launcher](scripts/frontend.sh) checks the key with one call, builds the off-chain library, rebuilds the app when its sources changed, and serves http://localhost:3000 (`PORT` changes it). It uses the committed Preprod deployment, so you deploy nothing and hold no signing key. Open [Treasury](http://localhost:3000/preprod/home) or [Explorer](http://localhost:3000/preprod/explore/proof). Browsing works without a wallet. To sign, use a CIP-30 wallet on Preprod with test ada from the faucet. The one-click guest wallet and **Get test funds** also work locally once `DRIP_MNEMONIC` is set.
 
-| Optional setting | What it turns on |
-|---|---|
-| `DEMETER_API_KEY_MAINNET` | Mainnet reads. Without it mainnet shows as off. |
-| `DATABASE_URL` | Postgres instead of the embedded PGlite; then set `SESSION_SECRET` and `AGENT_KEY_SECRET` too. |
-| `DATA_DIR` | Where PGlite and generated secrets live (default `web/.data`). |
-| `SESSION_SECRET`, `AGENT_KEY_SECRET` | Session signing and the key that seals server-held wallets; made on first run if unset. |
-| `DRIP_MNEMONIC` | A Preprod wallet holding test ada, tUSDM and LEAF that funds guest wallets and **Get test funds**. |
-| `ACCESS_PASSPHRASE`, `NOINDEX` | A passphrase page in front of a hosted preview, and a no-index header. |
-| `FOLLOW_POLL_MS` | How often the chain follower polls (default 10 s). |
-| `PORT` | Port for `just frontend`. |
-| `MNEMONIC` | Command line only: a throwaway Preprod wallet for `just -f off-chain/Justfile …`. |
+### Deploy to Preprod or mainnet
+
+```sh
+just -f off-chain/Justfile deploy preprod    # MNEMONIC: a funded Preprod wallet; DEMETER_API_KEY
+just -f off-chain/Justfile deploy mainnet    # MNEMONIC_MAINNET and DEMETER_API_KEY_MAINNET; about ₳175
+just test-deployment mainnet
+```
+
+The deploy opens the deployment account in six transactions, showing each fee before it signs, stores the reference scripts, then writes `deployments/<network>.json` and that network's table in this README ([deploy.ts](off-chain/scripts/deploy.ts)). Running it again is safe: a recorded account isn't opened twice. A mainnet deploy refuses to start without its own wallet and key; it never falls back to the Preprod ones.
+
+### Settings
+
+`just build` and `just test` need none of these. Names only; [.env.example](.env.example) says how to get each.
+
+| Setting | Needed by | What it turns on |
+|---|---|---|
+| `DEMETER_API_KEY` | `just frontend`, `just test-deployment preprod`, the command line on Preprod | Chain reads and submission on Preprod (a Blockfrost-compatible Demeter port key) |
+| `DEMETER_API_KEY_MAINNET` | mainnet in the app, `just test-deployment mainnet`, `deploy mainnet` | Mainnet. Without it the app shows mainnet as off and everything else works |
+| `MNEMONIC` | `just -f off-chain/Justfile …` on Preprod | A throwaway Preprod wallet that signs the command line's transactions. The web app never reads it |
+| `MNEMONIC_MAINNET` | `just -f off-chain/Justfile deploy mainnet` | The mainnet deploy wallet, kept apart from every Preprod one |
+| `DRIP_MNEMONIC` | the one-click guest wallet and **Get test funds** | A Preprod wallet holding test ada, tUSDM and LEAF that funds new wallets |
+| `DATABASE_URL` with `SESSION_SECRET` and `AGENT_KEY_SECRET` | a hosted deployment | Postgres instead of the embedded PGlite. Locally both secrets are made on first run |
+| `DATA_DIR` | optional | Where PGlite and the generated secrets live (default `web/.data`) |
+| `RESEND_API_KEY`, `EMAIL_FROM`, `PUBLIC_URL` | optional, all three | Email for invites, pay offers and notices. Without them each is still a link to copy and a bell notification ([email.ts](web/lib/server/email.ts)) |
+| `ROOT_DOMAIN` | a hosted deployment | Serves the app on `app.` and the docs on `docs.` of that domain |
+| `TEST_DATABASE_URL` | `just test-web` | The Postgres lock test (a throwaway database) |
+| `INDEXER_URL`, `YACI_ADMIN_URL` | written to `.env` by the devnet | Points the command line and the tests at a local devnet |
+| `ACCESS_PASSPHRASE`, `NOINDEX` | optional | A passphrase page and a no-index header for a private preview. The hosted app uses neither |
+| `FOLLOW_POLL_MS`, `PORT` | optional | Chain follower poll interval (default 10 s); port for `just frontend` (default 3000) |
 
 ## Limits
 
 - This is unaudited test software. Use test ada only. Contracts Library is pre-release; its behaviour and script hashes may change between v0.x versions.
-- Mainnet is not deployed: its record is [empty](deployments/mainnet.json) because the deploy wallet is unfunded, so the app is Preprod-only for judging. Agents refuse mainnet by design.
 - The 116 [transaction measurements](deployments/measurements.json) against protocol limits came from devnet, not Preprod.
 - Guest wallets are Preprod-only, and their keys live on the server by design.
 - Automatic stream payouts run only on local devnet. Revenue sweeps, points, bonds, closing an account and freezing a card are command-line only.

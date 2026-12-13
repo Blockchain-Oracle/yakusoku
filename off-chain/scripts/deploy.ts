@@ -34,6 +34,24 @@ if (network !== "preprod" && network !== "mainnet") {
 process.env.INDEXER_URL = "";
 process.env.CARDANO_NETWORK = network;
 
+// Mainnet signs with its own wallet and key, never the Preprod ones: MNEMONIC_MAINNET and
+// DEMETER_API_KEY_MAINNET. The env files are read first so either can live in .env.local.
+if (network === "mainnet") {
+  loadEnv();
+  const words = (process.env.MNEMONIC_MAINNET ?? "").trim();
+  const key = (process.env.DEMETER_API_KEY_MAINNET ?? "").trim();
+  const missing = [!words && "MNEMONIC_MAINNET", !key && "DEMETER_API_KEY_MAINNET"].filter(Boolean);
+  if (missing.length > 0) {
+    console.error(
+      `✗ A mainnet deploy needs ${missing.join(" and ")} in .env.local. ` +
+        "The Preprod MNEMONIC and DEMETER_API_KEY are never used for mainnet.",
+    );
+    process.exit(1);
+  }
+  process.env.MNEMONIC = words;
+  process.env.DEMETER_API_KEY = key;
+}
+
 const root = join(import.meta.dirname, "..", "..");
 const file = join(root, "deployments", `${network}.json`);
 const ACCOUNT = "yakusoku";

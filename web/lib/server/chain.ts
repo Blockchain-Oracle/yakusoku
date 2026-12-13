@@ -3,12 +3,27 @@
 // exists only when the scaffold's .env seam names a local one.
 
 import "server-only";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { offchainServer, offchain } from "./offchain";
 import type { Chain } from "yakusoku-off-chain/server";
 import { NETWORK, type Network } from "../networks";
 import { getConfig } from "./config";
 
 export type NetworkAvailability = { network: Network; open: boolean; reason: string | null };
+
+/** Whether `just -f off-chain/Justfile deploy mainnet` has recorded an account (deployments/ sits beside web/). */
+let mainnetRecorded: boolean | null = null;
+function mainnetDeployed(): boolean {
+  if (mainnetRecorded !== null) return mainnetRecorded;
+  const file = join(process.cwd(), "..", "deployments", "mainnet.json");
+  try {
+    mainnetRecorded = existsSync(file) && Object.keys(JSON.parse(readFileSync(file, "utf8")).accounts ?? {}).length > 0;
+  } catch {
+    mainnetRecorded = false;
+  }
+  return mainnetRecorded;
+}
 
 export function availability(network: Network): NetworkAvailability {
   const cfg = getConfig();
@@ -17,11 +32,11 @@ export function availability(network: Network): NetworkAvailability {
       ? { network, open: true, reason: null }
       : { network, open: false, reason: "The devnet runs only on a developer's machine (just -f devnet/Justfile dev)." };
   }
-  if (network === "mainnet") {
-    // Mainnet opens with S11's deploy and its beta labels (NET-03, NET-05).
-    return { network, open: false, reason: "Mainnet opens after the preprod beta: the contracts library is a preview and not audited." };
-  }
   const n = cfg.networks[network];
+  if (network === "mainnet" && n.enabled && !mainnetDeployed()) {
+    // Mainnet opens, as "Mainnet beta", once its deployment is recorded in this build.
+    return { network, open: false, reason: "Mainnet opens once its deployment is recorded (just -f off-chain/Justfile deploy mainnet)." };
+  }
   return n.enabled ? { network, open: true, reason: null } : { network, open: false, reason: n.reason };
 }
 
