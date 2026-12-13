@@ -35,4 +35,5 @@ export * from "./account/refusals.js";
 export { bundledBlueprint, type Blueprint } from "./blueprint.js";
 export { chainTime } from "./chain-time.js";
 export * from "./account/membership.js";
+export * from "./account/minswap-order.js";
 export * from "./account/pool.js";

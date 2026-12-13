@@ -1,0 +1,56 @@
+/* Walk 13 Dec: trade (W06). Buy and sell a token through its Minswap pool, beside its price line. */
+.trade-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:16px;margin:0 0 24px;align-items:start}
+@media (max-width:860px){.trade-layout{grid-template-columns:1fr}.trade-layout .trade-box{order:-1}}
+.trade-box,.trade-chart{border:1px solid var(--color-hairline);border-radius:20px;background:var(--color-raised);padding:20px}
+.trade-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px}
+.trade-head h2{font-size:18px;font-weight:600;letter-spacing:-.01em}
+.trade-price{font-variant-numeric:tabular-nums;font-weight:600}
+.trade-price small{font-weight:400;color:var(--color-ink-2);margin-left:4px}
+.trade-sides{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:999px;background:var(--color-sunken);margin-bottom:14px}
+.trade-sides button{border-radius:999px;padding:8px 0;font-weight:600;color:var(--color-ink-2);transition:background .15s,color .15s}
+.trade-sides button.on{background:var(--color-raised);color:var(--color-ink);box-shadow:0 1px 2px rgb(0 0 0/.08)}
+.trade-sides button.on.buy{color:var(--color-success)}
+.trade-sides button.on.sell{color:var(--color-blue)}
+.trade-field{display:block;border:1px solid var(--color-hairline);border-radius:14px;padding:10px 14px;background:var(--color-paper)}
+.trade-field>span{display:block;font-size:12px;color:var(--color-ink-2)}
+.trade-field>div{display:flex;align-items:center;gap:10px}
+.trade-field input,.trade-field output{flex:1;min-width:0;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;background:transparent;outline:none;padding:2px 0}
+.trade-field b{font-weight:600;color:var(--color-ink-2)}
+.trade-field:focus-within{border-color:var(--color-ink-3)}
+.trade-field.out{background:var(--color-sunken)}
+.trade-quick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.trade-quick .pill{font-size:12px;padding:4px 10px}
+.trade-arrow{display:flex;justify-content:center;color:var(--color-ink-3);margin:6px 0}
+.trade-terms{display:grid;gap:6px;margin:14px 0;font-size:13px}
+.trade-terms>div{display:flex;justify-content:space-between;gap:12px}
+.trade-terms dt{color:var(--color-ink-2)}
+.trade-terms dd{text-align:right;font-variant-numeric:tabular-nums}
+.trade-slip{display:flex;gap:4px}
+.trade-slip .pill{font-size:12px;padding:2px 9px}
+.trade-slip .pill.on{background:var(--color-ink);color:var(--color-paper)}
+.trade-note{font-size:13px;color:var(--color-waiting-text);margin-top:8px}
+.trade-fine{font-size:12px;line-height:1.5;color:var(--color-ink-2);margin-top:10px}
+.trade-order{display:flex;align-items:center;gap:10px;margin-top:12px;padding:12px;border-radius:14px;background:var(--color-sunken);font-size:13px}
+.trade-order>div{flex:1;min-width:0}
+.trade-order strong{display:block;font-weight:600}
+.trade-order small{display:block;color:var(--color-ink-2)}
+.trade-chart svg{width:100%;height:160px;color:var(--color-blue);display:block}
+.trade-chart h3{font-size:14px;font-weight:600;margin:16px 0 6px}
+.trade-change{font-size:13px;font-variant-numeric:tabular-nums}
+.trade-change.up{color:var(--color-success)}
+.trade-change.down{color:var(--color-ink-2)}
+.trade-list{display:grid;font-size:13px}
+.trade-list li{display:grid;grid-template-columns:52px 1fr 1.3fr 90px 18px;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--color-hairline);font-variant-numeric:tabular-nums}
+.trade-list time{color:var(--color-ink-2);text-align:right}
+.trade-list a{color:var(--color-ink-3)}
+.trade-side{font-weight:600}
+.trade-side.buy{color:var(--color-success)}
+.trade-side.sell{color:var(--color-blue)}
+.issue-name small.issue-price{display:flex;align-items:center;gap:8px}
+.issue-trade{display:inline-flex;align-items:center;padding:1px 10px;border-radius:999px;background:var(--color-ink);color:var(--color-paper);font-size:12px;font-weight:600;line-height:18px}
+.issue-trade:hover{opacity:.85}
+.trade-mine{margin-top:16px;border-top:1px solid var(--color-hairline);padding-top:12px}
+.trade-mine h3{font-size:14px;font-weight:600;margin-bottom:6px}
+.trade-mine-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;font-size:13px}
+.trade-mine-row strong{display:block;font-weight:600}
+.trade-mine-row small{display:block;color:var(--color-ink-2)}

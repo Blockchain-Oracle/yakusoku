@@ -21,6 +21,9 @@ import { TokenStep, HoldersStep } from "@/components/app/govern/setup";
 import { CopyButton } from "@/components/app/copy-text";
 import { Art } from "@/components/app/art";
 import { SignInButton } from "@/components/app/ctas";
+import { PoolChart, TradePanel } from "@/components/app/discover/trade";
+import { poolHistory } from "@/lib/server/swap";
+import { adaPrice } from "@/lib/server/prices";
 export const metadata = { title: "Token launch" };
 
 export default async function TokenPage({ params, searchParams }: PageProps<"/[network]/[project]/launch">) {
@@ -59,6 +62,8 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
   const pool = published && token?.unit && signer && view.mode !== "community" ? await marketTerms(view, token.unit) : null;
   const active = published && token?.unit ? await reserveQuote(network, token.unit, token.decimals).catch(() => undefined) : null;
   const draft = items.find((x) => x.kind === "pool" && ["collecting", "ready", "sending", "confirmed"].includes(x.state));
+  const tradable = published && !!token?.unit && !!active && network !== "devnet";
+  const ada = tradable ? await adaPrice(network).catch(() => null) : null;
   const canAct = signer || (role === "overseer" && !!g.allowChange && g.tokenStep === "allow");
   const canEdit = signer && (!token || !token.seeded);
   const edit = canEdit && (!token || (await searchParams).edit === "1");
@@ -117,6 +122,34 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
         </div>
         <Art name="launch" />
       </div>
+      {tradable && !edit && active && token?.unit && (
+        <div className="trade-layout">
+          <Suspense fallback={<section className="trade-chart" role="status"><h2>Price</h2><p className="trade-fine">Reading the pool&apos;s history…</p></section>}>
+            <PoolHistory network={network} unit={token.unit} ticker={token.ticker} decimals={token.decimals} />
+          </Suspense>
+          <TradePanel
+            network={network}
+            slug={slug}
+            unit={token.unit}
+            ticker={token.ticker}
+            decimals={token.decimals}
+            ada={String(active.ada)}
+            tokens={String(active.tokens)}
+            feeA={String(active.feeA)}
+            feeB={String(active.feeB)}
+            adaUsd={ada?.adaUsd ?? null}
+          />
+        </div>
+      )}
+      {published && token?.unit && !edit && !active && network !== "devnet" && (
+        <section className="ledger-box mb-6">
+          <h2>Not tradable yet</h2>
+          <p>
+            {token.ticker} has no Minswap pool yet, so nobody can buy or sell it here.{" "}
+            {signer ? "Open the pool below to let people trade it." : "The project's signers open the pool from this page."}
+          </p>
+        </section>
+      )}
       {published && token?.unit && !edit && (
         <Suspense
           fallback={
@@ -317,4 +350,9 @@ export default async function TokenPage({ params, searchParams }: PageProps<"/[n
       )}
     </main>
   );
+}
+
+async function PoolHistory({ network, unit, ticker, decimals }: { network: Network; unit: string; ticker: string; decimals: number }) {
+  const history = await poolHistory(network, unit);
+  return <PoolChart network={network} points={history?.points ?? []} trades={history?.trades ?? []} ticker={ticker} decimals={decimals} />;
 }

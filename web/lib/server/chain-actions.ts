@@ -39,7 +39,9 @@ export type ChainAction =
   | { kind: "vote"; id: string; option: 0 | 1 }
   | { kind: "end-voting"; id: string }
   | { kind: "tally"; id: string; own?: boolean }
-  | { kind: "close"; id: string };
+  | { kind: "close"; id: string }
+  | { kind: "swap"; unit: string; side: "buy" | "sell"; amount: string; min: string }
+  | { kind: "swap-cancel"; order: string };
 
 export type Built = { incoming?:{source:string;name:string;amount:string}; stakeReserve?:string; release?:import("./vesting").ScheduleEffect; scheduleChange?:import("./vesting").ScheduleChange; tx: string; txHash: string; fee: string; ruleChange?:import("./changes").RuleReview; scriptDeposit?:string;seedDeposit?:string; member?:{title:string;kind:import("yakusoku-off-chain").MembershipAction["kind"];amount:string;certificate?:string}; rewards?: {name:string; title:string; unit:string; paid:string}[] };
 
@@ -115,6 +117,14 @@ type Tx = { incoming?:Built["incoming"]; stakeReserve?:string;tx: string; txHash
 
 async function dispatch(network: Network, slug: string, a: ChainAction, payer: PayerInput, me: Me): Promise<Tx> {
   switch (a.kind) {
+    case "swap": {
+      const { buildSwap } = await import("./swap");
+      return buildSwap(network, slug, a, payer);
+    }
+    case "swap-cancel": {
+      const { buildSwapCancel } = await import("./swap");
+      return buildSwapCancel(network, a, payer);
+    }
     case "reward-deposit": {
       const {buildIncoming}=await import("./reward-account");
       return buildIncoming(network,slug,payer,a.amount);
