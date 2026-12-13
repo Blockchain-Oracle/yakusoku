@@ -71,7 +71,8 @@ type KoiosOut = {
   inline_datum: { value: { fields?: { int?: number | string }[] } } | null;
   asset_list: { policy_id: string; asset_name: string | null; quantity: string }[] | null;
 };
-type KoiosTx = { tx_hash: string; block_time: number; outputs: KoiosOut[] };
+// tx_info names its time tx_timestamp; asset_txs names it block_time. Times come from the asset_txs list.
+type KoiosTx = { tx_hash: string; outputs: KoiosOut[] };
 export type PoolPoint = { at: number; ada: string; tokens: string; hash: string };
 export type Trade = { at: number; side: "buy" | "sell"; ada: string; tokens: string; hash: string };
 export type PoolHistory = { points: PoolPoint[]; trades: Trade[] };
@@ -107,14 +108,17 @@ export async function poolHistory(network: Network, unit: string): Promise<PoolH
     );
     const recent = txs.sort((a, b) => b.block_time - a.block_time).slice(0, 60);
     const info = recent.length ? await koios<KoiosTx[]>(n, "tx_info", { _tx_hashes: recent.map((t) => t.tx_hash), _assets: true, _scripts: true }) : [];
+    const when = new Map(recent.map((t) => [t.tx_hash, t.block_time * 1000]));
     const points: PoolPoint[] = [];
     for (const t of info) {
+      const at = when.get(t.tx_hash);
+      if (at === undefined || !Number.isFinite(at)) continue;
       const o = t.outputs.find(
         (x) => x.payment_addr.bech32 === dex.poolAddress && x.asset_list?.some((a) => a.policy_id === dex.hashes.authen && a.asset_name === lp),
       );
       const f = o?.inline_datum?.value?.fields;
       if (!f || f[4]?.int === undefined || f[5]?.int === undefined) continue;
-      points.push({ at: t.block_time * 1000, ada: String(BigInt(f[4].int)), tokens: String(BigInt(f[5].int)), hash: t.tx_hash });
+      points.push({ at, ada: String(BigInt(f[4].int)), tokens: String(BigInt(f[5].int)), hash: t.tx_hash });
     }
     points.sort((a, b) => a.at - b.at);
     const trades: Trade[] = [];
