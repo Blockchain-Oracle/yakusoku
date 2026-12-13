@@ -1,20 +1,40 @@
 "use client";
 
 // One click to a funded Preprod wallet: makes the guest wallet (components/app/guest-wallet.tsx),
-// connects it and signs in, then shows its address and the test funds on their way.
+// connects it and signs in, then walks a first-time visitor through the places (try-tour.tsx).
+// Before the wallet exists the page shows one card and one button; after, a compact wallet row.
 import { useEffect, useState } from "react";
-import { Check, Wallet } from "lucide-react";
+import { Compass } from "lucide-react";
+import { Art } from "@/components/app/art";
+import { CopyButton } from "@/components/app/copy-text";
+import { TOUR_SEEN, TryTour } from "@/components/app/try-tour";
 import { useWallet } from "@/components/app/wallet";
+import { shortAddress } from "@/lib/address";
 import { guestFundingAction, guestOpenAction } from "@/lib/guest-actions";
 import { explorerTx } from "@/lib/networks";
 
 type Step = { s: "idle" } | { s: "working" } | { s: "error"; message: string };
+type Funding = { address: string; tx: string | null; failed: string | null };
 
-export function TryStart() {
+const FAUCET = "https://docs.cardano.org/cardano-testnets/tools/faucet";
+
+/** `children`: the "what to try" list, shown once a wallet is ready (before, the tour carries it). */
+export function TryStart({ children }: { children?: React.ReactNode }) {
   const w = useWallet();
   const [step, setStep] = useState<Step>({ s: "idle" });
-  const [funding, setFunding] = useState<{ address: string; tx: string | null; failed: string | null } | null>(null);
+  const [funding, setFunding] = useState<Funding | null>(null);
+  const [tour, setTour] = useState(false);
   const guest = w.connected?.id === "yakusoku";
+  const ready = !!w.connected && w.signedIn;
+  // A returning visitor's wallet reconnects a moment after load (wallet.tsx tries for 6 s): show that,
+  // not the "make a wallet" card, meanwhile.
+  const [returning, setReturning] = useState(false);
+  useEffect(() => {
+    if (!localStorage.getItem("yk.wallet.preprod")) return;
+    setReturning(true);
+    const t = setTimeout(() => setReturning(false), 6500);
+    return () => clearTimeout(t);
+  }, []);
 
   // Sign in once the guest wallet is connected (connect sets state; signIn reads it on the next render).
   useEffect(() => {
@@ -24,6 +44,11 @@ export function TryStart() {
   useEffect(() => {
     if (step.s === "working" && w.signedIn) setStep({ s: "idle" });
   }, [step.s, w.signedIn]);
+
+  // The first time a wallet is ready in this browser, the tour opens by itself.
+  useEffect(() => {
+    if (ready && !localStorage.getItem(TOUR_SEEN)) setTour(true);
+  }, [ready]);
 
   // Show the funding transaction once the drip has sent it.
   useEffect(() => {
@@ -54,64 +79,109 @@ export function TryStart() {
     if (!ok) setStep({ s: "error", message: "Couldn't make the test wallet. Try again in a moment, or connect your own Preprod wallet." });
   };
 
-  if (guest && w.signedIn)
-    return (
-      <div className="panel try-start">
-        <span className="try-done" aria-hidden="true">
-          <Check size={16} />
-        </span>
-        <div>
-          <h2>Your test wallet is ready</h2>
-          <p className="mono">{w.connected?.address}</p>
-          <p>
-            {funding?.tx ? (
-              <>
-                250 test ada, 100 tUSDM and LEAF tokens were sent to it.{" "}
-                {explorerTx("preprod", funding.tx) && (
-                  <a href={explorerTx("preprod", funding.tx)!} target="_blank" rel="noreferrer" className="underline">
-                    See the transaction
-                  </a>
-                )}
-              </>
-            ) : funding?.failed ? (
-              <span role="alert">
-                The test funds couldn&apos;t be sent: {funding.failed} Get test ada from the{" "}
-                <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noreferrer" className="underline">
-                  public faucet
-                </a>{" "}
-                for the address above.
-              </span>
-            ) : (
-              "250 test ada, 100 tUSDM and LEAF tokens are on their way. They arrive with the next block, in about 20 seconds."
-            )}
-          </p>
-          <p className="text-ink-2">This browser keeps the wallet. It signs for you here, and only on Preprod.</p>
-        </div>
-      </div>
-    );
+  const address = w.connected?.address ?? "";
+  const tx = funding?.tx ? explorerTx("preprod", funding.tx) : null;
+  const fundsLine = !guest ? (
+    "Your own wallet signs here. It needs test ada on Preprod."
+  ) : funding?.tx ? (
+    <>
+      250 test ada, 100 tUSDM and LEAF arrived.{" "}
+      {tx && (
+        <a href={tx} target="_blank" rel="noreferrer" className="underline">
+          See the transaction
+        </a>
+      )}
+    </>
+  ) : funding?.failed ? (
+    <span role="alert">
+      The test funds couldn&apos;t be sent: {funding.failed} Use the{" "}
+      <a href={FAUCET} target="_blank" rel="noreferrer" className="underline">
+        public faucet
+      </a>{" "}
+      for this address.
+    </span>
+  ) : (
+    "250 test ada, 100 tUSDM and LEAF are on their way (about 20 seconds)."
+  );
+
+  const chip = (
+    <div className="tour-chip">
+      <span className="mono">{shortAddress(address)}</span>
+      <CopyButton text={address} what="the wallet address" />
+    </div>
+  );
+
+  // The tour's first step: the wallet as it stands.
+  const walletStep = ready ? (
+    <div className="tour-wallet">
+      <p>
+        {guest
+          ? "This browser keeps a Preprod wallet for you. It signs here, without an extension, and only on the test network."
+          : "You're signed in with your own wallet."}
+      </p>
+      {chip}
+      <p className="tour-funds">{fundsLine}</p>
+    </div>
+  ) : (
+    <div className="tour-wallet">
+      <p>
+        Everything here runs on Cardano&apos;s Preprod test network. Make a test wallet on this page when you want to sign something; you can look
+        around without one.
+      </p>
+    </div>
+  );
 
   return (
-    <div className="panel try-start">
-      <span className="try-icon" aria-hidden="true">
-        <Wallet size={18} />
-      </span>
-      <div>
-        <h2>Get a test wallet</h2>
-        <p>One click makes a Preprod wallet for this browser, funds it with test ada and signs you in. No extension, no seed words.</p>
-        <div className="try-actions">
-          <button type="button" className="pill primary" onClick={start} disabled={step.s === "working"}>
-            {step.s === "working" ? "Making your wallet…" : "Make my test wallet"}
-          </button>
-          <button type="button" className="pill" onClick={() => w.openConnect()}>
-            Use my own wallet
+    <>
+      {!ready && returning && step.s === "idle" ? (
+        <div className="panel try-ready" aria-busy="true">
+          <Art name="wallet" />
+          <div className="try-ready-text">
+            <h2>Reconnecting your wallet…</h2>
+            <p>This browser has used Yakusoku before.</p>
+          </div>
+        </div>
+      ) : ready ? (
+        <div className="panel try-ready">
+          <Art name="wallet" />
+          <div className="try-ready-text">
+            <h2>{guest ? "Your test wallet is ready" : "Your wallet is connected"}</h2>
+            {chip}
+            <p>{fundsLine}</p>
+          </div>
+          <button type="button" className="pill" onClick={() => setTour(true)}>
+            <Compass className="size-4" /> Take the tour
           </button>
         </div>
-        {step.s === "error" && (
-          <p role="alert" className="try-error">
-            {step.message}
-          </p>
-        )}
-      </div>
-    </div>
+      ) : (
+        <div className="panel try-start">
+          <Art name="wallet" />
+          <h2>Try it in one click</h2>
+          <p>We make a Preprod wallet for this browser, fund it with test ada and sign you in. No extension, no seed words, no cash value.</p>
+          <div className="try-actions">
+            <button type="button" className="pill primary" onClick={start} disabled={step.s === "working"}>
+              {step.s === "working" ? "Making your wallet…" : "Make my test wallet"}
+            </button>
+            <button type="button" className="pill" onClick={() => w.openConnect()}>
+              Use my own wallet
+            </button>
+          </div>
+          {step.s === "error" && (
+            <p role="alert" className="try-error">
+              {step.message}
+            </p>
+          )}
+          <button type="button" className="try-look" onClick={() => setTour(true)}>
+            Or take the tour first
+          </button>
+        </div>
+      )}
+      {ready && children}
+      <TryTour
+        open={tour}
+        onOpenChange={setTour}
+        wallet={{ title: ready ? (guest ? "Your test wallet is ready" : "Your wallet is connected") : "Start with a test wallet", node: walletStep }}
+      />
+    </>
   );
 }
