@@ -16,7 +16,8 @@ const DAY = 86_400_000;
 /** Enough for an opening (about ₳160) with room for a deposit and a payment's fees. */
 export const DRIP_ADA = 250_000_000n;
 const DRIP_LEAF = 100n;
-export const DRIP_STABLE = 100_000_000n;
+/** 25 tUSDM: enough to pay a few people, and the drip's tUSDM lasts as long as its ada. */
+export const DRIP_STABLE = 25_000_000n;
 /** What the drip keeps back for its own fees. */
 const RESERVE = 3_000_000n;
 

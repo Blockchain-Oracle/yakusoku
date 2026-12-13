@@ -85,7 +85,7 @@ export function TryStart({ children }: { children?: React.ReactNode }) {
     "Your own wallet signs here. It needs test ada on Preprod."
   ) : funding?.tx ? (
     <>
-      250 test ada, 100 tUSDM and LEAF arrived.{" "}
+      Your test funds arrived.{" "}
       {tx && (
         <a href={tx} target="_blank" rel="noreferrer" className="underline">
           See the transaction
@@ -101,7 +101,7 @@ export function TryStart({ children }: { children?: React.ReactNode }) {
       for this address.
     </span>
   ) : (
-    "250 test ada, 100 tUSDM and LEAF are on their way (about 20 seconds)."
+    "Sending your test funds: ada, plus tUSDM and LEAF while the drip holds them (about 20 seconds)."
   );
 
   const chip = (

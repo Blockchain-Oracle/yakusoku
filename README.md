@@ -104,7 +104,7 @@ The app has six places: **Treasury, Governance, Launchpad, My wallet, Rewards** 
 - [`/preprod/try`](web/app/%5Bnetwork%5D/try/page.tsx) offers **Make my test wallet** or **Use my own wallet**. The first time a wallet is ready, a seven-step tour opens in a modal, one place per step with a link to it ([try-tour.tsx](web/components/app/try-tour.tsx)), and the page keeps a short list of six things to try.
 - The server makes a key, seals it with AES-256-GCM in `guest_wallets` and gives the browser an httpOnly cookie for 60 days ([guest-wallets.ts](web/lib/server/guest-wallets.ts)).
 - The page registers a CIP-30 wallet, "Yakusoku guest", on Preprod pages only ([guest-wallet.tsx](web/components/app/guest-wallet.tsx)).
-- It is funded with 250 test ada, plus 100 tUSDM and 100 LEAF while the app's drip holds them ([drip.ts](web/lib/server/drip.ts)). At most 30 new wallets per IP address an hour, and 60 a day in all.
+- It is funded with 250 test ada, plus 25 tUSDM and 100 LEAF while the app's drip holds them ([drip.ts](web/lib/server/drip.ts)). At most 30 new wallets per IP address an hour, and 60 a day in all.
 
 </details>
 
