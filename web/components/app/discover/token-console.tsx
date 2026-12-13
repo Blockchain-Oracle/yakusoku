@@ -7,6 +7,7 @@ import { shareOf } from "@/lib/token-distribution";
 import type { reserveQuote } from "@/lib/server/minswap";
 import { adaPrice } from "@/lib/server/prices";
 import { lockedSupply } from "@/lib/server/token-distribution";
+import { decodeAddress } from "@/lib/address";
 import type { AccountView, ProjectRow } from "@/lib/server/accounts";
 import type { GovernView } from "@/lib/server/govern";
 import { governOf } from "@/lib/server/govern";
@@ -49,6 +50,8 @@ export async function TokenConsole({
   const receipt = (hash: string | undefined, id: string | undefined) =>
     id ? "/" + network + "/sign/" + id : hash ? (explorerTx(network, hash) ?? base + "/proof") : undefined;
   const vest = token.budgets?.filter((b) => b.category === "team" || b.category === "investor") ?? [];
+  // Schedules pay personal wallets the rules approve (the vesting form asks for one first).
+  const recipients = view.payees.some((p) => decodeAddress(p.address)?.keyPayment);
   const treasuryLp = active ? BigInt(view.balances.find((b) => b.unit === active.lpUnit)?.quantity ?? "0") : 0n;
   const lockedLp = lpLocks?.amount ?? 0n;
   const liveLp = lpLocks?.live.filter((s) => s.state !== "recoverable") ?? [];
@@ -74,10 +77,11 @@ export async function TokenConsole({
             detail: locks
               ? locks.live.length
                 ? amount(locks.amount) + " still locked in " + locks.live.length + (locks.live.length === 1 ? " schedule" : " schedules") + "."
-                : "The plan sets " + vest.map((b) => amount(b.amount)).join(" and ") + " to vest; no schedule holds them yet."
+                : "The plan sets " + vest.map((b) => amount(b.amount)).join(" and ") + " to vest; no schedule holds them yet." +
+                  (act && !recipients ? " A schedule pays a personal wallet, so add the team's wallets as recipients first." : "")
               : "Schedules couldn't be read just now.",
-            href: base + "/vesting/new?asset=" + unit + "&allocation=" + vest[0]!.category,
-            act: act && !locks?.live.length ? "Schedule them" : undefined,
+            href: act && !recipients ? base + "/people/recipients" : base + "/vesting/new?asset=" + unit + "&allocation=" + vest[0]!.category,
+            act: act && !locks?.live.length ? (recipients ? "Schedule them" : "Add recipients") : undefined,
           },
         ]
       : []),

@@ -74,7 +74,9 @@ export function SignPanel({
   const wrongWallet = !!w.connected && !!you && walletKey !== you;
   const tx = explorerTx(network, p.txHash);
   const purpose=p.detail.purpose as {kind:string;season?:string}|undefined;
-  const pay=purpose?.kind==="recipients"?`/${network}/${view.slug}/people#payees`:purpose?.kind==="membership"?`/${network}/${view.slug}/membership?season=${purpose.season}`:p.kind==="membership" ? `/${network}/${view.slug}/membership`+(typeof p.detail.seasonId==="string"?"?season="+p.detail.seasonId:"") : `/${network}/${view.slug}/${placeOfKind(p.kind, p.detail)}`;
+  // Token items (issuance, distribution, accepting the token, the pool) go back to the token page, as the sign page's own link does.
+  const tokenItem = p.kind === "pool" || p.kind === "launch" || purpose?.kind === "minswap" || purpose?.kind === "govern-token" || p.detail?.govern === "handout";
+  const pay=tokenItem?`/${network}/${view.slug}/launch`:purpose?.kind==="recipients"?`/${network}/${view.slug}/people#payees`:purpose?.kind==="membership"?`/${network}/${view.slug}/membership?season=${purpose.season}`:p.kind==="membership" ? `/${network}/${view.slug}/membership`+(typeof p.detail.seasonId==="string"?"?season="+p.detail.seasonId:"") : `/${network}/${view.slug}/${placeOfKind(p.kind, p.detail)}`;
   // What is signed stays exact (decimals rule): the amount and the fee as the bytes carry them.
   const verb = payoutVerb(p.kind, p.detail);
   const what = p.payouts.length ? p.payouts.map((x) => `${money(x.unit, x.amount).text} ${verb.to} ${x.label}`).join(", ") : p.reason;
@@ -106,7 +108,7 @@ export function SignPanel({
         : p.payouts.length
           ? `${headAmount} · ${forWho.replace(/^(to|in|for) /, "")}`
           : (headline?.title ?? p.reason);
-  const placeName = purpose?.kind==="recipients"?"People":(p.kind==="membership"||purpose?.kind==="membership")?"Memberships":{ campaigns: "Rewards", pay: "Pay", vesting: "Vesting", cards: "Cards", govern: "Govern" }[placeOfKind(p.kind, p.detail)];
+  const placeName = tokenItem?"Token":purpose?.kind==="recipients"?"People":(p.kind==="membership"||purpose?.kind==="membership")?"Memberships":{ campaigns: "Rewards", pay: "Pay", vesting: "Vesting", cards: "Cards", govern: "Govern" }[placeOfKind(p.kind, p.detail)];
   const left = p.validUntil - Date.now();
   // An item with no upper bound (a mint) can be signed any time: no deadline to count down.
   const open = left > 10 * 365 * 86_400_000;
