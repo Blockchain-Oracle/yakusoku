@@ -167,9 +167,9 @@ export default async function CardPage({ params }: PageProps<"/[network]/[projec
             // A short status stays in the heading, in grey; a long one goes under it, so the heading stays a heading.
             const status: string =
               (c.state === "active"
-                ? `${spendable} to spend ${c.periodLabel === "a day" ? "today" : "this period"}; the limit resets ${moment(c.resetsAt)}.`
+                ? `${spendable} to spend ${thisPeriod}; the limit resets ${moment(c.resetsAt)}.`
                 : c.state === "limit"
-                  ? `It has used ${thisPeriod}'s ${moneyShort("lovelace", c.cap).text}; it can pay again ${moment(c.resetsAt)}.`
+                  ? `It has used ${BigInt(c.left) > 0n ? moneyShort("lovelace", BigInt(c.cap) - BigInt(c.left)).text + " of " : ""}${thisPeriod}'s ${moneyShort("lovelace", c.cap).text}; it can pay again ${moment(c.resetsAt)}.`
                   : c.state === "planned"
                     ? "Being issued: each step lands before the next."
                     : c.state === "granting"

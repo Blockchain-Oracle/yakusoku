@@ -45,7 +45,7 @@ type Ctx = {
 };
 
 const STEP_WORD: Record<string, string> = { seeds: "the card's seeds", records: "the card's record", wallet: "the card's wallet" };
-const periodWord = (label: string) => label.replace(/^a /, "this ").replace(/^every .*/, "this period");
+const periodWord = (label: string) => (label === "a day" ? "today" : label.replace(/^a /, "this ").replace(/^every .*/, "this period"));
 
 export function CardActions(p: Ctx) {
   const { c } = p;
@@ -318,7 +318,7 @@ function HolderPay({ network, slug, c, payees, youLabel }: Ctx) {
             action={{ kind: "card-pay", card: c.id, payouts: [{ address: to.trim(), lovelace: (q ?? 0n).toString() }] }}
             what={`Pay ${q ? money("lovelace", q).text : ""} with ${cardWords(c).inline}`}
             connect="Connect the card holder's wallet. It pays alone."
-            sentLine="Paid. It and its fee count against this period's limit."
+            sentLine={`Paid. It and its fee count against ${periodWord(c.periodLabel)}'s limit.`}
             onSent={() => setAmount("")}
           >
             Pay {q && q >= 1_000_000n ? moneyShort("lovelace", q).text : ""}
