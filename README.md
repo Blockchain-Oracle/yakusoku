@@ -68,7 +68,7 @@ The signers' job becomes reviewing real transactions instead of trusting each ot
 The cover opens the live app rather than a recording. Follow the proof yourself:
 
 1. Open [the Try page](https://app.yakusoku.ink/preprod/try) and press **Make my test wallet**. It makes a Preprod wallet for your browser, signs you in and sends it test ada, tUSDM and LEAF.
-2. On [Lumen Works' token page](https://app.yakusoku.ink/preprod/lumen-works/launch#trade), buy SPRK. The order goes to Minswap's order contract; **Cancel** under "Your open orders" returns everything in it.
+2. On [Lumen Works' token page](https://app.yakusoku.ink/preprod/lumen-works/launch#trade), buy SPRK. The order goes to Minswap's order contract and Minswap's batcher fills it, about 30 seconds on 13 Dec; the trade then shows on the price chart. **Cancel** under "Your open orders" returns everything in an order that hasn't filled.
 3. Open [Explorer](https://app.yakusoku.ink/preprod/explore/proof) and follow any payment to its receipt.
 4. Read [Canopy Commons' proposals](https://app.yakusoku.ink/preprod/canopy-commons/govern), where LEAF holders vote on payments.
 5. [Start a project](https://app.yakusoku.ink/preprod/new) of your own: name the signers, set the rules and sign the opening with the test wallet.
@@ -101,7 +101,7 @@ The app has six places: **Treasury, Governance, Launchpad, My wallet, Rewards** 
 <details>
 <summary><b>Try and the guest wallet</b>: a funded Preprod wallet in one click</summary>
 
-- [`/preprod/try`](web/app/%5Bnetwork%5D/try/page.tsx) offers **Make my test wallet** or **Use my own wallet**, then six things to try.
+- [`/preprod/try`](web/app/%5Bnetwork%5D/try/page.tsx) offers **Make my test wallet** or **Use my own wallet**. The first time a wallet is ready, a seven-step tour opens in a modal, one place per step with a link to it ([try-tour.tsx](web/components/app/try-tour.tsx)), and the page keeps a short list of six things to try.
 - The server makes a key, seals it with AES-256-GCM in `guest_wallets` and gives the browser an httpOnly cookie for 60 days ([guest-wallets.ts](web/lib/server/guest-wallets.ts)).
 - The page registers a CIP-30 wallet, "Yakusoku guest", on Preprod pages only ([guest-wallet.tsx](web/components/app/guest-wallet.tsx)).
 - It is funded with 250 test ada, plus 100 tUSDM and 100 LEAF while the app's drip holds them ([drip.ts](web/lib/server/drip.ts)). At most 30 new wallets per IP address an hour, and 60 a day in all.
