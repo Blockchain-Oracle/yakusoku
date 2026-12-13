@@ -122,6 +122,11 @@ export function newDraft(choice: StartChoice, network: Network, lead: { address:
     ...base,
     treasuryFunded: choice === "treasury",
     tokenProject: choice === "token",
+    // Issuing the token changes the rules (the treasury starts accepting it), so a token project
+    // keeps the Community kind's 10-minute notice: the launch fits in one sitting. Longer stays a
+    // choice in Limits (it's fixed once the project opens), and the token page shows holders the
+    // notice the project runs on.
+    ...(choice === "token" ? { noticeDays: 10 / 1440 } : {}),
     signers: [lead],
     threshold: 1,
     overseers: [],
