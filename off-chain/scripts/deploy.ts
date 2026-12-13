@@ -20,6 +20,7 @@ import { type AccountRef, type AccountSetup, planAccount, STORED } from "../src/
 import { ADA } from "../src/account/data.js";
 import { sendSteps, stepsOf, type SignedStep } from "../src/account/send.js";
 import { loadAccount } from "../src/account/state.js";
+import { writeReadmeTable } from "./readme-table.js";
 import { type Deployment, emptyDeployment, NETWORK_MAGIC, parseDeployment, type ScriptDeployment } from "../src/deployments.js";
 import { createWalletFromEnv, loadEnv, resolveNetwork } from "../src/node.js";
 
@@ -166,35 +167,8 @@ async function main() {
   };
   writeFileSync(file, JSON.stringify(parseDeployment(next, file), null, 2) + "\n");
   console.log(`Wrote ${file}`);
-  writeReadmeTable(next);
+  writeReadmeTable(next, root, ACCOUNT);
   if (existsSync(pending) && JSON.parse(readFileSync(pending,"utf8")).account===recorded!.a) unlinkSync(pending);
-}
-
-/** The README's address table for this network, between its markers. */
-function writeReadmeTable(d: Deployment) {
-  const readme = join(root, "README.md");
-  const start = `<!-- deployments:${d.network}:start -->`;
-  const end = `<!-- deployments:${d.network}:end -->`;
-  const explorer = d.network === "mainnet" ? "https://cardanoscan.io" : "https://preprod.cardanoscan.io";
-  const rows = Object.entries(d.scripts).map(([name, x]) => {
-    const where = x.address ? `[${x.address}](${explorer}/address/${x.address})` : "–";
-    const ref = x.referenceScript ? `[${x.referenceScript.txHash.slice(0, 10)}…#${x.referenceScript.index}](${explorer}/transaction/${x.referenceScript.txHash})` : "–";
-    return `| \`${name}\` | \`${x.hash}\` | ${x.policyId ? "Yes" : "–"} | ${where} | ${ref} | ${x.sizeBytes ?? "–"} |`;
-  });
-  const table = [
-    start,
-    `Applied to the \`${ACCOUNT}\` account (control policy \`${Object.values(d.accounts)[0]?.a ?? "–"}\`), written by \`just -f off-chain/Justfile deploy ${d.network}\` at commit \`${d.commit?.slice(0, 7)}\`.`,
-    "",
-    "| Script | Hash | Hash is policy ID | Address | Reference script | Bytes |",
-    "|---|---|---|---|---|---|",
-    ...rows,
-    end,
-  ].join("\n");
-  let text = readFileSync(readme, "utf8");
-  if (text.includes(start)) text = text.replace(new RegExp(`${start}[\\s\\S]*?${end}`), table);
-  else text = text.replace("## Network", `## Deployed on ${d.network}\n\n${table}\n\n## Network`);
-  writeFileSync(readme, text);
-  console.log("Updated the README's address table");
 }
 
 main().catch((e: unknown) => {

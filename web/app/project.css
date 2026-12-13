@@ -50,7 +50,8 @@
   margin-left: auto;
 }
 .product-nav .connect-wallet {
-  max-width: 154px;
+  /* Room for "Connect wallet" in full; a long wallet name still ends in an ellipsis. */
+  max-width: 184px;
   white-space: nowrap;
   overflow: hidden;
 }
