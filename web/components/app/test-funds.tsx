@@ -22,8 +22,11 @@ export function TestFunds({
   stakeHref,
   className,
   compact,
+  lead,
 }: {
   network: Network;
+  /** One line under "Test money" saying what this wallet can get; the ready line then shows only the amounts. */
+  lead?: string;
   initial?: DripState;
   stakeHref?: string;
   /** For the component gallery: start in a result state. */
@@ -116,7 +119,7 @@ export function TestFunds({
   } else if (!state) line = <span className="text-ink-3">Checking the test-funds wallet…</span>;
   else if (state.kind === "ready") {
     line = <><strong className="block">{what}</strong>
-      {state.leaf ? "Use LEAF to vote in Canopy Commons. One request per wallet per day." : "Get test funds for a new account and its payments once a day."}</>;
+      {lead ? null : state.leaf ? "Use LEAF to vote in Canopy Commons. One request per wallet per day." : "Get test funds for a new account and its payments once a day."}</>;
     action = (
       <Btn busy={phase.p === "sending"} onClick={send} variant="quiet">
         {phase.p === "sending" ? "Sending…" : phase.p === "error" ? "Try again" : "Get test funds"}
@@ -137,6 +140,7 @@ export function TestFunds({
   return (
     <div className={cn(compact ? "" : "rounded-lg bg-raised p-5 sm:p-6", className)}>
       {!compact && <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3">Test money</div>}
+      {!compact && lead && <p className="mt-1.5 text-[14px] leading-[20px] text-ink">{lead}</p>}
       <div className={cn("flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", !compact && "mt-2")}>
         <div className="min-w-0">
           <p className="text-[14px] leading-[21px] text-ink-2">{line}</p>

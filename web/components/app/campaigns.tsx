@@ -5,19 +5,22 @@ import { useEffect, useState } from "react";
 import { PendingClaim, claimTitle } from "./pending";
 import { CopyButton } from "./copy-text";
 import { Art } from "./art";
-import { CalendarDays, CheckCircle2, ChevronRight, FileCheck2 } from "lucide-react";
+import { ArrowUpRight, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, FileCheck2 } from "lucide-react";
 import { draftCampaignAction } from "@/lib/actions";
 import { RewardRecipients, recipientText, type RecipientInput, type RewardContact } from "./reward-recipients";
 import { rewardList } from "@/lib/reward-list";
 import { shortAddress } from "@/lib/address";
 import { money, moment, tokenOf } from "@/lib/format";
 import { explorerTx, type Network } from "@/lib/networks";
+import { proofPath } from "@/lib/wallet-report";
 import type { AccountView } from "@/lib/server/accounts";
 import type { campaignView } from "@/lib/server/campaigns";
 import { ChainActionButton, TroubleNote, useDraftItem } from "./chain-action";
 
 type Base = { network: Network; slug: string };
 type View = Awaited<ReturnType<typeof campaignView>>;
+/** What a funded campaign put on chain: its funding transaction and the list it published. */
+export type CampaignFunding = { hash: string | null; root: string; entries: { address: string; amount: string }[] };
 export function CampaignBuilder({
   planned,
   network,
@@ -209,7 +212,8 @@ export function ClaimList({
   slug,
   address,
   mine,
-}: Base & Pick<View, "campaigns"> & { address: string; mine: boolean }) {
+  funding = {},
+}: Base & Pick<View, "campaigns"> & { address: string; mine: boolean; funding?: Record<string, CampaignFunding> }) {
   const pending = Array.from(new Set(campaigns.flatMap((c) => (c.checking ? [c.checking] : []))));
   const [picked, choose] = useState<string[]>([]);
   const [target, setTarget] = useState("");
@@ -331,10 +335,15 @@ export function ClaimList({
                   </div>
                 );
               })}
-              <Link href={"/" + network + "/sign/" + c.id} className="fund-link">
-                <FileCheck2 size={15} />
-                Funding receipt and public list <ChevronRight size={14} />
-              </Link>
+              <FundingPanel
+                network={network}
+                id={c.id}
+                unit={c.unit}
+                address={address}
+                mine={mine}
+                funding={funding[c.id]}
+                open={target === "list-" + c.id}
+              />
             </article>
           );
         })}
@@ -411,5 +420,77 @@ export function ClaimList({
         )}
       </aside>
     </div>
+  );
+}
+
+/**
+ * The campaign's funding receipt and its public list, in place (W09): the transaction that funded it
+ * opens on the Explorer's receipt page, and every listed wallet and amount is readable here.
+ */
+function FundingPanel({
+  network,
+  id,
+  unit,
+  address,
+  mine,
+  funding,
+  open,
+}: {
+  network: Network;
+  id: string;
+  unit: string;
+  address: string;
+  mine: boolean;
+  funding?: CampaignFunding;
+  open: boolean;
+}) {
+  const scan = funding?.hash ? explorerTx(network, funding.hash) : null;
+  return (
+    <details id={"list-" + id} className="fund-panel" open={open || undefined}>
+      <summary className="fund-link">
+        <FileCheck2 size={15} />
+        Funding receipt and public list <ChevronDown size={14} />
+      </summary>
+      {!funding ? (
+        <p>This campaign’s list couldn’t be loaded. Reload the page to try again.</p>
+      ) : (
+        <>
+          {funding.hash && (
+            <div className="fund-tx">
+              <span>Funding transaction</span>
+              <Link className="pill" prefetch={false} href={proofPath(network, funding.hash)}>
+                Open receipt <ChevronRight size={14} />
+              </Link>
+              {scan && (
+                <a className="fund-scan" href={scan} target="_blank" rel="noreferrer">
+                  {/cardanoscan/.test(scan) ? "Cardanoscan" : /cexplorer/.test(scan) ? "Cexplorer" : "Block explorer"} <ArrowUpRight size={13} />
+                </a>
+              )}
+              {/^[0-9a-f]{12}$/.test(id) && (
+                <Link className="fund-scan" prefetch={false} href={"/" + network + "/sign/" + id}>
+                  Approvals <ChevronRight size={13} />
+                </Link>
+              )}
+            </div>
+          )}
+          <h3>
+            Public list · {funding.entries.length} {funding.entries.length === 1 ? "wallet" : "wallets"}
+          </h3>
+          <div className="fund-list">
+            {funding.entries.map((e) => (
+              <div key={e.address} className="fund-row" data-you={e.address === address || undefined}>
+                <code title={e.address}>{shortAddress(e.address)}</code>
+                {e.address === address && <small>{mine ? "You" : "This address"}</small>}
+                <CopyButton text={e.address} what="address" label="Copy" />
+                <strong>{money(unit, e.amount).text}</strong>
+              </div>
+            ))}
+          </div>
+          <small className="fund-root">
+            Entitlement root <code>{funding.root}</code>
+          </small>
+        </>
+      )}
+    </details>
   );
 }

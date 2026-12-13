@@ -1,0 +1,132 @@
+/* Walk 13 Dec: rewards */
+
+/* W09: a campaign's funding receipt and public list, in place */
+.fund-panel {
+  margin-top: 14px;
+}
+.fund-panel > summary {
+  cursor: pointer;
+  list-style: none;
+  margin-top: 0;
+}
+.fund-panel > summary::-webkit-details-marker {
+  display: none;
+}
+.fund-panel > summary svg:last-child {
+  transition: transform 0.15s ease;
+}
+.fund-panel[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+.fund-panel > p {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.fund-tx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--paper);
+  font-size: 13.5px;
+}
+.fund-tx > span {
+  flex: 1 1 auto;
+  font-weight: 550;
+}
+.fund-scan {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.fund-scan:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.fund-panel h3 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+  font-weight: 560;
+}
+.fund-list {
+  max-height: 320px;
+  overflow-y: auto;
+  border-top: 1px solid var(--hairline);
+}
+.fund-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 13.5px;
+}
+.fund-row code {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.fund-row small {
+  border-radius: 32px;
+  background: #e4f6e8;
+  color: #145d34;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 560;
+}
+.fund-row strong {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.fund-row[data-you] code {
+  color: var(--ink);
+}
+.fund-root {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.fund-root code {
+  display: block;
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+/* W15: My wallet's Payments, each row opening its receipt */
+.wallet-list-note {
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.wallet-row-cta {
+  flex: none;
+  font-size: 12px;
+  font-weight: 540;
+  color: var(--ink-2);
+  border: 1px solid var(--hairline);
+  border-radius: 99px;
+  padding: 3px 9px;
+}
+.money-line:hover .wallet-row-cta {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+@media (max-width: 600px) {
+  .wallet-row-cta {
+    display: none;
+  }
+}
+
+/* W02: Test money, on My wallet beside the balance (Preprod only) */
+.wallet-test-money {
+  border: 1px solid var(--hairline);
+}

@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ netw
   if (
     !isNetwork(network) ||
     !availability(network).open ||
-    !/^[0-9a-f]{12}$/.test(payment) ||
+    !/^(?:[0-9a-f]{12}|preprod-[0-9a-f]{24})$/.test(payment) ||
     indices.length !== 1 ||
     !/^(0|[1-9]\d{0,4})$/.test(indices[0])
   )

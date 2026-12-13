@@ -11,7 +11,28 @@ import { AddressLookup } from "@/components/app/rewards";
 import { Art } from "@/components/app/art";
 import { SignInButton } from "@/components/app/ctas";
 import { NETWORK } from "@/lib/networks";
+import { and, eq } from "drizzle-orm";
+import { getDb } from "@/lib/db";
+import { payments } from "@/lib/db/schema";
+import type { Campaign } from "@/lib/server/campaigns";
+import type { Network } from "@/lib/networks";
+import type { CampaignFunding } from "@/components/app/campaigns";
 export const metadata = { title: "Reward campaigns" };
+
+/** Each funded campaign's transaction and the list it published, for its receipt panel (W09). */
+async function fundingOf(network: Network, slug: string): Promise<Record<string, CampaignFunding>> {
+  const { db } = await getDb();
+  const rows = await db
+    .select({ id: payments.id, hash: payments.txHash, detail: payments.detail })
+    .from(payments)
+    .where(and(eq(payments.network, network), eq(payments.project, slug), eq(payments.kind, "campaign"), eq(payments.state, "confirmed")));
+  return Object.fromEntries(
+    rows.flatMap((row) => {
+      const c = (row.detail as { campaign?: Campaign } | null)?.campaign;
+      return c ? [[row.id, { hash: row.hash || null, root: c.root, entries: c.entries }] as const] : [];
+    }),
+  );
+}
 
 export default async function Campaigns({ params, searchParams }: PageProps<"/[network]/[project]/campaigns">) {
   const { network: n, project: slug } = await params;
@@ -139,6 +160,7 @@ export default async function Campaigns({ params, searchParams }: PageProps<"/[n
       ) : (
         <ClaimList
           key={address}
+          funding={await fundingOf(network, slug).catch(() => ({}))}
           network={network}
           slug={slug}
           address={problem ? "" : address}

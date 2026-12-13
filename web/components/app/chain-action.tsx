@@ -21,12 +21,55 @@ import { isRefusal } from "@/lib/wallet/cip30";
 import { cn } from "@/lib/utils";
 import { Btn, Problem } from "./form";
 import { postLanded } from "./landed-note";
-import { useWallet } from "./wallet";
+import { useWallet, type PayerInput } from "./wallet";
+import { TestFunds } from "./test-funds";
 import { Identicon } from "@/components/yk/bits";
 
 type Phase =
   Review | { p: "idle" } | { p: "building" } | { p: "signing" } | { p: "sending" } | { p: "sent"; txHash: string; landed: boolean };
-export type Trouble = { title: string; message: string; fix: string | null };
+export type Trouble = {
+  title: string;
+  message: string;
+  fix: string | null;
+  /** The wallet holds no coins on this network: show where to get some (W10). */
+  empty?: Network;
+};
+
+const CONNECT = "Connect your wallet to continue.";
+
+/** The wallet holds no coins to pay the fee or the deposit with. */
+function emptyWallet(network: Network): Trouble {
+  return network === "preprod"
+    ? { title: "Your wallet has no test ada on Preprod yet.", message: "Get free test ada below, then try again.", fix: null, empty: network }
+    : { title: "Your wallet has no ada to pay with.", message: "Add ada to this wallet, then try again.", fix: null, empty: network };
+}
+
+/**
+ * Before the server builds anything (W10): a wallet whose API answers, holding coins to pay with.
+ * No wallet, or one that no longer answers, opens the connect dialog (null); an empty wallet is a
+ * trouble that names where to get test ada.
+ */
+async function walletCoins(
+  w: ReturnType<typeof useWallet>,
+  network: Network,
+  connect: string,
+): Promise<{ payer: PayerInput } | { trouble: Trouble } | null> {
+  if (!w.connected) {
+    w.openConnect(connect);
+    return null;
+  }
+  let payer: PayerInput;
+  try {
+    payer = await w.payer();
+  } catch {
+    // The wallet stopped answering even after a silent retry: connect it again.
+    w.disconnect();
+    w.openConnect(CONNECT);
+    return null;
+  }
+  if (payer.kind === "browser" && !payer.utxos.length) return { trouble: emptyWallet(network) };
+  return { payer };
+}
 
 export function ChainActionButton({
   network,
@@ -96,12 +139,17 @@ export function ChainActionButton({
 
   const go = async () => {
     setTrouble(null);
-    if (!w.connected) return w.openConnect(connect ?? "Connect your wallet to sign this.");
+    if (!w.connected) return w.openConnect(connect ?? CONNECT);
     const a = typeof action === "function" ? action() : action;
     if (typeof a === "string") return setTrouble({ title: "Not ready", message: a, fix: null });
     setPhase({ p: "building" });
     try {
-      const r = await buildActionAction(network, slug, a, await w.payer());
+      const ready = await walletCoins(w, network, connect ?? CONNECT);
+      if (!ready || "trouble" in ready) {
+        setPhase({ p: "idle" });
+        return ready && setTrouble(ready.trouble);
+      }
+      const r = await buildActionAction(network, slug, a, ready.payer);
       if (!r.ok) {
         setPhase({ p: "idle" });
         return setTrouble({ title: r.refusal ? "Refused" : "Couldn't build it", message: r.error, fix: r.refusal?.fix ?? null });
@@ -193,11 +241,7 @@ export function ChainActionButton({
               ? "Sending…"
               : children}
       </Btn>
-      {trouble && (
-        <Problem title={trouble.title} fix={trouble.fix ? <span className="text-[13px] text-ink-2">{trouble.fix}</span> : undefined}>
-          {trouble.message}
-        </Problem>
-      )}
+      <TroubleNote trouble={trouble} />
     </div>
   );
 }
@@ -222,7 +266,10 @@ export function useDraftItem(network: Network) {
       });
     setBusy(true);
     try {
-      const r = await run(await w.payer());
+      const ready = await walletCoins(w, network, connect);
+      if (!ready) return;
+      if ("trouble" in ready) return setTrouble(ready.trouble);
+      const r = await run(ready.payer);
       if (!r.ok) return setTrouble({ title: r.refusal ? "Refused" : "Couldn't draft it", message: r.error, fix: r.refusal?.fix ?? null });
       router.push(`/${network}/sign/${r.value.id}`);
     } catch (e) {
@@ -237,7 +284,17 @@ export function useDraftItem(network: Network) {
 export function TroubleNote({ trouble }: { trouble: Trouble | null }) {
   if (!trouble) return null;
   return (
-    <Problem title={trouble.title} fix={trouble.fix ? <span className="text-[13px] text-ink-2">{trouble.fix}</span> : undefined}>
+    <Problem
+      title={trouble.title}
+      tone={trouble.empty ? "waiting" : "refused"}
+      fix={
+        trouble.empty === "preprod" ? (
+          <TestFunds network="preprod" compact />
+        ) : trouble.fix ? (
+          <span className="text-[13px] text-ink-2">{trouble.fix}</span>
+        ) : undefined
+      }
+    >
       {trouble.message}
     </Problem>
   );

@@ -35,7 +35,7 @@ export const metadata = { title: "Transaction" };
 export default async function SignPage({ params }: PageProps<"/[network]/sign/[payment]">) {
   const { network: n, payment } = await params;
   const network = n as Network;
-  if (!/^[0-9a-f]{12}$/.test(payment)) notFound();
+  if (!/^(?:[0-9a-f]{12}|preprod-[0-9a-f]{24})$/.test(payment)) notFound();
   await backfillCardNumbers();
   const row = await refreshPayment(network, payment).catch(() => null);
   if (!row) notFound();

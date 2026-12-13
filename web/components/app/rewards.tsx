@@ -130,7 +130,10 @@ export function RewardDirectory({
             <Gift size={16} /> Community rewards · {NETWORK[network].label}
           </div>
           <h1>Rewards</h1>
-          <p>Collect what you’ve earned and see when your next payment unlocks.</p>
+          <p>
+            Projects pay their community here. Campaigns pay a published list of wallets; memberships pay members who deposit. Check
+            what your wallet can claim.
+          </p>
           <div className="reward-tools">
             {!signedIn ? (
               <SignInButton label="Check my wallet" />

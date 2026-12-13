@@ -18,7 +18,7 @@ const hidden = () => new Response("Receipt unavailable for this wallet.", { stat
 
 export async function GET(request: Request, { params }: { params: Promise<{ network: string; payment: string }> }) {
   const { network, payment } = await params;
-  if (!isNetwork(network) || !availability(network).open || !/^[a-f0-9]{12}$/.test(payment)) return hidden();
+  if (!isNetwork(network) || !availability(network).open || !/^(?:[a-f0-9]{12}|preprod-[a-f0-9]{24})$/.test(payment)) return hidden();
   const me = await viewer(request.headers);
   if (!me || me.network !== network || !belongsTo(network, me.keyHash, me.address))
     return new Response("Sign in with a current project signer wallet.", { status: 401, headers });

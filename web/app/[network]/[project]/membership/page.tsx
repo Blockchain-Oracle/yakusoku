@@ -8,7 +8,8 @@ import { CopyText } from "@/components/app/copy-text";
 import { projectContext } from "@/lib/server/project";
 import { membershipIndex, membershipView } from "@/lib/server/memberships";
 import { changeView, openChange } from "@/lib/server/changes";
-import { listPayments } from "@/lib/server/payments";
+import { getPayment, listPayments } from "@/lib/server/payments";
+import { proofPath } from "@/lib/wallet-report";
 import { NETWORK } from "@/lib/networks";
 import { memberInterval, moneyShort, shortHash } from "@/lib/format";
 
@@ -41,6 +42,10 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
   const selected = all.find((s) => s.id === id);
   const pass = selected ? await membershipView(network, slug, id, viewer?.address ?? "").catch(() => null) : null;
   const change = pass?.stage === "allow" ? changeView(await openChange(network, slug), view) : null;
+  // The season's opening receipt: its signing page for a season made here, else its transaction's
+  // receipt in the Explorer (a season indexed from the chain has no signing page).
+  const opened = pass && !/^[0-9a-f]{12}$/.test(id) ? await getPayment(network, id).catch(() => null) : null;
+  const receiptHref = !pass ? null : /^[0-9a-f]{12}$/.test(id) ? "/" + network + "/sign/" + id : opened?.txHash ? proofPath(network, opened.txHash) : null;
   const pending = operator
     ? (await listPayments(network, slug)).filter(
         (p) => p.kind === "membership" && ["collecting", "ready", "sending"].includes(p.state),
@@ -213,9 +218,11 @@ export default async function Membership({ params, searchParams }: PageProps<"/[
                   <summary className="cursor-pointer text-sm">Verify membership policy</summary>
                   <CopyText text={pass.terms.policy} label={shortHash(pass.terms.policy)} />
                 </details>
-                <Link href={"/" + network + "/sign/" + id} className="fund-link">
-                  Opening receipt <ArrowUpRight size={16} />
-                </Link>
+                {receiptHref && (
+                  <Link href={receiptHref} prefetch={false} className="fund-link">
+                    Opening receipt <ArrowUpRight size={16} />
+                  </Link>
+                )}
               </>
             ) : (
               <>

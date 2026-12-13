@@ -102,7 +102,8 @@ export function WalletProvider({
   const tried = useRef<string | null>(null);
 
   const connect = useCallback(
-    async (id: string, quiet = false): Promise<boolean> => {
+    /** `quiet`: no prompt and no error shown. `restoring`: a quiet reconnect after a reload, shown as "Connecting…". */
+    async (id: string, quiet = false, restoring = false): Promise<boolean> => {
       if (id.startsWith("devnet:")) {
         const name = id.slice(7);
         setStatus({ s: "enabling", name: `${name} (test wallet)` });
@@ -131,7 +132,7 @@ export function WalletProvider({
         setStatus({ s: "error", message: "That wallet isn't in this browser any more." });
         return false;
       }
-      if (!quiet) setStatus({ s: "enabling", name: w.name });
+      if (!quiet || restoring) setStatus({ s: "enabling", name: w.name });
       try {
         const api = await enableWallet(w);
         const read = await readNetwork(api);
@@ -160,15 +161,24 @@ export function WalletProvider({
         setStatus({ s: "idle" });
         return true;
       } catch (e) {
-        if (quiet) return false;
+        if (quiet) {
+          if (restoring) setStatus((s) => (s.s === "enabling" ? { s: "idle" } : s));
+          return false;
+        }
         setStatus(isRefusal(e) ? { s: "refused", name: w.name } : { s: "error", message: e instanceof Error ? e.message : String(e) });
         return false;
       }
     },
     [network],
   );
+  const connectedRef = useRef<Connected | null>(null);
+  useEffect(() => {
+    connectedRef.current = connected;
+  }, [connected]);
 
-  // Reconnect the last wallet: silently when the wallet still allows this site.
+  // Reconnect the last wallet after a reload or a move between pages (W10), silently when the wallet
+  // still allows this site: isEnabled() says yes, so enable() answers without a prompt. Wallets inject
+  // a moment after load, sometimes seconds after, so wait for it rather than give up after one look.
   useEffect(() => {
     const last = localStorage.getItem(STORE(network));
     if (tried.current === network + last) return;
@@ -177,13 +187,32 @@ export function WalletProvider({
       if (devnet) {tried.current = network + last; void connect(last, true);}
       return;
     }
-    // Wallets inject a moment after load.
-    const t = setTimeout(async () => {
-      tried.current = network + last;
+    let live = true;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const started = Date.now();
+    const attempt = async () => {
+      if (!live || connectedRef.current) return;
       const w = injectedWallets().find((x) => x.id === last);
-      if (w && (await w.isEnabled().catch(() => false))) void connect(last, true);
-    }, 300);
-    return () => clearTimeout(t);
+      if (!w) {
+        if (Date.now() - started < 6_000) t = setTimeout(attempt, 250);
+        else tried.current = network + last;
+        return;
+      }
+      tried.current = network + last;
+      const allowed = await Promise.race([
+        w.isEnabled().catch(() => false),
+        new Promise<boolean>((r) => setTimeout(() => r(false), 4_000)),
+      ]);
+      if (!allowed || connectedRef.current) return;
+      // A locked wallet can hold enable() open: never leave the buttons saying "Connecting…" for long.
+      const giveUp = setTimeout(() => setStatus((s) => (s.s === "enabling" && s.name === w.name ? { s: "idle" } : s)), 12_000);
+      void connect(last, true, true).finally(() => clearTimeout(giveUp));
+    };
+    t = setTimeout(attempt, 120);
+    return () => {
+      live = false;
+      if (t) clearTimeout(t);
+    };
   }, [connect, devnet, network]);
 
   // A wallet may switch accounts or networks while the tab is open: read both again on focus.
@@ -311,10 +340,34 @@ export function WalletProvider({
   const payer = useCallback(async (): Promise<PayerInput> => {
     if (!connected) throw new Error("Connect a wallet first.");
     if (connected.kind === "devnet") return { kind: "devnet", name: connected.name };
-    const utxos = (await connected.api.getUtxos()) ?? [];
+    let api = connected.api;
+    let utxos: string[] = [];
+    let failure: unknown = null;
+    try {
+      utxos = (await api.getUtxos()) ?? [];
+    } catch (e) {
+      failure = e;
+    }
+    // No coins, or no answer: the wallet's API may have gone stale (the extension restarted or relocked
+    // since this page connected). Ask the wallet again once, silently, before saying it holds nothing.
+    if (!utxos.length) {
+      const w = injectedWallets().find((x) => x.id === connected.id);
+      const allowed = w ? await Promise.race([w.isEnabled().catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), 3_000))]) : false;
+      if (w && allowed) {
+        try {
+          const fresh = await Promise.race([enableWallet(w), new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 6_000))]);
+          const again = (await fresh.getUtxos()) ?? [];
+          api = fresh;
+          utxos = again;
+          failure = null;
+          setConnected((c) => (c && c.kind === "cip30" && c.id === w.id ? { ...c, api: fresh } : c));
+        } catch {}
+      }
+    }
+    if (failure) throw failure;
     // The coin the wallet keeps aside for collateral (Eternl, Lace), when it says; never a prompt.
     const collateral = await Promise.race([
-      connected.api.experimental?.getCollateral?.().catch(() => null) ?? Promise.resolve(null),
+      api.experimental?.getCollateral?.().catch(() => null) ?? Promise.resolve(null),
       new Promise<null>((r) => setTimeout(() => r(null), 1500)),
     ]);
     return { kind: "browser", address: connected.address, utxos, ...(collateral?.length ? { collateral } : {}) };

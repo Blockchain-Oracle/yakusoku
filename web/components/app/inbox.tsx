@@ -14,16 +14,36 @@ import { PendingClaim, claimTitle } from "./pending";
 import { SignInButton } from "./ctas";
 import { WalletDocuments } from "./wallet-documents";
 import { AddressDialog } from "./address-check";
+import { TestFunds } from "./test-funds";
 import addressStyles from "./address-check.module.css";
 
 type Inbox = Awaited<ReturnType<typeof portfolio>>;
-function List({ title, items, empty, hidden }: { title: string; items: Entry[]; empty: string; hidden: boolean }) {
+function List({
+  title,
+  items,
+  empty,
+  hidden,
+  note,
+  cta,
+  id,
+}: {
+  title: string;
+  items: Entry[];
+  empty: string;
+  hidden: boolean;
+  /** One line under the heading. */
+  note?: string;
+  /** What each row opens, said on the row ("Receipt"). */
+  cta?: string;
+  id?: string;
+}) {
   return (
-    <section className="ledger-box">
+    <section className="ledger-box scroll-mt-28" id={id}>
       <div className="flex items-center justify-between">
         <h2>{title}</h2>
         {!!items.length && <small>{items.length}</small>}
       </div>
+      {note && !!items.length && <p className="wallet-list-note">{note}</p>}
       {items.map((e, i) => (
         <Link key={e.href + i} className="money-line" href={e.href}>
           {title==="Coming up" && e.at ? <time className="wallet-date" dateTime={new Date(e.at).toISOString()}>
@@ -34,6 +54,7 @@ function List({ title, items, empty, hidden }: { title: string; items: Entry[]; 
             <small>{e.line}</small>
           </span>
           <strong className="max-w-[42%] break-words text-right tabular-nums">{hidden ? "••••" : e.value}</strong>
+          {cta && <span className="wallet-row-cta">{cta}</span>}
           <ChevronRight size={14} />
         </Link>
       ))}
@@ -108,7 +129,7 @@ function Claims({
                   key={ids.join(":")}
                   what={claimTitle}
                   disabled={!ids.length}
-                  sentLine="Rewards received. See Payment receipts below."
+                  sentLine="Rewards received. See Payments below."
                 >
                   Review {ids.length === 2 ? "both" : ids.length > 2 ? "all " + ids.length : "claim"} <ArrowRight size={16} />
                 </ChainActionButton>
@@ -154,7 +175,7 @@ export function InboxPage({
   const [hidden, mask] = useState(false);
   const [check, showCheck] = useState(watch);
   const [tab, select] = useState(documents ? "Documents" : "Overview");
-  const tabs = watch ? ["Overview", "Cards", "Receipts"] : ["Overview", "Cards", "Votes", "Membership", "Approvals", "Receipts", "Documents"];
+  const tabs = watch ? ["Overview", "Cards", "Payments"] : ["Overview", "Cards", "Votes", "Membership", "Approvals", "Payments", "Documents"];
   useEffect(() => {
     const active = document.querySelector<HTMLElement>('#wallet-content .inbox-tabs [aria-pressed="true"]');
     const bar = active?.parentElement;
@@ -269,7 +290,7 @@ export function InboxPage({
               [ArrowDownLeft, "Claims", "Overview"],
               [ScanLine, "Check", ""],
               [CreditCard, "Cards", "Cards"],
-              [FileText, "Receipts", "Receipts"],
+              [FileText, "Payments", "Payments"],
             ].map(([Icon, label, to]) => {
               const Glyph = Icon as typeof Eye;
               return (
@@ -296,6 +317,13 @@ export function InboxPage({
               );
             })}
           </div>
+          {network === "preprod" && !watch && !!data && (
+            <TestFunds
+              network={network}
+              className="wallet-test-money"
+              lead="This wallet can get test ada and tUSDM once a day."
+            />
+          )}
           {check && (
             <section className="ledger-box">
               <h2>Check a wallet</h2>
@@ -418,7 +446,18 @@ export function InboxPage({
                 list("Needs your signature", data.approvals, "You’re up to date.")}
               {!watch && (tab==="Documents" || tab==="Overview") && data.work.length>0 && list("Invoices and milestones", data.work, "")}
               {!watch && tab === "Documents" && <WalletDocuments {...{ network, address, hidden }} />}
-              {!watch && (tab === "Overview" || tab === "Receipts") && (
+              {(tab === "Overview" || tab === "Payments") && (
+                <List
+                  id="payments"
+                  title="Payments"
+                  items={data.receipts}
+                  hidden={hidden}
+                  note="Every payment this wallet received from a project. Each one opens its receipt."
+                  cta="Receipt"
+                  empty="No project has paid this address yet. When one does, its receipt shows here."
+                />
+              )}
+              {!watch && (tab === "Overview" || tab === "Payments") && (
                 <section className="ledger-box">
                   <h2>Documents</h2>
                   <button className="money-line w-full text-left" onClick={() => {
@@ -434,8 +473,6 @@ export function InboxPage({
                   </button>
                 </section>
               )}
-              {(tab === "Overview" || tab === "Receipts") &&
-                list("Payment receipts", data.receipts, "No confirmed account payments to this address.")}
             </>
           ) : (
             <section className="ledger-box">
