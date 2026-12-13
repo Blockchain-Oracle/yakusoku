@@ -1,6 +1,7 @@
 import { AccountDirectory, Footer, LiveRefresh, TopBar, type NetworkChoice } from "@/components/app/shell";
 import { WalletProvider } from "@/components/app/wallet";
 import { LandedNote } from "@/components/app/landed-note";
+import { GuestWallet } from "@/components/app/guest-wallet";
 
 import { type Network, NETWORK, NETWORKS } from "@/lib/networks";
 import { viewer } from "@/lib/server/auth";
@@ -16,6 +17,7 @@ export async function NetworkFrame({ network, children }: { network: Network; ch
   const networks: NetworkChoice[] = NETWORKS.map((n) => availability(n)).filter((a) => a.network !== "devnet" || a.open);
   return (
     <WalletProvider network={network} session={session} devnet={network === "devnet" && here.open}>
+      {here.open && <GuestWallet network={network} />}
       <AccountDirectory projects={projects}>
         <TopBar projects={projects} networks={networks} closed={!here.open} />
         {here.open ? (

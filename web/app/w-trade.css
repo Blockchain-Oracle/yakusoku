@@ -51,6 +51,6 @@
 .issue-trade:hover{opacity:.85}
 .trade-mine{margin-top:16px;border-top:1px solid var(--color-hairline);padding-top:12px}
 .trade-mine h3{font-size:14px;font-weight:600;margin-bottom:6px}
-.trade-mine-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;font-size:13px}
+.trade-mine-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 0;font-size:13px}
 .trade-mine-row strong{display:block;font-weight:600}
 .trade-mine-row small{display:block;color:var(--color-ink-2)}

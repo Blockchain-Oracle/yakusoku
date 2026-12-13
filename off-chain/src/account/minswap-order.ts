@@ -99,10 +99,13 @@ export async function buildCancelSwapOrder(
   payer: Payer,
 ): Promise<BuiltTx> {
   const c = MINSWAP_V2[o.network];
+  const [txHash, index] = o.order.split("#");
+  if (!txHash || !/^[0-9a-f]{64}$/.test(txHash) || !/^\d+$/.test(index ?? "")) throw new Error("Unknown order.");
   return builder.build(
     [
       spend.plutus({
-        utxo: o.order,
+        // A reference alone (no address or value): the builder looks the output up.
+        utxo: { txHash, outputIndex: Number(index) },
         script: { reference: c.orderScript, scriptHash: c.orderHash, version: "V2" },
         redeemer: { data: mConStr1([]) },
       }),

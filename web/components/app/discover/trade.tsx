@@ -328,7 +328,7 @@ function ago(t: number) {
 /** The connected wallet's orders still waiting at Minswap for this token, each with Cancel. */
 function YourOrders({ network, slug, unit, ticker, decimals, bump }: TradeProps & { bump: string }) {
   const w = useWallet();
-  const address = w.connected?.address;
+  const address = w.connected?.address ?? w.session?.address;
   const [orders, setOrders] = useState<Awaited<ReturnType<typeof swapOpenOrdersAction>>>([]);
   const [tick, setTick] = useState(0);
   useEffect(() => {

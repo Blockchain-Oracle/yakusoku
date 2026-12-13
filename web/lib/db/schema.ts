@@ -499,6 +499,12 @@ export const practiceSigners=pgTable("practice_signers",{
  owner:text("owner").primaryKey(),keyHash:text("key_hash").notNull().unique(),
  address:text("address").notNull(),sealed:text("sealed").notNull()
 });
+// Preprod only. A visitor's wallet with no extension: its words sealed here, its holder known by a cookie.
+export const guestWallets=pgTable("guest_wallets",{
+ id:text("id").primaryKey(),keyHash:text("key_hash").notNull().unique(),address:text("address").notNull(),
+ sealed:text("sealed").notNull(),ipHash:text("ip_hash").notNull(),
+ createdAt:timestamp("created_at",{withTimezone:true}).defaultNow().notNull(),fundedTx:text("funded_tx")
+});
 export const departures=pgTable("signer_departures",{
  id:text("id").primaryKey(),network:text("network").notNull(),project:text("project").notNull(),
  keyHash:text("key_hash").notNull(), requestedAt:timestamp("requested_at",{withTimezone:true}).defaultNow().notNull(),

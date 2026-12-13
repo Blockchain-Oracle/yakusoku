@@ -170,6 +170,13 @@ export function ChainActionButton({
       pending.remember(built.txHash);
       setPhase({ p: "sending" });
       const result = await submitActionAction(network, slug, built.tx, witnesses).catch(() => null);
+      // A clear refusal from the node means it never entered the mempool: say so instead of waiting forever.
+      // No reply at all (null) stays ambiguous, so that case still waits for the chain.
+      if (result && !result.ok && !/already|BadInputs|ValueNotConserved.*spent/i.test(result.error)) {
+        pending.forget(built.txHash);
+        setPhase({ p: "idle" });
+        return setTrouble({ title: "Not sent, no money moved", message: result.error, fix: null });
+      }
       setPhase({ p: "sent", txHash: built.txHash, landed: false });
       if (result?.ok && onSent) queueMicrotask(() => onSent(built.txHash));
     } catch (e) {
